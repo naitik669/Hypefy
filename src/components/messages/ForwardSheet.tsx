@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { forwardSticker } from "@/lib/sticker-store";
 import { readMediaSize, sizeMeta } from "@/lib/chat-media-size";
 import { canSendForward, forwardToEach, toggleRecipient, type DeliverResult } from "@hypefy/core/chat-forward-pick";
+import { sendPack } from "@/lib/sticker-pack-store";
+import { readPackCard } from "@hypefy/core/sticker-packs";
 
 type Friend = {
   id: string;
@@ -110,6 +112,14 @@ export function ForwardSheet({
       // A sticker has no body to copy: it goes again as the same sticker.
       if (one.kind === "sticker") {
         const sent = await forwardSticker(supabase, convId, one);
+        if (!sent.ok) return { ok: false, error: sent.error };
+        continue;
+      }
+      // A pack card goes again as the same pack. The server decides whether
+      // it may: a people-only pack can only be sent by the person who made it.
+      if (one.kind === "sticker_pack") {
+        const card = readPackCard(one);
+        const sent = card ? await sendPack(supabase, convId, card.packId) : { ok: false as const, error: "That pack can't be forwarded." };
         if (!sent.ok) return { ok: false, error: sent.error };
         continue;
       }

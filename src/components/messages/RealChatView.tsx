@@ -21,6 +21,9 @@ import { PageReplyEmbed, pageSnapshot } from "@/components/diary/PageReplyEmbed"
 import { VoiceMessage } from "@/components/messages/VoiceMessage";
 import { StickerDrawer } from "@/components/stickers/StickerDrawer";
 import { StickerImage } from "@/components/stickers/StickerImage";
+import { PackCardBubble } from "@/components/stickers/PackCardBubble";
+import { packCardState, readPackCard, type StickerPack } from "@hypefy/core/sticker-packs";
+import { listMyPacks, savePack } from "@/lib/sticker-pack-store";
 import { readSticker, stickerTilt, type Sticker } from "@hypefy/core/stickers";
 import { sendSticker as sendStickerRpc, setStickerFavourite } from "@/lib/sticker-store";
 import { TrackPicker } from "@/components/music/TrackPicker";
@@ -440,6 +443,40 @@ export function RealChatView({
    *  (on Recent) — never GIFs, and never wherever it was left (Naitik,
    *  27 Nov); only the photo picker's GIF tab opens it on GIFs. */
   const [drawerTab, setDrawerTab] = useState<"stickers" | "gifs">("stickers");
+  /** The packs on my rail, read once the thread holds a pack card: what
+   *  each card's button says is worked out from this and from who I am,
+   *  never from the message, so one card reads differently on each side. */
+  const [packRail, setPackRail] = useState<StickerPack[]>([]);
+  const [packAdding, setPackAdding] = useState<string | null>(null);
+  const [packErrors, setPackErrors] = useState<Record<string, string>>({});
+  const hasPackCards = messages.some((m) => m.kind === "sticker_pack");
+  useEffect(() => {
+    if (!hasPackCards) return;
+    let live = true;
+    void listMyPacks(supabase).then((r) => { if (live && r.ok) setPackRail(r.value); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is recreated each render; whether there are cards is what matters
+  }, [hasPackCards]);
+
+  /** Add pack, from a card. Adds it without leaving the chat. */
+  async function addPackFromCard(msgId: string, code: string) {
+    if (packAdding) return;
+    setPackAdding(msgId);
+    setPackErrors((e) => { const { [msgId]: _gone, ...rest } = e; return rest; });
+    const res = await savePack(supabase, code);
+    setPackAdding(null);
+    if (!res.ok) {
+      setPackErrors((e) => ({ ...e, [msgId]: res.error === "No such pack" ? "This pack isn't available any more." : res.error }));
+      return;
+    }
+    setPackRail((rail) => [...rail.filter((p) => p.id !== res.value.id), res.value]);
+    showToast("Added to your stickers");
+  }
+  /** Who made a pack, as its card says it: you, someone in this chat, or nobody named. */
+  const packMaker = (ownerId: string) =>
+    ownerId === currentUserId ? "you"
+    : members?.[ownerId] || ownerId === other.id ? senderName(ownerId)
+    : null;
   const [songPickerOpen, setSongPickerOpen] = useState(false);
   const [attachment, setAttachment] = useState<{
     file: File;
@@ -2749,6 +2786,32 @@ export function RealChatView({
                             </span>
                           )}
                         </div>
+                      ) : m.kind === "sticker_pack" && readPackCard(m) ? (
+                        /* A pack card (board g4): the card itself is the
+                           message. Its button is about whoever is reading. */
+                        <div
+                          onPointerDown={(e) => onPressStart(m, e)}
+                          onPointerUp={onPressEnd}
+                          onPointerMove={onPressMove}
+                          onPointerLeave={onPressEnd}
+                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          className={`flex py-0.5 ${mine ? "justify-end" : "justify-start"}`}
+                        >
+                          {(() => {
+                            const card = readPackCard(m)!;
+                            return (
+                              <PackCardBubble
+                                card={card}
+                                state={packCardState(card, currentUserId, packRail)}
+                                by={packMaker(card.ownerId)}
+                                mine={mine}
+                                busy={packAdding === m.id}
+                                error={packErrors[m.id] ?? null}
+                                onAdd={() => void addPackFromCard(m.id, card.code)}
+                              />
+                            );
+                          })()}
+                        </div>
                       ) : (m.kind === "gif" || m.kind === "image") && m.body ? (
                         /* GIF / image — media bubble with time+status pill overlay */
                         <div
@@ -2989,7 +3052,7 @@ export function RealChatView({
 
                       {/* External time+status — for voice, document, post, and shot cards.
                           Plain text, gif, image, and video bubbles embed the time+tick inside themselves. */}
-                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
+                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || (m.kind === "sticker_pack" && !m.is_unsent) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
                         (showTime || (mine && (m._status === "failed" || (m.kind === "album" && m._status === "pending")))) && (
                         <div className={`flex items-center gap-1 px-1 pt-0.5 ${mine ? "justify-end" : "justify-start"}`}>
                           {showTime && (

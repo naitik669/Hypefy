@@ -96,3 +96,29 @@ export async function unsavePack(supabase: Client, packId: string): Promise<Stic
 export async function markPackSeen(supabase: Client, packId: string): Promise<void> {
   await supabase.rpc("mark_sticker_pack_seen", { p_pack_id: packId });
 }
+
+/**
+ * The pack behind a code, or null when it can't be opened: no such code,
+ * deleted, or a people-only pack you were never sent. Those three read the
+ * same on purpose — saying which would tell a stranger a private pack
+ * exists. Works signed out.
+ */
+export async function packByCode(supabase: Client, code: string): Promise<StickerResult<StickerPack | null>> {
+  const { data, error } = await supabase.rpc("sticker_pack_by_code", { p_code: code });
+  if (error) return { ok: false, error: error.message };
+  if (data === null || data === undefined) return { ok: true, value: null };
+  const pack = readPack(data);
+  return pack ? { ok: true, value: pack } : { ok: false, error: "That pack couldn't be read." };
+}
+
+/** Add someone's pack to your rail, from its card, its page or its code. */
+export async function savePack(supabase: Client, code: string): Promise<StickerResult<StickerPack>> {
+  const { data, error } = await supabase.rpc("save_sticker_pack", { p_code: code });
+  return onePack(data, error);
+}
+
+/** The In Hypefy road: the card goes into a chat as your own message. */
+export async function sendPack(supabase: Client, conversationId: string, packId: string): Promise<StickerResult<null>> {
+  const { error } = await supabase.rpc("send_sticker_pack", { p_conversation_id: conversationId, p_pack_id: packId });
+  return error ? { ok: false, error: error.message } : { ok: true, value: null };
+}

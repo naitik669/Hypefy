@@ -4867,6 +4867,14 @@ export type Database = {
         Returns: Json
       }
       can_open_sticker_pack: { Args: { p_pack_id: string }; Returns: boolean }
+      admin_sticker_packs: {
+        Args: { p_ids: string[] }
+        Returns: { id: string; code: string; name: string; owner_id: string; deleted_at: string | null }[]
+      }
+      admin_remove_sticker_pack: {
+        Args: { p_pack_id: string; p_reason?: string; p_report_id?: string }
+        Returns: undefined
+      }
       set_sticker_favourite: {
         Args: { p_on: boolean; p_sticker_id: string }
         Returns: boolean

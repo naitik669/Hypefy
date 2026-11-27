@@ -34,6 +34,9 @@ import {
 import { GifPicker } from "@/components/messages/GifPicker";
 import { StickerImage } from "@/components/stickers/StickerImage";
 import { PackMaker } from "@/components/stickers/PackMaker";
+import { PackShareSheet } from "@/components/stickers/PackShareSheet";
+import { PackFinder } from "@/components/stickers/PackFinder";
+import { ReportSheet } from "@/components/ui/ReportSheet";
 import { openStickerStudio } from "@/lib/cutout/studio-href";
 
 type Tab = "stickers" | "gifs";
@@ -103,6 +106,9 @@ export function StickerDrawer({
   const [menuError, setMenuError] = useState<string | null>(null);
   const [maker, setMaker] = useState<{ addTo?: StickerPack } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [sharing, setSharing] = useState<StickerPack | null>(null);
+  const [finder, setFinder] = useState<{ scan: boolean } | null>(null);
+  const [reporting, setReporting] = useState<StickerPack | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -386,13 +392,19 @@ export function StickerDrawer({
                     {p.name}
                   </MenuItem>
                 ))}
+            {menu.kind === "pack" && pack && (pack.mine || pack.audience === "link") && (
+              <MenuItem onClick={() => { setMenu(null); setSharing(pack); }}>Share</MenuItem>
+            )}
             {menu.kind === "pack" && pack && (pack.mine ? (
               <>
                 <MenuItem onClick={() => { setMenu(null); setDialog({ kind: "rename", pack }); }}>Rename</MenuItem>
                 <MenuItem danger onClick={() => { setMenu(null); setDialog({ kind: "delete", pack }); }}>Delete pack</MenuItem>
               </>
             ) : (
-              <MenuItem danger onClick={() => void removePack(pack)}>Remove pack</MenuItem>
+              <>
+                <MenuItem danger onClick={() => void removePack(pack)}>Remove pack</MenuItem>
+                <MenuItem danger onClick={() => { setMenu(null); setReporting(pack); }}>Report pack</MenuItem>
+              </>
             ))}
             {menuError && <p role="alert" className="px-3 pb-2 text-[11.5px] text-danger">{menuError}</p>}
           </div>
@@ -428,7 +440,38 @@ export function StickerDrawer({
           packs={allPacks}
           addTo={maker.addTo}
           onMade={(p) => { placePack(p); setShelf({ kind: "pack", packId: p.id }); }}
+          onShare={(p) => { setMaker(null); setSharing(p); }}
+          onHaveCode={() => { setMaker(null); setFinder({ scan: false }); }}
           onClose={() => setMaker(null)}
+        />
+      )}
+
+      {sharing && (
+        <PackShareSheet
+          pack={sharing}
+          currentUserId={currentUserId}
+          onScan={() => { setSharing(null); setFinder({ scan: true }); }}
+          onClose={() => setSharing(null)}
+        />
+      )}
+
+      {finder && (
+        <PackFinder
+          currentUserId={currentUserId}
+          rail={allPacks}
+          startScanning={finder.scan}
+          onAdded={(p) => { placePack(p); setShelf({ kind: "pack", packId: p.id }); }}
+          onClose={() => setFinder(null)}
+        />
+      )}
+
+      {reporting && (
+        <ReportSheet
+          open
+          onClose={() => setReporting(null)}
+          targetType="sticker_pack"
+          targetId={reporting.id}
+          currentUserId={currentUserId}
         />
       )}
     </div>

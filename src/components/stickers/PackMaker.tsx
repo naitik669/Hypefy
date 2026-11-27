@@ -45,6 +45,8 @@ export function PackMaker({
   packs,
   addTo,
   onMade,
+  onShare,
+  onHaveCode,
   onClose,
 }: {
   currentUserId: string;
@@ -56,6 +58,10 @@ export function PackMaker({
   addTo?: StickerPack;
   /** The pack as the server now has it. */
   onMade: (pack: StickerPack) => void;
+  /** Share, from the made step. */
+  onShare?: (pack: StickerPack) => void;
+  /** "Have a code?": add someone else's pack instead of making one. */
+  onHaveCode?: () => void;
   onClose: () => void;
 }) {
   const supabase = createClient();
@@ -153,6 +159,11 @@ export function PackMaker({
                   {addTo ? `${picked.length} picked · room for ${room}` : pickedLabel(picked.length)}
                 </span>
               </span>
+              {!addTo && onHaveCode && (
+                <button type="button" onClick={onHaveCode} className="shrink-0 rounded-full bg-surface px-3 py-1.5 text-[11.5px] font-bold text-foreground hover:bg-white/[0.06]">
+                  Have a code?
+                </button>
+              )}
             </header>
 
             <div role="tablist" aria-label="Where the stickers come from" className="mx-4 mb-2.5 mt-1.5 flex shrink-0 gap-0.5 rounded-[14px] bg-surface p-[3px]">
@@ -309,7 +320,12 @@ export function PackMaker({
               <p className="mt-1.5 text-[20px] font-extrabold">{made.name}</p>
               <span className="text-[12.5px] font-semibold text-muted">It is in your stickers already</span>
             </div>
-            <div className="shrink-0 px-4 pb-5 pt-3.5">
+            <div className="flex shrink-0 flex-col gap-2 px-4 pb-5 pt-3.5">
+              {onShare && (
+                <button type="button" onClick={() => onShare(made)} className="h-12 w-full rounded-2xl bg-foreground text-[14px] font-extrabold text-background">
+                  Share
+                </button>
+              )}
               <button type="button" onClick={onClose} className="h-12 w-full rounded-2xl bg-surface text-[14px] font-extrabold text-foreground">
                 Done
               </button>

@@ -46,3 +46,7 @@ begin
   if v_count >= p_limit then raise exception 'Rate limit exceeded for %, please slow down.', p_action using errcode = 'check_violation'; end if;
   insert into public.rate_events (user_id, action) values (v_uid, p_action);
 end $$;
+-- 0225: the admin bit and the moderation log. d is the admin here.
+create table public.moderation_actions (id uuid primary key default gen_random_uuid(), actor_id uuid, action text, target_type text, target_id uuid, target_user_id uuid, reason text, report_id uuid, created_at timestamptz default now());
+create function public.is_admin() returns boolean language sql stable as $$ select auth.uid() = '00000000-0000-0000-0000-00000000000d'::uuid $$;
+grant execute on function public.is_admin() to anon, authenticated;
