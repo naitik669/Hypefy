@@ -190,7 +190,7 @@ export function VerifiedBadge({
   }, [open, close]);
 
   const mine = !!(viewer?.id && userId && viewer.id === userId);
-  const label = mine ? "Your badge" : "Verified Badge";
+  const label = mine ? "Your badge" : "Verified Spark badge";
   // No offer to someone who already pays, and none once it has been asked
   // twice — at that point it has been asked and answered, and it is a fact.
   const cta = mine
@@ -211,7 +211,7 @@ export function VerifiedBadge({
           e.preventDefault();
           toggle();
         }}
-        aria-label="About the Verified badge"
+        aria-label="About the Verified Spark badge"
         aria-expanded={open}
         className="-m-1 flex shrink-0 items-center p-1"
       >
@@ -233,7 +233,7 @@ export function VerifiedBadge({
             <div
               ref={pillRef}
               role="dialog"
-              aria-label="Verified badge"
+              aria-label="Verified Spark badge"
               className="animate-[pop-menu_0.24s_cubic-bezier(0.2,1.25,0.4,1)_both] fixed z-[71] whitespace-nowrap rounded-xl border border-border bg-elevated shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
               style={{
                 left: spot?.left ?? -9999,

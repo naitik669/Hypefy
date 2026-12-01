@@ -25,7 +25,7 @@ export function formatInr(paise: number): string {
 
 /** What Premium gives you, in the order the page lists it. */
 export const PREMIUM_PERKS = [
-  { title: "Verified badge", sub: "The blue star next to your name, everywhere" },
+  { title: "Verified Spark badge", sub: "The blue spark next to your name, everywhere" },
   { title: "Your name, your font", sub: "Six name styles and a glow in your colour" },
   { title: "Avatar decorations", sub: "Frames that sit around your photo" },
   { title: "Premium chat themes", sub: "Pond, Sakura, Galaxy, Sunset — both of you see them" },

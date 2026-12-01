@@ -163,36 +163,29 @@ function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; la
 }
 
 /**
- * Hypefy's verified badge — the same mark as VerifiedStar, redrawn for the
- * card renderer, which reads plain CSS more reliably than it reads an SVG
- * gradient. The squircle is a rounded box with the light on it and the star
- * sits inside, so the two stay the same badge.
+ * Hypefy's Verified Spark badge — the same single even-odd path as
+ * VerifiedStar, so the spark is a hole and the card shows through it.
+ *
+ * The badge used to be drawn here as a CSS box with a gradient background,
+ * because a rounded square can be. A flower cannot, so it is SVG now; the
+ * card renderer draws an inline SVG's gradient and even-odd fill itself
+ * (checked by rendering this card with next/og on 1 Dec 2026).
  */
 function Seal() {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 54,
-        height: 54,
-        marginLeft: 12,
-        flexShrink: 0,
-        borderRadius: 18,
-        background: "linear-gradient(180deg, #6aa4ff, #1b48cc)",
-      }}
-    >
-      <svg width="54" height="54" viewBox="0 0 24 24">
-        <path
-          d="M 12 5.8 L 13.7 9.65 L 17.9 10.08 L 14.76 12.9 L 15.64 17.02 L 12 14.9 L 8.36 17.02 L 9.24 12.9 L 6.1 10.08 L 10.3 9.65 Z"
-          fill="#fff"
-          stroke="#fff"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
+    <svg width="54" height="54" viewBox="0 0 24 24" style={{ marginLeft: 12, flexShrink: 0 }}>
+      <defs>
+        <linearGradient id="seal-lit" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6AA4FF" />
+          <stop offset="1" stopColor="#1B48CC" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 1C12.54 1 13.12 1.53 13.61 1.85C14.1 2.16 14.44 2.74 14.95 2.91C15.46 3.07 16.08 2.81 16.67 2.84C17.25 2.87 18.03 2.79 18.47 3.1C18.9 3.42 19.06 4.18 19.27 4.73C19.48 5.28 19.42 5.95 19.73 6.38C20.05 6.81 20.71 6.96 21.16 7.33C21.61 7.7 22.3 8.09 22.46 8.6C22.63 9.11 22.3 9.83 22.15 10.39C22 10.96 21.56 11.46 21.56 12C21.56 12.54 22 13.04 22.15 13.61C22.3 14.17 22.63 14.89 22.46 15.4C22.3 15.91 21.61 16.3 21.16 16.67C20.71 17.04 20.05 17.19 19.73 17.62C19.42 18.05 19.48 18.72 19.27 19.27C19.06 19.82 18.9 20.58 18.47 20.9C18.03 21.21 17.25 21.13 16.67 21.16C16.08 21.19 15.46 20.93 14.95 21.09C14.44 21.26 14.1 21.84 13.61 22.15C13.12 22.47 12.54 23 12 23C11.46 23 10.88 22.47 10.39 22.15C9.9 21.84 9.56 21.26 9.05 21.09C8.54 20.93 7.92 21.19 7.33 21.16C6.75 21.13 5.97 21.21 5.53 20.9C5.1 20.58 4.94 19.82 4.73 19.27C4.52 18.72 4.58 18.05 4.27 17.62C3.95 17.19 3.29 17.04 2.84 16.67C2.39 16.3 1.7 15.91 1.54 15.4C1.37 14.89 1.7 14.17 1.85 13.61C2 13.04 2.44 12.54 2.44 12C2.44 11.46 2 10.96 1.85 10.39C1.7 9.83 1.37 9.11 1.54 8.6C1.7 8.09 2.39 7.7 2.84 7.33C3.29 6.96 3.95 6.81 4.27 6.38C4.58 5.95 4.52 5.28 4.73 4.73C4.94 4.18 5.1 3.42 5.53 3.1C5.97 2.79 6.75 2.87 7.33 2.84C7.92 2.81 8.54 3.07 9.05 2.91C9.56 2.74 9.9 2.16 10.39 1.85C10.88 1.53 11.46 1 12 1Z M11.57 5.48A0.45 0.45 0 0 1 12.43 5.48L13.72 10.28L18.52 11.57A0.45 0.45 0 0 1 18.52 12.43L13.72 13.72L12.43 18.52A0.45 0.45 0 0 1 11.57 18.52L10.28 13.72L5.48 12.43A0.45 0.45 0 0 1 5.48 11.57L10.28 10.28Z"
+        fill="url(#seal-lit)"
+        fillRule="evenodd"
+      />
+    </svg>
   );
 }
 

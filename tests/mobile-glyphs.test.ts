@@ -95,63 +95,85 @@ describe("the hand-drawn icons match the website's", () => {
     }
   });
 
-  it("the verified badge's star is the web's star, rebuilt from its own array", () => {
-    /*
-     * This one cannot be a `toContain`, and that is the point: the web
-     * declares the star as an ARRAY of commands with a comment naming each
-     * vertex, joined with a space. So the path string the browser draws
-     * exists nowhere in the source — asserting the committed `d` appeared
-     * in the file would always fail, and the obvious "fix" is to loosen the
-     * test until it passes, which proves nothing.
-     *
-     * It is rebuilt the way the web builds it instead, so a vertex moved on
-     * the site fails here with the two paths printed side by side.
-     */
+  /*
+   * The Verified Spark badge (1 Dec 2026, option E). It replaced a squircle
+   * with a white star drawn on top, so the three tests that held that shape
+   * together (star rebuilt from an array, the rounded rect, the star
+   * stroked in its own fill) went with it. The badge is now ONE path drawn
+   * even-odd — a flower with a spark-shaped hole — and these hold that.
+   */
+
+  /** The single `d` a file draws the badge with, and the fill rule beside it. */
+  function badgePath(src: string): string {
+    const all = paths(src);
+    expect(all.length, "the badge draws more or fewer than one path").toBe(1);
+    return all[0];
+  }
+
+  /** "M… Z M… Z" → each subpath's on-curve points (arc radii and control points left out). */
+  function subpaths(d: string): { points: [number, number][]; arcs: number }[] {
+    const out: { points: [number, number][]; arcs: number }[] = [];
+    for (const [, cmd, args] of d.matchAll(/([MLCAZ])([^MLCAZ]*)/g)) {
+      const n = (args.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+      if (cmd === "M") out.push({ points: [], arcs: 0 });
+      const cur = out.at(-1);
+      if (!cur || cmd === "Z") continue;
+      if (cmd === "A") cur.arcs += 1;
+      // The end point is always the last pair, whatever the command.
+      if (n.length >= 2) cur.points.push([n[n.length - 2], n[n.length - 1]]);
+    }
+    return out;
+  }
+
+  const radius = ([x, y]: [number, number]) => Math.hypot(x - 12, y - 12);
+
+  it("the phone draws the web's badge: the same path, even-odd, in the same light", () => {
     const web = read("src/components/ui/VerifiedStar.tsx");
-    const block = web.match(/const STAR = \[([\s\S]*?)\]\.join\(" "\)/);
-    expect(block, "the web's STAR is no longer an array joined with a space").toBeTruthy();
-    const commands = [...(block?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-    expect(commands.length, "the star no longer has ten vertices and a close").toBe(11);
-    expect(commands.at(-1)).toBe("Z");
-
-    const committed = paths(nativeGlyph("VerifiedStar"));
-    expect(committed.length, "the badge committed more or fewer than one path").toBe(1);
-    expect(committed[0]).toBe(commands.join(" "));
-  });
-
-  it("the badge's squircle and its light are the web's", () => {
-    const web = read("src/components/ui/VerifiedStar.tsx");
-    const native = read(NATIVE);
-
-    // The plate: one rect, same box, same corner.
-    const rect = web.match(/<rect x="([\d.]+)" y="([\d.]+)" width="(\d+)" height="(\d+)" rx="([\d.]+)"/);
-    expect(rect, "the web's badge no longer draws a rounded rect").toBeTruthy();
-    expect(native).toContain(
-      `<Rect x="${rect?.[1]}" y="${rect?.[2]}" width="${rect?.[3]}" height="${rect?.[4]}" rx="${rect?.[5]}"`,
-    );
-
-    // The gradient: bright at the top, deep below, top to bottom.
-    const stops = [...web.matchAll(/stopColor="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
-    expect(stops.length, "the web's badge no longer has two stops").toBe(2);
-    for (const c of stops) expect(native, `${c} is missing from the badge`).toContain(c);
-    expect(web).toContain('x1="0" y1="0" x2="0" y2="1"');
-    expect(native).toMatch(/LinearGradient id=\{VERIFIED_LIT\} x1="0" y1="0" x2="0" y2="1"/);
-  });
-
-  it("and the star is stroked in its own fill, which is what rounds its corners", () => {
-    /*
-     * Without the stroke the ten corners are sharp, and at sixteen pixels
-     * that reads as a different mark. The web's own comment says so; this
-     * asserts the phone kept it, and kept the same width.
-     */
-    const web = read("src/components/ui/VerifiedStar.tsx");
-    const m = web.match(/fill="#fff" stroke="#fff" strokeWidth="([\d.]+)" strokeLinejoin="round"/);
-    expect(m, "the web no longer strokes the star in its own fill").toBeTruthy();
     const glyph = nativeGlyph("VerifiedStar");
-    expect(glyph).toContain('fill="#fff"');
-    expect(glyph).toContain('stroke="#fff"');
-    expect(glyph).toContain(`strokeWidth="${m?.[1]}"`);
-    expect(glyph).toContain('strokeLinejoin="round"');
+    expect(badgePath(glyph)).toBe(badgePath(web));
+
+    // Without even-odd the spark is filled in and the badge is a blue blob.
+    expect(web).toContain('fillRule="evenodd"');
+    expect(glyph).toContain('fillRule="evenodd"');
+
+    const stops = [...web.matchAll(/stopColor="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+    expect(stops).toEqual(["#6AA4FF", "#1B48CC"]);
+    expect([...glyph.matchAll(/stopColor="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1])).toEqual(stops);
+    expect(web).toContain('x1="0" y1="0" x2="0" y2="1"');
+    expect(glyph).toMatch(/LinearGradient id=\{VERIFIED_LIT\} x1="0" y1="0" x2="0" y2="1"/);
+  });
+
+  it("the share card draws the same badge", () => {
+    const web = badgePath(read("src/components/ui/VerifiedStar.tsx"));
+    const og = read("src/app/(app)/u/[username]/opengraph-image.tsx");
+    const seal = og.slice(og.indexOf("function Seal()"));
+    expect(seal.indexOf("function Seal()"), "the share card has no Seal").toBe(0);
+    expect(paths(seal)[0]).toBe(web);
+    expect(seal.slice(0, seal.indexOf("\n}\n"))).toContain('fillRule="evenodd"');
+  });
+
+  it("the spark is a hole: it sits wholly inside the flower", () => {
+    /*
+     * Even-odd only cuts a hole while the inner shape stays inside the
+     * outer one. A spark that touched the edge would turn into a notch, and
+     * one drawn first would fill instead of cut.
+     */
+    const [flower, spark, ...rest] = subpaths(badgePath(read("src/components/ui/VerifiedStar.tsx")));
+    expect(rest.length, "the badge has more than a flower and a spark").toBe(0);
+    const flowerMin = Math.min(...flower.points.map(radius));
+    const sparkMax = Math.max(...spark.points.map(radius));
+    expect(flowerMin).toBeGreaterThan(9);
+    expect(sparkMax).toBeLessThan(flowerMin - 2);
+  });
+
+  it("the spark has four rounded tips and the flower ten petals", () => {
+    const [flower, spark] = subpaths(badgePath(read("src/components/ui/VerifiedStar.tsx")));
+    // One arc rounds each tip.
+    expect(spark.arcs).toBe(4);
+    // Petals: local maxima of the flower's radius, walking round it.
+    const r = flower.points.map(radius);
+    const peaks = r.filter((v, i) => v > r[(i + r.length - 1) % r.length] && v >= r[(i + 1) % r.length]);
+    expect(peaks.length).toBe(10);
   });
 
   it("and the stroke joins are round on both sides", () => {
