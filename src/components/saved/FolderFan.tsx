@@ -10,13 +10,15 @@ export type FanItem = { kind: "folder"; folder: Folder } | { kind: "more" } | { 
 /** The fan fits this many folders; with more, it shows one fewer and a More. */
 const FAN_FOLDERS = 4;
 const TILE = 50;
-/** Centre to centre along the arc: a tile and its name, with room between. */
-const SPACING = 78;
-/** A quarter circle from straight left round to (nearly) straight up. */
-const ARC_FROM = 180;
-const ARC_TO = 266;
-/** The arc is centred this far above the bookmark, so its first tile clears the row the bookmark sits in. */
-const LIFT = 56;
+/** Centre to centre up the column: a tile and its name, with room between. */
+const SPACING = 74;
+/** Never tighter than this, or a name runs into the tile above it. */
+const MIN_SPACING = 64;
+/** The first tile's centre sits this far above the top of the bookmark, so
+ *  its name clears the button the finger is on. */
+const FIRST = 48;
+/** Kept this far from the screen's edges. */
+const EDGE = 36;
 /** How close the finger must come to a tile to pick it. */
 export const FAN_REACH = 40;
 
@@ -31,28 +33,39 @@ export function fanItems(folders: Folder[]): FanItem[] {
 }
 
 /**
- * Where each tile sits, in screen space: a quarter circle up and to the left
- * of the bookmark, which is at the right edge of both the feed card and the
- * Shots rail, so the fan opens inward. Centred a little above the bookmark,
- * so the lowest tile clears the buttons beside it; pulled in on a narrow
- * screen.
+ * Where each tile sits, in screen space: one straight column standing on the
+ * bookmark, the first tile just above the finger and the rest climbing from
+ * it. Sliding the thumb straight up runs through every one of them.
+ *
+ * It was a quarter circle up and to the left of the bookmark. Naitik asked
+ * (1 Dec 2026) for it straight: from the finger to above the Save button.
+ *
+ * Squeezed (down to MIN_SPACING) to fit the room above the bookmark; if even
+ * that does not fit — the bookmark held near the top of the screen — the
+ * column hangs below it instead, the same way. Kept clear of the screen's
+ * side edges, since the bookmark sits at the right edge of both the feed card
+ * and the Shots rail.
  */
-export function fanSpots(anchor: DOMRect, count: number): { x: number; y: number }[] {
-  const cx = anchor.left + anchor.width / 2;
-  const cy = anchor.top + anchor.height / 2 - LIFT;
-  // As wide as the tiles need to clear each other, never tighter than 130.
-  const step = count > 1 ? ((ARC_TO - ARC_FROM) * Math.PI) / 180 / (count - 1) : 0;
-  const needed = count > 1 ? SPACING / (2 * Math.sin(step / 2)) : 0;
-  const radius = Math.min(Math.max(130, needed), cx - 42, cy - 40);
-  return Array.from({ length: count }, (_, i) => {
-    const deg = count === 1 ? 225 : ARC_FROM + ((ARC_TO - ARC_FROM) * i) / (count - 1);
-    const a = (deg * Math.PI) / 180;
-    return { x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius };
-  });
+export function fanSpots(
+  anchor: DOMRect,
+  count: number,
+  viewport: { width: number; height: number } = typeof window === "undefined"
+    ? { width: Infinity, height: Infinity }
+    : { width: window.innerWidth, height: window.innerHeight },
+): { x: number; y: number }[] {
+  const x = Math.min(Math.max(anchor.left + anchor.width / 2, EDGE), viewport.width - EDGE);
+  /** Room for `count` tiles, from the first one's centre to the last one's top. */
+  const fits = (room: number) => Math.min(SPACING, (room - TILE / 2) / Math.max(count - 1, 1));
+  const upRoom = anchor.top - FIRST - EDGE;
+  const downRoom = viewport.height - anchor.bottom - FIRST - EDGE;
+  const up = count <= 1 || fits(upRoom) >= MIN_SPACING || upRoom >= downRoom;
+  const step = Math.max(MIN_SPACING, count <= 1 ? SPACING : fits(up ? upRoom : downRoom));
+  const first = up ? anchor.top - FIRST : anchor.bottom + FIRST;
+  return Array.from({ length: count }, (_, i) => ({ x, y: up ? first - i * step : first + i * step }));
 }
 
 /**
- * The fan a hold on the bookmark opens (D3): your folders arc out of it —
+ * The fan a hold on the bookmark opens (D3): your folders rise out of it —
  * slide to one and let go to file it there, the same move as reacting to a
  * page. More opens the full list; New makes a folder.
  */
