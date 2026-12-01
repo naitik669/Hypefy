@@ -90,9 +90,14 @@ export const BANNERS: Banner[] = [
 
 export const DEFAULT_BANNER_ID = "lime-pulse";
 
-/** An uploaded banner that is a GIF — animated banners come with Premium. */
+/**
+ * An uploaded banner that is animated — animated banners come with Premium.
+ * A GIF, or the animated WebP a GIF banner is re-encoded into on upload,
+ * which keeps ".gif" in its name for exactly this check
+ * (src/lib/banner-compress.ts).
+ */
 export function isGifBanner(url: string | null | undefined): boolean {
-  return !!url && /\.gif(\?|#|$)/i.test(url);
+  return !!url && /\.gif(\.webp)?(\?|#|$)/i.test(url);
 }
 
 /** The preset gradient for a banner id, or the default for an unknown one. */

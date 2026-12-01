@@ -10,6 +10,7 @@ import { BannerPicker } from "@/components/profile/BannerPicker";
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
 import { avatarFilesOf } from "@hypefy/core/avatar-variants";
+import { compressGifBanner } from "@/lib/banner-compress-client";
 import { PROFILE_TAGS, PRONOUNS, DEFAULT_BANNER_ID } from "@/lib/profile";
 import { InterestPills } from "@/components/profile/InterestPills";
 import { AccentPicker } from "@/components/profile/AccentPicker";
@@ -196,6 +197,14 @@ export function EditProfileForm({
         });
       if (upErr) setError(upErr.message);
       else stored = { url: supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl, paths: [path] };
+
+      // An animated banner is re-encoded as animated WebP on the server, ~5x
+      // smaller for the same frames (src/lib/banner-compress.ts). Any failure
+      // keeps the GIF just uploaded, which works exactly as it always did.
+      if (stored && ext === "gif") {
+        const smaller = await compressGifBanner(path);
+        if (smaller) stored = { url: smaller.url, paths: [path, smaller.path] };
+      }
     }
 
     if (stored) {
