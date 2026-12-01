@@ -169,7 +169,18 @@ export const MUSIC_LENGTHS = [5, 10, 15, 20, 25, 30] as const;
 export const SONG_SPAN = 30;
 export type MentionPayload = { username: string };
 export type LinkPayload = { url: string };
-export type PollPayload = { question: string; options: string[] };
+/**
+ * How a poll is laid out, picked by the creator the way a song's style is.
+ *
+ * Separate from its colour (`look`): the colour says what the sticker is
+ * painted in, the style says how the options are arranged. "rows" is the
+ * default and is never stored, so a poll from before styles and a Rows poll
+ * are the same thing in the column. A style this version does not know reads
+ * as Rows rather than dropping the poll, because votes point at the layer.
+ */
+export const POLL_STYLES = ["rows", "versus", "split", "columns"] as const;
+export type PollStyle = (typeof POLL_STYLES)[number];
+export type PollPayload = { question: string; options: string[]; style?: PollStyle };
 export type QuestionPayload = { prompt: string };
 /**
  * How a post or Shot sits on a Show: a polaroid card, a tall card that
@@ -197,6 +208,12 @@ export type HypeCardPayload = { ownerId: string };
 export const EMBED_TYPES = ["post", "shot", "spotlight"] as const;
 export function isEmbedType(type: LayerType): type is (typeof EMBED_TYPES)[number] {
   return (EMBED_TYPES as readonly string[]).includes(type);
+}
+
+function pollStyle(raw: unknown): { style?: PollStyle } {
+  return typeof raw === "string" && raw !== "rows" && (POLL_STYLES as readonly string[]).includes(raw)
+    ? { style: raw as PollStyle }
+    : {};
 }
 
 function embedStyle(raw: unknown): { style?: EmbedStyle } {
@@ -412,7 +429,7 @@ function readPayload(type: LayerType, raw: unknown): LayerPayload | null {
       if (!question) return null;
       if (options.length < MIN_POLL_OPTIONS || options.length > MAX_POLL_OPTIONS) return null;
       if (options.some((o) => o.length > MAX_POLL_OPTION)) return null;
-      return { question, options };
+      return { question, options, ...pollStyle(p.style) };
     }
     case "question": {
       const prompt = text(p.prompt, MAX_POLL_QUESTION);

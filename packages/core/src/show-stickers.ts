@@ -117,3 +117,29 @@ export function stickerError(error: unknown): string | null {
 export function onInk(ink: string): string {
   return /^#(?:0a0a0a|000000|111111)$/i.test(ink) ? "#ffffff" : "#0a0a0a";
 }
+
+/**
+ * The washes a Show poll's rows and tiles are drawn in, from the sticker's
+ * ink.
+ *
+ * Every poll style draws its options as tinted shapes on the sticker colour.
+ * A white wash vanishes on the White look and a dark one vanishes on Night,
+ * so the wash takes the ink's side: dark ink, dark washes. Your own option's
+ * fill is the strongest, so your vote reads before the numbers do.
+ */
+export function pollTones(ink: string): { row: string; fill: string; fillMine: string } {
+  return onInk(ink) === "#ffffff"
+    ? { row: "rgba(0,0,0,0.07)", fill: "rgba(0,0,0,0.08)", fillMine: "rgba(0,0,0,0.2)" }
+    : { row: "rgba(255,255,255,0.12)", fill: "rgba(255,255,255,0.16)", fillMine: "rgba(255,255,255,0.4)" };
+}
+
+/**
+ * The colour of an option that is not yours in a poll's split bar, by its
+ * place among the others: each one a step quieter, on the ink's side, so a
+ * bar of six still tells its slices apart and yours (in the ink) stands out.
+ */
+export function pollShade(ink: string, rank: number): string {
+  const steps = [0.55, 0.38, 0.26, 0.18, 0.12, 0.08];
+  const a = steps[Math.min(Math.max(rank, 0), steps.length - 1)];
+  return onInk(ink) === "#ffffff" ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
+}
