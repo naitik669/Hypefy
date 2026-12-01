@@ -60,7 +60,19 @@ export async function handleBannerCompress({
   });
   if (up.error) return { status: 502, body: { error: "store_failed" } };
 
-  // The GIF is replaced, and only now that the WebP is safely stored.
+  // Read it back before anything else depends on it: an upload that said
+  // yes is not proof the whole file is there. If it is not, clear it away
+  // and keep the GIF, which still works.
+  const back = await storage.download(webpPath);
+  const backBytes = back.data && !back.error ? back.data.size : -1;
+  if (backBytes !== result.webp.byteLength) {
+    await storage.remove([webpPath]);
+    return { status: 502, body: { error: "readback_failed" } };
+  }
+
+  // The GIF is replaced, and only now that the WebP is stored and readable.
+  // It was uploaded seconds ago and no profile points at it yet: the form
+  // saves the WebP's URL, not the GIF's.
   await storage.remove([path]);
   return {
     status: 200,
