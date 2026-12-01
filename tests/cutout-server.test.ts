@@ -48,7 +48,12 @@ describe("falCutout", () => {
   });
 
   it("says upstream when fal refuses, and no_mask when it answers without one", async () => {
-    expect(await falCutout(photo, "image/png", "k", fakeFal({ status: 401 }).fetchImpl)).toEqual({ ok: false, reason: "upstream", status: 401 });
+    expect(await falCutout(photo, "image/png", "k", fakeFal({ status: 401, body: { detail: "bad key" } }).fetchImpl)).toEqual({
+      ok: false,
+      reason: "upstream",
+      status: 401,
+      detail: '{"detail":"bad key"}',
+    });
     expect(await falCutout(photo, "image/png", "k", fakeFal({ body: {} }).fetchImpl)).toEqual({ ok: false, reason: "no_mask" });
     expect(await falCutout(photo, "image/png", "k", fakeFal({ maskStatus: 404 }).fetchImpl)).toEqual({ ok: false, reason: "upstream", status: 404 });
   });
@@ -145,5 +150,39 @@ describe("POST /api/stickers/cutout", () => {
     vi.stubGlobal("fetch", fakeFal({ status: 500 }).fetchImpl);
     expect((await post(new Uint8Array([1]), "text/plain")).status).toBe(400);
     expect((await post(new Uint8Array([1]))).status).toBe(502);
+  });
+
+  describe("leaves one log line per cut, so a fallback to the phone can be explained", () => {
+    let info: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      info = vi.spyOn(console, "info").mockImplementation(() => {});
+    });
+    afterEach(() => info.mockRestore());
+    const lines = () => info.mock.calls.map((c: unknown[]) => String(c[0]));
+
+    it("names a missing key", async () => {
+      delete process.env.FAL_KEY;
+      await post(new Uint8Array([1]));
+      expect(lines()).toEqual([expect.stringMatching(/^sticker-cutout outcome="not_configured" status=503/)]);
+    });
+
+    it("carries fal's own status and words when it refuses, and never the key", async () => {
+      process.env.FAL_KEY = "secret-key-123";
+      vi.stubGlobal("fetch", fakeFal({ status: 403, body: { detail: "Exhausted balance" } }).fetchImpl);
+      await post(new Uint8Array([1]));
+      const [line] = lines();
+      expect(line).toContain('outcome="upstream"');
+      expect(line).toContain("status=502");
+      expect(line).toContain("upstream=403");
+      expect(line).toContain("Exhausted balance");
+      expect(line).not.toContain("secret-key-123");
+    });
+
+    it("records a success with its time", async () => {
+      process.env.FAL_KEY = "k";
+      vi.stubGlobal("fetch", fakeFal().fetchImpl);
+      await post(new Uint8Array([1, 2]));
+      expect(lines()).toEqual([expect.stringMatching(/^sticker-cutout outcome="ok" status=200 ms=\d+ bytes=2 mask_bytes=4$/)]);
+    });
   });
 });
