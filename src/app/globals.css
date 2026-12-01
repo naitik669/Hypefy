@@ -397,6 +397,12 @@ html[data-dm-leave]::view-transition-old(root) {
   }
 }
 
+/* The "Top" tag on a post poll's leader: lands after the bars have grown. */
+@keyframes poll-tag {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;
