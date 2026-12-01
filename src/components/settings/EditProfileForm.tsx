@@ -67,6 +67,8 @@ export function EditProfileForm({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerRef = useRef<HTMLInputElement>(null);
+  // Files replaced during this edit, removed after a successful Save only.
+  const replacedRef = useRef<{ bucket: string; paths: string[] }[]>([]);
   // Crop step: holds the picked image's object URL + which target it's for.
   const [cropper, setCropper] = useState<{
     src: string;
@@ -213,13 +215,15 @@ export function EditProfileForm({
 
       // Every crop uploaded to a new timestamped path and nothing ever removed
       // the old one, so changing an avatar three times left three files in the
-      // bucket for good. Only after the replacement is safely up, and only for
-      // files we put there ourselves. An avatar is two files now, so both go.
+      // bucket for good. The replaced file is noted here and removed only once
+      // Save has succeeded: removing it now (as this did until 1 Dec 2026)
+      // meant uploading a new one and leaving without saving blanked the
+      // profile, which still points at the old file. An avatar is two files.
       if (previous) {
-        const old = (kind === "avatar" ? avatarFilesOf(previous) : [previous]).filter(
-          (p) => !stored!.paths.includes(p),
-        );
-        if (old.length > 0) await supabase.storage.from(bucket).remove(old);
+        replacedRef.current.push({
+          bucket,
+          paths: kind === "avatar" ? avatarFilesOf(previous) : [previous],
+        });
       }
     }
     kind === "banner" ? setBannerUploading(false) : setUploading(false);
@@ -264,6 +268,19 @@ export function EditProfileForm({
       if ("error" in res) {
         setError(res.error);
         return;
+      }
+      // Saved, so the replaced files are no longer anyone's. Never one the
+      // profile now points at: nothing in this form leads there today, so no
+      // test reaches this filter; it is a guard, not a proven behaviour.
+      const inUse = [
+        ...avatarFilesOf(ownedPath(avatarUrl, "avatars") ?? ""),
+        ...[ownedPath(bannerUrl, "banners") ?? ""],
+      ];
+      for (const bucket of ["avatars", "banners"]) {
+        const gone = [
+          ...new Set(replacedRef.current.filter((r) => r.bucket === bucket).flatMap((r) => r.paths)),
+        ].filter((p) => !inUse.includes(p));
+        if (gone.length > 0) await supabase.storage.from(bucket).remove(gone);
       }
       setSaved(true);
       router.push("/profile");
