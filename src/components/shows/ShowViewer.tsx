@@ -77,6 +77,7 @@ import { ShowResultsSheet } from "@/components/shows/ShowResultsSheet";
 import type { EmbedState } from "@/components/shows/ShowWidgetPickers";
 import { storyGesture, storyKey, type StoryMove } from "@/lib/story-gesture";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { releaseMedia } from "@/lib/media-release-client";
 
 function timeAgo(iso: string) {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -420,11 +421,18 @@ function ShowScreen({
     onClose();
 
     const cancel = scheduleUndoable(async () => {
-      const { error } = await supabase.from("shows").delete().eq("id", show.id);
-      if (error) {
+      const { data, error } = await supabase
+        .from("shows")
+        .delete()
+        .eq("id", show.id)
+        .select("media_url, poster_url");
+      if (error || !data?.length) {
         showToast("Couldn't delete that Show. Try again.");
         return;
       }
+      // Its picture or clip, which deleting the row never removed. Expiry
+      // has always removed them (the reaper); deleting by hand now does too.
+      void releaseMedia({ row: data[0] });
       router.refresh();
     });
 

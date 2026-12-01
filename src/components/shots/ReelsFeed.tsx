@@ -131,6 +131,7 @@ import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seen
 import { hideContent, muteUser, QUIET_COPY } from "@/lib/feed-quiet";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { reelPreload } from "@/lib/reel-preload";
+import { releaseMedia } from "@/lib/media-release-client";
 
 type ReelProfile = {
   display_name: string | null;
@@ -1502,10 +1503,11 @@ function ReelCard({
         return;
       }
 
-      // Best-effort storage cleanup. The row is already gone, so a failure
-      // here orphans bytes rather than breaking anything the user sees —
-      // never block or roll back the delete on it.
-      void removeShotObjects();
+      // The clip and poster, through the server. Removing them from the
+      // browser has silently removed nothing since 23 Oct 2026 (0151 took
+      // away the read rule a browser delete needs), so deleted Shots stayed
+      // public. The row is already gone; this never blocks or undoes it.
+      void releaseMedia({ row: { media_url: reel.media_url, poster_url: reel.poster_url } });
       onBack();
     });
 
@@ -1518,22 +1520,6 @@ function ReelCard({
         setDeleted(false);
       },
     });
-  }
-
-  /**
-   * Delete the Shot's video and poster from shot-media.
-   *
-   * Paths are derived from the public URLs because that is all the reel
-   * carries. Deleting the row alone left both objects in the bucket forever.
-   */
-  async function removeShotObjects() {
-    const paths = [reel.media_url, reel.poster_url]
-      .filter((u): u is string => !!u)
-      .map((u) => u.split("/shot-media/")[1])
-      .filter((p): p is string => !!p)
-      .map((p) => decodeURIComponent(p.split("?")[0]));
-
-    if (paths.length) await supabase.storage.from("shot-media").remove(paths);
   }
 
   /** A caption just rewritten here, so the change shows without a reload.

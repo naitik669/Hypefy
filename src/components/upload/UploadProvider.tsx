@@ -25,6 +25,8 @@ import type { ShowAudience } from "@/lib/show-audience";
 import { setCommentsOff } from "@/lib/post-controls";
 import { clearPending, keepPending, readPending } from "@/lib/pending-upload";
 import { START_PCT, creepCeiling, storedPercent } from "@/lib/upload-progress";
+import { releaseMedia } from "@/lib/media-release-client";
+import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
 
 type PostUpload = {
   userId: string;
@@ -161,22 +163,22 @@ async function recordFingerprints(
  * error with a confusing one.
  */
 async function discardUploaded(
-  supabase: ReturnType<typeof createClient>,
+  // Unused now that the server does the removing; kept so every caller
+  // reads the same as before.
+  _supabase: ReturnType<typeof createClient>,
   stored: { bucket: string; path: string }[],
 ): Promise<void> {
-  const byBucket = new Map<string, string[]>();
-  for (const { bucket, path } of stored) {
-    byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), path]);
+  // Through the server: a browser remove in these buckets has silently
+  // removed nothing since 23 Oct 2026, which is how 20 retried Shot videos
+  // were stranded. The server removes only the caller's own files that
+  // nothing uses, which a file that never got its row is.
+  const files = stored.filter((f): f is StoredFile => (RELEASE_BUCKETS as readonly string[]).includes(f.bucket));
+  if (files.length === 0) return;
+  try {
+    await releaseMedia({ files });
+  } catch {
+    /* an orphan is a wasted megabyte; a throw here loses the real error */
   }
-  await Promise.all(
-    [...byBucket.entries()].map(async ([bucket, paths]) => {
-      try {
-        await supabase.storage.from(bucket).remove(paths);
-      } catch {
-        /* an orphan is a wasted megabyte; a throw here loses the real error */
-      }
-    }),
-  );
 }
 
 export function UploadProvider({
