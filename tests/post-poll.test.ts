@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { moveVote, pollLeaders, pollPercents, pollRevealed } from "@hypefy/core/post-poll";
 
 /**
- * The poll under a post (direction C, "Versus", 1 Dec 2026).
+ * The poll under a post (direction B, "Ballot card", 1 Dec 2026).
  *
  * The counting rules are driven directly. The component is rendered in jsdom
  * against a fake Supabase, because its promises are about what a viewer sees
@@ -128,10 +128,11 @@ describe("PollBlock", () => {
     db.tally = [{ option_idx: 0, votes: 4 }, { option_idx: 1, votes: 1 }];
     await mount();
     expect(options()).toHaveLength(3);
+    expect(text()).toContain("3 options");
     expect(text()).toContain("Tap to vote");
     expect(text()).not.toMatch(/\d+%/);
     expect(text()).not.toContain("votes");
-    expect(host.querySelector("[data-lead]")).toBeNull();
+    expect(text()).not.toContain("Top");
   });
 
   it("after you vote: your vote is saved, counts appear, the leader is tagged", async () => {
@@ -143,7 +144,7 @@ describe("PollBlock", () => {
     // 4, 2, 0 of 6.
     expect(options().map((b) => b.textContent?.match(/(\d+)%/)?.[1])).toEqual(["67", "33", "0"]);
     expect(options()[1].getAttribute("aria-pressed")).toBe("true");
-    expect(options().map((b) => b.hasAttribute("data-lead"))).toEqual([true, false, false]);
+    expect(options().map((b) => b.textContent?.includes("Top"))).toEqual([true, false, false]);
     expect(text()).toContain("Tap another to change");
   });
 
@@ -194,19 +195,15 @@ describe("PollBlock animation", () => {
     .replace(/(^|[^:])\/\/.*$/gm, "$1")
     .replace(/^import .*$/gm, "");
 
-  it("tiles start empty and fill on the next frame, staggered", () => {
-    expect(src).toMatch(/height:\s*`\$\{shown && grown \? pcts\[i\] : 0\}%`/);
+  it("bars start at zero and grow on the next frame, staggered", () => {
+    expect(src).toMatch(/width:\s*`\$\{grown \? pcts\[i\] : 0\}%`/);
     expect(src).toMatch(/requestAnimationFrame\(\(\) => setGrown\(true\)\)/);
     expect(src).toMatch(/transitionDelay:\s*`\$\{i \* STAGGER_MS\}ms`/);
     expect(src).toMatch(/const STAGGER_MS = [1-9]\d*;/);
   });
 
-  it("the split bar starts even and divides once grown", () => {
-    expect(src).toMatch(/flexGrow:\s*grown && total > 0 \? c : 1/);
-  });
-
   it("the fill and the count respect reduced motion", () => {
-    expect(src).toMatch(/transition-\[height\][^"`]*motion-reduce:transition-none/);
+    expect(src).toMatch(/transition-\[width\][^"`]*motion-reduce:transition-none/);
     expect(src).toMatch(/const k = reduce \? 1 :/);
   });
 });

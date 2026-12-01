@@ -16,21 +16,22 @@ export function parsePoll(raw: unknown): Poll | null {
   return options.length >= 2 ? { options } : null;
 }
 
-/** How long a tile takes to fill, and the gap between one tile and the next. */
-const GROW_MS = 800;
+const LETTERS = ["A", "B", "C", "D"];
+
+/** How long a bar takes to grow, and the gap between one bar and the next. */
+const GROW_MS = 900;
 const STAGGER_MS = 70;
 
 /**
- * Voteable poll under a post caption: direction C, "Versus", picked by Naitik
- * from three on 1 Dec 2026.
+ * Voteable poll under a post caption: direction B, "Ballot card", which
+ * Naitik picked for posts on 1 Dec 2026 after two rounds of designs.
  *
- * Every option is a big tile you tap. Two options sit side by side with "OR"
- * between them; three or four make a two-column grid, the third of three
- * spanning the row. Once you vote (or straight away on your own post) each
- * tile fills from the bottom to its share, one after another, its percentage
- * counts up, and a split bar underneath divides the same way. Your choice is
- * the brighter fill and the brighter edge, white and grey as in the sticker
- * drawer; lime is not used here.
+ * The poll sits in its own card so it reads as something to answer rather
+ * than a stamp under the caption. Before you vote each option is a letter
+ * chip and its words. Once you vote (or straight away on your own post) every
+ * option grows a bar from zero, one after another, its percentage counts up,
+ * and the leader gets a "Top" tag. Your choice turns light grey with a white
+ * chip, the sticker drawer's selected look; lime is not used here.
  *
  * Votes are changeable (tap another option) but cannot be taken back: the
  * table has no delete rule for them.
@@ -124,18 +125,23 @@ export function PollBlock({
   let foot: string;
   if (loadFailed) foot = "Couldn't load this poll";
   else if (saveFailed) foot = "Couldn't save your vote. Try again.";
-  else if (!shown) foot = "Tap to vote";
-  else foot = `${total} ${total === 1 ? "vote" : "votes"}${isOwn ? " · Your poll" : ""}`;
+  else if (isOwn) foot = "Your poll";
+  else if (myVote !== null) foot = "Tap another to change";
+  else foot = "Tap to vote";
   const failed = loadFailed || saveFailed;
-  const two = poll.options.length === 2;
 
   return (
-    <div className="flex flex-col gap-2 px-4 pt-2.5">
-      <div className="relative grid grid-cols-2 gap-2">
+    <div className="flex flex-col gap-1.5 px-4 pt-2.5">
+      <div className="flex flex-col gap-2 rounded-[18px] border border-border bg-surface p-3">
+        <div className="flex items-center justify-between px-0.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-faint">
+          <span>Poll</span>
+          <span className="tabular-nums">
+            {shown ? `${total} ${total === 1 ? "vote" : "votes"}` : `${poll.options.length} options`}
+          </span>
+        </div>
         {poll.options.map((opt, i) => {
           const chosen = myVote === i;
           const lead = shown && leaders.has(i);
-          const spans = poll.options.length === 3 && i === 2;
           return (
             <button
               key={i}
@@ -143,64 +149,60 @@ export function PollBlock({
               onClick={() => vote(i)}
               disabled={busy || isOwn || !loaded}
               aria-pressed={isOwn ? undefined : chosen}
-              data-lead={lead || undefined}
-              className={`relative flex flex-col justify-end overflow-hidden rounded-2xl border bg-surface p-3 text-left transition-[transform,border-color] duration-200 active:scale-[0.96] disabled:cursor-default disabled:active:scale-100 motion-reduce:transition-none ${
-                two ? "min-h-[92px]" : "min-h-[76px]"
-              } ${spans ? "col-span-2" : ""} ${chosen ? "border-white/30" : "border-border"}`}
+              className={`relative flex min-h-[50px] w-full flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[14px] border px-3 py-[11px] text-left transition-[transform,background-color,border-color] duration-200 active:scale-[0.97] disabled:cursor-default disabled:active:scale-100 motion-reduce:transition-none ${
+                chosen ? "border-white/[0.14] bg-white/10" : "border-transparent bg-elevated"
+              }`}
             >
               <span
                 aria-hidden
-                className={`absolute inset-x-0 bottom-0 transition-[height] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${
-                  chosen ? "bg-white/[0.16]" : "bg-white/[0.06]"
+                className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg text-xs font-extrabold transition-colors duration-200 ${
+                  chosen ? "bg-foreground text-accent-ink" : "bg-white/[0.08] text-[#e4e4e4]"
                 }`}
-                style={{
-                  height: `${shown && grown ? pcts[i] : 0}%`,
-                  transitionDuration: `${GROW_MS}ms`,
-                  transitionDelay: `${i * STAGGER_MS}ms`,
-                }}
-              />
-              {shown && (
-                <CountUp
-                  value={pcts[i]}
-                  className={`relative text-[28px] font-extrabold leading-none tracking-[-0.03em] tabular-nums ${
-                    lead ? "text-foreground" : "text-muted"
-                  }`}
-                />
-              )}
-              <span className={`relative mt-1.5 line-clamp-2 break-words text-[15px] font-bold leading-snug ${shown && !lead ? "text-muted" : ""}`}>
+              >
+                {LETTERS[i]}
+              </span>
+              <span
+                className={`min-w-0 flex-1 truncate text-sm ${
+                  lead ? "font-extrabold" : shown ? "font-semibold text-muted" : "font-semibold"
+                }`}
+              >
                 {opt}
               </span>
+              {shown && (
+                <>
+                  {lead && (
+                    <span className="shrink-0 animate-[poll-tag_350ms_cubic-bezier(.3,1.6,.5,1)_750ms_both] rounded-full bg-foreground px-[7px] py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-accent-ink motion-reduce:animate-none">
+                      Top
+                    </span>
+                  )}
+                  <CountUp
+                    value={pcts[i]}
+                    className={`shrink-0 text-[15px] font-extrabold tabular-nums ${lead ? "" : "text-muted"}`}
+                  />
+                  <span aria-hidden className="block h-[5px] basis-full overflow-hidden rounded-full bg-white/[0.07]">
+                    <span
+                      className={`block h-full rounded-full transition-[width] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${
+                        chosen ? "bg-foreground" : "bg-[#5c5c5c]"
+                      }`}
+                      style={{
+                        width: `${grown ? pcts[i] : 0}%`,
+                        transitionDuration: `${GROW_MS}ms`,
+                        transitionDelay: `${i * STAGGER_MS}ms`,
+                      }}
+                    />
+                  </span>
+                </>
+              )}
             </button>
           );
         })}
-        {two && !shown && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1/2 top-1/2 grid h-[30px] w-[30px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-border bg-background text-[10.5px] font-extrabold text-muted"
-          >
-            OR
-          </span>
-        )}
       </div>
-      {shown && (
-        <div aria-hidden className="flex h-1.5 gap-[3px] overflow-hidden rounded-full">
-          {counts.map((c, i) => (
-            <span
-              key={i}
-              className={`block h-full basis-0 rounded-full transition-[flex-grow] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${
-                myVote === i ? "bg-foreground" : "bg-[#3a3a3a]"
-              }`}
-              style={{ flexGrow: grown && total > 0 ? c : 1, transitionDuration: `${GROW_MS}ms` }}
-            />
-          ))}
-        </div>
-      )}
-      <div className="flex justify-between gap-3 px-0.5 text-xs font-medium">
-        <span role={failed ? "alert" : undefined} className={failed ? "text-danger" : "text-faint"}>
-          {foot}
-        </span>
-        {!failed && !isOwn && myVote !== null && <span className="text-muted">Tap another to change</span>}
-      </div>
+      <p
+        role={failed ? "alert" : undefined}
+        className={`px-1 text-right text-xs font-medium ${failed ? "text-danger" : "text-faint"}`}
+      >
+        {foot}
+      </p>
     </div>
   );
 }
