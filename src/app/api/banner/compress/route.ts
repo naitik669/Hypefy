@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ipRateLimited } from "@/lib/api-guard";
+import { must } from "@hypefy/core/query";
 import { handleBannerCompress } from "@/lib/banner-compress-route";
 import { encodeWebp, readGifInfo } from "@/lib/banner-compress-sharp";
 
@@ -25,10 +26,20 @@ export async function POST(req: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // A refused read must not pass for "not Premium": that would answer a
+  // paying member 403 and log nothing. Say so instead; the GIF stays either way.
   let isPremium = false;
   if (user) {
-    const { data } = await supabase.from("profiles").select("is_premium").eq("id", user.id).maybeSingle();
-    isPremium = !!data?.is_premium;
+    try {
+      const row = must(
+        await supabase.from("profiles").select("is_premium").eq("id", user.id).maybeSingle(),
+        "banner-compress premium check",
+      );
+      isPremium = !!row?.is_premium;
+    } catch (e) {
+      console.error(`banner-compress status=503 error=${e instanceof Error ? e.message : "profile_read_failed"}`);
+      return NextResponse.json({ error: "profile_read_failed" }, { status: 503 });
+    }
   }
 
   let path: unknown = null;
