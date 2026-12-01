@@ -6,7 +6,7 @@ import { VerifiedStar } from "@/components/ui/VerifiedStar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 
 /**
- * The badge on a profile, tappable. It says what the star means — someone
+ * The badge on a profile, tappable. It says what the spark means — someone
  * who pays for Verified or Premium — and offers one of your own.
  */
 export function VerifiedBadgeButton({ name, isOwn }: { name: string; isOwn: boolean }) {
@@ -16,7 +16,7 @@ export function VerifiedBadgeButton({ name, isOwn }: { name: string; isOwn: bool
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="About the Verified badge"
+        aria-label="About the Verified Spark badge"
         className="-m-1 flex shrink-0 items-center p-1"
       >
         <VerifiedStar className="h-4 w-4" />
@@ -24,11 +24,11 @@ export function VerifiedBadgeButton({ name, isOwn }: { name: string; isOwn: bool
       <BottomSheet open={open} onClose={() => setOpen(false)}>
         <div className="flex flex-col items-center px-2 pb-4 pt-2 text-center">
           <VerifiedStar className="h-14 w-14 drop-shadow-[0_0_18px_rgba(77,141,255,0.45)]" />
-          <p className="mt-3 text-lg font-extrabold">Verified</p>
+          <p className="mt-3 text-lg font-extrabold">Verified Spark badge</p>
           <p className="mt-1 max-w-[32ch] text-sm text-muted">
             {isOwn
               ? "Your badge shows next to your name everywhere on Hypefy."
-              : `${name} is a Hypefy Verified member. The blue star comes with Verified and with Premium.`}
+              : `${name} is a Hypefy Verified member. The Verified Spark badge comes with Verified and with Premium.`}
           </p>
           <Link
             href={isOwn ? "/settings/subscription" : "/premium"}
