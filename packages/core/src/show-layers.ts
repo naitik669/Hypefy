@@ -178,7 +178,7 @@ export type LinkPayload = { url: string };
  * are the same thing in the column. A style this version does not know reads
  * as Rows rather than dropping the poll, because votes point at the layer.
  */
-export const POLL_STYLES = ["rows", "versus"] as const;
+export const POLL_STYLES = ["rows", "versus", "split", "columns"] as const;
 export type PollStyle = (typeof POLL_STYLES)[number];
 export type PollPayload = { question: string; options: string[]; style?: PollStyle };
 export type QuestionPayload = { prompt: string };

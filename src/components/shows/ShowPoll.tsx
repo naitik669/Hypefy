@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { barWidth, voteLabel } from "@/lib/chat-poll";
+import { voteLabel } from "@/lib/chat-poll";
+import { pollLeaders, pollPercents } from "@hypefy/core/post-poll";
 import type { Look } from "@/lib/show-looks";
-import type { PollPayload, QuestionPayload } from "@/lib/show-layers";
-import { onInk, revealed, seeded, stickerError, type Seeded } from "@/lib/show-stickers";
+import type { PollPayload, PollStyle, QuestionPayload } from "@/lib/show-layers";
+import { onInk, pollShade, pollTones, revealed, seeded, stickerError, type Seeded } from "@/lib/show-stickers";
 
 /** What the server knows about one poll on this Show. */
 export type PollState = { tally: number[]; voters: number; mine: number | null };
@@ -13,11 +14,9 @@ export type PollState = { tally: number[]; voters: number; mine: number | null }
 /**
  * A poll on a Show, answered.
  *
- * The counting rules are chat's, imported rather than rewritten:
- * `barWidth` measures each bar against the leader and not the total,
- * because on a poll where the counts can outrun the number of people a
- * bar against the total shrinks as more vote, which reads as the option
- * losing ground.
+ * One vote each — the primary key on show_votes says so (0183) — so the
+ * counts are drawn as shares of the total, with the post poll's rounding:
+ * whole percentages that add to exactly 100.
  *
  * Counts stay hidden until you answer — showing them first turns a
  * question into a bandwagon, which is the rule PollBubble already
@@ -113,66 +112,351 @@ export function ShowPoll({
   }
 
   return (
-    <span style={{ ...look.box, display: "flex", flexDirection: "column", gap: 7, width: 230 }}>
-      <span style={{ ...look.title, fontSize: 12.5 }}>{poll.question}</span>
-      {poll.options.map((option, i) => (
-        <button
-          key={i}
-          type="button"
-          disabled={busy || isAuthor}
-          onClick={(e) => {
-            // The frame underneath moves between Shows on a tap.
-            e.stopPropagation();
-            void choose(i);
-          }}
-          style={{
-            position: "relative",
-            overflow: "hidden",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            height: 34,
-            padding: "0 12px",
-            borderRadius: 11,
-            border: `1px solid ${mine === i ? look.ink : `${look.ink}40`}`,
-            background: "transparent",
-            fontFamily: "inherit",
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: isAuthor ? "default" : "pointer",
-            ...look.title,
-          }}
-        >
-          {show && (
+    <PollFace
+      poll={poll}
+      look={look}
+      tally={tally}
+      mine={mine}
+      revealed={show}
+      disabled={busy || isAuthor}
+      onChoose={(i) => void choose(i)}
+      footer={problem ?? (show ? voteLabel(voters) : "Tap to answer")}
+      aside={isAuthor ? "Your poll" : mine !== null ? "Tap again to undo" : undefined}
+    />
+  );
+}
+
+const LETTERS = "ABCDEF";
+
+/**
+ * A Show poll as it is drawn, in the style its creator picked.
+ *
+ * Kept apart from the voting so the editor can draw the same poll while it
+ * is being arranged, rather than a second, simpler picture of it that drifts.
+ * The style decides how the options are laid out; the look (the sticker's
+ * colour) decides what they are painted in, and the two are independent.
+ *
+ * Rows is the post poll's ballot card at sticker size, Versus its tiles,
+ * Split puts the result in one bar over plain rows, and Columns stands the
+ * tiles up as a bar chart. Of the seven post designs these are the four that
+ * stay distinct on a Show: the ballot-tiles card is Versus inside a card,
+ * and the sticker colour already is the card; the big rows are Rows scaled
+ * up, and every sticker already pinches to any size.
+ *
+ * All four measure against the total, as percentages that add to exactly
+ * 100, because a Show poll is one vote each and so has a total to measure
+ * against. Chat's leader-relative `barWidth` is for chat polls, which can be
+ * multiple choice.
+ */
+export function PollFace({
+  poll,
+  look,
+  tally,
+  mine,
+  revealed: show,
+  disabled,
+  onChoose,
+  footer,
+  aside,
+}: {
+  poll: PollPayload;
+  look: Look;
+  tally: number[];
+  mine: number | null;
+  /** Whether the counts are on screen. */
+  revealed: boolean;
+  disabled: boolean;
+  onChoose?: (index: number) => void;
+  footer: string;
+  aside?: string;
+}) {
+  const style: PollStyle = poll.style ?? "rows";
+  const tones = pollTones(look.ink);
+  const percents = pollPercents(tally);
+  const leaders = pollLeaders(tally);
+  const n = poll.options.length;
+  const fillsUp = style === "versus" || style === "columns";
+
+  /** Behind the winning options, the rest read quieter once counts show. */
+  const quiet = (i: number) => (show && !leaders.has(i) ? 0.72 : 1);
+
+  /** The split bar's colour for an option: yours in the ink, the rest in steps. */
+  const others = poll.options.map((_, i) => i).filter((i) => i !== mine);
+  const shade = (i: number) => (i === mine ? look.ink : pollShade(look.ink, others.indexOf(i)));
+
+  const tap = (i: number) => ({
+    type: "button" as const,
+    disabled,
+    "aria-pressed": mine === i,
+    onClick: (e: React.MouseEvent) => {
+      // The frame underneath moves between Shows on a tap.
+      e.stopPropagation();
+      onChoose?.(i);
+    },
+  });
+
+  const shell = (i: number, framed = true): React.CSSProperties => ({
+    position: "relative",
+    overflow: "hidden",
+    display: "flex",
+    border: `1.5px solid ${framed && mine === i ? look.ink : "transparent"}`,
+    background: tones.row,
+    fontFamily: "inherit",
+    cursor: onChoose && !disabled ? "pointer" : "default",
+    textAlign: "left",
+    ...look.title,
+  });
+
+  const fill = (i: number) => (
+    <span
+      aria-hidden
+      style={{
+        position: "absolute",
+        background: mine === i ? tones.fillMine : tones.fill,
+        transition: "width 600ms ease, height 600ms ease",
+        ...(fillsUp
+          ? { left: 0, right: 0, bottom: 0, height: show ? `${percents[i]}%` : 0 }
+          : { left: 0, top: 0, bottom: 0, width: show ? `${percents[i]}%` : 0 }),
+      }}
+    />
+  );
+
+  const chip = (i: number) => (
+    <span
+      aria-hidden
+      style={{
+        position: "relative",
+        flex: "none",
+        width: 22,
+        height: 22,
+        borderRadius: 7,
+        display: "grid",
+        placeItems: "center",
+        fontSize: 11,
+        fontWeight: 800,
+        background: mine === i ? look.ink : tones.row,
+        color: mine === i ? onInk(look.ink) : look.title.color,
+        textShadow: mine === i ? "none" : undefined,
+      }}
+    >
+      {LETTERS[i]}
+    </span>
+  );
+
+  const line: React.CSSProperties = {
+    position: "relative",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  };
+
+  const percent = (i: number, fontSize: number) =>
+    show && (
+      <span style={{ position: "relative", fontSize, lineHeight: 1, fontWeight: 800, opacity: quiet(i) }}>{percents[i]}%</span>
+    );
+
+  let options: React.ReactNode;
+  switch (style) {
+    case "versus":
+      // Two options read from across a room, which is what a Show is for.
+      options = (
+        <span style={{ position: "relative", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+          {poll.options.map((option, i) => (
+            <button
+              key={i}
+              {...tap(i)}
+              style={{
+                ...shell(i),
+                flexDirection: "column",
+                justifyContent: "flex-end",
+                gap: 2,
+                minHeight: n <= 2 ? 96 : n <= 4 ? 70 : 56,
+                padding: 10,
+                borderRadius: 14,
+                // An odd one out takes the whole last line rather than
+                // leaving a hole beside it.
+                gridColumn: n % 2 === 1 && i === n - 1 ? "1 / -1" : undefined,
+              }}
+            >
+              {fill(i)}
+              {percent(i, 24)}
+              <span style={{ position: "relative", fontSize: 13.5, lineHeight: 1.25, fontWeight: 700, overflowWrap: "break-word", opacity: quiet(i) }}>
+                {option}
+              </span>
+            </button>
+          ))}
+          {n === 2 && !show && (
             <span
               aria-hidden
               style={{
                 position: "absolute",
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: `${barWidth(tally, i)}%`,
-                background: `${look.ink}3d`,
-                transition: "width 300ms ease",
+                left: "50%",
+                top: "50%",
+                transform: "translate(-50%, -50%)",
+                width: 28,
+                height: 28,
+                borderRadius: "50%",
+                display: "grid",
+                placeItems: "center",
+                fontSize: 10,
+                fontWeight: 800,
+                background: look.ink,
+                color: onInk(look.ink),
+                pointerEvents: "none",
               }}
-            />
+            >
+              OR
+            </span>
           )}
-          <span style={{ position: "relative" }}>{option}</span>
-          {show && (
-            <span style={{ position: "relative", fontSize: 11, fontWeight: 800 }}>{tally[i] ?? 0}</span>
-          )}
-        </button>
-      ))}
+        </span>
+      );
+      break;
+
+    case "split":
+      // The result is one bar at the top; before you vote it is dashed, so
+      // its shape gives nothing away.
+      options = (
+        <>
+          <span
+            aria-hidden
+            style={{
+              display: "flex",
+              gap: 3,
+              height: 14,
+              borderRadius: 8,
+              overflow: "hidden",
+              background: show
+                ? tones.row
+                : `repeating-linear-gradient(90deg, ${tones.row} 0 6px, transparent 6px 10px)`,
+            }}
+          >
+            {show &&
+              tally.map((count, i) => (
+                <span key={i} style={{ flex: `${count} 0 0`, borderRadius: 8, background: shade(i), transition: "flex-grow 600ms ease" }} />
+              ))}
+          </span>
+          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {poll.options.map((option, i) => (
+              <button
+                key={i}
+                {...tap(i)}
+                style={{
+                  ...shell(i, false),
+                  background: mine === i ? tones.row : "transparent",
+                  alignItems: "center",
+                  gap: 8,
+                  minHeight: 36,
+                  padding: "0 6px",
+                  borderRadius: 11,
+                }}
+              >
+                {show && <span aria-hidden style={{ flex: "none", width: 10, height: 10, borderRadius: 3, background: shade(i) }} />}
+                <span style={{ ...line, opacity: quiet(i) }}>{option}</span>
+                {percent(i, 14)}
+              </button>
+            ))}
+          </span>
+        </>
+      );
+      break;
+
+    case "columns": {
+      // Six columns fit in a sticker only at a smaller size of everything.
+      const narrow = n > 4;
+      const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: `repeat(${n}, 1fr)`, gap: 6 };
+      options = (
+        <>
+          <span style={{ ...grid, alignItems: "end" }}>
+            {poll.options.map((option, i) => (
+              <button
+                key={i}
+                {...tap(i)}
+                aria-label={option}
+                style={{
+                  ...shell(i),
+                  flexDirection: "column",
+                  alignItems: "center",
+                  height: 118,
+                  padding: "7px 3px",
+                  borderRadius: 12,
+                }}
+              >
+                {fill(i)}
+                {percent(i, narrow ? 13 : 17)}
+                <span style={{ marginTop: "auto", position: "relative" }}>{chip(i)}</span>
+              </button>
+            ))}
+          </span>
+          <span aria-hidden style={grid}>
+            {poll.options.map((option, i) => (
+              <span
+                key={i}
+                style={{
+                  ...look.title,
+                  fontSize: narrow ? 10 : 11.5,
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                  textAlign: "center",
+                  overflowWrap: "break-word",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                  opacity: quiet(i),
+                }}
+              >
+                {option}
+              </span>
+            ))}
+          </span>
+        </>
+      );
+      break;
+    }
+
+    case "rows":
+      // The post poll's ballot card, at sticker size.
+      options = (
+        <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {poll.options.map((option, i) => (
+            <button
+              key={i}
+              {...tap(i)}
+              style={{ ...shell(i), alignItems: "center", gap: 8, minHeight: 40, padding: "0 10px 0 8px", borderRadius: 12 }}
+            >
+              {fill(i)}
+              {chip(i)}
+              <span style={{ ...line, opacity: quiet(i) }}>{option}</span>
+              {percent(i, 14)}
+            </button>
+          ))}
+        </span>
+      );
+      break;
+  }
+
+  return (
+    <span style={{ ...look.box, display: "flex", flexDirection: "column", gap: 8, width: 236 }}>
+      <span style={{ ...look.title, fontSize: 14, lineHeight: 1.3 }}>{poll.question}</span>
+      {options}
       <span
         style={{
           ...look.sub,
+          display: "flex",
+          justifyContent: "space-between",
+          gap: 8,
           fontSize: 10.5,
           fontWeight: 700,
           letterSpacing: "0.1em",
           textTransform: "uppercase",
         }}
       >
-        {problem ?? (show ? voteLabel(voters) : "Tap to answer")}
+        <span>{footer}</span>
+        {aside && <span>{aside}</span>}
       </span>
     </span>
   );

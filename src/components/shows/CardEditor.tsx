@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { describeParts } from "@/lib/schedule-send";
 import { CountdownWhen } from "@/components/shows/CountdownWhen";
+import { StyleCarousel } from "@/components/shows/StyleCarousel";
 import { lookFor } from "@/lib/show-looks";
 import {
   MAX_POLL_OPTION,
@@ -14,9 +15,11 @@ import {
 } from "@/lib/chat-poll";
 import {
   MAX_STICKER_LINE,
+  POLL_STYLES,
   type AddYoursPayload,
   type CountdownPayload,
   type PollPayload,
+  type PollStyle,
   type QuestionPayload,
   type QuizPayload,
   type ShowLayer,
@@ -154,6 +157,45 @@ export function tidyCard(layer: CardLayer): CardLayer {
   }
 }
 
+const POLL_STYLE_NAME: Record<PollStyle, string> = {
+  rows: "Rows",
+  versus: "Versus",
+  split: "Split",
+  columns: "Columns",
+};
+
+/** The icon for each poll style: filled, as the music styles' are. */
+const POLL_STYLE_ICON: Record<PollStyle, React.ReactNode> = {
+  rows: (
+    <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="3" y="4" width="18" height="4.5" rx="2" />
+      <rect x="3" y="10" width="13" height="4.5" rx="2" />
+      <rect x="3" y="16" width="8" height="4.5" rx="2" />
+    </svg>
+  ),
+  versus: (
+    <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="2.5" y="5" width="8.5" height="14" rx="2.5" />
+      <rect x="13" y="5" width="8.5" height="14" rx="2.5" opacity="0.55" />
+    </svg>
+  ),
+  split: (
+    <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="3" y="4" width="11" height="4" rx="2" />
+      <rect x="15" y="4" width="6" height="4" rx="2" opacity="0.55" />
+      <rect x="3" y="11" width="18" height="2.5" rx="1.25" opacity="0.55" />
+      <rect x="3" y="16" width="18" height="2.5" rx="1.25" opacity="0.55" />
+    </svg>
+  ),
+  columns: (
+    <svg aria-hidden width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="3" y="7" width="5" height="13" rx="1.6" />
+      <rect x="9.5" y="12" width="5" height="8" rx="1.6" opacity="0.55" />
+      <rect x="16" y="15" width="5" height="5" rx="1.6" opacity="0.55" />
+    </svg>
+  ),
+};
+
 /**
  * A poll or a question, written on the sticker itself.
  *
@@ -276,6 +318,24 @@ export function CardEditor({
           {problem && !blank ? problem : ""}
         </p>
       </div>
+
+      {/*
+        A poll's style, picked the way a song's is: the same row of icons,
+        under the thing being made. The options are written as plain lines
+        whatever the style, because a tile or a column is a poor place to
+        type; the poll takes its style on the Show as soon as Done is
+        pressed.
+      */}
+      {layer.type === "poll" && (
+        <div className="pb-[max(1.5rem,var(--sab))]">
+          <StyleCarousel
+            label="Poll style"
+            options={POLL_STYLES.map((s) => ({ key: s, name: POLL_STYLE_NAME[s], icon: POLL_STYLE_ICON[s] }))}
+            value={(layer.payload as PollPayload).style ?? "rows"}
+            onChange={(style) => onChange({ ...(layer.payload as PollPayload), style })}
+          />
+        </div>
+      )}
     </div>
   );
 }
