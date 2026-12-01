@@ -7,7 +7,6 @@ import { HideOnScroll } from "@/components/layout/HideOnScroll";
 import { isRestricted } from "@/lib/show-audience";
 import { ShowsRow } from "@/components/home/ShowsRow";
 import { FeedList } from "@/components/feed/FeedList";
-import { HintPointer } from "@/components/ui/CoachMarks";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import {
   feedScore,
@@ -632,23 +631,6 @@ export default async function HomePage() {
       </HideOnScroll>
       <PullToRefresh>
         <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
-
-        {/* Shows are the least-understood thing in the app — 6 views against
-            168 hypes. The row itself never says what it is or that it
-            expires, so the first question it raises goes unanswered. */}
-        {/* Hints, sparingly: the first on a first visit, then one now and
-            then, each once. The later ones are the things nothing on screen
-            gives away. See lib/hint-schedule. */}
-        <HintPointer
-          screen="home"
-          hints={[
-            { id: "shows", target: "shows", text: "Shows vanish after 24 hours. Tap a ring to watch." },
-            { id: "hype", target: "hype", text: "Double-tap a photo to hype it, too." },
-            { id: "save", target: "save", text: "Hold the bookmark to drop this straight into a playlist." },
-            { id: "create", target: "create", text: "Hold + to pick what to make: a post, a Shot, a Show." },
-          ]}
-        />
-
 
         {/* Always the feed — FeedList renders the warm-up prompt at the END
             when there's nothing (more) to scroll, so it never opens on a

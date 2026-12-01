@@ -4,7 +4,8 @@ import {
   Clapperboard,
   ImageIcon,
   Lock,
-  Mail,  Users,
+  Mail,
+  Users,
   Zap,
 } from "lucide-react";
 import { SpotlightIcon } from "@/components/diary/SpotlightIcon";
@@ -17,8 +18,9 @@ import { HypeIcon } from "@/components/ui/HypeIcon";
  * The glossary.
  *
  * Hypefy invents its own words — Hype, Hyper, Shot, Show, Spotlight —
- * and defined none of them anywhere. FeatureHint is rendered in exactly one
- * place, explaining Shows, so every other term had to be guessed from context.
+ * and defined none of them anywhere, so every term had to be guessed from
+ * context. This page is where they are explained: the app itself carries no
+ * pop-up tips or pointers (removed 1 Dec 2026 at Naitik's request).
  * This is also the app's only real support contact; the one that existed was
  * the literal string "[support@hypefy.chat]", square brackets and all.
  */
