@@ -27,7 +27,10 @@ import type { EncodedSticker } from "@/lib/cutout/encode";
 
 export type StickerEdge = "stroke" | "clean";
 
-export type StudioResult = EncodedSticker & { edge: StickerEdge };
+/** Which cutter made the mask: kept with the saved file, so a cut can be traced later. */
+export type CutVia = "server" | "device";
+
+export type StudioResult = EncodedSticker & { edge: StickerEdge; cutVia: CutVia | null };
 
 type Stage = "pick" | "cutting" | "cut" | "edit" | "failed";
 type Tool = "keep" | "erase";
@@ -84,6 +87,7 @@ export function CutoutStudio({
 
   const photoRef = useRef<Photo | null>(null);
   const maskRef = useRef<Uint8ClampedArray | null>(null);
+  const cutViaRef = useRef<CutVia | null>(null);
   const autoMaskRef = useRef<Uint8ClampedArray | null>(null);
   const displayRef = useRef<ImageData | null>(null);
   const historyRef = useRef(new MaskHistory());
@@ -152,13 +156,14 @@ export function CutoutStudio({
       });
       try {
         const t0 = performance.now();
-        const { mask } = await cutWithFallback(photo, {
+        const { mask, via } = await cutWithFallback(photo, {
           server: serverCut,
           device: () => (engineRef.current ??= new CutoutEngine()),
           onProgress: (p) => setDownload(p),
         });
         setEngineReady(true);
         setCutMs(performance.now() - t0);
+        cutViaRef.current = via;
         maskRef.current = mask;
         autoMaskRef.current = mask.slice();
         displayRef.current = new ImageData(new Uint8ClampedArray(photo.rgba), photo.w, photo.h);
@@ -325,7 +330,7 @@ export function CutoutStudio({
         setEmpty(true);
         return;
       }
-      const result = { ...sticker, edge };
+      const result = { ...sticker, edge, cutVia: cutViaRef.current };
       if (action === "send" && onSend) await onSend(result);
       else await onSave(result);
     } catch {

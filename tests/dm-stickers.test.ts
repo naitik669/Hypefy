@@ -251,6 +251,18 @@ describe("saving a sticker", () => {
     expect(Object.keys(ins.args[0] as object)).not.toContain("name");
   });
 
+  it("records which cutter made it as the file's metadata, and nothing when unknown", async () => {
+    const a = fakeClient({ insert: { data: row, error: null } });
+    await saveSticker(a.client, UID, webp, "clean", { width: 1, height: 1 }, { via: "server", model: "m1" });
+    const opts = a.calls.find((c) => c.op === "upload")!.args[3] as { metadata?: unknown };
+    expect(opts.metadata).toEqual({ cut_via: "server", cut_model: "m1" });
+
+    const b = fakeClient({ insert: { data: row, error: null } });
+    await saveSticker(b.client, UID, webp, "clean", { width: 1, height: 1 });
+    const none = b.calls.find((c) => c.op === "upload")!.args[3] as { metadata?: unknown };
+    expect(none).not.toHaveProperty("metadata");
+  });
+
   it("takes the file back out when the row is refused", async () => {
     const { client, calls } = fakeClient({ insert: { data: null, error: { message: "denied" } } });
     const got = await saveSticker(client, UID, webp, "stroke", { width: 1, height: 1 });
