@@ -328,27 +328,29 @@ describe("where the storage modules ended up", () => {
     "src/lib/kv-web.ts": "is the web store",
   };
 
-  /** Moved into core behind the Kv interface. */
+  /**
+   * Moved into core behind the Kv interface. Nine moved; two of them,
+   * hint-schedule and spotlight-nudge, were deleted on 1 Dec 2026 along with
+   * the pop-up tips they timed (tests/no-coach-marks.test.ts).
+   */
   const MOVED = [
     "emoji",
     "feed-seen",
     "ghost-share",
-    "hint-schedule",
     "photo-filters",
     "recent-searches",
     "shots-seen",
-    "spotlight-nudge",
     "voice-speed",
   ];
 
-  it("nine of the eleven pure ones are in core", () => {
+  it("the seven that moved and are still in use are in core", () => {
     for (const m of MOVED) {
       expect(
         existsSync(`packages/core/src/${m}.ts`),
         `${m} is not in core`,
       ).toBe(true);
     }
-    expect(MOVED).toHaveLength(9);
+    expect(MOVED).toHaveLength(7);
   });
 
   it("and each left a shim, so no caller had to change", () => {
