@@ -64,6 +64,11 @@ export async function listRecentStickers(
  * The file first, then the row that says it is a sticker. If the row is
  * refused the file is taken back out, so a failed save leaves nothing
  * behind in a public bucket.
+ *
+ * `cut` names the cutter that made the picture (the fal.ai server or the
+ * on-device model). It is stored as the file's metadata (storage.objects
+ * user_metadata), so which path cut a sticker can be answered at any time
+ * rather than only inside the hosting logs' one-hour window.
  */
 export async function saveSticker(
   supabase: Client,
@@ -71,6 +76,7 @@ export async function saveSticker(
   image: Blob,
   edge: StickerEdge,
   size: { width: number; height: number },
+  cut?: { via: "server" | "device"; model: string } | null,
 ): Promise<StickerResult<Sticker>> {
   const ext = image.type === "image/webp" ? "webp" : image.type === "image/png" ? "png" : null;
   if (!ext) return { ok: false, error: "A sticker has to be a PNG or WebP." };
@@ -79,7 +85,12 @@ export async function saveSticker(
   const path = randomObjectName(userId, ext);
   const up = await supabase.storage
     .from(STICKER_BUCKET)
-    .upload(path, image, { contentType: image.type, upsert: false, cacheControl: "31536000" });
+    .upload(path, image, {
+      contentType: image.type,
+      upsert: false,
+      cacheControl: "31536000",
+      ...(cut ? { metadata: { cut_via: cut.via, cut_model: cut.model } } : {}),
+    });
   if (up.error) return { ok: false, error: up.error.message };
 
   const { data, error } = await supabase

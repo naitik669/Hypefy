@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { saveSticker, sendSticker } from "@/lib/sticker-store";
 import { CutoutStudio, type StudioResult } from "@/components/stickers/CutoutStudio";
+import { CUT_MODELS } from "@/lib/cutout/cut";
 
 /**
  * Wires the studio to the sticker store. Every way out is a full navigation
@@ -24,7 +25,8 @@ export function StudioScreen({ userId, conversationId }: { userId: string; conve
   const save = async (r: StudioResult) => {
     const key = `${r.edge}:${r.w}x${r.h}:${r.blob.size}:${r.blob.type}`;
     if (last.current?.key === key) return { id: last.current.id };
-    const saved = await saveSticker(supabase, userId, r.blob, r.edge, { width: r.w, height: r.h });
+    const cut = r.cutVia ? { via: r.cutVia, model: CUT_MODELS[r.cutVia] } : null;
+    const saved = await saveSticker(supabase, userId, r.blob, r.edge, { width: r.w, height: r.h }, cut);
     if (!saved.ok) throw new Error(String(saved.error));
     last.current = { key, id: saved.value.id };
     return saved.value;
