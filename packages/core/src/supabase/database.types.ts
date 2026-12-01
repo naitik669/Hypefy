@@ -3879,6 +3879,27 @@ export type Database = {
           sender_username: string
         }[]
       }
+      admin_list_feedback: {
+        Args: { p_kind?: string; p_limit?: number; p_status?: string }
+        Returns: {
+          avatar_url: string | null
+          body: string
+          build: string | null
+          created_at: string
+          display_name: string | null
+          from_path: string | null
+          handled_at: string | null
+          handled_by_username: string | null
+          id: string
+          kind: string
+          platform: string | null
+          staff_note: string | null
+          status: string
+          user_agent: string | null
+          user_id: string
+          username: string | null
+        }[]
+      }
       admin_place_frame: {
         Args: {
           p_id: string
@@ -3934,6 +3955,10 @@ export type Database = {
           }
       admin_suspend_user: {
         Args: { p_days?: number; p_reason?: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_triage_feedback: {
+        Args: { p_id: string; p_note?: string; p_status: string }
         Returns: undefined
       }
       admin_unsuspend_user: { Args: { p_user_id: string }; Returns: undefined }
@@ -5015,6 +5040,17 @@ export type Database = {
           bucket_id: string
           name: string
         }[]
+      }
+      submit_feedback: {
+        Args: {
+          p_body: string
+          p_build?: string
+          p_from_path?: string
+          p_kind: string
+          p_platform?: string
+          p_user_agent?: string
+        }
+        Returns: string
       }
       sync_entitlements: { Args: { p_uid: string }; Returns: undefined }
       toggle_countdown_reminder: {

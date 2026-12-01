@@ -1,7 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Bug } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { MessageSquarePlus } from "lucide-react";
+import { FeedbackSheet } from "@/components/settings/FeedbackSheet";
 import { LOADED_BUILD } from "@/lib/app-version";
 import { isNative } from "@/lib/native";
 
@@ -31,29 +33,45 @@ export function problemMailto(build: string, native: boolean, userAgent: string)
 }
 
 /**
- * "Report a problem", for when something in the app itself is broken.
+ * "Send feedback", the Help page's way to tell us something.
  *
- * It opens an email rather than a form of our own: a report nobody reads is
- * worse than no button, and support already reads this inbox. Reporting a
- * person or a post is a different thing with its own menu, and the Help page
- * says so right underneath.
+ * It used to open an email. Since 1 Dec 2026 it opens the feedback form,
+ * which lands in a private inbox admins read at /admin/feedback, with the
+ * build, the platform and the page filled in automatically. The email,
+ * built by problemMailto above, stays as the fallback when the form can't
+ * send, and the Help page still lists the support address underneath.
+ * Reporting a person or a post is a different thing with its own menu.
  */
 export function ReportProblem() {
   const native = useSyncExternalStore(noop, isNative, () => false);
   const userAgent = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
 
   return (
-    <a
-      href={problemMailto(LOADED_BUILD, native, userAgent)}
-      className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-4 transition-colors hover:bg-elevated"
-    >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-elevated text-foreground">
-        <Bug size={19} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">Report a problem</p>
-        <p className="truncate text-xs text-muted">Something broken or not working right</p>
-      </div>
-    </a>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-4 text-left transition-colors hover:bg-elevated"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-elevated text-foreground">
+          <MessageSquarePlus size={19} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Send feedback</p>
+          <p className="truncate text-xs text-muted">An idea, or something that isn&apos;t working</p>
+        </div>
+      </button>
+      <FeedbackSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        build={LOADED_BUILD}
+        platform={native ? "android" : "web"}
+        userAgent={userAgent}
+        fromPath={pathname ?? ""}
+        emailHref={problemMailto(LOADED_BUILD, native, userAgent)}
+      />
+    </>
   );
 }

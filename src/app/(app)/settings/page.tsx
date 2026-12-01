@@ -16,6 +16,7 @@ import {
   CalendarClock,
   HelpCircle,
   ShieldAlert,
+  Inbox,
   Sparkles,
   ShoppingBag,
 } from "lucide-react";
@@ -201,6 +202,14 @@ export default async function SettingsPage() {
               sub="Review reports, remove content, suspend accounts"
               icon={ShieldAlert}
               tone="warn"
+            />
+            {/* The private suggestion inbox (1 Dec 2026). Admins only, like the
+                queue; admin_list_feedback() is the real check. */}
+            <SettingsRow
+              href="/admin/feedback"
+              label="Suggestion inbox"
+              sub="Ideas and bug reports people sent from Help"
+              icon={Inbox}
             />
           </SettingsCard>
         )}
