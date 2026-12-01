@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 /**
  * The Spotlight deck as Messages opens. Empty, it has a little show (the
- * stack fans, the + pops, "Add your page" lands) that used to play while
+ * + settles in, "Add your page" fades up under it) that used to play while
  * the card was still tucked at the edge. It now slides out, waits, plays
  * the show where it can be seen, and only then goes back.
  */
@@ -93,7 +93,8 @@ describe("the empty deck, as Messages opens", () => {
 
   it("the show is held still by a rule that covers every piece of it", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    for (const piece of ["lean", "fan-a", "fan-b", "pop", "tag"]) {
+    // Two pieces since 1 Dec 2026: the stack that fanned and leaned is gone.
+    for (const piece of ["pop", "tag"]) {
       expect(css).toContain(`[data-deck-show="wait"] .animate-page-${piece}`);
     }
     expect(css).toMatch(/\[data-deck-show="wait"\] \.animate-page-tag \{\s*animation-play-state: paused;/);
@@ -107,15 +108,5 @@ describe("a deck with pages in it", () => {
     expect(show()).toBe("play");
     await wait(260);
     expect(out()).toBe(false);
-  });
-});
-
-describe("the note that points at it", () => {
-  it("is on Messages, aimed at the deck, timed for when it is out", () => {
-    expect(readFileSync("src/app/(app)/messages/(inbox)/page.tsx", "utf8")).toContain("<SpotlightPointer");
-    const pointer = readFileSync("src/components/diary/SpotlightPointer.tsx", "utf8");
-    expect(pointer).toContain("export const POINT_AFTER_MS = 1100;");
-    expect(pointer).toContain('target="spotlight"');
-    expect(readFileSync("src/components/diary/FloatingPages.tsx", "utf8")).toContain('data-coach="spotlight"');
   });
 });

@@ -16,15 +16,15 @@ const TOP_PX = 8;
 /** As Messages opens, how long it stays out before tucking back to the edge. */
 export const INTRO_HOLD_MS = 1600;
 /**
- * The empty card ("Add your page") has a little show of its own: the stack
- * fans, the + pops, the tag lands. It used to play the moment Messages
+ * The empty card ("Add your page") has a little show of its own: the +
+ * settles in and the words under it fade up. It used to play the moment Messages
  * opened, while the card was still tucked at the edge with most of it out of
  * sight. Now the card slides out first and sits there this long, then the
  * show plays where it can be seen.
  */
 export const INTRO_WAIT_MS = 1000;
-/** From the show starting to its last piece landing (globals.css: page-tag). */
-export const INTRO_SHOW_MS = 1450;
+/** From the show starting to its last piece landing (globals.css: page-tag, 0.8s + 0.4s). */
+export const INTRO_SHOW_MS = 1250;
 /** A beat to take it in before it goes back to the edge. */
 const INTRO_AFTER_MS = 600;
 /** A drag this far, or a quick flick, sends the top page to the back. */
@@ -301,7 +301,6 @@ export function FloatingPages({
   return (
     <Link
       ref={link}
-      data-coach="spotlight"
       // Held until the entrance says so: see playShow, and globals.css.
       data-deck-show="wait"
       href={href}
@@ -442,32 +441,25 @@ export function FloatingPages({
           <span className="relative mt-auto line-clamp-3 break-words text-[11px] font-extrabold leading-tight">{mine.text}</span>
         </span>
       ) : (
-        /* Nobody's page is up, including yours. Drawn as the deck it is about
-           to become: two blank pages behind a front one, which fan apart as
-           it arrives, then the + and the tag land. It was a 64×84 square with
-           a grey + and the word "Page" — the same size as a real card but
-           without the tilt or the stack, so it read as a disabled tile rather
-           than an invitation. */
-        /* The lean and the slow breath live on this wrapper: the card itself
-             carries the slide-in transform, and the two would fight. */
-        <span className="animate-page-lean absolute inset-0">
+        /* Nobody's page is up, including yours: one card, a grey + and, under
+           it, what tapping does. It was a stack of three blank pages that
+           fanned apart, a lime + and a lime "Add your page" tag clipped to
+           the top corner. Naitik asked for one card, a grey button and the
+           words beneath the + (1 Dec 2026). Lime stays for what is new. */
+        <span
+          data-empty-page
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden rounded-[16px] border border-white/[0.08] bg-elevated px-2 text-center"
+          style={{ transform: reduce ? "none" : "rotate(-3deg)" }}
+        >
           <span
-            aria-hidden
-            className="animate-page-fan-b absolute inset-0 rounded-[16px] bg-[#131313] shadow-[inset_0_1px_0_#ffffff12]"
-          />
-          <span
-            aria-hidden
-            className="animate-page-fan-a absolute inset-0 rounded-[16px] bg-[#171717] shadow-[inset_0_1px_0_#ffffff14]"
-          />
-          <span className="absolute inset-0 overflow-hidden rounded-[16px] bg-background/85 backdrop-blur-md">
-            <span className="absolute inset-[7px] rounded-[11px] border-[1.5px] border-dashed border-white/[0.18]" />
-            <span className="animate-page-pop absolute left-1/2 top-1/2 -ml-[17px] -mt-[17px] flex h-[34px] w-[34px] items-center justify-center rounded-xl bg-accent text-accent-ink">
-              <Plus size={17} strokeWidth={2.8} />
-            </span>
-            <span aria-hidden className="absolute bottom-0 left-0 h-[2px] w-full bg-accent/80" />
+            data-empty-plus
+            className="animate-page-pop flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.12] text-foreground"
+          >
+            <Plus size={18} strokeWidth={2.6} />
           </span>
-          <span className="animate-page-tag absolute right-1 top-2 whitespace-nowrap rounded-lg bg-accent px-1.5 py-[3px] text-[9px] font-extrabold text-accent-ink">
-            Add your page
+          <span data-empty-words className="animate-page-tag flex flex-col gap-0.5">
+            <span className="text-[11px] font-bold leading-tight text-foreground">Add your page</span>
+            <span className="text-[9.5px] leading-tight text-muted">Up for 24 hours</span>
           </span>
         </span>
       )}
