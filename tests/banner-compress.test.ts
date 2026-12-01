@@ -114,34 +114,43 @@ describe("which paths may be compressed", () => {
   });
 });
 
-/** Storage that holds one GIF and records what is done to it. */
-function fakeStorage(opts: { missing?: boolean; refuseUpload?: boolean } = {}) {
+/**
+ * Storage that holds objects and records what is done to them. `lose` makes
+ * an upload report success while storing nothing; `truncate` stores only
+ * half of what was sent.
+ */
+function fakeStorage(opts: { missing?: boolean; refuseUpload?: boolean; lose?: boolean; truncate?: boolean } = {}) {
   const log: string[] = [];
+  const objects = new Map<string, number>(opts.missing ? [] : [[GIF_PATH, 7_000_000]]);
   const storage: BannerStorage = {
     download: async (path) => {
       log.push(`download ${path}`);
-      return opts.missing
+      const size = objects.get(path);
+      return size === undefined
         ? { data: null, error: { message: "not found" } }
-        : { data: new Blob([bytes(7_000_000)]), error: null };
+        : { data: new Blob([bytes(size)]), error: null };
     },
     upload: async (path, body, options) => {
       log.push(`upload ${path} ${body.byteLength} ${options.contentType} upsert=${options.upsert}`);
-      return { error: opts.refuseUpload ? { message: "no" } : null };
+      if (opts.refuseUpload) return { error: { message: "no" } };
+      if (!opts.lose) objects.set(path, opts.truncate ? Math.floor(body.byteLength / 2) : body.byteLength);
+      return { error: null };
     },
     remove: async (paths) => {
       log.push(`remove ${paths.join(",")}`);
+      for (const p of paths) objects.delete(p);
       return {};
     },
     getPublicUrl: (path) => ({ data: { publicUrl: `https://x/banners/${path}` } }),
   };
-  return { storage, log };
+  return { storage, log, objects };
 }
 
 const okEncode = encoder({ 75: 900_000, 60: 1, 45: 1 }).encode;
 const base = { userId: U, isPremium: true, path: GIF_PATH, readInfo: info(), encode: okEncode };
 
 describe("POST /api/banner/compress", () => {
-  it("stores the WebP beside the GIF, then removes the GIF, and answers with the new URL", async () => {
+  it("stores the WebP beside the GIF, reads it back whole, then removes the GIF, and answers with the new URL", async () => {
     const { storage, log } = fakeStorage();
     const a = await handleBannerCompress({ ...base, storage });
     expect(a).toEqual({
@@ -151,6 +160,7 @@ describe("POST /api/banner/compress", () => {
     expect(log).toEqual([
       `download ${GIF_PATH}`,
       `upload ${U}/banner-1796000000000.gif.webp 900000 image/webp upsert=false`,
+      `download ${U}/banner-1796000000000.gif.webp`,
       `remove ${GIF_PATH}`,
     ]);
   });
@@ -189,6 +199,16 @@ describe("POST /api/banner/compress", () => {
     const a = await handleBannerCompress({ ...base, storage });
     expect(a).toEqual({ status: 502, body: { error: "store_failed" } });
     expect(log.some((l) => l.startsWith("remove"))).toBe(false);
+  });
+
+  it("a WebP that cannot be read back whole is cleared away, and the GIF stays", async () => {
+    for (const fault of [{ lose: true }, { truncate: true }]) {
+      const { storage, log, objects } = fakeStorage(fault);
+      const a = await handleBannerCompress({ ...base, storage });
+      expect(a, JSON.stringify(fault)).toEqual({ status: 502, body: { error: "readback_failed" } });
+      expect([...objects.keys()], JSON.stringify(fault)).toEqual([GIF_PATH]);
+      expect(log).not.toContain(`remove ${GIF_PATH}`);
+    }
   });
 });
 
