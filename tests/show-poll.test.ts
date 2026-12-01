@@ -150,12 +150,21 @@ describe("the widgets as the reader meets them", () => {
     // voted in it — so the rule is now `revealed`, which is the same thing for
     // a viewer and the opposite for the author. See lib/show-stickers.
     expect(poll).toContain("const show = revealed(isAuthor, mine);");
-    expect(poll).toContain("{show && (");
+    // The drawing moved into PollFace when Show polls got styles, so the
+    // rule is handed to it here, and what PollFace does with it is driven
+    // per style in show-poll-styles.test.ts rather than read off the source.
+    expect(poll).toContain("revealed={show}");
   });
 
-  it("and the bars measure against the leader, from chat's own helper", () => {
-    expect(poll).toContain('import { barWidth, voteLabel } from "@/lib/chat-poll";');
-    expect(poll).toContain("width: `${barWidth(tally, i)}%`");
+  it("and the shares are of the total, since a Show poll is one vote each", () => {
+    // Changed with poll styles: the bars measured against the leader, chat's
+    // rule for polls that can be multiple choice. show_votes has one row per
+    // voter (0183), so a Show poll has a total, and the styles draw shares
+    // of it that add to 100, as the post poll does. Comments are stripped:
+    // the old name is still mentioned in one, to say why it is gone.
+    const code = poll.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(code).toContain("const percents = pollPercents(tally);");
+    expect(code).not.toContain("barWidth");
   });
 
   it("the tick is optimistic, the counts are not", () => {
