@@ -15,6 +15,14 @@ import { moveVote, pollLeaders, pollPercents, pollRevealed } from "@hypefy/core/
  * Only the animation is read as source, since jsdom does not run transitions.
  */
 
+// Mutation check, 1 Dec 2026: 17 mutants, 15 killed. The two survivors:
+// - moveVote's `from === to` early return. Removing it is an equivalent
+//   mutant (+1 and -1 on the same option cancel), so there is nothing for a
+//   test to catch; the guard only saves an array walk.
+// - `isOwn` in vote()'s own guard. UNPROVEN: on your own poll the buttons are
+//   disabled (that guarantee is tested and its mutant is killed), so the
+//   handler can't be reached from the DOM to show the inner check works.
+
 describe("post poll arithmetic", () => {
   it("percentages always add up to exactly 100", () => {
     expect(pollPercents([1, 1, 1])).toEqual([34, 33, 33]);
