@@ -36,6 +36,24 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["@phosphor-icons/react"],
   },
   images: {
+    /*
+     * Every picture is served as-is, never through /_next/image.
+     *
+     * Vercel's Image Optimization API is metered, and on the Hobby plan
+     * it stops rather than bills: once the month's quota is spent it
+     * answers 402 OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED. On 1 Dec 2026
+     * that was 62 of 63 avatars, post photos, Show photos and Shot posters
+     * measured — all present and 200 in Supabase storage, all blank in the
+     * app, because next/image never fires onLoad on a 402 and
+     * OptimizedImage leaves the tile at opacity 0 over its placeholder.
+     *
+     * The price is bytes: an avatar is now the stored 1080px file rather
+     * than a 96px resize. Shrinking at upload is the fix for that, not
+     * turning the optimiser back on. Turn it back on only on a paid plan,
+     * and tests/media-not-through-optimizer.test.ts will need to change
+     * with it.
+     */
+    unoptimized: true,
     // Allow next/image to optimise user media served from Supabase storage.
     // Any host not listed here is handled by <OptimizedImage>, which falls
     // back to a plain <img> so an unexpected URL can never break a render.
