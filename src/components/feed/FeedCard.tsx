@@ -1100,6 +1100,7 @@ function FeedCardInner({
             initialFollowing={following}
             initialRequested={requested}
             variant="mini"
+            hollow
             className="-mr-0.5 shrink-0"
           />
         )}

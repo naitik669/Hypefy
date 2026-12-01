@@ -111,7 +111,6 @@ describe("the mark on the face", () => {
     // A per-instance id would mean one copy of an identical gradient per
     // face. VerifiedStar already settled this; same fixed ids here.
     expect(deck).toContain('const HYPE_GRAD = "hypeStarGrad"');
-    expect(deck).toContain('const REHYPE_GRAD = "rehypeLoopGrad"');
     expect(deck.match(/<HypeGradientDefs \/>/g)?.length).toBe(1);
   });
 
@@ -138,23 +137,20 @@ describe("the mark on the face", () => {
     expect(rehype).not.toContain("width: box");
   });
 
-  it("the loop is drawn in the lime itself", () => {
-    // Which is what it has instead of a plate. A white loop with nothing
-    // behind it would be a white loop on whatever the video is doing.
-    expect(rehype).toContain("stroke={`url(#${REHYPE_GRAD})`}");
-    expect(rehype).not.toContain("text-white");
+  it("the loop is drawn in plain white", () => {
+    // Naitik, 1 Dec 2026: the rehype pop-up's colour simplified, to white.
+    // It was a lime-to-green gradient. Comments stripped so a sentence about
+    // the old gradient cannot satisfy or fail this.
+    const code = rehype.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(code).toMatch(/<RehypeIcon[^>]*\bstroke="white"/);
+    expect(code).not.toContain("url(#");
   });
 
-  it("and that lime turns rather than darkens", () => {
-    // Running it to --color-accent-deep made olive, which is what made the
-    // old mark look muddy. At 17px the ends must differ in hue to read as
-    // a gradient at all.
-    const defs = deck.slice(deck.indexOf("function HypeGradientDefs"), deck.indexOf("function DeckMark"));
-    expect(defs).toContain("var(--color-accent-turn)");
-    expect(defs).not.toContain("var(--color-accent-deep)");
-    const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toContain("--color-accent-lit:");
-    expect(css).toContain("--color-accent-turn:");
+  it("and the lime gradient it used is gone from the deck entirely", () => {
+    const code = deck.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(code).not.toContain("rehypeLoopGrad");
+    expect(code).not.toContain("var(--color-accent-lit)");
+    expect(code).not.toContain("var(--color-accent-turn)");
   });
 
   it("so it carries the row's one shadow, because nothing is behind it", () => {
@@ -171,9 +167,9 @@ describe("the mark on the face", () => {
     expect(deck).not.toContain("M13 18H7a2 2 0 0 1-2-2V6");
   });
 
-  it("drawn inactive, so the gradient is what colours it", () => {
-    // `active` paints the icon text-accent, which would override the
-    // gradient stroke with one flat lime.
+  it("drawn inactive, so nothing repaints the white", () => {
+    // `active` paints the icon text-accent and thickens the line, which
+    // would turn the white mark lime again.
     const code = rehype
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")

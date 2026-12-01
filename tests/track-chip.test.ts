@@ -142,32 +142,24 @@ async function renderOverlay() {
 const caseButton = () => host.querySelector("button") as HTMLButtonElement;
 const titleLink = () => host.querySelector("a") as HTMLAnchorElement;
 const stage = () => host.querySelector("[data-sound-stage]") as HTMLElement;
-const isOpen = () => stage().getAttribute("data-open") === "true";
-
 describe("the disc in its case", () => {
   it("does not stop the music when it is tapped", async () => {
-    // The whole point of the change. A tap used to pause; now the mute
-    // button is the only off switch and this one only shows the title.
+    // A tap used to pause; the mute button is the only off switch.
     await renderOverlay();
     await scrollTo(0, 0.9);
     expect(played).toHaveLength(1);
+    const link = titleLink();
+    link.addEventListener("click", (e) => e.preventDefault());
     await act(async () => caseButton().click());
     expect(paused).toBe(0);
     expect(played).toHaveLength(1);
   });
 
-  it("shows the title instead", async () => {
-    await renderOverlay();
-    expect(isOpen()).toBe(false);
-    await act(async () => caseButton().click());
-    expect(isOpen()).toBe(true);
-  });
-
-  it("and tapping it again goes to the song's page rather than doing nothing", async () => {
-    // Otherwise the second tap is a dead control sitting on top of a photo.
+  it("tapping it goes to the song's page", async () => {
+    // The name is always out now, so the case has nothing to reveal: a tap
+    // on it is a tap on the song, the same as a tap on the name.
     await renderOverlay();
     let went = 0;
-    await act(async () => caseButton().click());
     titleLink().addEventListener("click", (e) => {
       e.preventDefault();
       went++;
@@ -176,43 +168,44 @@ describe("the disc in its case", () => {
     expect(went).toBe(1);
   });
 
-  it("the song's page is reachable without seeing the title at all", async () => {
-    // The reveal is a hover-and-tap affordance. A keyboard or screen reader
-    // user never triggers it, so the link has to be in the page regardless.
-    await renderOverlay();
-    expect(isOpen()).toBe(false);
-    expect(titleLink().getAttribute("href")).toContain("/sound/");
-    expect(titleLink().textContent).toContain("a");
-  });
-
-  it("focus holds the title out, rather than snatching it back on a timer", async () => {
-    // Someone reading it with the keyboard cannot hover and read quickly.
+  it("shows the song's name before anything plays, and keeps showing it", async () => {
+    // Naitik, 1 Dec 2026: the disc must not expand or collapse. The name
+    // is there from the first frame and is still there long after the old
+    // tuck-back timer would have fired, with or without a tap.
     vi.useFakeTimers();
     try {
       await renderOverlay();
-      await act(async () => caseButton().focus());
-      expect(isOpen()).toBe(true);
+      const shown = () => {
+        const a = titleLink();
+        return (
+          a.style.pointerEvents !== "none" &&
+          [a, ...a.querySelectorAll("span")].every(
+            (el) =>
+              (el as HTMLElement).style.opacity !== "0" &&
+              !(el as HTMLElement).style.transform.includes("scaleX(0)"),
+          )
+        );
+      };
+      expect(titleLink().textContent).toContain("a");
+      expect(shown()).toBe(true);
+      titleLink().addEventListener("click", (e) => e.preventDefault());
+      await act(async () => caseButton().click());
       await act(async () => {
         vi.advanceTimersByTime(10_000);
       });
-      expect(isOpen()).toBe(true);
+      expect(shown()).toBe(true);
+      await act(async () => caseButton().blur());
+      expect(shown()).toBe(true);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("but a tap lets it tuck back on its own", async () => {
-    vi.useFakeTimers();
-    try {
-      await renderOverlay();
-      await act(async () => caseButton().click());
-      expect(isOpen()).toBe(true);
-      await act(async () => {
-        vi.advanceTimersByTime(3_000);
-      });
-      expect(isOpen()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("has nothing left that opens or closes", async () => {
+    // No toggle state at all: a disclosure attribute would tell a screen
+    // reader there is something collapsed here, and there is not.
+    await renderOverlay();
+    expect(caseButton().hasAttribute("aria-expanded")).toBe(false);
+    expect(stage().hasAttribute("data-open")).toBe(false);
   });
 });

@@ -737,7 +737,11 @@ function ShotFeedCardInner({
 
             preventDefault as well as stopPropagation: the button sits inside
             the Link that opens the Shots viewer, and without both, muting
-            navigates away from the thing you were watching. */}
+            navigates away from the thing you were watching.
+
+            Bottom right (Naitik, 1 Dec 2026), the same corner and inset as
+            a post's speaker, so sound is in one place on every card. The
+            top left already says SHOT and the deck owns the bottom left. */}
         <button
           type="button"
           aria-label={muted ? "Unmute" : "Mute"}
@@ -752,15 +756,16 @@ function ShotFeedCardInner({
             if (muted) claimAudio(shot.id);
             setMuted(!muted);
           }}
-          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-transform active:scale-90"
+          className="absolute bottom-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-transform active:scale-90"
         >
           {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
         </button>
 
         {/* Only when the browser actually refused. A permanent "tap for
-            sound" hint on a card that is already audible would be noise. */}
+            sound" hint on a card that is already audible would be noise.
+            Sits just above the speaker it is pointing at. */}
         {soundBlocked && muted && (
-          <span className="pointer-events-none absolute right-3 top-14 rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-14 right-3 z-20 rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
             Tap for sound
           </span>
         )}

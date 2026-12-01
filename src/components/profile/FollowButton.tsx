@@ -21,6 +21,7 @@ export function FollowButton({
   variant = "block",
   className = "",
   followLabel = "Follow",
+  hollow = false,
 }: {
   currentUserId?: string;
   targetUserId: string;
@@ -33,6 +34,13 @@ export function FollowButton({
   className?: string;
   /** What the button says before you follow, e.g. "Follow maya". */
   followLabel?: string;
+  /**
+   * Follow drawn in Following's colours — no fill, grey words — but ringed
+   * in white, so it is still the one that asks to be pressed. The feed card
+   * asks for this (Naitik, 1 Dec 2026): the raised chip was still the
+   * brightest thing above every post, twenty times down one scroll.
+   */
+  hollow?: boolean;
 }) {
   const supabase = createClient();
   const toast = useToast();
@@ -132,7 +140,9 @@ export function FollowButton({
          * Follow is a thing to do and Following is a state you are already
          * in, so the one that still wants pressing is the one with a fill.
          */
-        filled
+        filled && hollow
+          ? "border border-white/[0.62] bg-transparent text-muted hover:text-foreground"
+          : filled
           ? "border border-white/[0.14] bg-elevated text-foreground hover:bg-border"
           : "border border-border bg-transparent text-muted hover:text-foreground"
       } ${className}`}
