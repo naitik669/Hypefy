@@ -11,6 +11,7 @@ import { FloatingMenu, MenuItem, MenuDivider } from "@/components/ui/FloatingMen
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/ToastProvider";
 import { scheduleUndoable } from "@/lib/undoable";
+import { releaseMedia } from "@/lib/media-release-client";
 
 /**
  * Post ··· menu — anchored popover at the card's top-right (FloatingMenu
@@ -227,14 +228,24 @@ export function PostActionsSheet({
     onClose();
 
     const cancel = scheduleUndoable(async () => {
-      const { error } = await supabase.from("posts").delete().eq("id", postId);
-      if (error) {
+      // The row comes back so its files can be released, and so a delete
+      // that RLS filtered to nothing is not reported as done.
+      const { data, error } = await supabase
+        .from("posts")
+        .delete()
+        .eq("id", postId)
+        .select("image_url, image_urls, media");
+      if (error || !data?.length) {
         toast("Couldn't delete post", "error");
         // Bring it back rather than leaving a post that looks deleted and
         // is still there for everyone else.
         router.refresh();
         return;
       }
+      // Its photos and clips, which deleting the row never removed: they
+      // stayed public at their URLs. The server removes only what nothing
+      // else uses (src/lib/media-release-route.ts).
+      void releaseMedia({ row: data[0] });
       router.refresh();
     });
 

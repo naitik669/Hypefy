@@ -135,9 +135,12 @@ describe("publishing an Add yours prompt", () => {
 
   it("and if it cannot be made, nothing is posted", async () => {
     const f = client({ collabFails: true });
-    expect(await publishShow(f.c, draft)).toEqual({ ok: false, reason: "prompt" });
+    // Taken back through the server now (media-release), not a browser remove.
+    const release = vi.fn(async () => {});
+    expect(await publishShow(f.c, draft, 0, release)).toEqual({ ok: false, reason: "prompt" });
     expect(f.inserted).toHaveLength(0);
-    expect(f.bucket.remove).toHaveBeenCalled();
+    expect(release).toHaveBeenCalledWith([{ bucket: "show-media", path: expect.any(String) }]);
+    expect(f.bucket.remove).not.toHaveBeenCalled();
   });
 });
 

@@ -8,6 +8,8 @@ import { isVideoFile, uploadContentType } from "@/lib/video-mime";
 import { capturePoster } from "@/lib/video-poster";
 import { trimToStore, type Trim } from "@/lib/shot-trim";
 import { hashImageFile } from "@/lib/media-hash-client";
+import { releaseMedia } from "@/lib/media-release-client";
+import type { StoredFile } from "@hypefy/core/media-release";
 
 /**
  * Putting one Show up: the file into show-media, then the row, then who it
@@ -51,8 +53,14 @@ export async function publishShow(
   d: ShowDraft,
   /** Told apart so two Shows from one album, in the same millisecond, get two files. */
   index = 0,
+  /**
+   * Takes back what was uploaded when the Show cannot be posted. Through the
+   * server: a browser remove in show-media has silently removed nothing
+   * since 23 Oct 2026 (src/lib/media-release-route.ts says why).
+   */
+  release: (files: StoredFile[]) => Promise<unknown> = (files) => releaseMedia({ files }),
 ): Promise<ShowPublishResult> {
-  const bucket = "show-media";
+  const bucket = "show-media" as const;
   const ext = d.file.name.split(".").pop() || (isVideoFile(d.file) ? "webm" : "jpg");
   const path = `${d.userId}/${Date.now()}${index ? `-${index}` : ""}.${ext}`;
 
@@ -123,15 +131,21 @@ export async function publishShow(
   // The poster, best effort: a Show with none still plays and still draws,
   // so a failure here must not cost an upload that has already succeeded.
   let posterUrl: string | null = null;
+  let posterPath: string | null = null;
   if (poster) {
-    const posterPath = `${d.userId}/${Date.now()}${index ? `-${index}` : ""}-poster.jpg`;
+    posterPath = `${d.userId}/${Date.now()}${index ? `-${index}` : ""}-poster.jpg`;
     const { error: pErr } = await supabase.storage
       .from(bucket)
       .upload(posterPath, poster, { contentType: "image/jpeg", upsert: false });
     if (!pErr) {
       posterUrl = supabase.storage.from(bucket).getPublicUrl(posterPath).data.publicUrl;
+    } else {
+      posterPath = null;
     }
   }
+  // Everything this attempt stored, for taking back if it goes no further.
+  const uploaded = (): StoredFile[] =>
+    [path, posterPath].filter((p): p is string => !!p).map((p) => ({ bucket, path: p }));
 
   const text = d.caption.trim();
 
@@ -150,7 +164,7 @@ export async function publishShow(
     const { data: collabId, error } = await supabase.rpc("create_show_collab", { p_title: prompt });
     if (error || !collabId) {
       await undoCollabs(supabase, made);
-      await supabase.storage.from(bucket).remove([path]);
+      await release(uploaded());
       return { ok: false, reason: "prompt" };
     }
     made.push(collabId);
@@ -183,7 +197,7 @@ export async function publishShow(
 
   if (insErr || !row) {
     // The file went up first; with no Show pointing at it, it is litter.
-    await supabase.storage.from(bucket).remove([path]);
+    await release(uploaded());
     await undoCollabs(supabase, made);
     // Said out loud: a toast was all anyone saw while 0183's policy refused
     // every Show, and it named nothing.
@@ -199,7 +213,7 @@ export async function publishShow(
       .insert(d.hiddenFrom.map((id) => ({ show_id: row.id, user_id: id })));
     if (hideErr) {
       await supabase.from("shows").delete().eq("id", row.id);
-      await supabase.storage.from(bucket).remove([path]);
+      await release(uploaded());
       await undoCollabs(supabase, made);
       return { ok: false, reason: "hidden" };
     }
