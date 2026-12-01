@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GRID, GRID_WRAP } from "@/components/profile/postGrid";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 export type PostTile = {
   id: string;
@@ -32,7 +33,7 @@ export function PostTileGrid({ posts }: { posts: PostTile[] }) {
             >
               {image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <img src={postThumbUrl(image)} alt="" loading="lazy" className="h-full w-full object-cover" />
               ) : (
                 <span className="flex h-full w-full items-center p-2 text-[11px] leading-snug text-muted">
                   <span className="line-clamp-5">{words}</span>

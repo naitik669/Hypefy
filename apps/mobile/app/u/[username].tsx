@@ -30,6 +30,7 @@ import { VerifiedStar } from "@/glyphs";
 import { Gradient } from "@/onboarding/motion";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { base, palette, type, family, radius } from "@/theme";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 /**
  * Someone's profile — the first screen reached from a PERSON rather than
@@ -233,7 +234,7 @@ export default function ProfileScreen() {
           <View style={styles.cell}>
             {item.image_url ? (
               <Image
-                source={{ uri: item.image_url }}
+                source={{ uri: postThumbUrl(item.image_url) }}
                 style={styles.cellImage}
                 resizeMode="cover"
                 accessibilityLabel={`Post by ${name}`}
