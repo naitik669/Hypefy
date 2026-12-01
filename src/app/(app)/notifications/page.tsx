@@ -29,6 +29,7 @@ import {
   type NotifGroup,
 } from "@hypefy/core/notif-group";
 import { notifTarget, webHref } from "@hypefy/core/notif-target";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 export type Notif = {
   id: string;
@@ -192,7 +193,7 @@ export default function NotificationsPage() {
       commentIds.length ? supabase.from("comments").select("id, post_id, shot_id").in("id", commentIds) : Promise.resolve({ data: [] as any[] }),
     ]);
 
-    const postMap = new Map((postsRes.data ?? []).map((p: any) => [p.id, p.image_urls?.[0] ?? p.image_url ?? null]));
+    const postMap = new Map((postsRes.data ?? []).map((p: any) => [p.id, postThumbUrl(p.image_urls?.[0] ?? p.image_url ?? null)]));
     const shotMap = new Map((shotsRes.data ?? []).map((s: any) => [s.id, mediaThumb(s)]));
     const showMap = new Map((showsRes.data ?? []).map((s: any) => [s.id, mediaThumb(s)]));
     const parentMap = new Map<string, { kind: "post" | "shot"; id: string }>(

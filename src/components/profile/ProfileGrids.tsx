@@ -10,6 +10,7 @@ import { GRID, GRID_WRAP } from "@/components/profile/postGrid";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { repairPoster } from "@/lib/poster-repair";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 /**
  * A profile's Posts and Shots grids, once.
@@ -196,7 +197,7 @@ export function PostsGrid({
                     // one, eagerly. next/image resizes and lazy-loads, and
                     // falls back to a plain <img> for any host it cannot
                     // optimise, so unexpected media still renders.
-                    <OptimizedImage src={cover} alt={p.caption ?? "Post"} sizes="(max-width: 480px) 33vw, 160px" draggable={false} />
+                    <OptimizedImage src={postThumbUrl(cover)} alt={p.caption ?? "Post"} sizes="(max-width: 480px) 33vw, 160px" draggable={false} />
                   ) : (
                     <div className="flex h-full items-start bg-elevated p-2">
                       <p className="line-clamp-4 text-[10px] leading-snug text-muted">

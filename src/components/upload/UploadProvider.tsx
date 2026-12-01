@@ -12,6 +12,7 @@ import { capturePoster } from "@/lib/video-poster";
 import { trimToStore, type Trim } from "@/lib/shot-trim";
 import { uploadContentType } from "@/lib/video-mime";
 import { postImageUpload } from "@/lib/post-compose";
+import { uploadPostPhoto, thumbInCanvas } from "@/lib/post-photo-upload";
 import {
   UploadCancelled,
   isCancelled,
@@ -371,18 +372,26 @@ export function UploadProvider({
         // Named and served as what it is: a photo posted in Auto is sent
         // as picked, and may be a PNG or WebP rather than a JPEG.
         const kind = postImageUpload(pick.file);
-        const path = `${a.userId}/${Date.now()}-${i}.${kind.ext}`;
-        const { error } = await supabase.storage
-          .from("post-images")
+        const photo = await uploadPostPhoto({
+          bucket: supabase.storage.from("post-images"),
+          userId: a.userId,
+          stamp: Date.now(),
+          index: i,
           // Shrunk first. Auto mode hands over whatever the camera made, which
           // is routinely 3-6MB; fitting it inside UPLOAD_MAX_EDGE keeps the
           // whole frame and makes the usual upload about a megabyte.
-          .upload(path, await shrinkForUpload(pick.file), { contentType: kind.contentType, upsert: false });
-        if (error) throw error;
-        stored.push({ bucket: "post-images", path });
+          body: await shrinkForUpload(pick.file),
+          ext: kind.ext,
+          contentType: kind.contentType,
+          // And a small copy beside it for grids and tiles, which are most
+          // of the places a post photo is drawn. See @hypefy/core/post-thumbs.
+          makeThumb: thumbInCanvas,
+        });
+        for (const path of photo.paths) stored.push({ bucket: "post-images", path });
+        if (!photo.ok) throw photo.error;
         slots.push({
           kind: "image",
-          url: supabase.storage.from("post-images").getPublicUrl(path).data.publicUrl,
+          url: photo.url,
           alt: pick.alt,
         });
         setProgress(storedPercent(sizes, i + 1));
