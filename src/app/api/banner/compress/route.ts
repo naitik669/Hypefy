@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { ipRateLimited } from "@/lib/api-guard";
+import { handleBannerCompress } from "@/lib/banner-compress-route";
+import { encodeWebp, readGifInfo } from "@/lib/banner-compress-sharp";
+
+/**
+ * POST /api/banner/compress — body: { path } of a GIF banner the caller has
+ * just uploaded to their own folder. Re-encodes it as animated WebP under
+ * 1.5 MB, stores that beside it, removes the GIF and answers with the new
+ * URL. Any failure leaves the GIF in place, so the banner still works.
+ * Why, with measurements, in src/lib/banner-compress.ts.
+ */
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function POST(req: NextRequest) {
+  // Each call is seconds of CPU. A person sets a banner a few times an hour
+  // at most; this is a ceiling against a loop, not a quota.
+  if (ipRateLimited(req, 20, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let isPremium = false;
+  if (user) {
+    const { data } = await supabase.from("profiles").select("is_premium").eq("id", user.id).maybeSingle();
+    isPremium = !!data?.is_premium;
+  }
+
+  let path: unknown = null;
+  try {
+    path = ((await req.json()) as { path?: unknown })?.path;
+  } catch {
+    path = null;
+  }
+
+  const answer = await handleBannerCompress({
+    userId: user?.id ?? null,
+    isPremium,
+    path,
+    storage: supabase.storage.from("banners"),
+    readInfo: readGifInfo,
+    encode: encodeWebp,
+  });
+  console.info(
+    `banner-compress status=${answer.status}` +
+      ("url" in answer.body ? ` from=${answer.body.from} bytes=${answer.body.bytes} q=${answer.body.quality}` : ` error=${answer.body.error}`),
+  );
+  return NextResponse.json(answer.body, { status: answer.status });
+}
