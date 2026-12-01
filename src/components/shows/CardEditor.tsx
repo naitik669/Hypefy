@@ -142,7 +142,14 @@ export function tidyCard(layer: CardLayer): CardLayer {
     }
     case "poll": {
       const poll = layer.payload as PollPayload;
-      return { ...layer, payload: { question: poll.question.trim(), options: tidyOptions(poll.options) } };
+      return {
+        ...layer,
+        payload: {
+          question: poll.question.trim(),
+          options: tidyOptions(poll.options),
+          ...(poll.style && poll.style !== "rows" ? { style: poll.style } : {}),
+        },
+      };
     }
   }
 }
