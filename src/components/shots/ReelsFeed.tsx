@@ -69,8 +69,8 @@ import { useSaveMenus } from "@/components/saved/SaveMenus";
  * "freezes after a few interactions" rather than "slow from the start".
  *
  * Two either side keeps the next and previous swipe instant and caps
- * the page at five videos. The neighbour buffering below (`preload`)
- * is unchanged; it was never the problem — the unbounded mounting was.
+ * the page at five videos. How much of each is fetched is a separate
+ * question, answered by reelPreload in src/lib/reel-preload.ts.
  */
 const SLIDE_WINDOW = 2;
 
@@ -130,6 +130,7 @@ import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
 import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
 import { hideContent, muteUser, QUIET_COPY } from "@/lib/feed-quiet";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { reelPreload } from "@/lib/reel-preload";
 
 type ReelProfile = {
   display_name: string | null;
@@ -757,9 +758,10 @@ export function ReelsFeed({
             // lands on. On every watched Shot after it the badge would say
             // the same thing over and over, which is noise, not a signpost.
             watchedBefore={item.post.id === order.caughtUpBefore}
-            // Buffer the current reel + its immediate neighbours so swiping to
-            // the next one is instant; keep the rest at metadata only.
-            preload={Math.abs(i - activeIdx) <= 1 ? "auto" : "metadata"}
+            // Only the reel on screen loads in full and the next one gets its
+            // metadata; the rest fetch nothing. Every byte is Supabase egress
+            // and Safari re-downloads on every visit: see reel-preload.ts.
+            preload={reelPreload(i, activeIdx)}
           />
           ) : null}
         </div>
@@ -1129,8 +1131,8 @@ function ReelCard({
   const [rehypeCount, setRehypeCount] = useState(reel.repost_count ?? 0);
   const [rehypePending, setRehypePending] = useState(false);
   const [rehypePulse, setRehypePulse] = useState(0);
-  // Who rehyped this Shot, loaded for the reel on screen and its neighbours.
-  const deck = useRehypeDeck("shot", reel.id, currentUserId, rehyped, preload === "auto");
+  // Who rehyped this Shot, loaded for the reel on screen and the next one.
+  const deck = useRehypeDeck("shot", reel.id, currentUserId, rehyped, preload !== "none");
   /**
    * The three faces this Shot shows: who passed it on, then who you follow
    * that hyped it. One row rather than two — see mergeDecks.
