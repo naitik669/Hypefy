@@ -110,6 +110,30 @@ describe("a Shot in the feed", () => {
   });
 });
 
+describe("the sound control on a Shot in the feed", () => {
+  // Naitik, 1 Dec 2026: the mute sits at the bottom right of the video, the
+  // corner a post's speaker uses, rather than up beside the SHOT badge.
+  const speaker = () => (label("Unmute") ?? label("Mute")) as HTMLElement;
+  const classes = () => speaker().className.split(/\s+/);
+
+  it("is on the video", () => {
+    expect(speaker()).toBeTruthy();
+    expect(speaker().closest("a")).toBeTruthy();
+  });
+
+  it("sits in the bottom-right corner, at a post's inset", () => {
+    expect(classes()).toEqual(expect.arrayContaining(["absolute", "bottom-3", "right-3"]));
+  });
+
+  it("and not at the top any more", () => {
+    expect(classes().some((c) => /^top-/.test(c))).toBe(false);
+  });
+
+  it("above the scrim that darkens the bottom of the video", () => {
+    expect(classes()).toContain("z-20");
+  });
+});
+
 /**
  * A Shot in the home feed can be passed on, and can be lifted out of the feed
  * and watched. Both were things a post card could already do and a Shot card
