@@ -13,6 +13,7 @@ import { AvatarPreview } from "@/components/ui/AvatarPreview";
 import { saveHypefyCard } from "@/lib/card-image";
 import { cardUrl, profileUrl, type ProfileLink } from "@/lib/profile-card";
 import { ProfileCardEditor } from "@/components/profile/ProfileCardEditor";
+import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 
 export type ProfileCardData = {
   /** Owner's accent. The card portals to body, so it re-applies it itself. */
@@ -187,7 +188,8 @@ export function ProfileCard({
       frame: data.avatarDecoration ?? null,
       isPremium: data.cosmetics?.is_premium ?? false,
       // The front half: the person, rather than their record.
-      avatarUrl: data.avatarUrl ?? null,
+      // The full crop: the saved card draws the photo about 1100px across.
+      avatarUrl: avatarFullUrl(data.avatarUrl),
       hue: data.hue,
       bio: data.bio,
       cosmetics: data.cosmetics ?? null,
@@ -287,7 +289,9 @@ export function ProfileCard({
 
       {photoOpen && data.avatarUrl && (
         <AvatarPreview
-          src={data.avatarUrl}
+          // The full crop, not the small copy avatar_url points at: this is
+          // the one place a face is shown bigger than the app's avatars.
+          src={avatarFullUrl(data.avatarUrl)}
           name={data.name}
           handle={data.username}
           onClose={() => setPhotoOpen(false)}
