@@ -62,12 +62,22 @@ describe("publishShow", () => {
     expect(f.calls[0]).toMatch(/^upload u1\/\d+-3\.jpg$/);
   });
 
+  // Taken back through the server now (media-release), not by a browser
+  // remove, which has silently removed nothing in show-media since 23 Oct.
+  const released = () => {
+    const files: { bucket: string; path: string }[][] = [];
+    return { files, release: async (f: { bucket: string; path: string }[]) => void files.push(f) };
+  };
+
   it("a refused row takes its upload back down", async () => {
     const f = fakeClient({ insert: { code: "42501" } });
+    const r0 = released();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const r = await publishShow(f.client, draft);
+    const r = await publishShow(f.client, draft, 0, r0.release);
     expect(r).toEqual({ ok: false, reason: "insert" });
-    expect(f.removed).toHaveLength(1);
+    expect(r0.files).toHaveLength(1);
+    expect(r0.files[0]).toEqual([{ bucket: "show-media", path: expect.stringMatching(/^u1\/\d+\.jpg$/) }]);
+    expect(f.removed).toHaveLength(0);
   });
 
   it("a failed upload writes nothing", async () => {
@@ -79,10 +89,11 @@ describe("publishShow", () => {
 
   it("if who it is hidden from cannot be written, the Show comes back down with its file", async () => {
     const f = fakeClient({ hide: { message: "nope" } });
-    const r = await publishShow(f.client, { ...draft, hiddenFrom: ["u2"] });
+    const r0 = released();
+    const r = await publishShow(f.client, { ...draft, hiddenFrom: ["u2"] }, 0, r0.release);
     expect(r).toEqual({ ok: false, reason: "hidden" });
     expect(f.calls).toContain("delete shows");
-    expect(f.removed).toHaveLength(1);
+    expect(r0.files).toHaveLength(1);
   });
 
   it("says what went wrong in words", () => {

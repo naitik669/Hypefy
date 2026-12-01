@@ -36,6 +36,7 @@ import { RichPostText } from "@/components/ui/RichPostText";
 import { ExpandableText } from "@/components/ui/ExpandableText";
 import { timeAgoShort } from "@/lib/time";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { releaseMedia } from "@/lib/media-release-client";
 
 /** Comments per round trip. Was unbounded. */
 const PAGE = 100;
@@ -384,7 +385,12 @@ export function CommentsSheet({
         if (error || data !== true) {
           showToast(error?.message ?? "Couldn't delete that comment.");
           setItems(restore);
+          return;
         }
+        // Its photo, if it had one: the row is kept (soft delete), the
+        // picture never was meant to be. The server checks the comment is
+        // deleted and the caller may have deleted it.
+        void releaseMedia({ commentId: id });
       });
 
       showToast("Comment deleted", "plain", {
