@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Music, MoreHorizontal } from "lucide-react";
+import { Music } from "lucide-react";
 import { useIsPlaying, type Track } from "@/lib/music";
 import { soundHref } from "@/components/music/SoundPill";
 
@@ -35,8 +35,32 @@ import { soundHref } from "@/components/music/SoundPill";
  * Without it the disc stays a plain link, which is what any other surface
  * wants.
  */
-/** How far the options tab shows below the sleeve, in px. */
-export const TAB_DROP = 12;
+/**
+ * The Shot disc's sleeve, with a notch bitten out of its bottom edge: the
+ * folder-tab look that says this disc is also the Shot's options button.
+ * Naitik's pick of the designs (H5, 2 Dec 2026): a black squircle sleeve,
+ * the disc at full size inside it, and the notch cutting into the disc's
+ * foot, with three dots sitting in it. It replaced a tab hung under the
+ * sleeve (D2), which he judged "looks so bad".
+ *
+ * Drawn on a 44-unit square and scaled, so `size` still means what it says.
+ * `edge` pulls the outline in by half a unit, for the stroke drawn over it.
+ */
+export function notchPath(size: number, edge = 0): string {
+  const k = size / 44;
+  const e = edge;
+  const n = (v: number) => +(v * k).toFixed(2);
+  return [
+    `M${n(11)} ${n(e)} H${n(33)} Q${n(44 - e)} ${n(e)} ${n(44 - e)} ${n(11)}`,
+    `V${n(33)} Q${n(44 - e)} ${n(44 - e)} ${n(33)} ${n(44 - e)}`,
+    `Q${n(32 + e)} ${n(44 - e)} ${n(32 + e)} ${n(43)} V${n(38)} Q${n(32 + e)} ${n(34 - e)} ${n(28)} ${n(34 - e)}`,
+    `H${n(16)} Q${n(12 - e)} ${n(34 - e)} ${n(12 - e)} ${n(38)} V${n(43)} Q${n(12 - e)} ${n(44 - e)} ${n(11)} ${n(44 - e)}`,
+    `Q${n(e)} ${n(44 - e)} ${n(e)} ${n(33)} V${n(11)} Q${n(e)} ${n(e)} ${n(11)} ${n(e)} Z`,
+  ].join(" ");
+}
+
+/** Where the three dots sit in the notch, on the 44-unit square. */
+export const NOTCH_DOTS = [17.5, 22, 26.5] as const;
 
 export function SoundBox({
   track,
@@ -155,28 +179,33 @@ export function SoundBox({
           e.stopPropagation();
           onActivate();
         }}
-        // The sleeve is no longer the whole button: the tab under it is
-        // part of what you press, so the button is the sleeve plus the tab.
-        className="relative block shrink-0 transition-transform active:scale-90"
-        style={{ width: size, height: size + TAB_DROP }}
+        // A clip-path cuts off a box-shadow and a border along with
+        // everything else, so the shadow is a filter on the button and the
+        // edge is a stroke drawn over the cut shape.
+        className="relative block shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)] transition-transform active:scale-90"
+        style={{ width: size, height: size }}
       >
-        {/* The tab. It sits behind the sleeve, tucked under its bottom
-            edge, with only its foot showing, and on it the three dots that
-            say this disc is also the Shot's options button. Naitik's pick
-            of the designs (D2, 2 Dec 2026), without the animation: it is
-            always out. Web only: the phone app is on hold since 26 Nov 2026
-            and has no Shot rail disc to match yet. */}
+        {/* The sleeve, notched. The disc is inside it at full size, so the
+            notch bites the disc's foot as well as the sleeve's. */}
         <span
-          aria-hidden
-          data-sound-tab
-          className="absolute flex items-end justify-center rounded-b-[9px] border border-t-0 border-white/20 bg-black/80 pb-1"
-          style={{ left: Math.round(size * 0.18), right: Math.round(size * 0.18), top: size - 10, height: TAB_DROP + 10 }}
+          data-sound-notch
+          className="absolute inset-0 block bg-black"
+          style={{ clipPath: `path('${notchPath(size)}')` }}
         >
-          <MoreHorizontal size={16} strokeWidth={3} className="text-white" />
-        </span>
-        <span className={`${sleeveBody} absolute left-0 top-0`} style={box}>
           {front}
         </span>
+        <svg
+          aria-hidden
+          width={size}
+          height={size}
+          viewBox="0 0 44 44"
+          className="pointer-events-none absolute inset-0 overflow-visible"
+        >
+          <path d={notchPath(44, 0.5)} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+          {NOTCH_DOTS.map((cx) => (
+            <circle key={cx} data-notch-dot cx={cx} cy={39.5} r={1.5} fill="#fff" />
+          ))}
+        </svg>
       </button>
     );
   }
