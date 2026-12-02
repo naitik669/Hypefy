@@ -13,6 +13,8 @@ import { EmptyScene, ctaClass } from "@/components/empty/EmptyScene";
 import { HelloArt } from "@/components/empty/scenes";
 import { Avatar } from "@/components/ui/Avatar";
 import { FollowButton } from "@/components/profile/FollowButton";
+import { followRowActors, lookupFollowStates, mergeFollowStates, type FollowStates } from "@/lib/activity-follow";
+import type { FollowState } from "@/lib/follow";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/ToastProvider";
 import { scheduleUndoable } from "@/lib/undoable";
@@ -167,9 +169,10 @@ export default function NotificationsPage() {
   const [tuneOpen, setTuneOpen] = useState(false);
   /** Answered the Spotlight question on this visit: keeps the card, with Undo. */
   const [answered, setAnswered] = useState<"yes" | "no" | null>(null);
-  /** Actors I already follow — decides whether a follow row offers "Follow
-   *  back" or just says who followed me. */
-  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  /** Where I stand with each follow row's actor, as looked up NOW. Missing
+   *  means not known yet, and the row draws no button rather than a guess —
+   *  a "Follow" to somebody I already follow reads as an unfollow. */
+  const [followStates, setFollowStates] = useState<FollowStates>({});
   const sentinelRef = useRef<HTMLDivElement>(null);
   const PAGE = 50;
 
@@ -225,25 +228,18 @@ export default function NotificationsPage() {
     });
   }
 
-  /** One query for the whole page rather than one per row. */
+  /**
+   * One lookup per batch of rows rather than one per row — and for every
+   * batch: the first page, older pages, and realtime arrivals. Only the
+   * first page used to be looked up, so every older follow row said Follow.
+   */
   const loadFollowState = useCallback(async (list: Notif[], myId: string) => {
-    const ids = [...new Set(
-      list.filter((n) => n.type === "follow" || n.type === "follow_accepted")
-          .map((n) => n.actor_id)
-          .filter(Boolean) as string[],
-    )];
+    const ids = followRowActors(list);
     if (ids.length === 0) return;
-    const { data } = await supabase
-      .from("follows")
-      .select("following_id")
-      .eq("follower_id", myId)
-      .in("following_id", ids);
-    setFollowingIds((prev) => {
-      const next = new Set(prev);
-      (data ?? []).forEach((f) => next.add(f.following_id));
-      return next;
-    });
+    const found = await lookupFollowStates(supabase, myId, ids);
+    setFollowStates((prev) => mergeFollowStates(prev, found));
   }, [supabase]);
+
 
   // `silent` skips the skeleton — used by pull-to-refresh so the list just
   // swaps in place instead of flashing empty.
@@ -321,6 +317,7 @@ export default function NotificationsPage() {
             }
             const [withThumb] = await withThumbs([{ ...n, actor } as Notif]);
             setNotifs((prev) => [withThumb, ...prev]);
+            void loadFollowState([withThumb], user.id);
           },
         )
         .subscribe();
@@ -356,6 +353,7 @@ export default function NotificationsPage() {
       setNotifs((prev) => [...prev, ...withT]);
       setHasMore(mapped.length === PAGE);
       setLoadingMore(false);
+      void loadFollowState(withT, user.id);
     }, { threshold: 0.1 });
     obs.observe(el);
     return () => obs.disconnect();
@@ -557,7 +555,7 @@ export default function NotificationsPage() {
                     group={g}
                     index={i}
                     surface
-                    following={!!g.actorId && followingIds.has(g.actorId)}
+                    followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
                   />
@@ -585,7 +583,7 @@ export default function NotificationsPage() {
                     key={g.key}
                     group={g}
                     index={needs.length + i}
-                    following={!!g.actorId && followingIds.has(g.actorId)}
+                    followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onMute={g.actorId && g.actors.length === 1 && !MUTE_EXEMPT.has(g.type) ? () => muteActor(g) : undefined}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
@@ -644,7 +642,7 @@ export function settleTo(x: number, reveal: number, commitAt: number): "clear" |
 function NotifRow({
   group: g,
   index = 0,
-  following = false,
+  followState,
   surface = false,
   onClear,
   onMute,
@@ -652,7 +650,8 @@ function NotifRow({
 }: {
   group: Group;
   index?: number;
-  following?: boolean;
+  /** Where I stand with this row's actor now; undefined while unknown. */
+  followState?: FollowState;
   /** Sits on a card rather than on the page. */
   surface?: boolean;
   onClear: () => void;
@@ -834,9 +833,14 @@ function NotifRow({
         </p>
         {/* Follow back, without leaving the list. Only where there is nothing
             else to open — a thumbnail means the row already has a destination. */}
-        {isFollowType && g.actorId && !g.thumb && (
+        {isFollowType && g.actorId && !g.thumb && followState && (
           <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-            <FollowButton targetUserId={g.actorId} initialFollowing={following} variant="inline" />
+            <FollowButton
+              targetUserId={g.actorId}
+              initialFollowing={followState === "following"}
+              initialRequested={followState === "requested"}
+              variant="inline"
+            />
           </span>
         )}
         {g.thumb && (
