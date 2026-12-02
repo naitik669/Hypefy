@@ -24,11 +24,11 @@ describe("the arrow is always there to undo the collapse", () => {
     expect(inbox).toContain('{level === "normal" && (\n          <PagesTrigger');
   });
 
-  it("and the count is what can be absent, not the button", () => {
-    // PagesTrigger already draws without a badge at zero, which is why the
-    // gate was never needed for the look of it.
-    expect(strip).toContain("{count > 0 && (");
+  it("and with no updates it still has something to show", () => {
+    // The badge is gone; with nobody posting the chip carries your own
+    // face, so it is never an empty pill (driven in pages-strip.test.ts).
     expect(strip).toContain("export function PagesTrigger({");
+    expect(strip).toContain('return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];');
   });
 
   it("the arrow and the strip agree about where they belong", () => {
