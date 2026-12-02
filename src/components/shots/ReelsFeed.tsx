@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Share2, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
+import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Send, UserMinus, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { setArchived, setCommentsOff } from "@/lib/post-controls";
@@ -126,7 +126,8 @@ import { BLANK_POSTER } from "@/lib/blank-poster";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { claimPreview, originalTrackFor, parseTrack } from "@/lib/music";
 import { ShotSound } from "@/components/music/ShotSound";
-import { ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
+import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
+import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
 import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
 import { hideContent, muteUser, QUIET_COPY } from "@/lib/feed-quiet";
@@ -1161,8 +1162,13 @@ function ReelCard({
   // Owner controls
   const isOwner = !!currentUserId && currentUserId === reel.user_id;
   const cardRouter = useRouter();
-  const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
-  const [viewerMenuOpen, setViewerMenuOpen] = useState(false);
+  /** Counts turns of the sound card to its second page. An owner's comment
+   *  setting is asked for on each, so it is never shown stale. */
+  const [moreTurns, setMoreTurns] = useState(0);
+  /** The sound's bookmark in that card: see soundSaveState. */
+  const [soundSaved, setSoundSaved] = useState<boolean | undefined>(undefined);
+  const [soundSavePending, setSoundSavePending] = useState(false);
+  const [reportAccountOpen, setReportAccountOpen] = useState(false);
   /** The sound's card: what the disc at the foot of the rail opens. */
   const [soundMenuOpen, setSoundMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -1176,6 +1182,13 @@ function ReelCard({
    * origin, a WebView that has not granted it — that the failure has to say
    * so rather than look like nothing happened.
    */
+  /** A row on the sound card's second page that leaves the card: it goes
+   *  first, so whatever opens next is not behind it. */
+  const closeThen = (fn: () => void) => () => {
+    setSoundMenuOpen(false);
+    fn();
+  };
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/shots/${reel.id}`);
@@ -1484,7 +1497,7 @@ function ReelCard({
     // Deferred, not reversed. A Shot is a hard-deleted row plus two objects
     // in storage; once either is gone there is nothing to restore, so the
     // only honest undo is one that stops it happening.
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
     setDeleted(true);
 
     const cancel = scheduleUndoable(async () => {
@@ -1530,7 +1543,7 @@ function ReelCard({
   // Whether this Shot is taking comments. Asked for only by its author, when
   // they open their own menu.
   useEffect(() => {
-    if (!ownerMenuOpen || !isOwner) return;
+    if (!moreTurns || !isOwner) return;
     let alive = true;
     void supabase
       .from("shots")
@@ -1543,7 +1556,20 @@ function ReelCard({
     return () => {
       alive = false;
     };
-  }, [ownerMenuOpen, isOwner, reel.id, supabase]);
+  }, [moreTurns, isOwner, reel.id, supabase]);
+
+  // Whether the sound may be kept, and whether it is: asked each time the
+  // card opens, so a save made on the sound's own page shows here.
+  useEffect(() => {
+    if (!soundMenuOpen || !currentUserId) return;
+    let alive = true;
+    void soundSaveState(supabase, currentUserId, sound).then((state) => {
+      if (alive) setSoundSaved(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [soundMenuOpen, currentUserId, sound, supabase]);
 
   async function saveCaption() {
     if (editCaption === null) return;
@@ -1568,7 +1594,7 @@ function ReelCard({
       showToast(problem);
       return;
     }
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
     // Off every feed at once, this one included.
     setDeleted(true);
     showToast("Moved to your archive");
@@ -1584,8 +1610,8 @@ function ReelCard({
       showToast(problem);
       return;
     }
+    // The card stays open: this is a switch, and it has just moved.
     setShotCommentsOff(next);
-    setOwnerMenuOpen(false);
     showToast(next ? "Comments are off for this Shot" : "Comments are back on");
   }
 
@@ -1605,7 +1631,26 @@ function ReelCard({
     } else {
       setInShowcase(next);
     }
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
+  }
+
+  /** The sound's bookmark in the card. Kept the way the sound page keeps it. */
+  async function toggleSoundSave() {
+    if (!currentUserId || soundSaved === undefined || soundSavePending) return;
+    const was = soundSaved;
+    setSoundSavePending(true);
+    setSoundSaved(!was);
+    haptics.select();
+    const ok = was
+      ? await unsaveSound(supabase, currentUserId, sound.id)
+      : await saveSound(supabase, currentUserId, sound);
+    setSoundSavePending(false);
+    if (!ok) {
+      setSoundSaved(was);
+      showToast("Couldn't update that. Try again.");
+      return;
+    }
+    showToast(was ? "Removed from your Library" : "Sound saved to your Library");
   }
 
   function togglePlay() {
@@ -2108,145 +2153,87 @@ function ReelCard({
         </div>
       )}
 
-      {/* What the disc opens: the sound, and the actions that need no
-          confirming. Its ⋯ hands over to the sheets below. */}
+      {/* What the disc opens: the sound and the one-tap actions, and on its
+          second page everything else, named. */}
       <ShotSoundMenu
         track={sound}
         open={soundMenuOpen}
         onClose={() => setSoundMenuOpen(false)}
         isOwner={isOwner}
         who={handle ? `@${handle}` : name}
+        saved={currentUserId ? soundSaved : undefined}
+        onToggleSave={() => void toggleSoundSave()}
         onCopyLink={() => void copyLink()}
         onNotInterested={() => void notInterested()}
         onMute={() => void muteAuthor()}
         onReport={() => setReportOpen(true)}
-        onMore={() => (isOwner ? setOwnerMenuOpen(true) : setViewerMenuOpen(true))}
+        onMore={() => setMoreTurns((n) => n + 1)}
+        more={
+          isOwner ? (
+            <>
+              <MoreGroup title="Share">
+                <MoreRow icon={Send} label="Send in a chat" onClick={closeThen(() => setShareOpen(true))} />
+                <MoreRow icon={Link2} label="Copy link" onClick={closeThen(() => void copyLink())} />
+              </MoreGroup>
+              <MoreGroup title="Your Shot">
+                <MoreRow icon={Pencil} label="Edit caption" onClick={closeThen(() => setEditCaption(caption ?? ""))} />
+                <MoreRow
+                  icon={inShowcase ? BookmarkCheck : Bookmark}
+                  label={inShowcase ? "Remove from Showcase" : "Add to Showcase"}
+                  hint="Profile highlights"
+                  busy={ownerAction === "showcase"}
+                  disabled={ownerAction !== null}
+                  onClick={() => void toggleShotShowcase()}
+                />
+                <MoreSwitch
+                  icon={shotCommentsOff ? MessageCircleOff : MessageCircle}
+                  label="Comments"
+                  checked={!shotCommentsOff}
+                  disabled={ownerAction !== null}
+                  onChange={() => void toggleShotComments()}
+                />
+                <MoreRow
+                  icon={Archive}
+                  label="Archive"
+                  hint="Kept for you"
+                  busy={ownerAction === "archive"}
+                  disabled={ownerAction !== null}
+                  onClick={() => void archiveShot()}
+                />
+              </MoreGroup>
+              <MoreGroup danger>
+                <MoreRow
+                  icon={Trash2}
+                  label="Delete Shot"
+                  hint="5 seconds to undo"
+                  danger
+                  disabled={ownerAction !== null}
+                  onClick={deleteShot}
+                />
+              </MoreGroup>
+            </>
+          ) : (
+            <>
+              <MoreGroup title="This Shot">
+                <MoreRow icon={EyeOff} label="Not interested" onClick={closeThen(() => void notInterested())} />
+                <MoreRow icon={Send} label="Send in a chat" onClick={closeThen(() => setShareOpen(true))} />
+                <MoreRow icon={Link2} label="Copy link" onClick={closeThen(() => void copyLink())} />
+                <MoreRow icon={Flag} label="Report Shot" danger onClick={closeThen(() => setReportOpen(true))} />
+              </MoreGroup>
+              <MoreGroup
+                title={handle ? `@${handle}` : name}
+                face={
+                  <Avatar name={name} hue={hue} size={18} src={reel.profiles?.avatar_url ?? undefined} />
+                }
+              >
+                <MoreRow icon={UserMinus} label="Mute" hint="They won't know" onClick={closeThen(() => void muteAuthor())} />
+                <MoreRow icon={Flag} label="Report account" onClick={closeThen(() => setReportAccountOpen(true))} />
+                <MoreRow icon={Ban} label="Block" danger onClick={closeThen(() => setConfirmBlock(true))} />
+              </MoreGroup>
+            </>
+          )
+        }
       />
-
-      {/* Viewer actions — report the Shot, or block its author. */}
-      {viewerMenuOpen && (
-        <>
-          <div
-            className="absolute inset-0 z-30"
-            onClick={() => setViewerMenuOpen(false)}
-          />
-          <div className="absolute inset-x-4 bottom-8 z-40 overflow-hidden rounded-2xl bg-elevated/95 ring-1 ring-border backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void copyLink();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Link2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Copy link</p>
-                <p className="text-xs text-muted">Send it anywhere</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setShareOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Share2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Share to…</p>
-                <p className="text-xs text-muted">Send it in a chat</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void notInterested();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <EyeOff size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Not interested</p>
-                <p className="text-xs text-muted">Take this Shot out of your feed</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void muteAuthor();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <VolumeX size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Mute {handle ? `@${handle}` : name}</p>
-                <p className="text-xs text-muted">Stop seeing their posts, Shots and Shows. They won&rsquo;t be told</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setReportOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Flag size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Report Shot</p>
-                <p className="text-xs text-muted">
-                  Tell us what&rsquo;s wrong with this
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setConfirmBlock(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left text-danger transition-colors hover:bg-danger/10"
-            >
-              <Ban size={20} />
-              <div>
-                <p className="text-sm font-semibold">
-                  Block {handle ? `@${handle}` : name}
-                </p>
-                <p className="text-xs opacity-70">
-                  You stop seeing each other
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => setViewerMenuOpen(false)}
-              className="flex w-full items-center justify-center px-5 py-4 text-sm font-semibold text-muted transition-colors hover:bg-white/5"
-            >
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
 
       <ConfirmDialog
         open={confirmBlock}
@@ -2264,6 +2251,17 @@ function ReelCard({
           onClose={() => setReportOpen(false)}
           targetType="shot"
           targetId={reel.id}
+          currentUserId={currentUserId}
+          onReported={() => showToast("Thanks — we'll take a look.")}
+        />
+      )}
+
+      {currentUserId && reportAccountOpen && (
+        <ReportSheet
+          open
+          onClose={() => setReportAccountOpen(false)}
+          targetType="profile"
+          targetId={reel.user_id}
           currentUserId={currentUserId}
           onReported={() => showToast("Thanks — we'll take a look.")}
         />
@@ -2297,168 +2295,6 @@ function ReelCard({
             </button>
           </form>
         </BottomSheet>
-      )}
-
-      {/* Owner actions menu — same pattern as ShowViewer */}
-      {ownerMenuOpen && (
-        <>
-          <div
-            className="absolute inset-0 z-30"
-            onClick={() => setOwnerMenuOpen(false)}
-          />
-          <div className="absolute inset-x-4 bottom-8 z-40 overflow-hidden rounded-2xl bg-elevated/95 ring-1 ring-border backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                void copyLink();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Link2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Copy link</p>
-                <p className="text-xs text-muted">Send it anywhere</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                setShareOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Share2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Share to…</p>
-                <p className="text-xs text-muted">Send it in a chat</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={toggleShotShowcase}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "showcase" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : inShowcase ? (
-                <BookmarkCheck size={20} className="text-accent" />
-              ) : (
-                <Bookmark size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">
-                  {inShowcase ? "Remove from Showcase" : "Add to Showcase"}
-                </p>
-                <p className="text-xs text-muted">
-                  {inShowcase
-                    ? "Remove from your profile highlights"
-                    : "Pin to your profile highlights"}
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                setEditCaption(caption ?? "");
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Pencil size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Edit caption</p>
-                <p className="text-xs text-muted">Change the words under it</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={() => void toggleShotComments()}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "comments" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : shotCommentsOff ? (
-                <MessageCircleOff size={20} className="text-foreground" />
-              ) : (
-                <MessageCircle size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">
-                  {shotCommentsOff ? "Turn comments on" : "Turn comments off"}
-                </p>
-                <p className="text-xs text-muted">
-                  {shotCommentsOff ? "Let people reply again" : "What is already here stays"}
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={() => void archiveShot()}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "archive" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : (
-                <Archive size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">Archive</p>
-                <p className="text-xs text-muted">Off everything, kept for you</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={deleteShot}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
-            >
-              {ownerAction === "delete" ? (
-                <Loader2 size={20} className="animate-spin" />
-              ) : (
-                <Trash2 size={20} />
-              )}
-              <div>
-                <p className="text-sm font-semibold">Delete Shot</p>
-                <p className="text-xs opacity-70">
-                  You get 5 seconds to undo
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => setOwnerMenuOpen(false)}
-              className="flex w-full items-center justify-center px-5 py-4 text-sm font-semibold text-muted transition-colors hover:bg-white/5"
-            >
-              Cancel
-            </button>
-          </div>
-        </>
       )}
 
       {/* Sheets */}
