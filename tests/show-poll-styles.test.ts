@@ -185,3 +185,122 @@ describe("picking a style while writing the poll", () => {
     act(() => root.unmount());
   });
 });
+
+/**
+ * The card the poll is written on takes the shape of the style picked.
+ *
+ * It used to be the same plain lines in every style, so picking Split moved
+ * the highlight under the icons and changed nothing on the card: the creator
+ * could not see what viewers would get until after Done. The markers below
+ * are read off the viewer's own drawing (PollFace), so the editor is held to
+ * whatever the viewer draws rather than to a second description of it.
+ */
+describe("the card being written looks like the style picked", () => {
+  const look = lookFor("poll", 0);
+  const base = { question: "Goa or Manali?", options: ["Goa", "Manali"] };
+  const MARKERS = ["repeating-linear-gradient", ">OR<", "repeat(2, 1fr)", ">A<"];
+
+  function mount(style: PollStyle, payload: Partial<typeof base> = {}) {
+    Element.prototype.scrollTo ??= function () {};
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const seen: unknown[] = [];
+    const root = createRoot(host);
+    const layer = {
+      id: "p", type: "poll", x: 0.5, y: 0.5, scale: 1, rotation: 0, look: 0,
+      payload: { ...base, ...payload, style },
+    } as CardLayer;
+    act(() => {
+      root.render(createElement(CardEditor, { layer, onChange: (p: unknown) => seen.push(p), onDone: () => {} }));
+    });
+    /** The editor without the row of style icons and the name under it, which differ by design. */
+    const card = () => {
+      const copy = host.cloneNode(true) as HTMLElement;
+      const row = copy.querySelector('[role="radiogroup"]');
+      expect(row).not.toBeNull();
+      row!.parentElement!.parentElement!.remove();
+      return copy.innerHTML;
+    };
+    const done = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { host, seen, card, done };
+  }
+
+  const viewer = (style: PollStyle) =>
+    renderToStaticMarkup(
+      createElement(PollFace, {
+        poll: { ...base, style },
+        look,
+        tally: [0, 0],
+        mine: null,
+        revealed: false,
+        disabled: true,
+        footer: "Poll",
+      }),
+    );
+
+  it("each style's marks are on the card exactly when the viewer draws them", () => {
+    for (const style of POLL_STYLES) {
+      const drawn = viewer(style);
+      const { card, done } = mount(style);
+      const written = card();
+      for (const mark of MARKERS) {
+        expect(written.includes(mark), `${style}: ${mark}`).toBe(drawn.includes(mark));
+      }
+      done();
+    }
+  });
+
+  it("the four styles give four different cards to write on", () => {
+    const cards = POLL_STYLES.map((s) => {
+      const { card, done } = mount(s);
+      const out = card();
+      done();
+      return out;
+    });
+    expect(new Set(cards).size).toBe(POLL_STYLES.length);
+  });
+
+  it("every line can still be typed into, in every style, and the style stays", () => {
+    const type = (el: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    for (const style of POLL_STYLES) {
+      const { host, seen, done } = mount(style);
+      const question = host.querySelector<HTMLInputElement>('input[placeholder="Ask a question"]')!;
+      const second = host.querySelector<HTMLInputElement>('input[placeholder="Option 2"]')!;
+      expect(question, style).not.toBeNull();
+      expect(second, style).not.toBeNull();
+      act(() => type(second, "Shimla"));
+      expect(seen.at(-1), style).toEqual({ question: "Goa or Manali?", options: ["Goa", "Shimla"], style });
+      act(() => type(question, "Where to?"));
+      expect(seen.at(-1), style).toEqual({ question: "Where to?", options: ["Goa", "Manali"], style });
+      // A field inside a button is invalid and swallows taps on some phones.
+      expect(host.querySelector("button input"), style).toBeNull();
+      done();
+    }
+  });
+
+  it("options can be added and taken away in every style", () => {
+    for (const style of POLL_STYLES) {
+      const two = mount(style);
+      const add = [...two.host.querySelectorAll("button")].find((b) => b.textContent?.includes("Add option"));
+      expect(add, style).toBeTruthy();
+      act(() => add!.click());
+      expect(two.seen.at(-1), style).toEqual({ ...base, options: ["Goa", "Manali", ""], style });
+      // Two is the least a poll can have, so neither can go yet.
+      expect(two.host.querySelector('[aria-label^="Remove option"]'), style).toBeNull();
+      two.done();
+
+      const three = mount(style, { options: ["Goa", "Manali", "Shimla"] });
+      const remove = three.host.querySelector<HTMLButtonElement>('[aria-label="Remove option 2"]');
+      expect(remove, style).not.toBeNull();
+      act(() => remove!.click());
+      expect(three.seen.at(-1), style).toEqual({ ...base, options: ["Goa", "Shimla"], style });
+      three.done();
+    }
+  });
+});
