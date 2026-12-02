@@ -25,9 +25,16 @@ export const THOUGHT_SHELL = "bg-elevated text-foreground/90";
 export function ThoughtDots({
   where = "row",
   faint = false,
+  side = "left",
 }: {
   where?: "row" | "stage";
   faint?: boolean;
+  /**
+   * Which edge of the face the row's dots fall down. The strip starts its
+   * faces on the page gutter so they line up with the chats below, which
+   * leaves the bubble overhanging to the right — so that is where they go.
+   */
+  side?: "left" | "right";
 }) {
   const fill = faint ? "bg-surface" : "bg-elevated";
   if (where === "stage") {
@@ -44,8 +51,8 @@ export function ThoughtDots({
   }
   return (
     <span aria-hidden>
-      <span className={`absolute -left-[7px] top-[8px] h-[10px] w-[10px] rounded-full ${fill}`} />
-      <span className={`absolute -left-[1px] top-[17px] h-[6px] w-[6px] rounded-full ${fill}`} />
+      <span className={`absolute ${side === "right" ? "-right-[7px]" : "-left-[7px]"} top-[8px] h-[10px] w-[10px] rounded-full ${fill}`} />
+      <span className={`absolute ${side === "right" ? "-right-[1px]" : "-left-[1px]"} top-[17px] h-[6px] w-[6px] rounded-full ${fill}`} />
     </span>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Music } from "lucide-react";
+import { Music, MoreHorizontal } from "lucide-react";
 import { useIsPlaying, type Track } from "@/lib/music";
 import { soundHref } from "@/components/music/SoundPill";
 
@@ -41,6 +41,7 @@ export function SoundBox({
   spinning,
   onActivate,
   expanded,
+  face = "disc",
 }: {
   track: Track;
   size?: number;
@@ -50,6 +51,12 @@ export function SoundBox({
   onActivate?: () => void;
   /** Whether what `onActivate` opens is open. */
   expanded?: boolean;
+  /**
+   * Which side is up. "dots" turns the disc over to show three dots: the
+   * sign that pressing it opens the Shot's options. Only meaningful with
+   * `onActivate`; see src/lib/options-flip.ts for when it turns.
+   */
+  face?: "disc" | "dots";
 }) {
   const songPlaying = useIsPlaying(track.id);
   const roll = spinning ?? songPlaying;
@@ -62,7 +69,7 @@ export function SoundBox({
 
   const name = `Sound: ${track.title}${track.artist ? ` by ${track.artist}` : ""}`;
 
-  const face = (
+  const front = (
     <>
       {/* The disc. Everything inside it is round; the sleeve behind is not. */}
       <span className="absolute overflow-hidden rounded-full" style={{ inset }}>
@@ -133,6 +140,37 @@ export function SoundBox({
     </>
   );
 
+  const dots = face === "dots" && !!onActivate;
+  /**
+   * The disc on one side and three dots on the other, turned about the
+   * vertical axis inside the sleeve, which stays put: the button does not
+   * move, what is printed on it does. Transform and opacity only, for the
+   * same Android WebView reason as the name's roll in ShotSound.
+   */
+  const content = onActivate ? (
+    <span className="absolute inset-0 block" style={{ perspective: size * 4 }}>
+      <span
+        data-sound-flip={dots ? "dots" : "disc"}
+        className="absolute inset-0 block transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
+        style={{ transformStyle: "preserve-3d", transform: dots ? "rotateY(180deg)" : "rotateY(0deg)" }}
+      >
+        <span className="absolute inset-0 block" style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
+          {front}
+        </span>
+        <span
+          aria-hidden
+          data-sound-dots
+          className="absolute inset-0 flex items-center justify-center text-white"
+          style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+        >
+          <MoreHorizontal size={Math.round(size * 0.55)} strokeWidth={2.6} />
+        </span>
+      </span>
+    </span>
+  ) : (
+    front
+  );
+
   /** The sleeve: black, square-ish, and the same box either way. */
   const sleeve =
     "relative block shrink-0 border border-white/15 bg-black shadow-[0_2px_10px_rgba(0,0,0,0.55)] transition-transform active:scale-90";
@@ -153,7 +191,7 @@ export function SoundBox({
         className={sleeve}
         style={box}
       >
-        {face}
+        {content}
       </button>
     );
   }
@@ -168,7 +206,7 @@ export function SoundBox({
       className={sleeve}
       style={box}
     >
-      {face}
+      {content}
     </Link>
   );
 }

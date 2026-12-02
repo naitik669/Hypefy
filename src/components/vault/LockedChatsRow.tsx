@@ -96,10 +96,14 @@ export function LockedChatsRow({ count, unread }: { count: number; unread: boole
           ref={row}
           href="/messages/locked"
           tabIndex={shown ? 0 : -1}
-          className="mx-3 mb-1 mt-2 flex items-center gap-3 rounded-2xl border border-border bg-surface px-3.5 py-3 transition-transform active:scale-[0.99]"
+          // Card edge 8px in, like a nameplate behind a chat; border plus
+          // padding bring the tile back to the 16px gutter, and the tile is
+          // an avatar's size, so the lock sits in the same column as every
+          // face below it and the row is a chat row's height (52 + 22 + 2).
+          className="mx-2 mb-1 mt-2 flex items-center gap-3 rounded-2xl border border-border bg-surface px-[7px] py-[11px] transition-transform active:scale-[0.99]"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-elevated text-accent">
-            <Lock size={18} />
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[30%] bg-elevated text-accent">
+            <Lock size={20} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">Locked chats</span>

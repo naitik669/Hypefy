@@ -36,8 +36,9 @@ describe("a failed page is not the end of the reel", () => {
   });
 
   it("decides on the rows that came back, not the ones that survived dedupe", () => {
-    expect(reels).toContain("if ((data?.length ?? 0) < 10) setNoMore(true);");
-    expect(reels).not.toContain("if (fresh.length < 10) setNoMore(true);");
+    // The page size lives in src/lib/shot-queue.ts since the profile reel.
+    expect(reels).toContain("if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);");
+    expect(reels).not.toMatch(/if \(fresh\.length < \w+\) setNoMore\(true\);/);
   });
 
   it("releases the in-flight flag on a rejection too, not only on a result", () => {
