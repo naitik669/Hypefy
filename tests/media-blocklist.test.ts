@@ -103,7 +103,10 @@ describe("the harvest loop", () => {
 describe("the upload path", () => {
   it("checks before uploading, not after", () => {
     // A phone uplink takes a minute; refusing at the end wastes all of it.
-    const body = upload.slice(upload.indexOf("const uploadPost"));
+    // The upload bodies are runPost/runShot since uploads queue (lib/upload-line);
+    // uploadPost/uploadShot only add to the line now.
+    const body = upload.slice(upload.indexOf("const runPost"));
+    expect(body.indexOf(".upload(")).toBeGreaterThan(-1);
     expect(body.indexOf("check_media")).toBeLessThan(body.indexOf(".upload("));
   });
 

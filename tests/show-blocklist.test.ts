@@ -42,7 +42,9 @@ describe("a Show is checked before it is stored", () => {
     // Refusing after the upload would mean a minute on a phone uplink and
     // an object left in the bucket.
     const checkAt = publish.indexOf('rpc("check_media"');
-    const uploadAt = publish.indexOf(".upload(path, d.file");
+    // `body`, not `d.file`: a photo Show is shrunk before it goes up
+    // (show-publish.test.ts), so the upload names what was shrunk.
+    const uploadAt = publish.indexOf(".upload(path, body,");
     expect(checkAt).toBeGreaterThan(-1);
     expect(uploadAt).toBeGreaterThan(-1);
     expect(checkAt).toBeLessThan(uploadAt);
