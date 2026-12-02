@@ -28,7 +28,7 @@
   "src/app/(app)/messages/new/page.tsx": 1,
   "src/app/(app)/messages/spotlight/page.tsx": 8,
   "src/app/(app)/messages/vault/page.tsx": 1,
-  "src/app/(app)/notifications/page.tsx": 5,
+  "src/app/(app)/notifications/page.tsx": 4,
   "src/app/(app)/p/[postId]/page.tsx": 7,
   "src/app/(app)/premium/page.tsx": 3,
   "src/app/(app)/profile/insights/page.tsx": 5,
