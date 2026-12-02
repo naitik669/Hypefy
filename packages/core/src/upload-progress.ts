@@ -16,12 +16,11 @@
  * covers on its own is bounded by the size of the file in flight rather
  * than by a constant.
  *
- * None of this is in-flight byte progress. Getting that means abandoning
- * storage.upload() for a signed upload URL driven by XMLHttpRequest, whose
- * `upload.onprogress` is the only progress event the platform offers for a
- * request body. That is the right end state and it is a rewrite of the one
- * path every user touches, so it wants a real device test rather than a
- * confident diff.
+ * In-flight byte progress now exists on the web: uploads go through
+ * putObject (src/lib/storage-put.ts), an XMLHttpRequest whose
+ * `upload.onprogress` feeds inFlightPercent below. The creep is left for the
+ * preparation before the first byte (hashing, posters, shrinking), and the
+ * first progress event stops it.
  */
 
 /** Everything before the first byte goes up: hashing, posters, downscaling. */
@@ -88,6 +87,21 @@ export function creepCeiling(sizes: readonly number[], done: number): number {
   // that is most of the bar; on the last of twenty small ones it is a
   // fraction of a percent, which is correct — there is very little left.
   return here + (next - here) * 0.9;
+}
+
+/**
+ * The bar while file `index` is in flight and `fraction` of it has gone.
+ *
+ * Real bytes, from the request's own progress events, placed between where
+ * the bar stands with `index` files stored and where it will stand with one
+ * more. Clamped, so an event that reports more than the body (multipart
+ * framing adds a few hundred bytes) cannot run past the next milestone.
+ */
+export function inFlightPercent(sizes: readonly number[], index: number, fraction: number): number {
+  const here = storedPercent(sizes, index);
+  const next = storedPercent(sizes, index + 1);
+  const f = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
+  return here + (next - here) * f;
 }
 
 /** What somebody is told while it happens. */

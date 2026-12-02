@@ -24,11 +24,10 @@ export type UploadKind = "post" | "Shot";
  * since a cancelled upload is not a failed one and must not leave a banner
  * offering to retry something the person just stopped.
  *
- * What this does NOT do is abort the request already in flight. The storage
- * client takes no AbortSignal on upload in this version — it has one for
- * download and not for this — so a chunk already on its way finishes, and
- * its object is removed immediately afterwards. The post never exists
- * either way, which is what cancelling means here.
+ * The web uploader also aborts the request in flight: uploads go through
+ * putObject (src/lib/storage-put.ts), an XMLHttpRequest that rejects with
+ * this when its signal fires. storage.upload() could not be stopped, so a
+ * Shot (one file) used to finish uploading before Cancel took effect.
  */
 export class UploadCancelled extends Error {
   constructor() {

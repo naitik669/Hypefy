@@ -64,12 +64,17 @@ describe("remembered before, forgotten after", () => {
     const post = up.slice(up.indexOf("const uploadPost = useCallback"));
     const postKeep = post.indexOf("void keepPending({");
     expect(postKeep).toBeGreaterThan(-1);
-    expect(postKeep).toBeLessThan(post.indexOf('.from("post-images")'));
+    // bucketFor( is the first upload call on both paths now that uploads go
+    // through putObject; a poster may be the first thing sent, so it is
+    // compared against the first bucket made, whichever one that is.
+    expect(post.indexOf("bucketFor(")).toBeGreaterThan(-1);
+    expect(postKeep).toBeLessThan(post.indexOf("bucketFor("));
 
     const shot = up.slice(up.indexOf("const uploadShot = useCallback"));
     const shotKeep = shot.indexOf("void keepPending({");
     expect(shotKeep).toBeGreaterThan(-1);
-    expect(shotKeep).toBeLessThan(shot.indexOf('.from("shot-media")'));
+    expect(shot.indexOf("bucketFor(")).toBeGreaterThan(-1);
+    expect(shotKeep).toBeLessThan(shot.indexOf("bucketFor("));
   });
 
   it("not awaited, because an upload should not wait on a disk", () => {

@@ -9,12 +9,10 @@ import { UploadCancelled, isCancelled, worthRetrying } from "@/lib/upload-error"
  * by accident went up regardless, and the only way out was to let it
  * finish and delete the post afterwards.
  *
- * What cancelling can and cannot do is worth being exact about. The
- * storage client takes no AbortSignal on upload in this version — it has
- * one for download and not for this — so a request already in flight
- * finishes. Its object is then removed, and the row is never written. The
- * post never exists, which is what cancelling means here; it is not a
- * claim that the bytes stopped moving.
+ * Cancelling is checked between files here, and since uploads moved to
+ * putObject it also aborts the request in flight; that half is tested in
+ * tests/storage-put.test.ts. Either way the row is never written and
+ * anything already stored is removed.
  *
  * And worthRetrying was written in the last change and wired to nothing —
  * exactly the state post-media.ts had been in for a month. It decides
@@ -51,7 +49,7 @@ describe("cancelling", () => {
   });
 
   it("is checked between slots, which is the first moment it can be", () => {
-    // Mid-file is not available: there is no signal to pass.
+    // Between files as well as mid-file (the abort, in storage-put.test.ts).
     expect(up).toContain("bailIfCancelled();");
     const loop = up.slice(up.indexOf("for (let i = 0; i < a.files.length; i++)"));
     expect(loop.slice(0, 400)).toContain("bailIfCancelled();");
