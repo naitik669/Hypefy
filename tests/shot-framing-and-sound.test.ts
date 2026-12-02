@@ -43,7 +43,11 @@ describe("a Shot plays at the shape it was filmed", () => {
 
 describe("the caption screen can be heard", () => {
   it("its video is muted by state, not by a bare attribute", () => {
-    expect(preview).toContain("muted={previewMuted}");
+    // Through shotSound now, which also silences the clip when a song is
+    // chosen, as the Shots feed does. The button's state is still what
+    // drives it. See tests/shot-playback.test.ts.
+    expect(preview).toContain("muted={sound.clipMuted}");
+    expect(preview).toContain("shotSound({ hasSong: !!track, muted: previewMuted })");
   });
 
   it("and there is something to press", () => {
