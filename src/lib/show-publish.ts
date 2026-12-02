@@ -9,6 +9,7 @@ import { capturePoster } from "@/lib/video-poster";
 import { trimToStore, type Trim } from "@/lib/shot-trim";
 import { hashImageFile } from "@/lib/media-hash-client";
 import { releaseMedia } from "@/lib/media-release-client";
+import { shrinkForUpload } from "@/lib/post-image";
 import type { StoredFile } from "@hypefy/core/media-release";
 
 /**
@@ -59,6 +60,14 @@ export async function publishShow(
    * since 23 Oct 2026 (src/lib/media-release-route.ts says why).
    */
   release: (files: StoredFile[]) => Promise<unknown> = (files) => releaseMedia({ files }),
+  /**
+   * A photo Show at no more than 2048px on its long edge, as a post photo
+   * has always been. Shows never were: on 2 Dec 2026 show-media averaged
+   * 1.54 MB a photo against 0.23 MB in post-images, and every view of a
+   * Show downloads the stored file. Never rejects; returns the original
+   * when it cannot help.
+   */
+  shrink: (file: File) => Promise<File> = shrinkForUpload,
 ): Promise<ShowPublishResult> {
   const bucket = "show-media" as const;
   const ext = d.file.name.split(".").pop() || (isVideoFile(d.file) ? "webm" : "jpg");
@@ -119,11 +128,14 @@ export async function publishShow(
     if (blocked) return { ok: false, reason: "blocked" };
   }
 
+  // Shrunk after the hash, as on the post path: the blocklist fingerprint is
+  // of the picture that was picked, and a perceptual hash survives a resize.
+  const body = isVideoFile(d.file) ? d.file : await shrink(d.file);
   const { error: upErr } = await supabase.storage
     .from(bucket)
     // The base type, so the object is served as video/webm rather than
     // video/webm;codecs=vp9,opus.
-    .upload(path, d.file, { contentType: uploadContentType(d.file), upsert: false });
+    .upload(path, body, { contentType: uploadContentType(body), upsert: false });
   if (upErr) return { ok: false, reason: "upload" };
 
   const mediaUrl = supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
