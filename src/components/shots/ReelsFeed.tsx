@@ -8,6 +8,7 @@ import { ShareIcon } from "@/components/ui/ShareIcon";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { setArchived, setCommentsOff } from "@/lib/post-controls";
 import { WATCH_MS, recordWatch } from "@/lib/watched";
+import { reelPageAfter, reelPageBefore, REEL_PAGE, type ShotsSource } from "@/lib/shot-queue";
 import {
   advanceWatch,
   completionOf,
@@ -234,6 +235,7 @@ export function ReelsFeed({
   adPersonalised = false,
   remember = false,
   watchedIds = null,
+  authorId = null,
 }: {
   reels: Reel[];
   currentUserId: string | null;
@@ -252,6 +254,11 @@ export function ReelsFeed({
    * when signed out or unreadable: the device's own list is used instead.
    */
   watchedIds?: readonly string[] | null;
+  /**
+   * Opened from this person's profile: every page after the first is their
+   * Shots too, or the reel would drift into everybody's after one page.
+   */
+  authorId?: string | null;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -404,17 +411,10 @@ export function ReelsFeed({
       fetchingMore.current = false;
       return;
     }
-    supabase
-      .from("shots")
-      .select(
-        "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)"
-      )
-      .lt("created_at", oldest)
-      // Same as the first page on the server. Without it the second page
-      // onwards could serve an author their own removed Shots.
-      .is("removed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(10)
+    // Without removed_at (inside) the second page onwards could serve an
+    // author their own removed Shots; without authorId a profile's reel
+    // would turn into everybody's here.
+    reelPageBefore(supabase as unknown as ShotsSource, MORE_SHOT_COLS, oldest, authorId)
       .then(
         ({ data, error }) => {
           // A failed page is not the end of the reel. `error` was not read
@@ -435,7 +435,7 @@ export function ReelsFeed({
           // Against what came back, not against what survived the dedupe:
           // a short page means the table is exhausted, whereas a full page
           // of rows we already hold means keep going.
-          if ((data?.length ?? 0) < 10) setNoMore(true);
+          if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);
           if (fresh.length > 0) {
             setReels((prev) => [
               ...prev,
@@ -502,12 +502,12 @@ export function ReelsFeed({
     if (check === "checking") return;
     setCheck("checking");
     const newest = reels.reduce((m, r) => (r.created_at > m ? r.created_at : m), "");
-    const { data } = await supabase
-      .from("shots")
-      .select(MORE_SHOT_COLS)
-      .gt("created_at", newest || new Date(0).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(10);
+    const { data } = await reelPageAfter(
+      supabase as unknown as ShotsSource,
+      MORE_SHOT_COLS,
+      newest || new Date(0).toISOString(),
+      authorId,
+    );
     const fresh = ((data ?? []) as Record<string, unknown>[])
       .map((s) => ({ ...s, profiles: Array.isArray(s.profiles) ? (s.profiles[0] ?? null) : s.profiles }) as unknown as Reel)
       .filter((f) => !reels.some((p) => p.id === f.id));

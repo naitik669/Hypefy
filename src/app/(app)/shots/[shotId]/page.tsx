@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ReelsFeed } from "@/components/shots/ReelsFeed";
 import { GoneScreen } from "@/components/empty/GoneScreen";
 import { getAdContext } from "@/lib/ads-server";
+import { reelAuthor, reelTail, type ShotsSource } from "@/lib/shot-queue";
 
 const SELECT =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
@@ -56,14 +57,19 @@ export async function generateMetadata({
 
 /**
  * Deep link to a single Shot (reel). Opens the vertical feed starting at
- * the target reel, then continues with the rest (newest first).
+ * the target reel, then continues with the rest (newest first) — or, opened
+ * from a profile tile (`?from=profile`), with that person's older Shots and
+ * nobody else's. See src/lib/shot-queue.ts.
  */
 export default async function ShotPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ shotId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { shotId } = await params;
+  const sp = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -73,14 +79,11 @@ export default async function ShotPage({
   // Deleted or taken down: say so, rather than the app-wide 404.
   if (!target) return <GoneScreen kind="shot" />;
 
+  const opened = target as unknown as { id: string; user_id: string; created_at: string };
+  const authorId = reelAuthor(sp.from, opened.user_id);
+
   const [{ data: rest }, adContext] = await Promise.all([
-    supabase
-      .from("shots")
-      .select(SELECT)
-      .neq("id", shotId)
-      .is("removed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(49),
+    reelTail(supabase as unknown as ShotsSource, SELECT, opened, authorId),
     getAdContext(supabase, user?.id),
   ]);
 
@@ -95,6 +98,6 @@ export default async function ShotPage({
   // same reel — and the same ads — as anyone else; the shot they came for is
   // always first, and SHOT_AD_OPTS never puts an ad before the fourth.
   return (
-    <ReelsFeed reels={reels} currentUserId={user?.id ?? null} {...adContext} />
+    <ReelsFeed reels={reels} currentUserId={user?.id ?? null} authorId={authorId} {...adContext} />
   );
 }

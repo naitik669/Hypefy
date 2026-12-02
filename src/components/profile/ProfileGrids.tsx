@@ -11,6 +11,7 @@ import { OptimizedImage } from "@/components/ui/OptimizedImage";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { repairPoster } from "@/lib/poster-repair";
 import { postThumbUrl } from "@hypefy/core/post-thumbs";
+import { profileShotHref } from "@/lib/shot-queue";
 
 /**
  * A profile's Posts and Shots grids, once.
@@ -299,7 +300,7 @@ export function ShotsGrid({
               author: null,
             }}
           >
-            <Link href={`/shots/${s.id}`} className="block h-full" aria-label={s.caption ? `Shot: ${s.caption}` : "Shot"}>
+            <Link href={profileShotHref(s.id)} className="block h-full" aria-label={s.caption ? `Shot: ${s.caption}` : "Shot"}>
               <ShotCover poster={s.poster_url} media={s.media_url} />
               <span className="absolute right-1.5 top-1.5 text-white drop-shadow">
                 <Play size={14} className="fill-white" />
