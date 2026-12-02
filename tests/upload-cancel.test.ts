@@ -90,7 +90,11 @@ describe("cancelling", () => {
     // The exact shape of the old bug: an early return keyed on the kind.
     expect(status).not.toContain('active === "shot"');
     expect(status).not.toContain('active !== "shot"');
-    expect(status).toContain("const kind = failed?.kind ?? active;");
+    // Rows now, not one card picked by kind: a failure and a running upload
+    // can both be on screen since uploads queue. Each row draws for either kind.
+    expect(status).toContain("{failed && (");
+    expect(status).toContain("{running && (");
+    expect(status).toContain("{uploadLabel(active)}");
   });
 
   it("and neither of the two it replaced is left behind", () => {
@@ -112,13 +116,13 @@ describe("the banner says what happened", () => {
     // It said "Couldn't share your post." whatever had happened, so the one
     // surface that stays on screen was the one that never told you
     // anything — the specific message was only ever in a toast.
-    expect(status).toContain("{failed!.message}");
+    expect(status).toContain("{failed.message}");
     expect(status).not.toContain("Couldn&apos;t share your post.");
     expect(status).not.toContain("Couldn&apos;t post your Shot.");
   });
 
   it("and only offers Retry where a retry could work", () => {
-    expect((status.match(/\{failed!\.canRetry && \(/g) ?? [])).toHaveLength(1);
+    expect((status.match(/\{failed\.canRetry && \(/g) ?? [])).toHaveLength(1);
   });
 
   it("with worthRetrying actually deciding it", () => {
@@ -144,6 +148,7 @@ describe("the status card sits off the bar's own height", () => {
     expect(status).toContain('role="status"');
     expect(status).toContain('aria-live="polite"');
     expect(status).toContain('role="progressbar"');
-    expect(status).toContain("aria-valuenow={Math.round(progress ?? 0)}");
+    // No "?? 0": the row only draws while progress is a number.
+    expect(status).toContain("aria-valuenow={Math.round(progress)}");
   });
 });
