@@ -9,12 +9,10 @@ import { UploadCancelled, isCancelled, worthRetrying } from "@/lib/upload-error"
  * by accident went up regardless, and the only way out was to let it
  * finish and delete the post afterwards.
  *
- * What cancelling can and cannot do is worth being exact about. The
- * storage client takes no AbortSignal on upload in this version — it has
- * one for download and not for this — so a request already in flight
- * finishes. Its object is then removed, and the row is never written. The
- * post never exists, which is what cancelling means here; it is not a
- * claim that the bytes stopped moving.
+ * Cancelling is checked between files here, and since uploads moved to
+ * putObject it also aborts the request in flight; that half is tested in
+ * tests/storage-put.test.ts. Either way the row is never written and
+ * anything already stored is removed.
  *
  * And worthRetrying was written in the last change and wired to nothing —
  * exactly the state post-media.ts had been in for a month. It decides
@@ -51,7 +49,7 @@ describe("cancelling", () => {
   });
 
   it("is checked between slots, which is the first moment it can be", () => {
-    // Mid-file is not available: there is no signal to pass.
+    // Between files as well as mid-file (the abort, in storage-put.test.ts).
     expect(up).toContain("bailIfCancelled();");
     const loop = up.slice(up.indexOf("for (let i = 0; i < a.files.length; i++)"));
     expect(loop.slice(0, 400)).toContain("bailIfCancelled();");
@@ -92,7 +90,11 @@ describe("cancelling", () => {
     // The exact shape of the old bug: an early return keyed on the kind.
     expect(status).not.toContain('active === "shot"');
     expect(status).not.toContain('active !== "shot"');
-    expect(status).toContain("const kind = failed?.kind ?? active;");
+    // Rows now, not one card picked by kind: a failure and a running upload
+    // can both be on screen since uploads queue. Each row draws for either kind.
+    expect(status).toContain("{failed && (");
+    expect(status).toContain("{running && (");
+    expect(status).toContain("{uploadLabel(active)}");
   });
 
   it("and neither of the two it replaced is left behind", () => {
@@ -114,13 +116,13 @@ describe("the banner says what happened", () => {
     // It said "Couldn't share your post." whatever had happened, so the one
     // surface that stays on screen was the one that never told you
     // anything — the specific message was only ever in a toast.
-    expect(status).toContain("{failed!.message}");
+    expect(status).toContain("{failed.message}");
     expect(status).not.toContain("Couldn&apos;t share your post.");
     expect(status).not.toContain("Couldn&apos;t post your Shot.");
   });
 
   it("and only offers Retry where a retry could work", () => {
-    expect((status.match(/\{failed!\.canRetry && \(/g) ?? [])).toHaveLength(1);
+    expect((status.match(/\{failed\.canRetry && \(/g) ?? [])).toHaveLength(1);
   });
 
   it("with worthRetrying actually deciding it", () => {
@@ -146,6 +148,7 @@ describe("the status card sits off the bar's own height", () => {
     expect(status).toContain('role="status"');
     expect(status).toContain('aria-live="polite"');
     expect(status).toContain('role="progressbar"');
-    expect(status).toContain("aria-valuenow={Math.round(progress ?? 0)}");
+    // No "?? 0": the row only draws while progress is a number.
+    expect(status).toContain("aria-valuenow={Math.round(progress)}");
   });
 });

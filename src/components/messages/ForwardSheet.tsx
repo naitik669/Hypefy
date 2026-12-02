@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/ToastProvider";
 import { forwardSticker } from "@/lib/sticker-store";
+import { canSendForward, forwardToEach, toggleRecipient, type DeliverResult } from "@hypefy/core/chat-forward-pick";
 
 type Friend = {
   id: string;
@@ -28,9 +29,9 @@ export type ForwardableMsg = {
 };
 
 /**
- * Forward a message to a friend's DM. Replicates the message (same kind +
- * content) via send_message; text bodies get a small forwarded marker so the
- * recipient knows it isn't originally the sender's words.
+ * Forward a message to friends' DMs. Rows are ticked, not sent: nothing
+ * leaves until Send, which appears once somebody is picked. Each copy goes
+ * via send_message (same kind and content) with the forwarded flag set.
  */
 export function ForwardSheet({
   open,
@@ -52,8 +53,12 @@ export function ForwardSheet({
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
-  const [sentTo, setSentTo] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<string | null>(null);
+  /** Who is ticked. A tap only picks; nothing leaves until Send. */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  // Whichever way it was called. Empty means nothing to send, which
+  // is not an error — the thread simply has nothing selected.
+  const sending = msgs ?? (msg ? [msg] : []);
 
   useEffect(() => {
     if (!open) return;
@@ -82,24 +87,20 @@ export function ForwardSheet({
   }, [open, supabase]);
 
   useEffect(() => {
-    if (!open) { setQuery(""); setSentTo(new Set()); }
+    if (!open) { setQuery(""); setPicked(new Set()); setBusy(false); }
   }, [open]);
 
-  async function forwardTo(friend: Friend) {
-    // Whichever way it was called. Empty means nothing to send, which
-    // is not an error — the thread simply has nothing selected.
-    const sending = msgs ?? (msg ? [msg] : []);
-    if (sending.length === 0 || busy || sentTo.has(friend.id)) return;
-    setBusy(friend.id);
-    const { data: convId, error: convErr } = await supabase.rpc("get_or_create_dm", { p_other: friend.id });
+  /**
+   * Everything picked in the thread, to one person. Answers rather than
+   * toasting, so the caller can say who it stopped at and keep them
+   * picked for another try.
+   */
+  async function deliverTo(friendId: string): Promise<DeliverResult> {
+    const { data: convId, error: convErr } = await supabase.rpc("get_or_create_dm", { p_other: friendId });
     if (convErr || !convId) {
-      setBusy(null);
-      // Both failure paths here used to just clear the spinner: the row went
-      // back to how it looked before, so a block or a dropped connection was
-      // indistinguishable from not having tapped at all — and the obvious
-      // response is to tap again, which fails the same silent way.
-      toast(convErr?.message ?? "Couldn't open a chat with them.", "error");
-      return;
+      // A block or a dropped connection, said rather than swallowed: a row
+      // that silently went back to how it looked invites tapping again.
+      return { ok: false, error: convErr?.message ?? "Couldn't open a chat with them." };
     }
     // In the order they were written, one after another rather than all
     // at once: they arrive as a run of messages, and firing them together
@@ -108,11 +109,7 @@ export function ForwardSheet({
       // A sticker has no body to copy: it goes again as the same sticker.
       if (one.kind === "sticker") {
         const sent = await forwardSticker(supabase, convId, one);
-        if (!sent.ok) {
-          setBusy(null);
-          toast(sent.error, "error");
-          return;
-        }
+        if (!sent.ok) return { ok: false, error: sent.error };
         continue;
       }
       const { error } = await supabase.rpc("send_message", {
@@ -130,15 +127,37 @@ export function ForwardSheet({
         p_metadata: { forwarded: true },
       });
       if (error) {
-        setBusy(null);
         // Named rather than counted: "3 of 5 sent" is worse than knowing
         // which one stopped, because the rest are already there.
-        toast(error.message, "error");
-        return;
+        return { ok: false, error: error.message };
       }
     }
-    setBusy(null);
-    setSentTo((s) => new Set(s).add(friend.id));
+    return { ok: true };
+  }
+
+  async function send() {
+    if (!canSendForward(picked, busy) || sending.length === 0) return;
+    setBusy(true);
+    // In the order they appear in the list, so "it stopped at Anup" means
+    // everyone above Anup has it.
+    const order = friends.map((f) => f.id).filter((id) => picked.has(id));
+    const { sent, failed } = await forwardToEach(order, deliverTo);
+    setBusy(false);
+    if (failed) {
+      // Whoever already got it is unticked, so Send again only goes to the
+      // ones still waiting and nobody gets it twice.
+      setPicked((p) => {
+        const next = new Set(p);
+        for (const id of sent) next.delete(id);
+        return next;
+      });
+      const who = friends.find((f) => f.id === failed.id);
+      const name = who?.display_name ?? who?.username ?? "them";
+      toast(`Couldn't send to ${name}: ${failed.error}`, "error");
+      return;
+    }
+    toast(sent.length === 1 ? "Sent" : `Sent to ${sent.length} people`);
+    onClose();
   }
 
   const q = query.trim().toLowerCase();
@@ -151,7 +170,26 @@ export function ForwardSheet({
     : friends;
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Forward to">
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Forward to"
+      // Only once somebody is picked. A Send with nobody to send to is a
+      // button that can only fail, and its arrival is the sign the tap
+      // worked.
+      footer={
+        canSendForward(picked, busy) || busy ? (
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={busy}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-70"
+          >
+            {busy ? <Loader2 size={16} className="animate-spin" /> : picked.size === 1 ? "Send" : `Send to ${picked.size}`}
+          </button>
+        ) : undefined
+      }
+    >
       <div className="relative pb-3">
         <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -mt-1.5 -translate-y-1/2 text-faint" />
         <input
@@ -172,13 +210,15 @@ export function ForwardSheet({
         ) : (
           visible.map((f) => {
             const name = f.display_name ?? f.username ?? "User";
-            const done = sentTo.has(f.id);
+            const on = picked.has(f.id);
             return (
               <button
                 key={f.id}
                 type="button"
-                onClick={() => forwardTo(f)}
-                disabled={busy === f.id || done}
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => setPicked((p) => toggleRecipient(p, f.id))}
+                disabled={busy}
                 className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-white/[0.04] disabled:opacity-80"
               >
                 <Avatar name={name} hue={f.avatar_hue ?? 280} size={44} src={f.avatar_url ?? undefined} />
@@ -187,11 +227,12 @@ export function ForwardSheet({
                   {f.username && <span className="block truncate text-xs text-muted">@{f.username}</span>}
                 </span>
                 <span
-                  className={`shrink-0 rounded-pill px-3 py-1 text-xs font-bold ${
-                    done ? "bg-surface text-accent" : "bg-accent text-accent-ink"
+                  aria-hidden
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                    on ? "border-accent bg-accent text-accent-ink" : "border-white/25"
                   }`}
                 >
-                  {busy === f.id ? <Loader2 size={13} className="animate-spin" /> : done ? <Check size={13} /> : "Send"}
+                  {on && <Check size={14} strokeWidth={3} />}
                 </span>
               </button>
             );

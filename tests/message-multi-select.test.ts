@@ -10,6 +10,8 @@ import { readFileSync } from "node:fs";
  */
 
 const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+const strip = (s: string) =>
+  s.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
 const chat = read("src/components/messages/RealChatView.tsx");
 const fwd = read("src/components/messages/ForwardSheet.tsx");
 
@@ -62,26 +64,32 @@ describe("what you can do with them", () => {
   });
 
   it("and a failure half way names what stopped rather than counting", () => {
-    // Scoped to the error branch rather than to a count of characters
-    // from the top of the loop: a comment added above the call used to
-    // push the toast out of the window and fail this without anything
-    // changing about what happens when a forward fails.
+    // Changed with the picker (2 Dec): delivering to one person now
+    // ANSWERS with the error instead of toasting it, because the sheet
+    // sends to several people and the toast has to say which one it
+    // stopped at. The error text is still what reaches the toast.
     const loop = fwd.slice(fwd.indexOf("for (const one of sending) {"));
     const failed = loop.slice(loop.indexOf("if (error) {"));
-    expect(failed.slice(0, 300)).toContain("toast(error.message");
-    expect(failed.slice(0, 300)).toContain("return;");
+    expect(failed.slice(0, 300)).toContain("return { ok: false, error: error.message };");
+    const send = fwd.slice(fwd.indexOf("async function send()"));
+    expect(send).toContain("toast(`Couldn't send to ${name}: ${failed.error}`, \"error\");");
   });
 
-  it("unsending touches only your own", () => {
-    // The server refuses anybody else's, and a button that is going to
-    // be refused should not be offered.
-    expect(chat).toContain("if (m.sender_id === currentUserId && !m.is_unsent) unsend(m);");
-    expect(chat).toContain("disabled={pickedMessages().every((m) => m.sender_id !== currentUserId)}");
+  it("unsending asks first, and only about your own", () => {
+    // Changed 2 Dec: the bar used to unsend each picked message at once
+    // and stack an Undo toast per message. It now opens one confirmation
+    // for the whole selection. Which messages count is tested by running
+    // unsendable() in chat-unsend.test.ts; here, that the bar goes
+    // through it and through the question rather than around them.
+    const code = strip(chat);
+    expect(code).toContain("onClick={() => askUnsend(pickedMessages())}");
+    expect(code).toContain("disabled={unsendable(pickedMessages(), currentUserId).length === 0}");
+    expect(code).not.toMatch(/\bunsend\(m\)/);
   });
 
   it("and forwarding nothing is not an error, it is nothing", () => {
     expect(fwd).toContain("const sending = msgs ?? (msg ? [msg] : []);");
-    expect(fwd).toContain("if (sending.length === 0 || busy || sentTo.has(friend.id)) return;");
+    expect(fwd).toContain("if (!canSendForward(picked, busy) || sending.length === 0) return;");
   });
 });
 

@@ -24,7 +24,9 @@ import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
 import { setCommentsOff } from "@/lib/post-controls";
 import { clearPending, keepPending, readPending } from "@/lib/pending-upload";
-import { START_PCT, creepCeiling, storedPercent } from "@/lib/upload-progress";
+import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
+import { progressBucket, type PutDeps, type XhrLike } from "@/lib/storage-put";
+import { createUploadLine } from "@/lib/upload-line";
 import { releaseMedia } from "@/lib/media-release-client";
 import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
 
@@ -96,6 +98,8 @@ type Ctx = {
   active: "post" | "shot" | null;
   /** The last upload that failed — kept so the user can retry it. */
   failed: Failed | null;
+  /** Uploads waiting their turn behind the one in flight. */
+  waiting: number;
   uploadPost: (a: PostUpload) => void;
   uploadShot: (a: ShotUpload) => void;
   retryUpload: () => void;
@@ -107,6 +111,7 @@ const UploadCtx = createContext<Ctx>({
   progress: null,
   active: null,
   failed: null,
+  waiting: 0,
   uploadPost: () => {},
   uploadShot: () => {},
   retryUpload: () => {},
@@ -204,12 +209,59 @@ export function UploadProvider({
    * however many times the component re-rendered.
    */
   const cancelled = useRef(false);
+  /**
+   * Stops the request in flight, which `cancelled` alone cannot: it is read
+   * between files, and a Shot is one file. A fresh one per upload, since an
+   * aborted controller stays aborted.
+   */
+  const abort = useRef<AbortController | null>(null);
+  /**
+   * Which upload is running, counted up as each one starts. The bar is
+   * cleared 700ms after an upload finishes, and with a queue the next one
+   * can start inside that gap: clearing it then would hide a live bar.
+   */
+  const job = useRef(0);
+  const hideBarSoon = () => {
+    const mine = job.current;
+    setTimeout(() => {
+      if (job.current === mine) setProgress(null);
+    }, 700);
+  };
   /** Read by the restore effect, which must not interrupt a live upload. */
   const progressRef = useRef<number | null>(null);
 
   const cancelUpload = useCallback(() => {
     cancelled.current = true;
+    abort.current?.abort();
   }, []);
+
+  /*
+   * Uploads go through putObject rather than storage.upload(), for the two
+   * things fetch cannot do: report bytes while the body is in flight, and
+   * stop mid-file. Same request, same bucket rules. See lib/storage-put.
+   */
+  const putDeps: PutDeps = {
+    baseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
+    makeXhr: () => new XMLHttpRequest() as unknown as XhrLike,
+  };
+  /**
+   * A bucket for one upload. With `meter`, the bar follows its real bytes:
+   * `index` is the file in flight, `expected` its size, and the first byte
+   * stops the creep that was filling in for the preparation before it.
+   */
+  const bucketFor = (name: string, meter?: { sizes: number[]; index: number; expected: number }) =>
+    progressBucket(putDeps, name, (path) => supabase.storage.from(name).getPublicUrl(path).data.publicUrl, {
+      signal: abort.current?.signal,
+      onBytes: meter
+        ? (sent) => {
+            stopTrickle();
+            const fraction = meter.expected > 0 ? sent / meter.expected : 0;
+            setProgress(inFlightPercent(meter.sizes, meter.index, fraction));
+          }
+        : undefined,
+    });
 
   /** Throw out of the upload if the person asked it to stop. */
   const bailIfCancelled = () => {
@@ -245,11 +297,12 @@ export function UploadProvider({
     }, 220);
   };
 
-  const uploadPost = useCallback(async (a: PostUpload) => {
+  const runPost = useCallback(async (a: PostUpload): Promise<void> => {
     setActive("post");
     setProgress(START_PCT);
-    setFailed(null);
     cancelled.current = false;
+    abort.current = new AbortController();
+    job.current += 1;
     // What the bar is weighted by. Taken once, before anything is sent:
       // four photos of 200KB, 200KB, 200KB and 9MB used to report three
     // quarters done with nine tenths of the bytes still to go.
@@ -306,8 +359,9 @@ export function UploadProvider({
       // post, so [photo, clip, photo] has to survive the upload.
       const slots: PostSlot[] = [];
       for (let i = 0; i < a.files.length; i++) {
-        // Between slots, not mid-file: the request in flight cannot be
-        // aborted, so this is the first moment stopping is possible.
+        // Between slots. A request in flight is stopped by the abort signal
+        // its bucket carries; this catches a Cancel pressed while nothing
+        // was being sent (hashing, a poster, shrinking a photo).
         bailIfCancelled();
         const pick = a.files[i];
         // Re-aimed at this file's own boundary, so a small file's creep
@@ -338,8 +392,7 @@ export function UploadProvider({
                 }
               }
               const pPath = `${a.userId}/${Date.now()}-${i}-poster.jpg`;
-              const { error: pErr } = await supabase.storage
-                .from("post-videos")
+              const { error: pErr } = await bucketFor("post-videos")
                 .upload(pPath, poster, { contentType: "image/jpeg", upsert: false });
               if (!pErr) {
                 stored.push({ bucket: "post-videos", path: pPath });
@@ -349,8 +402,7 @@ export function UploadProvider({
 
             const ext = pick.file.name.split(".").pop() || "mp4";
             const vPath = `${a.userId}/${Date.now()}-${i}.${ext}`;
-            const { error: vErr } = await supabase.storage
-              .from("post-videos")
+            const { error: vErr } = await bucketFor("post-videos", { sizes, index: i, expected: pick.file.size })
               .upload(vPath, pick.file, {
                 contentType: uploadContentType(pick.file, "video/mp4"),
                 upsert: false,
@@ -374,15 +426,18 @@ export function UploadProvider({
         // Named and served as what it is: a photo posted in Auto is sent
         // as picked, and may be a PNG or WebP rather than a JPEG.
         const kind = postImageUpload(pick.file);
+        // Shrunk first. Auto mode hands over whatever the camera made, which
+        // is routinely 3-6MB; fitting it inside UPLOAD_MAX_EDGE keeps the
+        // whole frame and makes the usual upload about a megabyte. Shrunk
+        // before the bucket is made so the bar is measured against the bytes
+        // that actually go, not the picked file's.
+        const shrunk = await shrinkForUpload(pick.file);
         const photo = await uploadPostPhoto({
-          bucket: supabase.storage.from("post-images"),
+          bucket: bucketFor("post-images", { sizes, index: i, expected: shrunk.size }),
           userId: a.userId,
           stamp: Date.now(),
           index: i,
-          // Shrunk first. Auto mode hands over whatever the camera made, which
-          // is routinely 3-6MB; fitting it inside UPLOAD_MAX_EDGE keeps the
-          // whole frame and makes the usual upload about a megabyte.
-          body: await shrinkForUpload(pick.file),
+          body: shrunk,
           ext: kind.ext,
           contentType: kind.contentType,
           // And a small copy beside it for grids and tiles, which are most
@@ -465,7 +520,7 @@ export function UploadProvider({
       setProgress(100);
       toast(a.scheduledAt ? "Post scheduled" : "Post shared", "success");
       router.refresh();
-      setTimeout(() => setProgress(null), 700);
+      hideBarSoon();
     } catch (err) {
       stopTrickle();
       setProgress(null);
@@ -500,11 +555,12 @@ export function UploadProvider({
    * you to the feed at once and keeps the File, so a failure is a banner with
    * a Retry rather than lost work.
    */
-  const uploadShot = useCallback(async (a: ShotUpload) => {
+  const runShot = useCallback(async (a: ShotUpload): Promise<void> => {
     setActive("shot");
     setProgress(START_PCT);
-    setFailed(null);
     cancelled.current = false;
+    abort.current = new AbortController();
+    job.current += 1;
     // One file, so one boundary: the clip itself. Its poster is a fraction
     // of its size and is uploaded after, inside the same span.
     const sizes = [a.file.size];
@@ -571,8 +627,7 @@ export function UploadProvider({
       bailIfCancelled();
       const ext = a.file.name.split(".").pop() || "webm";
       const path = `${a.userId}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("shot-media")
+      const { error: upErr } = await bucketFor("shot-media", { sizes, index: 0, expected: a.file.size })
         .upload(path, a.file, { contentType: uploadContentType(a.file), upsert: false });
       if (upErr) throw upErr;
       stored.push({ bucket: "shot-media", path });
@@ -584,8 +639,7 @@ export function UploadProvider({
       let posterUrl: string | null = null;
       if (poster) {
         const posterPath = `${a.userId}/${Date.now()}-poster.jpg`;
-        const { error: pErr } = await supabase.storage
-          .from("shot-media")
+        const { error: pErr } = await bucketFor("shot-media")
           .upload(posterPath, poster, { contentType: "image/jpeg" });
         if (!pErr) {
           stored.push({ bucket: "shot-media", path: posterPath });
@@ -628,7 +682,7 @@ export function UploadProvider({
         setProgress(100);
         toast("Shot scheduled", "success");
         router.refresh();
-        setTimeout(() => setProgress(null), 700);
+        hideBarSoon();
         return;
       }
 
@@ -661,7 +715,7 @@ export function UploadProvider({
       setProgress(100);
       toast("Shot posted", "success");
       router.refresh();
-      setTimeout(() => setProgress(null), 700);
+      hideBarSoon();
     } catch (err) {
       stopTrickle();
       setProgress(null);
@@ -687,8 +741,36 @@ export function UploadProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, router, toast]);
 
+  /*
+   * One upload at a time, the rest in line.
+   *
+   * There was nothing stopping a second upload while one was running, and
+   * the two shared one bar, one Cancel switch and one resume record: the
+   * second reset the first's Cancel, whichever finished first hid the
+   * other's bar, and the second's record replaced the first's. Running them
+   * in turn keeps each one's state its own.
+   *
+   * Only the running upload is written down for resuming. One still waiting
+   * when the app closes is not offered back: its record would replace the
+   * running one's, which is the defect this fixes.
+   */
+  type Job = { kind: "post"; post: PostUpload } | { kind: "shot"; shot: ShotUpload };
+  const [waiting, setWaiting] = useState(0);
+  // Made once: it holds the uploads waiting, so it must outlive renders.
+  // The effect points it at this render's runPost and runShot.
+  const [line] = useState(() => createUploadLine<Job>(async () => {}, setWaiting));
+  useEffect(() => {
+    line.setRun((j) => (j.kind === "post" ? runPost(j.post) : runShot(j.shot)));
+  });
+  const enqueue = line.add;
+  const uploadPost = useCallback((a: PostUpload) => enqueue({ kind: "post", post: a }), [enqueue]);
+  const uploadShot = useCallback((a: ShotUpload) => enqueue({ kind: "shot", shot: a }), [enqueue]);
+
   const retryUpload = useCallback(() => {
     if (!failed) return;
+    // Cleared here rather than when an upload starts: with a queue, the
+    // next upload starting is no reason to hide a failure you haven't seen.
+    setFailed(null);
     if (failed.kind === "post") uploadPost(failed.post);
     else uploadShot(failed.shot);
   }, [failed, uploadPost, uploadShot]);
@@ -732,14 +814,15 @@ export function UploadProvider({
 
   const dismissFailed = useCallback(() => {
     // Dismissing is a decision, not a postponement: it must not come back
-    // on the next launch.
-    void clearPending();
+    // on the next launch. Unless another upload is running: the one record
+    // is that upload's now, and clearing it would lose that one instead.
+    if (!line.busy) void clearPending();
     setFailed(null);
-  }, []);
+  }, [line]);
 
   return (
     <UploadCtx.Provider
-      value={{ progress, active, failed, uploadPost, uploadShot, retryUpload, dismissFailed, cancelUpload }}
+      value={{ progress, active, failed, waiting, uploadPost, uploadShot, retryUpload, dismissFailed, cancelUpload }}
     >
       {children}
     </UploadCtx.Provider>

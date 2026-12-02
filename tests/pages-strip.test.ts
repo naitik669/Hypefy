@@ -231,11 +231,14 @@ describe("the thought over the face", () => {
   });
 
   it("the dots get a margin of their own to fall down", () => {
-    // At the cell's full width they were squeezed between the bubble and
-    // the face and came out as two specks.
+    // At the face's own width they were squeezed between the bubble and
+    // the face and came out as two specks. The bubble now starts with the
+    // face and overhangs it to the right, so the dots fall down that side.
     expect(src).toContain("const CELL = 90;");
     expect(src).toContain("const BUBBLE = 78;");
-    expect(src).toContain("ml-auto");
+    expect(src.match(/<ThoughtDots[^>]*side="right"/g)).toHaveLength(2);
+    expect(shape).toContain('side === "right" ? "-right-[7px]" : "-left-[7px]"');
+    expect(shape).toContain('side === "right" ? "-right-[1px]" : "-left-[1px]"');
   });
 
   it("no face wears a ring, so none needs room kept for one", () => {
@@ -259,6 +262,82 @@ describe("the thought over the face", () => {
   });
 });
 
+describe("the toggle on the tab row", () => {
+  let root: Root;
+  let host: HTMLDivElement;
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  async function mount(open: boolean, pages: DiaryEntry[], me?: { name: string; hue: number; avatarUrl: string | null }) {
+    const { PagesTrigger } = await import("@/components/diary/PagesStrip");
+    const onToggle = vi.fn();
+    await act(async () => root.render(createElement(PagesTrigger, { open, pages, me, onToggle })));
+    return { button: host.querySelector("button")!, onToggle };
+  }
+
+  it("is a chip that is grey when open and plain surface when shut, never lime", async () => {
+    const shown = await mount(true, [page("a")]);
+    expect(shown.button.className).toContain("bg-white/[0.10]");
+    expect(shown.button.className).not.toContain("bg-surface");
+    expect(shown.button.getAttribute("aria-expanded")).toBe("true");
+    expect(shown.button.outerHTML).not.toMatch(/accent/);
+
+    const hidden = await mount(false, [page("a")]);
+    expect(hidden.button.className).toContain("bg-surface");
+    expect(hidden.button.className).not.toContain("bg-white/[0.10]");
+    expect(hidden.button.getAttribute("aria-expanded")).toBe("false");
+    expect(hidden.button.outerHTML).not.toMatch(/accent/);
+  });
+
+  it("is the tabs' height and corner", async () => {
+    const { button } = await mount(true, []);
+    expect(button.className).toContain("h-8");
+    expect(button.className).toContain("rounded-[14px]");
+  });
+
+  it("names itself and the count for a screen reader, since it shows no word", async () => {
+    const { button } = await mount(false, [page("a"), page("b"), page("c")]);
+    expect(button.getAttribute("aria-label")).toBe("UpDates, 3 today. Show");
+  });
+
+  it("pressing it toggles", async () => {
+    const { button, onToggle } = await mount(true, []);
+    await act(async () => button.click());
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the faces it picked", async () => {
+    await mount(true, [page("a"), page("b"), page("c")]);
+    expect(host.querySelectorAll("[data-trigger-face]")).toHaveLength(2);
+  });
+});
+
+describe("which faces ride the toggle", () => {
+  const me = { name: "Me", hue: 1, avatarUrl: null };
+  it("the first two other people, in the server's order", async () => {
+    const { triggerFaces } = await import("@/components/diary/PagesStrip");
+    const faces = triggerFaces([page("self", { isSelf: true }), page("a"), page("b"), page("c")], me);
+    expect(faces.map((f) => f.key)).toEqual(["a", "b"]);
+  });
+  it("your own page when nobody else has written", async () => {
+    const { triggerFaces } = await import("@/components/diary/PagesStrip");
+    expect(triggerFaces([page("self", { isSelf: true })], me).map((f) => f.key)).toEqual(["self"]);
+  });
+  it("you when nobody has, so it is never an empty chip", async () => {
+    const { triggerFaces } = await import("@/components/diary/PagesStrip");
+    expect(triggerFaces([], me).map((f) => f.key)).toEqual(["me"]);
+    expect(triggerFaces([], undefined)).toEqual([]);
+  });
+});
+
 describe("what they are called here", () => {
   it("UpDates in Messages, though Spotlight still calls them pages", () => {
     // Same rows, same 24 hours. Spotlight is somewhere you go to read; this
@@ -274,7 +353,7 @@ describe("the row under the tabs", () => {
     // Always-on is a row of faces you cannot put away. The arrow is back
     // in the slot the filter vacated when it moved to the search bar.
     expect(src).toContain("export function PagesTrigger");
-    expect(inbox).toContain("<PagesTrigger open={pagesOpen} count={pages.length} onToggle={togglePages} />");
+    expect(inbox).toContain("<PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />");
     // On the inbox, not the Vault or the locked list — neither is passed any
     // pages, so the strip was drawing a bare "add yours…" row on both.
     expect(inbox).toContain('{level === "normal" && pagesOpen && <PagesStrip pages={pages} me={me} />}');
@@ -296,18 +375,21 @@ describe("the row under the tabs", () => {
     expect(fn.slice(0, 260)).toContain("return true");
   });
 
-  it("the arrow counts pages, not unread ones", () => {
+  it("the toggle is given the pages themselves, not an unread count", () => {
     // Unread is read from this device's storage inside the strip. A second
     // read out here is a second answer waiting to disagree with the first.
-    expect(inbox).toContain("count={pages.length}");
+    expect(inbox).toContain("<PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />");
   });
 
-  it("starts where the search field above it starts", () => {
-    // Padded by the page gutter minus the gap a cell leaves before its
-    // bubble; a plain px-4 set the whole row a cell's inset to the right
-    // of everything else on the screen.
+  it("its faces start on the gutter, in the column every chat avatar sits in", () => {
+    // The faces sat at the right of their 90px cells, so the bubble lined
+    // up with the search field and the face sat 11px in from every avatar
+    // underneath it. Measured in a browser: faces at 27px, avatars at 16px.
     expect(src).toContain("const GUTTER = 16;");
-    expect(src).toContain("style={{ paddingLeft: GUTTER - (CELL - BUBBLE) }}");
+    expect(src).toContain("style={{ paddingLeft: GUTTER }}");
+    expect(src).not.toContain("items-end");
+    expect(src).not.toContain("mr-[3px]");
+    expect(src).not.toMatch(/relative z-10 ml-auto/);
   });
 
   it("still agrees with the deck about who is new", () => {

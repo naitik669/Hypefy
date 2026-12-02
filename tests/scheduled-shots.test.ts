@@ -32,8 +32,10 @@ describe("the row waits, not the file", () => {
     // Inside uploadShot specifically. Searching the whole file found the
     // POST path's scheduled branch, which sits earlier and proved nothing
     // about this one.
-    const fn = up.slice(up.indexOf("const uploadShot = useCallback"));
-    const upload = fn.indexOf('.from("shot-media")');
+    // The upload bodies are runPost/runShot since uploads queue (lib/upload-line);
+    // uploadPost/uploadShot only add to the line now.
+    const fn = up.slice(up.indexOf("const runShot = useCallback"));
+    const upload = fn.indexOf('bucketFor("shot-media", {');
     const branch = fn.indexOf("if (a.scheduledAt) {");
     expect(upload).toBeGreaterThan(-1);
     expect(branch).toBeGreaterThan(upload);

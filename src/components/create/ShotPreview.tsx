@@ -14,8 +14,9 @@ import {
   applySuggestion,
   useMentionHashtag,
 } from "@/components/ui/MentionHashtagPicker";
-import type { Track } from "@/lib/music";
-import type { Trim } from "@/lib/shot-trim";
+import { claimPreview, type Track } from "@/lib/music";
+import { playbackWindow, trimToStore, type Trim } from "@/lib/shot-trim";
+import { shotSound, windowSeek } from "@hypefy/core/shot-playback";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
@@ -86,6 +87,26 @@ export function ShotPreview({
    *  silent clip. Starts true only because autoplay demands it; the sound
    *  button is a gesture, which is what lets it be turned on. */
   const [previewMuted, setPreviewMuted] = useState(true);
+  /*
+   * What the Shots feed will play, played here first.
+   *
+   * The feed loops only the trimmed window and, with a song, plays the song
+   * with the clip silent. This screen looped the whole file with the clip's
+   * own sound and never played the song, so the person posting heard
+   * something nobody else would. Same rules as the feed now, from
+   * @hypefy/core/shot-playback; the sound button still silences both.
+   */
+  const playWindow = edit
+    ? playbackWindow(trimToStore(edit.trim, edit.duration))
+    : { start: 0, end: null };
+  const sound = shotSound({ hasSong: !!track, muted: previewMuted });
+  const trackId = track?.id;
+  useEffect(() => {
+    if (mode !== "shot" || !track || !sound.songAudible) return;
+    return claimPreview(track, { loop: true, audible: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, trackId, sound.songAudible]);
   /**
    * Comments closed from the moment it exists (0215).
    *
@@ -367,14 +388,23 @@ export function ShotPreview({
           src={url}
           className="absolute inset-0 h-full w-full object-contain"
           autoPlay
-          loop
+          // Native loop runs to the end of the file, past the trim, so a
+          // trimmed clip loops in onTimeUpdate instead, as the feed's does.
+          loop={playWindow.end === null}
           // Starts silent because a browser refuses to autoplay a clip with
           // sound, and a refused play leaves a still frame rather than a
           // muted one. The control above turns it on, which is a gesture, so
           // it is allowed. Before this the caption screen was muted with no
           // way out of it: you wrote the caption to a silent clip.
-          muted={previewMuted}
+          muted={sound.clipMuted}
           playsInline
+          onLoadedMetadata={(e) => {
+            if (playWindow.start > 0) e.currentTarget.currentTime = playWindow.start;
+          }}
+          onTimeUpdate={(e) => {
+            const to = windowSeek(e.currentTarget.currentTime, playWindow);
+            if (to !== null) e.currentTarget.currentTime = to;
+          }}
         />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
