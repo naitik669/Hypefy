@@ -44,9 +44,20 @@ export function FollowButton({
 }) {
   const supabase = createClient();
   const toast = useToast();
-  const [state, setState] = useState<FollowState>(
-    initialFollowing ? "following" : initialRequested ? "requested" : "none"
-  );
+  const given: FollowState = initialFollowing ? "following" : initialRequested ? "requested" : "none";
+  const [state, setState] = useState<FollowState>(given);
+  /*
+   * A parent that learns the answer after drawing — Activity, PeopleList —
+   * hands it over as a new prop. This read the prop once and never again,
+   * so a late "you follow them" was dropped and the button said Follow to
+   * somebody already followed (Naitik, 2 Dec 2026). Adopt a new answer when
+   * the prop changes; a tap in between still wins until it changes again.
+   */
+  const [lastGiven, setLastGiven] = useState<FollowState>(given);
+  if (lastGiven !== given) {
+    setLastGiven(given);
+    setState(given);
+  }
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -116,6 +127,7 @@ export function FollowButton({
   return (
     <button
       type="button"
+      data-follow-button
       onClick={toggle}
       disabled={pending}
       className={`flex items-center justify-center font-bold transition-colors disabled:opacity-60 ${
