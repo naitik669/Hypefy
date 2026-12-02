@@ -102,7 +102,9 @@ describe("the row a phone post writes is the row the website writes", () => {
 describe("where a photo goes", () => {
   it("the website's bucket", () => {
     expect(PHOTO_BUCKET).toBe("post-images");
-    expect(code(WEB_UPLOAD)).toMatch(/from\("post-images"\)/);
+    // Through bucketFor since uploads moved to putObject (lib/storage-put),
+    // which reports bytes and can be stopped; same bucket name.
+    expect(code(WEB_UPLOAD)).toMatch(/bucketFor\("post-images"/);
   });
 
   it("under the author's own id, which is what the storage policy keys on", () => {

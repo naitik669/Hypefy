@@ -142,9 +142,12 @@ const code = (p: string) =>
 describe("the web uploader", () => {
   const src = code("src/components/upload/UploadProvider.tsx");
   it("uploads post photos through uploadPostPhoto with the canvas copy", () => {
-    expect(src).toMatch(/await uploadPostPhoto\(\{\s*bucket: supabase\.storage\.from\("post-images"\),/);
+    // The bucket is bucketFor now (putObject: real bytes, stoppable), and the
+    // shrink happens one line earlier so the bar measures the shrunk bytes.
+    expect(src).toMatch(/await uploadPostPhoto\(\{\s*bucket: bucketFor\("post-images", \{ sizes, index: i, expected: shrunk\.size \}\),/);
     expect(src).toContain("makeThumb: thumbInCanvas,");
-    expect(src).toContain("body: await shrinkForUpload(pick.file),");
+    expect(src).toContain("const shrunk = await shrinkForUpload(pick.file);");
+    expect(src).toContain("body: shrunk,");
   });
   it("keeps everything it stored, copy included, for clean-up before deciding it failed", () => {
     expect(src).toMatch(
