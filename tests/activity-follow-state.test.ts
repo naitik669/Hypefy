@@ -318,3 +318,18 @@ describe("FollowButton takes a late answer", () => {
     expect(word()).toBe("Requested");
   });
 });
+
+describe("the inline button's shape", () => {
+  // Styles can't be run, so this reads the source — with comments stripped
+  // so a note mentioning a class can't satisfy or trip the check.
+  it("is the house rounded square, like every other FollowButton, not a pill", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/profile/FollowButton.tsx", "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const inline = src.match(/variant === "inline"\s*\?\s*"([^"]*)"/);
+    expect(inline).not.toBeNull();
+    expect(inline![1].split(/\s+/)).toContain("rounded-[10px]");
+    expect(src).not.toContain("rounded-pill");
+  });
+});

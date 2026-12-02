@@ -132,7 +132,9 @@ export function FollowButton({
       disabled={pending}
       className={`flex items-center justify-center font-bold transition-colors disabled:opacity-60 ${
         variant === "inline"
-          ? "h-8 shrink-0 rounded-pill px-4 text-xs"
+          ? // The house rounded square, not a pill: every other copy of
+            // this button and the Remove beside it in PeopleList are one.
+            "h-8 shrink-0 rounded-[10px] px-4 text-xs"
           : variant === "mini"
           ? "rounded-[10px] px-3 py-1.5 text-[11.5px] font-extrabold active:scale-95"
           : variant === "cta"
