@@ -302,6 +302,14 @@ describe("PollBlock animation", () => {
     expect(src).toMatch(/const STAGGER_MS = [1-9]\d*;/);
   });
 
+  it("the Top tag is a squircle, not a pill (Naitik, 2 Dec 2026)", () => {
+    // The class list of the one span whose text is Top.
+    const tag = src.match(/<span className="([^"]*)">\s*Top\s*<\/span>/);
+    expect(tag).not.toBeNull();
+    expect(tag![1]).toMatch(/(^| )rounded-\[6px\]( |$)/);
+    expect(tag![1]).not.toMatch(/rounded-full/);
+  });
+
   it("the fill and the count respect reduced motion", () => {
     expect(src).toMatch(/transition-\[width\][^"`]*motion-reduce:transition-none/);
     expect(src).toMatch(/const k = reduce \? 1 :/);

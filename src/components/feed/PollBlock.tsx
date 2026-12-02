@@ -181,8 +181,10 @@ export function PollBlock({
               </span>
               {shown && (
                 <>
+                  {/* A squircle, not a pill: the app rounds at about a third
+                      of the shorter side, and this tag is ~20px tall. */}
                   {lead && (
-                    <span className="shrink-0 animate-[poll-tag_350ms_cubic-bezier(.3,1.6,.5,1)_750ms_both] rounded-full bg-foreground px-[7px] py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-accent-ink motion-reduce:animate-none">
+                    <span className="shrink-0 animate-[poll-tag_350ms_cubic-bezier(.3,1.6,.5,1)_750ms_both] rounded-[6px] bg-foreground px-[7px] py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-accent-ink motion-reduce:animate-none">
                       Top
                     </span>
                   )}
