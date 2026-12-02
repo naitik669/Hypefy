@@ -129,6 +129,22 @@ export function ShowPoll({
 const LETTERS = "ABCDEF";
 
 /**
+ * The fields of a poll being written, handed to PollFace so the card it is
+ * written on is drawn in the style picked rather than as plain lines.
+ *
+ * Each one is given the type the face would have drawn its words in, so a
+ * field reads at the same size and weight as the words that replace it.
+ */
+export type PollFaceEdit = {
+  question: (text: React.CSSProperties) => React.ReactNode;
+  option: (index: number, text: React.CSSProperties) => React.ReactNode;
+  /** The way to take an option away, or nothing while there are only two. */
+  remove: (index: number) => React.ReactNode;
+  /** Where the footer goes: the way to add an option. */
+  add: React.ReactNode;
+};
+
+/**
  * A Show poll as it is drawn, in the style its creator picked.
  *
  * Kept apart from the voting so the editor can draw the same poll while it
@@ -158,6 +174,8 @@ export function PollFace({
   onChoose,
   footer,
   aside,
+  edit,
+  width = 236,
 }: {
   poll: PollPayload;
   look: Look;
@@ -169,6 +187,13 @@ export function PollFace({
   onChoose?: (index: number) => void;
   footer: string;
   aside?: string;
+  /**
+   * Drawn as the card the poll is written on: every line is a field, and
+   * an option is a plain box rather than a button, since a field inside a
+   * button is invalid and swallows the tap that should focus it.
+   */
+  edit?: PollFaceEdit;
+  width?: number | string;
 }) {
   const style: PollStyle = poll.style ?? "rows";
   const tones = pollTones(look.ink);
@@ -194,6 +219,22 @@ export function PollFace({
       onChoose?.(i);
     },
   });
+
+  /** One option: a button to vote with, or a plain box on the card being written. */
+  const choice = (i: number, style: React.CSSProperties, children: React.ReactNode, label?: string) =>
+    edit ? (
+      <span key={i} style={style}>
+        {children}
+      </span>
+    ) : (
+      <button key={i} {...tap(i)} aria-label={label} style={style}>
+        {children}
+      </button>
+    );
+
+  /** An option's words, or the field they are typed into. */
+  const words = (i: number, text: React.CSSProperties) =>
+    edit ? edit.option(i, text) : <span style={text}>{poll.options[i]}</span>;
 
   const shell = (i: number, framed = true): React.CSSProperties => ({
     position: "relative",
@@ -265,11 +306,10 @@ export function PollFace({
       // Two options read from across a room, which is what a Show is for.
       options = (
         <span style={{ position: "relative", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-          {poll.options.map((option, i) => (
-            <button
-              key={i}
-              {...tap(i)}
-              style={{
+          {poll.options.map((_, i) =>
+            choice(
+              i,
+              {
                 ...shell(i),
                 flexDirection: "column",
                 justifyContent: "flex-end",
@@ -280,15 +320,15 @@ export function PollFace({
                 // An odd one out takes the whole last line rather than
                 // leaving a hole beside it.
                 gridColumn: n % 2 === 1 && i === n - 1 ? "1 / -1" : undefined,
-              }}
-            >
-              {fill(i)}
-              {percent(i, 24)}
-              <span style={{ position: "relative", fontSize: 13.5, lineHeight: 1.25, fontWeight: 700, overflowWrap: "break-word", opacity: quiet(i) }}>
-                {option}
-              </span>
-            </button>
-          ))}
+              },
+              <>
+                {fill(i)}
+                {edit && <span style={{ position: "absolute", top: 4, right: 4 }}>{edit.remove(i)}</span>}
+                {percent(i, 24)}
+                {words(i, { position: "relative", fontSize: 13.5, lineHeight: 1.25, fontWeight: 700, overflowWrap: "break-word", opacity: quiet(i) })}
+              </>,
+            ),
+          )}
           {n === 2 && !show && (
             <span
               aria-hidden
@@ -340,11 +380,10 @@ export function PollFace({
               ))}
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {poll.options.map((option, i) => (
-              <button
-                key={i}
-                {...tap(i)}
-                style={{
+            {poll.options.map((_, i) =>
+              choice(
+                i,
+                {
                   ...shell(i, false),
                   background: mine === i ? tones.row : "transparent",
                   alignItems: "center",
@@ -352,13 +391,15 @@ export function PollFace({
                   minHeight: 36,
                   padding: "0 6px",
                   borderRadius: 11,
-                }}
-              >
-                {show && <span aria-hidden style={{ flex: "none", width: 10, height: 10, borderRadius: 3, background: shade(i) }} />}
-                <span style={{ ...line, opacity: quiet(i) }}>{option}</span>
-                {percent(i, 14)}
-              </button>
-            ))}
+                },
+                <>
+                  {show && <span aria-hidden style={{ flex: "none", width: 10, height: 10, borderRadius: 3, background: shade(i) }} />}
+                  {words(i, { ...line, opacity: quiet(i) })}
+                  {percent(i, 14)}
+                  {edit?.remove(i)}
+                </>,
+              ),
+            )}
           </span>
         </>
       );
@@ -371,31 +412,33 @@ export function PollFace({
       options = (
         <>
           <span style={{ ...grid, alignItems: "end" }}>
-            {poll.options.map((option, i) => (
-              <button
-                key={i}
-                {...tap(i)}
-                aria-label={option}
-                style={{
+            {poll.options.map((option, i) =>
+              choice(
+                i,
+                {
                   ...shell(i),
                   flexDirection: "column",
                   alignItems: "center",
                   height: 118,
                   padding: "7px 3px",
                   borderRadius: 12,
-                }}
-              >
-                {fill(i)}
-                {percent(i, narrow ? 13 : 17)}
-                <span style={{ marginTop: "auto", position: "relative" }}>{chip(i)}</span>
-              </button>
-            ))}
+                },
+                <>
+                  {fill(i)}
+                  {edit?.remove(i)}
+                  {percent(i, narrow ? 13 : 17)}
+                  <span style={{ marginTop: "auto", position: "relative" }}>{chip(i)}</span>
+                </>,
+                option,
+              ),
+            )}
           </span>
-          <span aria-hidden style={grid}>
-            {poll.options.map((option, i) => (
-              <span
-                key={i}
-                style={{
+          {/* Hidden from readers when it repeats the columns' own names; on
+              the card being written these are the fields themselves. */}
+          <span aria-hidden={edit ? undefined : true} style={grid}>
+            {poll.options.map((_, i) => (
+              <span key={i} style={{ minWidth: 0 }}>
+                {words(i, {
                   ...look.title,
                   fontSize: narrow ? 10 : 11.5,
                   fontWeight: 700,
@@ -407,9 +450,7 @@ export function PollFace({
                   WebkitBoxOrient: "vertical",
                   overflow: "hidden",
                   opacity: quiet(i),
-                }}
-              >
-                {option}
+                })}
               </span>
             ))}
           </span>
@@ -422,27 +463,35 @@ export function PollFace({
       // The post poll's ballot card, at sticker size.
       options = (
         <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {poll.options.map((option, i) => (
-            <button
-              key={i}
-              {...tap(i)}
-              style={{ ...shell(i), alignItems: "center", gap: 8, minHeight: 40, padding: "0 10px 0 8px", borderRadius: 12 }}
-            >
-              {fill(i)}
-              {chip(i)}
-              <span style={{ ...line, opacity: quiet(i) }}>{option}</span>
-              {percent(i, 14)}
-            </button>
-          ))}
+          {poll.options.map((_, i) =>
+            choice(
+              i,
+              { ...shell(i), alignItems: "center", gap: 8, minHeight: 40, padding: "0 10px 0 8px", borderRadius: 12 },
+              <>
+                {fill(i)}
+                {chip(i)}
+                {words(i, { ...line, opacity: quiet(i) })}
+                {percent(i, 14)}
+                {edit?.remove(i)}
+              </>,
+            ),
+          )}
         </span>
       );
       break;
   }
 
   return (
-    <span style={{ ...look.box, display: "flex", flexDirection: "column", gap: 8, width: 236 }}>
-      <span style={{ ...look.title, fontSize: 14, lineHeight: 1.3 }}>{poll.question}</span>
+    <span style={{ ...look.box, display: "flex", flexDirection: "column", gap: 8, width, boxSizing: "border-box" }}>
+      {edit ? (
+        edit.question({ ...look.title, fontSize: 14, lineHeight: 1.3 })
+      ) : (
+        <span style={{ ...look.title, fontSize: 14, lineHeight: 1.3 }}>{poll.question}</span>
+      )}
       {options}
+      {edit ? (
+        edit.add
+      ) : (
       <span
         style={{
           ...look.sub,
@@ -458,6 +507,7 @@ export function PollFace({
         <span>{footer}</span>
         {aside && <span>{aside}</span>}
       </span>
+      )}
     </span>
   );
 }

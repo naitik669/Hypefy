@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-react";
 import { describeParts } from "@/lib/schedule-send";
 import { CountdownWhen } from "@/components/shows/CountdownWhen";
 import { StyleCarousel } from "@/components/shows/StyleCarousel";
+import { PollFace } from "@/components/shows/ShowPoll";
 import { lookFor } from "@/lib/show-looks";
 import {
   MAX_POLL_OPTION,
@@ -239,6 +240,9 @@ export function CardEditor({
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center px-6">
+        {layer.type === "poll" ? (
+          <PollCard layer={layer} onChange={onChange} field={field} />
+        ) : (
         <div
           style={{ ...look.box, width: "100%", maxWidth: 300, boxSizing: "border-box", transform: "rotate(-2deg)" }}
           className="flex flex-col gap-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
@@ -313,6 +317,7 @@ export function CardEditor({
             <PollFields layer={layer} onChange={onChange} field={field} />
           )}
         </div>
+        )}
 
         <p role="status" className="mt-4 min-h-5 text-center text-xs font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]">
           {problem && !blank ? problem : ""}
@@ -321,10 +326,8 @@ export function CardEditor({
 
       {/*
         A poll's style, picked the way a song's is: the same row of icons,
-        under the thing being made. The options are written as plain lines
-        whatever the style, because a tile or a column is a poor place to
-        type; the poll takes its style on the Show as soon as Done is
-        pressed.
+        under the thing being made. The card above is drawn in the style
+        picked, so what is written is what viewers get.
       */}
       {layer.type === "poll" && (
         <div className="pb-[max(1.5rem,var(--sab))]">
@@ -336,6 +339,103 @@ export function CardEditor({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A poll written on the card it will be on the Show as: the viewer's own
+ * drawing (PollFace) in the style picked, with each line a field.
+ *
+ * It used to be plain lines in every style, so picking Split or Columns
+ * changed only the highlight under the icons and the creator saw the
+ * layout for the first time after Done. A quiz has one style and keeps
+ * PollFields.
+ */
+function PollCard({
+  layer,
+  onChange,
+  field,
+}: {
+  layer: CardLayer;
+  onChange: (payload: PollPayload) => void;
+  field: string;
+}) {
+  const look = lookFor(layer.type, layer.look, layer.tint);
+  const poll = layer.payload as PollPayload;
+  const set = (next: Partial<PollPayload>) => onChange({ ...poll, ...next });
+  /** A line still to be written is underlined, so it reads as a field. */
+  const underline = `1.5px dashed ${look.ink}55`;
+
+  return (
+    <div
+      style={{ width: "100%", maxWidth: 300, transform: "rotate(-2deg)", borderRadius: look.box.borderRadius }}
+      className="shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+    >
+      <PollFace
+        poll={poll}
+        look={look}
+        tally={poll.options.map(() => 0)}
+        mine={null}
+        revealed={false}
+        disabled
+        footer=""
+        width="100%"
+        edit={{
+          question: (text) => (
+            <label className="contents">
+              <span className="sr-only">Question</span>
+              <input
+                autoFocus
+                value={poll.question}
+                maxLength={MAX_POLL_QUESTION}
+                onChange={(e) => set({ question: e.target.value })}
+                placeholder="Ask a question"
+                style={{ ...text, fontSize: 17, paddingBottom: 4, borderBottom: `2px solid ${look.ink}55` }}
+                className={field}
+              />
+            </label>
+          ),
+          option: (i, text) => (
+            <label className="contents">
+              <span className="sr-only">Option {i + 1}</span>
+              <input
+                value={poll.options[i]}
+                maxLength={MAX_POLL_OPTION}
+                onChange={(e) => set({ options: poll.options.map((o, j) => (j === i ? e.target.value : o)) })}
+                placeholder={`Option ${i + 1}`}
+                // The face's words wrap and clamp; a field is one line.
+                style={{ ...text, display: "block", width: "100%", borderBottom: poll.options[i] ? "none" : underline }}
+                className={field}
+              />
+            </label>
+          ),
+          remove: (i) =>
+            poll.options.length > MIN_POLL_OPTIONS && (
+              <button
+                type="button"
+                aria-label={`Remove option ${i + 1}`}
+                onClick={() => set({ options: poll.options.filter((_, j) => j !== i) })}
+                style={{ color: look.ink, position: "relative" }}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] opacity-70"
+              >
+                <X size={13} strokeWidth={2.6} />
+              </button>
+            ),
+          add:
+            poll.options.length < MAX_POLL_OPTIONS ? (
+              <button
+                type="button"
+                onClick={() => set({ options: [...poll.options, ""] })}
+                style={{ ...look.title, fontSize: 13 }}
+                className="flex h-9 items-center justify-center gap-1.5 rounded-[11px]"
+              >
+                <Plus size={14} strokeWidth={3} />
+                Add option
+              </button>
+            ) : null,
+        }}
+      />
     </div>
   );
 }
