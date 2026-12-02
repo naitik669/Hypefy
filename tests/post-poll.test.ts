@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
-import { moveVote, pollLeaders, pollPercents, pollRevealed } from "@hypefy/core/post-poll";
+import { moveVote, pollLeaders, pollPeek, pollPercents, pollRevealed } from "@hypefy/core/post-poll";
 
 /**
  * The poll under a post (direction B, "Ballot card", 1 Dec 2026).
@@ -22,6 +22,11 @@ import { moveVote, pollLeaders, pollPercents, pollRevealed } from "@hypefy/core/
 // - `isOwn` in vote()'s own guard. UNPROVEN: on your own poll the buttons are
 //   disabled (that guarantee is tested and its mutant is killed), so the
 //   handler can't be reached from the DOM to show the inner check works.
+//
+// Mutation check, 2 Dec 2026 (Peek two): 14 mutants, 13 killed. The survivor
+// is pollPeek's `|| a.i - b.i` tie-break: an equivalent mutant, because
+// Array.prototype.sort is stable and the list is built in index order, so
+// ties already come out earlier-first. It stays to say the rule out loud.
 
 describe("post poll arithmetic", () => {
   it("percentages always add up to exactly 100", () => {
@@ -57,6 +62,35 @@ describe("post poll arithmetic", () => {
     expect(pollRevealed(true, null)).toBe(true);
     expect(pollRevealed(false, 0)).toBe(true);
     expect(pollRevealed(false, null)).toBe(false);
+  });
+
+  // Peek two (direction D, 2 Dec 2026): which rows a folded poll shows.
+  it("two options never fold", () => {
+    expect(pollPeek([5, 1], null, false)).toBeNull();
+    expect(pollPeek([5, 1], 0, true)).toBeNull();
+  });
+
+  it("before the counts show, the peek is the first two whatever the votes", () => {
+    expect(pollPeek([0, 0, 9, 9], null, false)).toEqual([0, 1]);
+    expect(pollPeek([0, 0, 9], null, false)).toEqual([0, 1]);
+  });
+
+  it("after you vote, the peek is your pick and the leader, in letter order", () => {
+    expect(pollPeek([1, 2, 6, 0], 3, true)).toEqual([2, 3]);
+    expect(pollPeek([1, 2, 6, 0], 0, true)).toEqual([0, 2]);
+  });
+
+  it("when your pick leads, the runner-up fills the second row", () => {
+    expect(pollPeek([1, 2, 6, 0], 2, true)).toEqual([1, 2]);
+  });
+
+  it("your own poll (no pick) peeks the top two, earlier first on a tie", () => {
+    expect(pollPeek([1, 4, 4, 4], null, true)).toEqual([1, 2]);
+    expect(pollPeek([0, 0, 0], null, true)).toEqual([0, 1]);
+    expect(pollPeek([Number.NaN, -2, 1], null, true)).toEqual([0, 2]);
+    // A negative count is no votes, not fewer than none: it ties at zero and
+    // the earlier option wins, rather than being pushed out of the peek.
+    expect(pollPeek([-5, 0, 0], null, true)).toEqual([0, 1]);
   });
 });
 
@@ -101,13 +135,15 @@ afterEach(() => {
   host.remove();
 });
 
-async function mount(isOwn = false) {
+const THREE = ["Neon frames", "Holo nameplates", "Pixel decos"];
+
+async function mount(isOwn = false, opts: string[] = THREE) {
   root = createRoot(host);
   await act(async () => {
     root!.render(
       createElement(PollBlock, {
         postId: "p1",
-        poll: { options: ["Neon frames", "Holo nameplates", "Pixel decos"] },
+        poll: { options: opts },
         currentUserId: "me",
         isOwn,
       }),
@@ -119,12 +155,22 @@ async function mount(isOwn = false) {
   });
 }
 
-const options = () => [...host.querySelectorAll("button")];
+// The option rows only. The fold toggle is a button too, so it is found on
+// its own: by aria-expanded, which only it carries.
+const options = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-poll-option]")];
+const shownOptions = () => options().map((b) => Number(b.dataset.pollOption));
+const more = () => host.querySelector<HTMLButtonElement>("button[aria-expanded]");
 const text = () => host.textContent ?? "";
+
+async function toggleFold() {
+  await act(async () => {
+    more()!.click();
+  });
+}
 
 async function tap(i: number) {
   await act(async () => {
-    options()[i].click();
+    host.querySelector<HTMLButtonElement>(`button[data-poll-option="${i}"]`)!.click();
   });
   await act(async () => {
     await new Promise((r) => setTimeout(r, 1500));
@@ -135,6 +181,7 @@ describe("PollBlock", () => {
   it("before you vote: the words, no counts, no percentages, no leader", async () => {
     db.tally = [{ option_idx: 0, votes: 4 }, { option_idx: 1, votes: 1 }];
     await mount();
+    await toggleFold();
     expect(options()).toHaveLength(3);
     expect(text()).toContain("3 options");
     expect(text()).toContain("Tap to vote");
@@ -147,6 +194,7 @@ describe("PollBlock", () => {
     db.tally = [{ option_idx: 0, votes: 4 }, { option_idx: 1, votes: 1 }];
     await mount();
     await tap(1);
+    await toggleFold();
     expect(db.upserts).toEqual([{ post_id: "p1", voter_id: "me", option_idx: 1 }]);
     expect(text()).toContain("6 votes");
     // 4, 2, 0 of 6.
@@ -160,6 +208,7 @@ describe("PollBlock", () => {
     db.tally = [{ option_idx: 0, votes: 4 }];
     db.upsertError = { message: "nope" };
     await mount();
+    await toggleFold();
     await tap(2);
     expect(text()).toContain("Couldn't save your vote");
     expect(text()).not.toMatch(/\d+%/);
@@ -192,6 +241,49 @@ describe("PollBlock", () => {
     expect(text()).toContain("1 vote");
     await tap(1);
     expect(db.upserts).toEqual([]);
+  });
+});
+
+describe("PollBlock folding (Peek two)", () => {
+  const FOUR = ["Black leather", "Denim", "Varsity", "Bomber"];
+
+  it("a four-option poll starts as its first two rows and a Show 2 more row", async () => {
+    db.tally = [{ option_idx: 3, votes: 9 }];
+    await mount(false, FOUR);
+    expect(shownOptions()).toEqual([0, 1]);
+    expect(more()!.textContent).toContain("Show 2 more");
+    expect(more()!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("Show more opens every row, Show less folds it again", async () => {
+    await mount(false, FOUR);
+    await toggleFold();
+    expect(shownOptions()).toEqual([0, 1, 2, 3]);
+    expect(more()!.textContent).toContain("Show less");
+    expect(more()!.getAttribute("aria-expanded")).toBe("true");
+    await toggleFold();
+    expect(shownOptions()).toEqual([0, 1]);
+  });
+
+  it("after voting while folded, it shows your pick and the leader", async () => {
+    db.tally = [{ option_idx: 2, votes: 5 }, { option_idx: 0, votes: 1 }];
+    await mount(false, FOUR);
+    await tap(1);
+    expect(shownOptions()).toEqual([1, 2]);
+    expect(options().map((b) => b.textContent?.includes("Top"))).toEqual([false, true]);
+  });
+
+  it("an opened poll stays open when you vote", async () => {
+    await mount(false, FOUR);
+    await toggleFold();
+    await tap(3);
+    expect(shownOptions()).toEqual([0, 1, 2, 3]);
+  });
+
+  it("a two-option poll has no fold at all", async () => {
+    await mount(false, ["Yes", "No"]);
+    expect(shownOptions()).toEqual([0, 1]);
+    expect(more()).toBeNull();
   });
 });
 
