@@ -28,6 +28,9 @@ const reels = code("src/components/shots/ReelsFeed.tsx");
 const endCard = code("src/components/shots/ShotsEndCard.tsx");
 const shotsPage = code("src/app/(app)/shots/page.tsx");
 const shotPage = code("src/app/(app)/shots/[shotId]/page.tsx");
+// The reel's queries after the first Shot (the deep link's tail, and every
+// later page) are built here since the profile reel (2 Dec 2026).
+const shotQueue = code("src/lib/shot-queue.ts");
 const discover = code("src/app/(app)/discover/page.tsx");
 
 const NOW = new Date("2026-11-15T20:00:00Z").getTime();
@@ -43,7 +46,7 @@ describe("the reel does not declare the end before asking", () => {
   });
 
   it("and only a short page sets it", () => {
-    expect(reels).toContain("if ((data?.length ?? 0) < 10) setNoMore(true);");
+    expect(reels).toContain("if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);");
   });
 });
 
@@ -77,7 +80,7 @@ describe("a removed Shot is never served into a feed", () => {
     // author's reel, and every removed Shot into an admin's.
     for (const [name, src] of [
       ["reel candidates", shotsPage],
-      ["reel pagination", reels],
+      ["reel pagination", shotQueue],
       ["deep link", shotPage],
       ["discover", discover],
     ] as const) {
@@ -96,9 +99,11 @@ describe("a removed Shot is never served into a feed", () => {
     // The first page is fetched on the server and the rest in the browser;
     // a filter on one and not the other is a feed that degrades as you
     // scroll.
-    const at = reels.indexOf('.lt("created_at", oldest)');
+    const at = shotQueue.indexOf('.lt("created_at", oldest)');
     expect(at).toBeGreaterThan(-1);
-    expect(reels.slice(at, at + 260)).toContain('.is("removed_at", null)');
+    expect(shotQueue.slice(at, at + 260)).toContain('.is("removed_at", null)');
+    // And the browser's later pages are the ones built there.
+    expect(reels).toMatch(/reelPageBefore\(/);
   });
 });
 

@@ -109,6 +109,10 @@ describe("every page after that", () => {
     expect(got.length).toBeLessThanOrEqual(REEL_PAGE);
   });
 
+  it("older pages never bring a removed Shot", async () => {
+    expect(ids(await reelPageBefore(fakeDb(ROWS), "*", at(9), A))).toEqual(["a8", "a5", "a3", "a1"]);
+  });
+
   it("older pages of the global reel are everybody's", async () => {
     expect(ids(await reelPageBefore(fakeDb(ROWS), "*", at(5), null))).toEqual(["b4", "a3", "b2", "a1"]);
   });
