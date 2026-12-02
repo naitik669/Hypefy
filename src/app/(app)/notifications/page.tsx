@@ -573,6 +573,7 @@ export default function NotificationsPage() {
                   <InterestCard
                     actor={askWith.actor}
                     href={notifHref(askWith)}
+                    ago={timeAgo(askWith.created_at)}
                     answered={answered}
                     onAnswer={(yes) => answerSpotlight(yes)}
                     onUndo={() => answerSpotlight(null)}
