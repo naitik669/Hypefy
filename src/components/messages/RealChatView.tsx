@@ -34,7 +34,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { CaptureGuard } from "@/components/native/CaptureGuard";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useToast } from "@/components/ui/ToastProvider";
-import { scheduleUndoable } from "@/lib/undoable";
+import { unsendEach, unsendPrompt, unsendable } from "@hypefy/core/chat-unsend";
 import { removeChat } from "@/lib/chat-removal";
 import { presenceLabel, presenceTopic } from "@/lib/presence";
 import { ScheduleSendSheet } from "@/components/messages/ScheduleSendSheet";
@@ -54,6 +54,7 @@ import { isMissingFunction } from "@hypefy/core/chat-sticker-answers";
 import { readPoll } from "@/lib/chat-poll";
 import { firstPreviewable } from "@/lib/link-preview";
 import { ForwardSheet } from "@/components/messages/ForwardSheet";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { canPin, foldsOnScroll, PIN_BANNER_MS } from "@/lib/chat-pins";
 import { randomObjectName } from "@/lib/object-name";
 import { PinPane, usePinPane } from "@/components/messages/PinPane";
@@ -349,6 +350,13 @@ export function RealChatView({
   /** The run being forwarded, held while the sheet is open. */
   const [forwardMany, setForwardMany] = useState<ChatMsg[]>([]);
   const selecting = picked !== null;
+  /**
+   * Waiting on Unsend or Cancel. Only your own, plus how many were left
+   * out. Closing flips `open` rather than clearing it, so the dialog's
+   * words don't change to the single-message ones while it animates out.
+   */
+  const [confirmUnsend, setConfirmUnsend] = useState<{ msgs: ChatMsg[]; skipped: number; open: boolean } | null>(null);
+  const closeUnsend = () => setConfirmUnsend((c) => (c ? { ...c, open: false } : c));
 
   // Prefill the composer when arriving from a Note reply ("?prefill=…"), so the
   // indirect-confession payoff lands as a quoted draft. Clears the param after.
@@ -1919,34 +1927,39 @@ export function RealChatView({
     setUploading(false);
   }
 
-  function unsend(m: ChatMsg) {
-    // Deferred rather than reversed, and here that is not a preference:
-    // unsend_message overwrites the body with null. After it runs the text
-    // is gone from the server, and the only copy left is the one in this
-    // browser — which is exactly what the undo puts back.
-    setMessages((p) =>
-      p.map((x) => (x.id === m.id ? { ...x, is_unsent: true, body: null } : x))
+  /**
+   * Ask first, for one message or a selection. Replaces unsend-then-Undo:
+   * the toast put the decision after the fact, and a selection of five got
+   * five toasts, each with its own Undo. Messages that aren't yours are
+   * counted so the dialog can say they stay.
+   */
+  function askUnsend(chosen: ChatMsg[]) {
+    const mine = unsendable(chosen, currentUserId);
+    if (mine.length === 0) return;
+    setConfirmUnsend({ msgs: mine, skipped: chosen.length - mine.length, open: true });
+    setMenu(null);
+  }
+
+  /**
+   * Runs only from the confirmation, so it runs for real: no deferral, no
+   * Undo. unsend_message overwrites the body with null, and each row is
+   * marked as the server answers rather than before, so a refusal never
+   * shows as an unsent message.
+   */
+  async function unsendConfirmed(targets: ChatMsg[]) {
+    const { done, failed } = await unsendEach(
+      targets.map((m) => m.id),
+      (id) => supabase.rpc("unsend_message", { p_message_id: id }),
     );
-
-    const cancel = scheduleUndoable(async () => {
-      const { error } = await supabase.rpc("unsend_message", {
-        p_message_id: m.id,
-      });
-      if (error) {
-        showToast("Couldn't unsend");
-        setMessages((p) => p.map((x) => (x.id === m.id ? m : x)));
-      }
-    });
-
-    showToast("Unsent", "plain", {
-      label: "Undo",
-      detail: m.body?.trim() || "Your message",
-      onClick: () => {
-        cancel();
-        // Restores the original row wholesale — body, metadata and all.
-        setMessages((p) => p.map((x) => (x.id === m.id ? m : x)));
-      },
-    });
+    const gone = new Set(done);
+    setMessages((p) =>
+      p.map((x) => (gone.has(x.id) ? { ...x, is_unsent: true, body: null } : x))
+    );
+    if (failed.length > 0) {
+      showToast(failed.length === 1 ? "Couldn't unsend" : `Couldn't unsend ${failed.length} messages`);
+    }
+    closeUnsend();
+    setPicked(null);
   }
 
   function startEdit(m: ChatMsg) {
@@ -3179,13 +3192,8 @@ export function RealChatView({
               type="button"
               // Only your own. The server refuses anybody else's, and a
               // button that is going to be refused should not be offered.
-              disabled={pickedMessages().every((m) => m.sender_id !== currentUserId)}
-              onClick={() => {
-                for (const m of pickedMessages()) {
-                  if (m.sender_id === currentUserId && !m.is_unsent) unsend(m);
-                }
-                setPicked(null);
-              }}
+              disabled={unsendable(pickedMessages(), currentUserId).length === 0}
+              onClick={() => askUnsend(pickedMessages())}
               className="shrink-0 rounded-xl bg-surface px-3 py-2 text-xs font-bold text-danger transition active:scale-95 disabled:opacity-40"
             >
               Unsend
@@ -3559,7 +3567,7 @@ export function RealChatView({
                     <CtxItem icon={<Pencil size={17} />} label="Edit caption" onClick={() => { startEdit(menu.msg); setMenu(null); }} />
                   )}
                   {mine ? (
-                    <CtxItem danger icon={<Trash2 size={17} />} label="Unsend" onClick={() => { unsend(menu.msg); setMenu(null); }} />
+                    <CtxItem danger icon={<Trash2 size={17} />} label="Unsend" onClick={() => askUnsend([menu.msg])} />
                   ) : (
                     <CtxItem danger icon={<Flag size={17} />} label="Report" onClick={() => { setReportMsg(menu.msg); setMenu(null); }} />
                   )}
@@ -3632,6 +3640,17 @@ export function RealChatView({
           setPicked(null);
         }}
         msgs={forwardMany}
+      />
+
+      {/* Unsend, asked before rather than undone after. */}
+      <ConfirmDialog
+        open={confirmUnsend?.open ?? false}
+        onClose={closeUnsend}
+        onConfirm={() => (confirmUnsend ? unsendConfirmed(confirmUnsend.msgs) : undefined)}
+        icon={Trash2}
+        title={unsendPrompt(confirmUnsend?.msgs.length ?? 1, confirmUnsend?.skipped ?? 0).title}
+        body={unsendPrompt(confirmUnsend?.msgs.length ?? 1, confirmUnsend?.skipped ?? 0).body}
+        confirmLabel="Unsend"
       />
 
       {/* Report reason sheet */}
