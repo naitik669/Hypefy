@@ -75,3 +75,36 @@ export function moveVote(counts: readonly number[], from: number | null, to: num
     return Math.max(0, next);
   });
 }
+
+/** How many options a folded poll shows before "Show more". */
+export const PEEK_ROWS = 2;
+
+/**
+ * Which options a folded poll shows, in letter order, or null when the poll
+ * is short enough to show whole (direction D, "Peek two", 2 Dec 2026).
+ *
+ * Before the counts are on screen it is the first two: the order the author
+ * wrote them in, nothing ranked, so the peek does not steer the vote. Once
+ * they are on screen it is your pick first, then the most votes (the earlier
+ * option on a tie), so the folded card always answers "what did I pick" and
+ * "what is winning". Your own poll has no pick, so it is the top two.
+ */
+export function pollPeek(
+  counts: readonly number[],
+  myVote: number | null,
+  revealed: boolean,
+): number[] | null {
+  const n = counts.length;
+  if (n <= PEEK_ROWS) return null;
+  if (!revealed) return Array.from({ length: PEEK_ROWS }, (_, i) => i);
+  const picked: number[] = [];
+  if (myVote !== null && myVote >= 0 && myVote < n) picked.push(myVote);
+  const byVotes = counts
+    .map((c, i) => ({ i, c: Number.isFinite(c) && c > 0 ? c : 0 }))
+    .sort((a, b) => b.c - a.c || a.i - b.i);
+  for (const { i } of byVotes) {
+    if (picked.length >= PEEK_ROWS) break;
+    if (!picked.includes(i)) picked.push(i);
+  }
+  return picked.sort((a, b) => a - b);
+}

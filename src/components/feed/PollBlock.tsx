@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { haptics } from "@/lib/haptics";
-import { moveVote, pollLeaders, pollPercents, pollRevealed } from "@hypefy/core/post-poll";
+import { PEEK_ROWS, moveVote, pollLeaders, pollPeek, pollPercents, pollRevealed } from "@hypefy/core/post-poll";
 
 export type Poll = { options: string[] };
 
@@ -36,6 +36,12 @@ const STAGGER_MS = 70;
  * Votes are changeable (tap another option) but cannot be taken back: the
  * table has no delete rule for them.
  *
+ * A poll of three or four options starts folded to two rows and a "Show N
+ * more" row (direction D, "Peek two", picked 2 Dec 2026 because the open card
+ * was half a phone screen in the feed). Which two is pollPeek's rule: the
+ * first two before you vote, your pick and the leader after. Opening it is
+ * not remembered; every card starts folded. Two-option polls never fold.
+ *
  * Web only for now. The Expo app does not render post polls at all; when it
  * does, the counting rules are in @hypefy/core/post-poll for it to share.
  */
@@ -57,6 +63,7 @@ export function PollBlock({
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -112,6 +119,8 @@ export function PollBlock({
   const total = counts.reduce((a, b) => a + b, 0);
   const pcts = pollPercents(counts);
   const leaders = pollLeaders(counts);
+  const peek = open ? null : pollPeek(counts, myVote, shown);
+  const folds = poll.options.length > PEEK_ROWS;
 
   // Bars mount at zero and grow on the next frame. Setting the width in the
   // same render that mounts them would draw them full with nothing to animate.
@@ -140,12 +149,14 @@ export function PollBlock({
           </span>
         </div>
         {poll.options.map((opt, i) => {
+          if (peek && !peek.includes(i)) return null;
           const chosen = myVote === i;
           const lead = shown && leaders.has(i);
           return (
             <button
               key={i}
               type="button"
+              data-poll-option={i}
               onClick={() => vote(i)}
               disabled={busy || isOwn || !loaded}
               aria-pressed={isOwn ? undefined : chosen}
@@ -196,6 +207,23 @@ export function PollBlock({
             </button>
           );
         })}
+        {folds && (
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="flex min-h-9 w-full items-center justify-center gap-1 rounded-xl text-[13px] font-bold text-muted transition-colors hover:text-foreground"
+          >
+            {open ? "Show less" : `Show ${poll.options.length - PEEK_ROWS} more`}
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className={`h-4 w-4 fill-none stroke-current stroke-[2.2] ${open ? "rotate-180" : ""}`}
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        )}
       </div>
       <p
         role={failed ? "alert" : undefined}
