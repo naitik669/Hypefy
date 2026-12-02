@@ -147,7 +147,9 @@ describe("where it is wired", () => {
   it.each([
     ["src/components/feed/PostActionsSheet.tsx", "Not interested", "Mute @"],
     ["src/components/feed/ShotFeedCard.tsx", "Not interested", "Mute {username"],
-    ["src/components/shots/ReelsFeed.tsx", "Not interested", "Mute {handle"],
+    // The reel's second page names the person once, as its group's heading,
+    // and the row under it is just "Mute".
+    ["src/components/shots/ReelsFeed.tsx", 'label="Not interested"', 'icon={UserMinus} label="Mute"'],
   ])("%s offers both, on other people's things only", (file, a, b) => {
     const src = read(file);
     expect(src).toContain(a);
