@@ -61,7 +61,9 @@ describe("remembered before, forgotten after", () => {
     // Both paths, before their first upload call.
     // The live form, not the bare name: `void 0 && keepPending(...)` still
     // contains "keepPending(" and still sits before the upload.
-    const post = up.slice(up.indexOf("const uploadPost = useCallback"));
+    // The upload bodies are runPost/runShot since uploads queue (lib/upload-line);
+    // uploadPost/uploadShot only add to the line now.
+    const post = up.slice(up.indexOf("const runPost = useCallback"));
     const postKeep = post.indexOf("void keepPending({");
     expect(postKeep).toBeGreaterThan(-1);
     // bucketFor( is the first upload call on both paths now that uploads go
@@ -70,7 +72,7 @@ describe("remembered before, forgotten after", () => {
     expect(post.indexOf("bucketFor(")).toBeGreaterThan(-1);
     expect(postKeep).toBeLessThan(post.indexOf("bucketFor("));
 
-    const shot = up.slice(up.indexOf("const uploadShot = useCallback"));
+    const shot = up.slice(up.indexOf("const runShot = useCallback"));
     const shotKeep = shot.indexOf("void keepPending({");
     expect(shotKeep).toBeGreaterThan(-1);
     expect(shot.indexOf("bucketFor(")).toBeGreaterThan(-1);
