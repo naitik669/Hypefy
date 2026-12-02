@@ -447,6 +447,7 @@ describe("where it is wired", () => {
 
   it("pulling up on the end card asks whether there is more", () => {
     expect(reel).toContain('slides[activeIdx]?.kind === "end") void checkForNew();');
-    expect(reel).toContain('.gt("created_at", newest');
+    // The query itself is reelPageAfter in src/lib/shot-queue.ts.
+    expect(reel).toContain("await reelPageAfter(");
   });
 });
