@@ -35,13 +35,15 @@ import { soundHref } from "@/components/music/SoundPill";
  * Without it the disc stays a plain link, which is what any other surface
  * wants.
  */
+/** How far the options tab shows below the sleeve, in px. */
+export const TAB_DROP = 12;
+
 export function SoundBox({
   track,
   size = 44,
   spinning,
   onActivate,
   expanded,
-  face = "disc",
 }: {
   track: Track;
   size?: number;
@@ -51,12 +53,6 @@ export function SoundBox({
   onActivate?: () => void;
   /** Whether what `onActivate` opens is open. */
   expanded?: boolean;
-  /**
-   * Which side is up. "dots" turns the disc over to show three dots: the
-   * sign that pressing it opens the Shot's options. Only meaningful with
-   * `onActivate`; see src/lib/options-flip.ts for when it turns.
-   */
-  face?: "disc" | "dots";
 }) {
   const songPlaying = useIsPlaying(track.id);
   const roll = spinning ?? songPlaying;
@@ -140,40 +136,11 @@ export function SoundBox({
     </>
   );
 
-  const dots = face === "dots" && !!onActivate;
-  /**
-   * The disc on one side and three dots on the other, turned about the
-   * vertical axis inside the sleeve, which stays put: the button does not
-   * move, what is printed on it does. Transform and opacity only, for the
-   * same Android WebView reason as the name's roll in ShotSound.
-   */
-  const content = onActivate ? (
-    <span className="absolute inset-0 block" style={{ perspective: size * 4 }}>
-      <span
-        data-sound-flip={dots ? "dots" : "disc"}
-        className="absolute inset-0 block transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
-        style={{ transformStyle: "preserve-3d", transform: dots ? "rotateY(180deg)" : "rotateY(0deg)" }}
-      >
-        <span className="absolute inset-0 block" style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
-          {front}
-        </span>
-        <span
-          aria-hidden
-          data-sound-dots
-          className="absolute inset-0 flex items-center justify-center text-white"
-          style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
-        >
-          <MoreHorizontal size={Math.round(size * 0.55)} strokeWidth={2.6} />
-        </span>
-      </span>
-    </span>
-  ) : (
-    front
-  );
-
   /** The sleeve: black, square-ish, and the same box either way. */
-  const sleeve =
-    "relative block shrink-0 border border-white/15 bg-black shadow-[0_2px_10px_rgba(0,0,0,0.55)] transition-transform active:scale-90";
+  const sleeveBody =
+    "block shrink-0 border border-white/15 bg-black shadow-[0_2px_10px_rgba(0,0,0,0.55)]";
+  /** Pressed, it gives: on the button that owns it, not on a part of one. */
+  const sleeve = `relative ${sleeveBody} transition-transform active:scale-90`;
   const box = { width: size, height: size, borderRadius: radius } as const;
 
   if (onActivate) {
@@ -188,10 +155,28 @@ export function SoundBox({
           e.stopPropagation();
           onActivate();
         }}
-        className={sleeve}
-        style={box}
+        // The sleeve is no longer the whole button: the tab under it is
+        // part of what you press, so the button is the sleeve plus the tab.
+        className="relative block shrink-0 transition-transform active:scale-90"
+        style={{ width: size, height: size + TAB_DROP }}
       >
-        {content}
+        {/* The tab. It sits behind the sleeve, tucked under its bottom
+            edge, with only its foot showing, and on it the three dots that
+            say this disc is also the Shot's options button. Naitik's pick
+            of the designs (D2, 2 Dec 2026), without the animation: it is
+            always out. Web only: the phone app is on hold since 26 Nov 2026
+            and has no Shot rail disc to match yet. */}
+        <span
+          aria-hidden
+          data-sound-tab
+          className="absolute flex items-end justify-center rounded-b-[9px] border border-t-0 border-white/20 bg-black/80 pb-1"
+          style={{ left: Math.round(size * 0.18), right: Math.round(size * 0.18), top: size - 10, height: TAB_DROP + 10 }}
+        >
+          <MoreHorizontal size={16} strokeWidth={3} className="text-white" />
+        </span>
+        <span className={`${sleeveBody} absolute left-0 top-0`} style={box}>
+          {front}
+        </span>
       </button>
     );
   }
@@ -206,7 +191,7 @@ export function SoundBox({
       className={sleeve}
       style={box}
     >
-      {content}
+      {front}
     </Link>
   );
 }

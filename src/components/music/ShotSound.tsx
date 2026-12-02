@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { SoundBox } from "@/components/music/SoundBox";
 import type { Track } from "@/lib/music";
-import { faceAt, msUntilTurn, type DiscFace } from "@/lib/options-flip";
 
 /** How long the name stays out before it rolls back into the case. */
 const HOLD_MS = 2800;
@@ -83,41 +82,6 @@ export function ShotSound({
     };
   }, [active, track.id]);
 
-  /**
-   * Which face of the disc is up: the record, or the three dots that say it
-   * is also this Shot's options button. See src/lib/options-flip.ts. Only a
-   * disc that opens a menu turns over; elsewhere it is just the sound.
-   * Web only for now: the phone app has no Shot rail disc (it is on hold
-   * since 26 Nov 2026), so there is nothing there to match yet.
-   */
-  const [turned, setTurned] = useState<DiscFace>("disc");
-  // A boolean, not the callback: the rail passes a fresh arrow every
-  // render, and keying the effect to it restarted the cycle on each one.
-  const isMenu = !!onActivate;
-  const face: DiscFace = active && isMenu ? turned : "disc";
-  useEffect(() => {
-    if (!active || !isMenu) return;
-    const reduced =
-      typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    const start = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      const ms = Date.now() - start;
-      setTurned(faceAt(ms, reduced));
-      const wait = msUntilTurn(ms, reduced);
-      // A few ms past the turn, so the next read lands on the new face.
-      if (wait !== null) timer = setTimeout(tick, wait + 16);
-    };
-    // In a timer, like the reveal above: no setState in the effect body.
-    timer = setTimeout(tick, 0);
-    return () => {
-      clearTimeout(timer);
-      // Back to the record, so returning to this Shot does not open on the
-      // dots face for a frame before the first tick.
-      setTurned("disc");
-    };
-  }, [active, isMenu, track.id]);
-
   const ease = "cubic-bezier(.22,1,.36,1)";
 
   return (
@@ -157,7 +121,7 @@ export function ShotSound({
       {/* On top of the ground, which is what makes the ground look tucked
           in behind it rather than butted up against it. */}
       <span className="relative z-10 block">
-        <SoundBox track={track} spinning={playing} onActivate={onActivate} expanded={expanded} face={face} />
+        <SoundBox track={track} spinning={playing} onActivate={onActivate} expanded={expanded} />
       </span>
     </div>
   );
