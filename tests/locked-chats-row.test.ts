@@ -168,3 +168,18 @@ describe("the locked chats row", () => {
     expect(text).toContain("3");
   });
 });
+
+describe("it lines up with the chats under it", () => {
+  it("its lock tile sits on the 16px gutter, an avatar's size, at a chat row's height", async () => {
+    // It was mx-3 + border + px-3.5 with a 40px tile: the lock sat at 27px,
+    // 11px in from every avatar below it. Now 8 (card) + 1 (border) + 7
+    // (padding) = 16, the tile is 52 like an avatar, and 52 + 2*11 + 2 = 76,
+    // a chat row's height.
+    await render(2, false);
+    const link = host.querySelector("a")!;
+    const cls = link.className.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(["mx-2", "border", "px-[7px]", "py-[11px]"]));
+    const tile = link.querySelector("span")!;
+    expect(tile.className.split(/\s+/)).toEqual(expect.arrayContaining(["h-[52px]", "w-[52px]"]));
+  });
+});
