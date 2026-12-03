@@ -31,6 +31,12 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }));
 
+function pointer(type: string, el: Element, pointerType: string, related: Element | null = null) {
+  const e = new MouseEvent(type, { bubbles: true, relatedTarget: related });
+  Object.defineProperty(e, "pointerType", { value: pointerType });
+  el.dispatchEvent(e);
+}
+
 describe("SideNav", () => {
   let root: Root | undefined;
   let host: HTMLDivElement;
@@ -107,19 +113,51 @@ describe("SideNav", () => {
     expect(host.querySelector("[data-sidenav-me]")!.getAttribute("aria-current")).toBe("page");
   });
 
-  it("the strip sits behind the photo and is hidden until hover or focus", async () => {
+  it("the notch sits behind your row, hidden until you are hovered or it has focus", async () => {
     await render("/home");
-    const strip = host.querySelector("[data-account-strip]")!;
-    const cls = strip.className.split(" ");
+    const notch = host.querySelector("[data-account-notch]")!;
+    const cls = notch.className.split(" ");
     expect(cls).toEqual(expect.arrayContaining(["opacity-0", "group-hover/me:opacity-100", "focus-visible:opacity-100", "z-10"]));
     expect(host.querySelector("[data-sidenav-me]")!.className.split(" ")).toContain("z-20");
-    expect(strip.textContent).toBe("Switch account");
-    // Centred over the card, as wide as it, with a grey arrow (3 Dec).
-    expect(cls).toEqual(expect.arrayContaining(["justify-center", "w-[208px]"]));
-    expect(strip.querySelector("svg")!.getAttribute("class")).toContain("text-muted");
+    expect(notch.textContent).toBe("Switch account");
+    expect(notch.querySelector("svg")!.getAttribute("class")).toContain("text-muted");
+    // Your row turns the notch's grey while hovered, so the two are one shape.
+    expect(host.querySelector("[data-sidenav-me]")!.className.split(" ")).toContain("group-hover/me:bg-[#323232]");
+    expect(cls).toContain("bg-[#323232]");
   });
 
-  it("clicking the strip opens the card in its place, holds the rail open, and lists you and your saved accounts", async () => {
+  it("opens when a mouse reaches the notch, and closes when it leaves you", async () => {
+    localStorage.setItem(
+      "hypefy_accounts",
+      JSON.stringify([{ userId: "b", email: "b@x", displayName: "Hypefy", username: "hypefy", avatarHue: 2, avatarUrl: null, accessToken: "a", refreshToken: "r" }]),
+    );
+    await render("/home");
+    await act(async () => pointer("pointerover", host.querySelector("[data-account-notch]")!, "mouse"));
+    const card = host.querySelector("[data-account-card]")!;
+    expect(card).not.toBeNull();
+    expect([...card.querySelectorAll("[data-switch-to]")].map((b) => b.getAttribute("data-switch-to"))).toEqual(["b"]);
+    // Moving within it keeps it open; leaving it closes it.
+    await act(async () => pointer("pointerout", card, "mouse", host.querySelector("[data-sidenav-me]")));
+    expect(host.querySelector("[data-account-card]")).not.toBeNull();
+    await act(async () => pointer("pointerout", card, "mouse", document.body));
+    expect(host.querySelector("[data-account-card]")).toBeNull();
+  });
+
+  it("a finger lifting off does not close it, and the rail is never held open by it", async () => {
+    await render("/home");
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
+    await act(async () => pointer("pointerout", host.querySelector("[data-account-card]")!, "touch", document.body));
+    expect(host.querySelector("[data-account-card]")).not.toBeNull();
+    // Nothing pins the rail wide: it is open only while hovered or focused.
+    const nav = host.querySelector("nav")!;
+    expect([...nav.attributes].map((a) => a.name).filter((n) => n.startsWith("data-account"))).toEqual([]);
+    expect(nav.className.split(" ").filter((c) => c.includes("w-[var(--sidenav-open-w)]")).sort()).toEqual([
+      "focus-within:w-[var(--sidenav-open-w)]",
+      "hover:w-[var(--sidenav-open-w)]",
+    ]);
+  });
+
+  it("clicking the notch opens the sheet in its place, moves focus into it, and lists you and your saved accounts", async () => {
     localStorage.setItem(
       "hypefy_accounts",
       JSON.stringify([
@@ -129,12 +167,13 @@ describe("SideNav", () => {
     );
     await render("/home");
     expect(host.querySelector("[data-account-card]")).toBeNull();
-    await act(async () => (host.querySelector("[data-account-strip]") as HTMLButtonElement).click());
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
     const card = host.querySelector("[data-account-card]")!;
     expect(card).not.toBeNull();
-    expect(host.querySelector("[data-account-strip]")).toBeNull();
+    expect(host.querySelector("[data-account-notch]")).toBeNull();
     expect(card.className.split(" ")).toContain("z-10");
-    expect(host.querySelector("nav")!.hasAttribute("data-account-open")).toBe(true);
+    await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    expect(card.contains(document.activeElement)).toBe(true);
     expect([...card.querySelectorAll("[data-switch-to]")].map((b) => b.getAttribute("data-switch-to"))).toEqual(["b"]);
     expect(card.textContent).toContain("Naitik");
     expect(card.textContent).toContain("@naitik");
@@ -148,7 +187,7 @@ describe("SideNav", () => {
     );
     switched.result = "expired";
     await render("/home");
-    await act(async () => (host.querySelector("[data-account-strip]") as HTMLButtonElement).click());
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
     await act(async () => (host.querySelector('[data-switch-to="b"]') as HTMLButtonElement).click());
     expect(switched.calls).toEqual(["b"]);
     expect(host.querySelector('[data-switch-to="b"]')).toBeNull();
@@ -157,10 +196,10 @@ describe("SideNav", () => {
 
   it("Add account goes to sign-in in add mode; Escape closes the card", async () => {
     await render("/home");
-    await act(async () => (host.querySelector("[data-account-strip]") as HTMLButtonElement).click());
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
     await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     expect(host.querySelector("[data-account-card]")).toBeNull();
-    await act(async () => (host.querySelector("[data-account-strip]") as HTMLButtonElement).click());
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
     await act(async () => (host.querySelector("[data-add-account]") as HTMLButtonElement).click());
     expect(pushed).toEqual(["/signin?add=1"]);
   });
