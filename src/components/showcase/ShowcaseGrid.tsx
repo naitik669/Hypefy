@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, ImagePlus, Loader2, Minus, MoreHorizontal, Play, Plus } from "lucide-react";
 import { Television } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
+import { tolerate } from "@hypefy/core/query";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -560,7 +561,9 @@ function CoverSheet({
     // The blocklist, as every other upload checks it (0214).
     const hash = await hashImageFile(file);
     if (hash) {
-      const { data: blocked } = await supabase.rpc("check_media", { p_hash: hash });
+      // Optional, as everywhere else: a failed check lets the upload through,
+      // but says so in the log.
+      const blocked = tolerate(await supabase.rpc("check_media", { p_hash: hash }), "check_media");
       if (blocked) {
         setBusy(false);
         setProblem("That image can't be used");

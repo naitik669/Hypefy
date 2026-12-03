@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { must, tolerate } from "@hypefy/core/query";
 import { boardEntries, type BoardRow } from "@/lib/showcase-board";
 import { ShowcaseGrid } from "@/components/showcase/ShowcaseGrid";
 
@@ -24,16 +25,19 @@ export default async function ShowcaseGridPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: board } = await supabase
-    .from("showcases")
-    .select("id, user_id, title, cover_url")
-    .eq("id", showcaseId)
-    .maybeSingle();
+  const board = must(
+    await supabase
+      .from("showcases")
+      .select("id, user_id, title, cover_url")
+      .eq("id", showcaseId)
+      .maybeSingle(),
+    "showcase",
+  );
   if (!board) notFound();
 
   const isOwner = !!user && user.id === board.user_id;
 
-  const [{ data: rows }, { data: owner }, shows, shots] = await Promise.all([
+  const [itemsRes, ownerRes, shows, shots] = await Promise.all([
     supabase
       .from("showcase_items")
       .select(
@@ -52,7 +56,7 @@ export default async function ShowcaseGridPage({
           .eq("user_id", board.user_id)
           .order("created_at", { ascending: false })
           .limit(60)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
     isOwner
       ? supabase
           .from("shots")
@@ -60,8 +64,12 @@ export default async function ShowcaseGridPage({
           .eq("user_id", board.user_id)
           .order("created_at", { ascending: false })
           .limit(60)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ]);
+
+  // The items are the page; a refused read must not look like an empty board.
+  const rows = must(itemsRes, "showcase items");
+  const owner = tolerate(ownerRes, "showcase owner");
 
   return (
     <ShowcaseGrid
@@ -75,13 +83,13 @@ export default async function ShowcaseGridPage({
       entries={boardEntries((rows ?? []) as unknown as BoardRow[])}
       isOwner={isOwner}
       addable={[
-        ...((shows.data ?? []) as Record<string, unknown>[]).map((s) => ({
+        ...((tolerate(shows, "showcase addable shows") ?? []) as Record<string, unknown>[]).map((s) => ({
           kind: "show" as const,
           id: s.id as string,
           media: s.media_url as string,
           poster: (s.poster_url as string | null) ?? null,
         })),
-        ...((shots.data ?? []) as Record<string, unknown>[]).map((s) => ({
+        ...((tolerate(shots, "showcase addable shots") ?? []) as Record<string, unknown>[]).map((s) => ({
           kind: "shot" as const,
           id: s.id as string,
           media: s.media_url as string,
