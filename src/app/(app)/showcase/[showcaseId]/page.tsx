@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ShowViewer, type ShowItem } from "@/components/shows/ShowViewer";
 import { boardLayers } from "@/lib/show-layers";
@@ -65,7 +65,11 @@ export default async function ShowcasePage({
   ]);
 
   const entries = boardEntries((rows ?? []) as unknown as BoardRow[]);
-  if (entries.length === 0) notFound();
+  // An empty board is a real state (you make one before you fill it, and
+  // removing the last item leaves one). It has nothing to play, so it opens
+  // as its grid, which says so and is where the owner adds things, rather
+  // than as a 404 from the profile's own Showcase row.
+  if (entries.length === 0) redirect(`/showcase/${showcaseId}/grid`);
 
   const items: ShowItem[] = entries.map((e) => ({
     id: e.playId,
