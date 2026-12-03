@@ -96,6 +96,34 @@ export function ShotEditor({
   const [tool, setTool] = useState<Tool>(null);
   const [decorating, setDecorating] = useState(false);
 
+  /** The clip's length, and the window that starts selected. */
+  function readMeta(el: HTMLVideoElement) {
+    const secs = el.duration;
+    if (!Number.isFinite(secs) || secs <= 0) return;
+    setDuration(secs);
+    // Clamped against this clip, in case what was kept does not fit it.
+    setTrim(
+      initial && initial.trim.end > initial.trim.start
+        ? clampTrim(initial.trim.start, initial.trim.end, secs, maxSecs)
+        : defaultTrim(secs, maxSecs),
+    );
+  }
+
+  /*
+   * The browser can have read the clip before anything was listening: the
+   * file was already read once on the camera screen, so its metadata can
+   * arrive before loadedmetadata has a handler, and then the event is gone.
+   * Seen 3 Dec at phone width in Chromium: the clip played, the editor held
+   * a length of 0, Trim opened empty and Next would have sent 0 with no
+   * check against the limit. So it is also read once the element exists.
+   */
+  useEffect(() => {
+    const el = video.current;
+    if (el && el.readyState >= 1) readMeta(el);
+    // Once per clip; readMeta only reads the element and sets state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
+
   useEffect(() => {
     if (duration > 0) onEdit?.({ duration, trim, coverTime });
     // onEdit is the parent's to keep stable; this follows the edit itself.
@@ -147,17 +175,7 @@ export function ShotEditor({
             loop={window0.end === null}
             muted
             playsInline
-            onLoadedMetadata={(e) => {
-              const secs = e.currentTarget.duration;
-              if (!Number.isFinite(secs) || secs <= 0) return;
-              setDuration(secs);
-              // Clamped against this clip, in case what was kept does not fit it.
-              setTrim(
-                initial && initial.trim.end > initial.trim.start
-                  ? clampTrim(initial.trim.start, initial.trim.end, secs, maxSecs)
-                  : defaultTrim(secs, maxSecs),
-              );
-            }}
+            onLoadedMetadata={(e) => readMeta(e.currentTarget)}
             onTimeUpdate={(e) => {
               // Looping the chosen window rather than the file. The native
               // loop only knows about the whole clip.
