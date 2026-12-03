@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { shotSound, windowSeek } from "@hypefy/core/shot-playback";
+import { DEFAULT_CLIP_UNDER_SONG, clipVolumeToStore, shotSound, windowSeek } from "@hypefy/core/shot-playback";
 
 /**
  * The caption screen is the preview of a Shot, so it has to play the way the
@@ -10,18 +10,57 @@ import { shotSound, windowSeek } from "@hypefy/core/shot-playback";
  * live.
  */
 
-describe("shotSound: who is audible", () => {
-  it("with a song, the song plays and the clip is silent", () => {
-    expect(shotSound({ hasSong: true, muted: false })).toEqual({ clipMuted: true, songAudible: true });
+describe("shotSound: who is audible, and how loud the clip is", () => {
+  // Changed 3 Dec: a song used to silence the clip outright. Now the clip
+  // plays under the song at its stored level; a Shot with none stored was
+  // made before the mix and keeps the old rule.
+  it("with a song and a level, both play: the clip at that level", () => {
+    expect(shotSound({ hasSong: true, muted: false, clipVolume: 0.5 })).toEqual({ clipMuted: false, songAudible: true, clipVolume: 0.5 });
   });
 
-  it("without a song, the clip is heard", () => {
-    expect(shotSound({ hasSong: false, muted: false })).toEqual({ clipMuted: false, songAudible: false });
+  it("with a song and no level (a Shot from before the mix), the clip is silent as it was", () => {
+    expect(shotSound({ hasSong: true, muted: false })).toEqual({ clipMuted: true, songAudible: true, clipVolume: 0 });
+    expect(shotSound({ hasSong: true, muted: false, clipVolume: null })).toEqual({ clipMuted: true, songAudible: true, clipVolume: 0 });
+  });
+
+  it("a level of 0 is song only", () => {
+    expect(shotSound({ hasSong: true, muted: false, clipVolume: 0 }).clipMuted).toBe(true);
+  });
+
+  it("a level out of range or of the wrong kind is no level, never a louder clip", () => {
+    expect(shotSound({ hasSong: true, muted: false, clipVolume: 3 }).clipVolume).toBe(0);
+    expect(shotSound({ hasSong: true, muted: false, clipVolume: "0.5" }).clipVolume).toBe(0);
+  });
+
+  it("without a song, the clip is heard at full whatever is stored", () => {
+    expect(shotSound({ hasSong: false, muted: false })).toEqual({ clipMuted: false, songAudible: false, clipVolume: 1 });
+    expect(shotSound({ hasSong: false, muted: false, clipVolume: 0.2 }).clipVolume).toBe(1);
   });
 
   it("muted silences both", () => {
-    expect(shotSound({ hasSong: true, muted: true })).toEqual({ clipMuted: true, songAudible: false });
-    expect(shotSound({ hasSong: false, muted: true })).toEqual({ clipMuted: true, songAudible: false });
+    expect(shotSound({ hasSong: true, muted: true, clipVolume: 0.5 })).toMatchObject({ clipMuted: true, songAudible: false });
+    expect(shotSound({ hasSong: false, muted: true })).toMatchObject({ clipMuted: true, songAudible: false });
+  });
+});
+
+describe("what is stored is what was previewed", () => {
+  it("a new Shot with a song stores its level, and the feed reads back exactly what the caption screen played", () => {
+    for (const chosen of [0, 0.05, 0.35, DEFAULT_CLIP_UNDER_SONG, 0.8, 1]) {
+      const previewed = shotSound({ hasSong: true, muted: false, clipVolume: chosen });
+      const stored = clipVolumeToStore(true, chosen);
+      const played = shotSound({ hasSong: true, muted: false, clipVolume: stored });
+      expect(played, `level ${chosen}`).toEqual(previewed);
+    }
+  });
+
+  it("the default mix keeps both audible", () => {
+    expect(DEFAULT_CLIP_UNDER_SONG).toBeGreaterThan(0);
+    expect(DEFAULT_CLIP_UNDER_SONG).toBeLessThan(1);
+    expect(clipVolumeToStore(true, undefined)).toBe(DEFAULT_CLIP_UNDER_SONG);
+  });
+
+  it("a Shot without a song stores nothing, so its insert is unchanged", () => {
+    expect(clipVolumeToStore(false, 0.5)).toBeNull();
   });
 });
 
@@ -69,7 +108,32 @@ describe("the caption screen follows those rules", () => {
 
   it("silences the clip by the shared rule, not by the mute button alone", () => {
     expect(shotVideo[0]).toContain("muted={sound.clipMuted}");
-    expect(src).toContain("const sound = shotSound({ hasSong: !!track, muted: previewMuted });");
+    expect(src).toContain("const sound = shotSound({ hasSong: !!track, muted: previewMuted, clipVolume: mixLevel });");
+  });
+
+  it("plays the clip at the level it will post, and posts that same level", () => {
+    expect(src).toContain("const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;");
+    expect(shotVideo[0]).toContain("ref={clipRef}");
+    expect(src).toContain("useEffect(() => setClipVolume(clipRef.current, sound.clipVolume), [sound.clipVolume]);");
+    expect(shotVideo[0]).toContain("setClipVolume(e.currentTarget, sound.clipVolume);");
+    const call = src.slice(src.indexOf("uploadShot({"));
+    expect(call.slice(0, call.indexOf("});"))).toContain("clipVolume: mixLevel,");
+  });
+
+  it("and the slider moves that one level", () => {
+    const at = src.indexOf('aria-label="Clip sound under the song"');
+    const input = src.slice(src.lastIndexOf("<input", at), src.indexOf("/>", at));
+    expect(input).toContain("value={Math.round(mixLevel * 100)}");
+    expect(input).toContain("onChange={(e) => onClipVolume?.(Number(e.target.value) / 100)}");
+  });
+
+  it("and the Create screen keeps what the slider set and hands it back", () => {
+    const screen = code("src/components/create/CreateScreen.tsx");
+    const preview = screen.slice(screen.indexOf("<ShotPreview"));
+    const props = preview.slice(0, preview.indexOf("/>"));
+    expect(screen).toContain("const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);");
+    expect(props).toContain("clipVolume={clipVolume}");
+    expect(props).toContain("onClipVolume={setClipVolume}");
   });
 
   it("plays only the trimmed window the author chose", () => {
@@ -83,5 +147,44 @@ describe("the caption screen follows those rules", () => {
   it("plays the song when it is audible, and only then", () => {
     expect(src).toContain("if (mode !== \"shot\" || !track || !sound.songAudible) return;");
     expect(src).toContain("return claimPreview(track, { loop: true, audible: true });");
+  });
+});
+
+describe("the feeds play the stored mix by the same rule", () => {
+  it("the Shots player", () => {
+    const reels = code("src/components/shots/ReelsFeed.tsx");
+    expect(reels).toContain("const mix = shotSound({ hasSong: !!track, muted, clipVolume: reel.clip_volume });");
+    expect(reels).toContain("useEffect(() => setClipVolume(videoRef.current, mix.clipVolume), [mix.clipVolume]);");
+    expect(reels).toContain("muted={mix.clipMuted}");
+    expect(reels).not.toContain("muted={muted || !!track}");
+  });
+
+  it("the Shot card on Home, which asks for clip_volume", () => {
+    const card = code("src/components/feed/ShotFeedCard.tsx");
+    expect(card).toContain("const sound = shotSound({ hasSong: hasTrack, muted, clipVolume: shot.clip_volume });");
+    expect(card).toContain("useEffect(() => setClipVolume(videoRef.current, sound.clipVolume), [sound.clipVolume]);");
+    expect(card).toContain("const wantSound = !clipMuted;");
+    expect(card).toContain("muted={clipMuted}");
+    expect(code("src/app/(app)/home/page.tsx")).toContain("repost_count, track, clip_volume, profiles!shots_user_id_fkey(");
+  });
+
+  it("and a new Shot sends its level with both inserts", () => {
+    const up = code("src/components/upload/UploadProvider.tsx");
+    expect(up.match(/\.\.\.mixOf\(a\),/g) ?? []).toHaveLength(2);
+    const fn = up.slice(up.indexOf("function mixOf("));
+    expect(fn.slice(0, 300)).toContain("const v = clipVolumeToStore(!!a.track, a.clipVolume);");
+    expect(fn.slice(0, 300)).toContain("return v === null ? {} : { clip_volume: v };");
+  });
+});
+
+describe("setClipVolume", () => {
+  it("sets the level, kept inside 0 to 1", async () => {
+    const { setClipVolume } = await import("@/lib/clip-volume");
+    const el = { volume: 1 } as HTMLMediaElement;
+    setClipVolume(el, 0.35);
+    expect(el.volume).toBe(0.35);
+    setClipVolume(el, 4);
+    expect(el.volume).toBe(1);
+    setClipVolume(null, 0.5);
   });
 });

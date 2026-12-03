@@ -7,7 +7,7 @@ import { getAdContext } from "@/lib/ads-server";
 import { reelAuthor, reelTail, type ShotsSource } from "@/lib/shot-queue";
 
 const SELECT =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 // Shared between generateMetadata and the page render (deduped per request).
 const getShot = cache(async (shotId: string) => {

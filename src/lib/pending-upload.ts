@@ -72,6 +72,8 @@ export type PendingShot = {
   audience: ShowAudience;
   scheduledAt: string | null;
   commentsOff: boolean;
+  /** The clip's level under its song. Optional: older records have none. */
+  clipVolume?: number | null;
 };
 
 export type PendingUpload = (PendingPost | PendingShot) & {

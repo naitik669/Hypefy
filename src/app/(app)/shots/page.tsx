@@ -11,7 +11,7 @@ import { rows, tolerate } from "@hypefy/core/query";
 
 /** What a Shot in the feed is made of. One list, so every Shot in it has the same fields. */
 const SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, profiles!shots_user_id_fkey(display_name, avatar_hue, avatar_url, username)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, avatar_url, username)";
 
 /**
  * How far a Shot you have already watched drops.

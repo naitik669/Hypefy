@@ -182,16 +182,18 @@ describe("where a Shot's sound is wired", () => {
     const src = read("src/components/shots/ReelsFeed.tsx");
     expect(src).toContain("if (!track || !isActive || !playing || muted) return;");
     expect(src).toContain("return claimPreview(track, { loop: true, audible: true });");
-    // With a song, the clip's own sound stays off.
-    expect(src).toContain("muted={muted || !!track}");
+    // With a song, the clip plays at the Shot's own mix (shot-playback.test.ts).
+    expect(src).toContain("muted={mix.clipMuted}");
     expect(src).toMatch(/<ShotSound\s+track=\{sound\}/);
   });
 
   it("a Shot card in the feed does the same, and never asks the video for sound", () => {
     const src = read("src/components/feed/ShotFeedCard.tsx");
     expect(src).toContain("if (!track || !playing || muted || peekOpen) return;");
-    expect(src).toContain("const wantSound = !hasTrack && !isMuted() && ownsAudio(shot.id);");
-    expect(src).toContain("const wantSound = !muted && !hasTrack;");
+    // Under a song only when the Shot's mix keeps the clip in (3 Dec).
+    expect(src).toContain("const clipSilent = hasTrack && sound.clipVolume === 0;");
+    expect(src).toContain("const wantSound = !clipSilent && !isMuted() && ownsAudio(shot.id);");
+    expect(src).toContain("const wantSound = !clipMuted;");
     expect(src).toContain("<SoundPill track={track}");
   });
 

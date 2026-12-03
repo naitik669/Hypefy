@@ -287,6 +287,8 @@ describe("the sound's box on the reel", () => {
   it("only a song is played beside the video; original audio is the video's own sound", () => {
     const src = readFileSync("src/components/shots/ReelsFeed.tsx", "utf8");
     expect(src).toContain("if (!track || !isActive || !playing || muted) return;");
-    expect(src).toContain("muted={muted || !!track}");
+    // Through the Shot's mix since 3 Dec (shot-playback.test.ts): under a
+    // song the clip plays at its stored level, silent for older Shots.
+    expect(src).toContain("muted={mix.clipMuted}");
   });
 });
