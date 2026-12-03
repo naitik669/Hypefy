@@ -5,7 +5,7 @@ import { setClipVolume } from "@/lib/clip-volume";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Send, UserMinus, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
+import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, ChevronUp, ChevronDown, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Send, UserMinus, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { setArchived, setCommentsOff } from "@/lib/post-controls";
@@ -128,6 +128,7 @@ import { BLANK_POSTER } from "@/lib/blank-poster";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { claimPreview, originalTrackFor, parseTrack } from "@/lib/music";
 import { ShotSound } from "@/components/music/ShotSound";
+import { useWideShots } from "@/lib/wide-shots";
 import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
 import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
@@ -693,7 +694,11 @@ export function ReelsFeed({
   return (
     <div
       ref={stageRef}
-      className="fixed inset-x-0 top-0 bottom-[var(--nav-edge)] z-10 mx-auto app-column touch-none overflow-hidden bg-black"
+      // Desktop (lg): the page's own background, not a black box, and the
+      // sides are NOT clipped — the caption sits left of the clip and can
+      // reach past the column's edge (overflow-y still clips the slides
+      // above and below). See ReelCard's section for the rest of the shape.
+      className="fixed inset-x-0 top-0 bottom-[var(--nav-edge)] z-10 mx-auto app-column touch-none overflow-hidden bg-black lg:overflow-x-visible lg:overflow-y-clip lg:bg-background"
       onTouchStart={onSwipeTouchStart}
       onTouchMove={onSwipeTouchMove}
       onTouchEnd={onSwipeTouchEnd}
@@ -728,6 +733,28 @@ export function ReelsFeed({
           className="sr-only focus:not-sr-only focus:ml-2 focus:rounded-full focus:bg-black/85 focus:px-3 focus:py-1.5 focus:text-xs focus:font-bold focus:text-white focus:outline focus:outline-2 focus:outline-accent"
         >
           Next Shot
+        </button>
+      </div>
+
+      {/* Up and down for a mouse, on the desktop only: there is no swipe,
+          and the arrow keys above work only once the stage has focus. */}
+      <div data-shot-arrows className="absolute left-[calc(100%+16px)] top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
+        <button
+          type="button"
+          aria-label="Previous Shot"
+          onClick={() => step(-1)}
+          disabled={activeIdx === 0}
+          className="flex h-10 w-10 items-center justify-center rounded-[13px] text-muted transition-colors hover:bg-elevated hover:text-foreground disabled:opacity-30"
+        >
+          <ChevronUp size={24} />
+        </button>
+        <button
+          type="button"
+          aria-label="Next Shot"
+          onClick={() => step(1)}
+          className="flex h-10 w-10 items-center justify-center rounded-[13px] text-muted transition-colors hover:bg-elevated hover:text-foreground"
+        >
+          <ChevronDown size={24} />
         </button>
       </div>
 
@@ -1092,6 +1119,10 @@ function ReelCard({
 
   const [commentCount, setCommentCount] = useState(reel.comment_count ?? 0);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // On the desktop the clip does not make room for the comments: they open
+  // beside it (useWideShots). Only on the phone does the stage shrink.
+  const wide = useWideShots();
+  const stageShrinks = commentsOpen && !wide;
   const [shareOpen, setShareOpen] = useState(false);
   const sheetOpen = commentsOpen || shareOpen;
   /**
@@ -1804,7 +1835,12 @@ function ReelCard({
   return (
     <section
       ref={reelRef}
-      className="relative h-full w-full"
+      // Desktop (lg): the Shot is a squircle clip, centred, 9:16, at most
+      // 608px tall (his pick 5B, 3 Dec). Everything inside — video, mute,
+      // progress — sits on the clip; the action rail and the caption are
+      // moved OUTSIDE it below. The phone is unchanged: the full stage.
+      data-shot-clip
+      className="relative h-full w-full lg:absolute lg:left-1/2 lg:top-1/2 lg:h-[min(608px,calc(100dvh-48px))] lg:w-[calc(min(608px,calc(100dvh-48px))*9/16)] lg:-translate-x-1/2 lg:-translate-y-1/2"
       onTouchStart={onReelTouchStart}
       onTouchMove={onReelTouchMove}
       onTouchEnd={onReelTouchEnd}
@@ -1814,8 +1850,8 @@ function ReelCard({
         ref={videoRef}
         src={reel.media_url}
         poster={reel.poster_url || BLANK_POSTER}
-        className={`absolute top-0 bg-black object-contain ${
-          commentsOpen ? "" : "inset-x-0 h-full w-full"
+        className={`absolute top-0 bg-black object-contain lg:rounded-[30px] ${
+          stageShrinks ? "" : "inset-x-0 h-full w-full"
         }`}
         style={{
           // A Shot is a vertical thing, so the stage stays vertical even
@@ -1834,7 +1870,7 @@ function ReelCard({
           // with black bands above and below instead of being cropped to
           // its middle. That is the clip as it was filmed, which is what
           // was asked for. A true 9:16 Shot looks identical either way.
-          ...shotStage(commentsOpen, pinchScale),
+          ...shotStage(stageShrinks, pinchScale),
           // Snap back under its own power once the fingers leave, but track
           // them exactly while they are down.
           transition: pinching ? "none" : "transform 220ms ease-out",
@@ -1883,8 +1919,8 @@ function ReelCard({
           so they shrink with it when the comments open. */}
       <ShotLayers
         layers={reel.layers}
-        className={`absolute top-0 ${commentsOpen ? "" : "inset-x-0 h-full w-full"}`}
-        style={{ ...shotStage(commentsOpen, pinchScale), transition: pinching ? "none" : "transform 220ms ease-out" }}
+        className={`absolute top-0 ${stageShrinks ? "" : "inset-x-0 h-full w-full"}`}
+        style={{ ...shotStage(stageShrinks, pinchScale), transition: pinching ? "none" : "transform 220ms ease-out" }}
       />
 
       {/* Placeholder for the gap before any frame exists. A tinted shimmer
@@ -1944,7 +1980,7 @@ function ReelCard({
           comments up there is no caption over the video, so it would only be
           darkening a video that is already small. */}
       {!commentsOpen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent lg:hidden" />
       )}
 
       {/* Back button — top-left */}
@@ -1952,7 +1988,7 @@ function ReelCard({
         type="button"
         onClick={onBack}
         aria-label="Go back"
-        className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm"
+        className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm lg:hidden"
       >
         <ChevronLeft size={22} />
       </button>
@@ -1998,7 +2034,8 @@ function ReelCard({
           enough to reach the last button in this rail and no further, which is
           why the bottom one was dead while every button above it worked. */}
       <div
-        className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2"
+        data-shot-actions
+        className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2 lg:bottom-0 lg:left-[calc(100%+22px)] lg:right-auto lg:gap-3"
         hidden={commentsOpen}
       >
         <RailButton
@@ -2097,7 +2134,8 @@ function ReelCard({
           Shot, and with the comments up they would be sitting directly on
           top of a panel that describes it better. */}
       <div
-        className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16"
+        data-shot-words
+        className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16 lg:left-auto lg:right-[calc(100%+22px)] lg:w-[200px] lg:p-0 lg:pb-1"
         hidden={commentsOpen}
       >
         {/* Who passed this on. The faces carry the rehype mark themselves,
@@ -2171,9 +2209,9 @@ function ReelCard({
           Shot: the line is the handle, and the strip over it is the part a
           thumb can actually hit. */}
       <div
-        className="pointer-events-none absolute inset-x-0 z-30"
+        className="pointer-events-none absolute inset-x-0 z-30 lg:inset-x-7"
         style={
-          commentsOpen
+          stageShrinks
             ? { top: `calc(${VIDEO_H} - ${barH}px)`, height: barH }
             : { bottom: 0, height: barH }
         }
@@ -2381,7 +2419,10 @@ function ReelCard({
             onClose={() => setCommentsOpen(false)}
             // Where its top edge is, every frame, so the video above can
             // follow it rather than snap between two sizes.
-            reportTop={SHEET_TOP}
+            // On the phone the video makes room above the sheet; on the
+            // desktop it keeps its place and the sheet opens beside it.
+            reportTop={wide ? undefined : SHEET_TOP}
+            beside={wide}
             // The video is up there being watched. Do not darken it.
             dim={false}
             targetType="shot"

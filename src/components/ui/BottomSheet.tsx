@@ -90,6 +90,7 @@ export function BottomSheet({
   size = "content",
   reportTop,
   dim = true,
+  beside = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -136,6 +137,13 @@ export function BottomSheet({
    * still closes the sheet.
    */
   dim?: boolean;
+  /**
+   * Open beside the Shot clip instead of centred over it — desktop Shots
+   * only, where the clip stays in view while you read the comments (3 Dec).
+   * Only marks the veil; where the panel goes is in globals.css, under the
+   * same pointer-and-width test that makes a sheet a panel at all.
+   */
+  beside?: boolean;
 }) {
   /**
    * Are we past the server render? The portal needs document.body.
@@ -592,6 +600,7 @@ export function BottomSheet({
     <div
       ref={veilRef}
       data-sheet-veil=""
+      data-sheet-beside={beside ? "" : undefined}
       className={`fixed inset-0 z-[200] flex items-end justify-center ${
         dim ? "bg-black/70 backdrop-blur-[6px]" : ""
       }`}

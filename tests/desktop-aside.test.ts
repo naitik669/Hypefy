@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { asideShownOn, asideShowsSearch, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
+import { asideShownOn, asideShowsSearch, asideSpaceKeptOn, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
 
 /**
  * The right-hand column on a wide desktop.
@@ -125,10 +125,25 @@ describe("DesktopAside", () => {
     expect(host.querySelector("aside[data-desktop-aside]")).not.toBeNull();
   });
 
-  it("renders nothing at all elsewhere, and asks the database for nothing", async () => {
+  it("keeps an empty column of the same width elsewhere, still marked, and asks the database for nothing", async () => {
     await render("/shots");
-    expect(host.innerHTML).toBe("");
+    const el = host.querySelector("[data-desktop-aside]") as HTMLElement | null;
+    expect(el?.getAttribute("data-desktop-aside")).toBe("empty");
+    expect(el?.style.width).toBe("var(--aside-w)");
+    expect(el?.textContent).toBe("");
     expect(rpcCalls).toEqual([]);
+    expect(tables.read).toEqual([]);
+  });
+
+  it("renders nothing at all on the admin desk, which takes the whole window", async () => {
+    await render("/admin/reports");
+    expect(host.innerHTML).toBe("");
+  });
+
+  it("hides its scrollbar", async () => {
+    await render("/home");
+    const cls = host.querySelector("aside")!.className.split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["[scrollbar-width:none]", "[&::-webkit-scrollbar]:hidden"]));
   });
 
   it("lists suggested people, never the viewer", async () => {
@@ -203,7 +218,9 @@ describe("DesktopAside", () => {
     await render("/home");
     const pill = host.querySelector('[data-feed-switch="pill"]');
     expect(pill).not.toBeNull();
-    expect([...pill!.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["For You", "Following", "Hype buddies"]);
+    expect([...pill!.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["For You", "Following"]);
+    expect(pill!.className).toContain("rounded-[16px]");
+    expect(pill!.className).not.toContain("rounded-full");
     act(() => root?.unmount());
     root = undefined;
     await render("/discover");
@@ -244,5 +261,12 @@ describe("peopleNotFollowed", () => {
   it("skips the viewer, the followed and the excluded, in order, up to the limit", () => {
     const out = peopleNotFollowed([p("me"), p("x"), p("f"), p("y"), p("z"), p("w")], ["f"], "me", (id) => id === "y", 2);
     expect(out.map((r) => r.id)).toEqual(["x", "z"]);
+  });
+});
+
+describe("asideSpaceKeptOn", () => {
+  it("everywhere, including the pages with no content for it, but the admin desk", () => {
+    for (const p of ["/home", "/shots", "/messages/abc", "/create", "/settings", "/administer"]) expect(asideSpaceKeptOn(p), p).toBe(true);
+    for (const p of ["/admin", "/admin/reports"]) expect(asideSpaceKeptOn(p), p).toBe(false);
   });
 });

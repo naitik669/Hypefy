@@ -45,17 +45,36 @@ export const DESTINATIONS: readonly Destination[] = [
   { tab: null, label: "Discover", href: "/discover", bottomBar: false, sideNav: true },
   { tab: "shots", label: "Shots", href: "/shots", bottomBar: true, sideNav: true },
   { tab: "messages", label: "Messages", href: "/messages", bottomBar: true, sideNav: true },
-  { tab: "profile", label: "Profile", href: "/profile", bottomBar: true, sideNav: true },
+  // Not a rail entry: on the desktop Profile is your own photo at the foot of
+  // the rail (SideNav), where the account switch opens from (3 Dec).
+  { tab: "profile", label: "Profile", href: "/profile", bottomBar: true, sideNav: false },
   // The bell in the phone's Home top bar. The desktop has no top bar — the
   // rail is the navigation there — so the bell becomes a rail entry.
   { tab: null, label: "Activity", href: "/notifications", bottomBar: false, sideNav: true },
 
-  // Hidden behind a long-press on the phone; shown outright on a wide screen.
-  { tab: null, label: "Search", href: "/search", bottomBar: false, sideNav: true },
-  { tab: null, label: "Library", href: "/library", bottomBar: false, sideNav: true },
-  { tab: null, label: "Marketplace", href: "/marketplace", bottomBar: false, sideNav: true },
-  { tab: null, label: "Settings", href: "/settings", bottomBar: false, sideNav: true },
+  // Hidden behind a long-press on the phone. Out of the desktop rail since
+  // 3 Dec ("search needs to be removed", a shorter rail like the 3c sketch):
+  // Search is the box at the top of the right-hand column and on Discover;
+  // Library and Settings are on your Profile page; Marketplace is reached
+  // from editing your profile. DESKTOP_ELSEWHERE says where, and a test holds
+  // each of those places to it.
+  { tab: null, label: "Search", href: "/search", bottomBar: false, sideNav: false },
+  { tab: null, label: "Library", href: "/library", bottomBar: false, sideNav: false },
+  { tab: null, label: "Marketplace", href: "/marketplace", bottomBar: false, sideNav: false },
+  { tab: null, label: "Settings", href: "/settings", bottomBar: false, sideNav: false },
 ] as const;
+
+/**
+ * Where a desktop reaches each destination that is not a rail entry: the
+ * source file that links to it. Web only — the phone has its bar and hold menu.
+ */
+export const DESKTOP_ELSEWHERE: Readonly<Record<string, string>> = {
+  "/profile": "src/components/layout/RailAccount.tsx",
+  "/search": "src/components/discover/DiscoverView.tsx",
+  "/library": "src/app/(app)/profile/page.tsx",
+  "/settings": "src/app/(app)/profile/page.tsx",
+  "/marketplace": "src/components/billing/StyleEditor.tsx",
+};
 
 /** The phone's bottom bar, in order. */
 export function bottomBarDestinations(): Destination[] {
