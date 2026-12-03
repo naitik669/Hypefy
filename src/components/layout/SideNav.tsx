@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
+  Books,
+  Chat,
   Compass,
-  Film,
+  Gear,
   House,
-  LibraryBig,
-  MessageCircle,
-  Search,
-  Settings,
+  Lightning,
+  MagnifyingGlass,
+  Plus,
   ShoppingBag,
   User,
-} from "lucide-react";
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import { sideNavDestinations, destinationFor } from "@hypefy/core/navigation";
 import { haptics } from "@/lib/haptics";
 
@@ -25,73 +28,133 @@ import { haptics } from "@/lib/haptics";
  * which is correct and which nobody discovers. With room to spare, the
  * honest thing is to show them.
  *
- * Discover gets an entry for the same reason: on a phone it is the compass in
- * the top bar or a right-swipe from Home, and a right-swipe is not a thing a
- * pointer does.
+ * A rail of icons that opens over the page. It takes 72px of the layout
+ * (--sidenav-w) and, while the pointer is on it or focus is inside it, the
+ * panel widens to --sidenav-open-w ON TOP of the page with a shadow. The page
+ * underneath never moves, which was the point of choosing "over" rather than
+ * "push": a feed that jumps sideways whenever the mouse brushes the edge is
+ * worse than a rail without labels. Keyboard users get the same opening
+ * through :focus-within, so the labels are there for them as they tab down.
+ *
+ * Where you are is the phone bar's own mark — the icon filled, with a short
+ * lime line under it (BottomNav's NavDot) — on a faint grey tile, so the row
+ * is findable from across the rail once it is open. Lime is otherwise kept
+ * for the one action, Create.
  *
  * Rendered alongside the bottom bar and chosen between by breakpoint, never
  * by measuring the window. The app is server-rendered, and a layout that
  * depends on knowing the viewport width cannot be rendered on the server
  * without either guessing or flashing the wrong one.
+ *
+ * Web only: the Expo client never has a desktop shape, so there is nothing
+ * there for this to match.
  */
 
-/** Icons live here, not in core: a component cannot cross into shared code. */
-const ICONS: Record<string, typeof House> = {
+/** Icons live here, not in core: a component cannot cross into shared code.
+ *  Phosphor, the bottom bar's set, so the same place looks the same. */
+const ICONS: Record<string, PhosphorIcon> = {
   "/home": House,
   "/discover": Compass,
-  "/shots": Film,
-  "/messages": MessageCircle,
+  "/shots": Lightning,
+  "/messages": Chat,
+  "/notifications": Bell,
   "/profile": User,
-  "/search": Search,
-  "/library": LibraryBig,
+  "/search": MagnifyingGlass,
+  "/library": Books,
   "/marketplace": ShoppingBag,
-  "/settings": Settings,
+  "/settings": Gear,
 };
+
+/**
+ * Slides a label in from the icon as the rail opens, and back as it closes.
+ * The panel's width grows over 200ms; the labels follow it out a beat later
+ * (delay on the way in only), so they arrive with the edge rather than
+ * appearing in front of it. Asked for on 3 Dec: "A but with a slide".
+ */
+const LABEL =
+  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75";
 
 export function SideNav() {
   const pathname = usePathname() ?? "";
   const here = destinationFor(pathname);
 
   return (
-    <nav
-      aria-label="Main"
-      // The column's fixed surfaces read this to know there is a rail to
-      // make room for (--col-shift in globals.css).
+    // The slot in the layout: always 72px, so opening the rail moves nothing.
+    // `data-sidenav-rail` is what --col-shift keys on (globals.css).
+    // z-[60]: above the column's own full-height surfaces (an open chat and
+    // the loading frames are z-50, the Shots stage z-10), so the rail opens
+    // over them rather than under; below every veil and dialog (z-70 up).
+    <div
       data-sidenav-rail
-      className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-1 border-r border-border/60 px-3 py-4 lg:flex"
+      className="sticky top-0 z-[60] hidden h-dvh shrink-0 lg:block"
       style={{ width: "var(--sidenav-w)" }}
     >
-      <Link
-        href="/home"
-        className="mb-3 flex items-center gap-2 px-3 text-xl font-black tracking-tight"
-        aria-label="Hypefy home"
+      <nav
+        aria-label="Main"
+        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
       >
-        H<span className="text-accent">.</span>
-      </Link>
-
-      {sideNavDestinations().map((d) => {
-        const Icon = ICONS[d.href] ?? House;
-        const on = here?.href === d.href;
-        return (
-          <Link
-            key={d.href}
-            href={d.href}
-            // aria-current, not role="tab": these are links that load a page.
-            // The ARIA tab pattern would promise arrow-key navigation between
-            // them that does not exist — the same correction the creator and
-            // activity strips needed.
-            aria-current={on ? "page" : undefined}
-            data-sidenav={d.href}
-            onClick={() => haptics.select()}
-            className={`flex items-center gap-3 rounded-pill px-3 py-2.5 text-sm font-bold transition-colors ${
-              on ? "bg-accent text-accent-ink" : "text-muted hover:bg-elevated hover:text-foreground"
-            }`}
+        {/* "H." closed, "Hypefy." open: the letters grow out between the H
+            and the dot, so the dot travels right as they appear. */}
+        <Link
+          href="/home"
+          aria-label="Hypefy home"
+          data-rail-logo
+          className="mb-4 flex h-10 items-baseline px-3 pt-1 text-2xl font-black tracking-tight"
+        >
+          H
+          <span
+            aria-hidden
+            className="inline-block max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:max-w-[5ch] group-hover/rail:opacity-100 group-focus-within/rail:max-w-[5ch] group-focus-within/rail:opacity-100"
           >
-            <Icon size={19} strokeWidth={2.2} aria-hidden />
-            {d.label}
-          </Link>
-        );
-      })}
-    </nav>
+            ypefy
+          </span>
+          <span className="text-accent">.</span>
+        </Link>
+
+        {sideNavDestinations().map((d) => {
+          const Icon = ICONS[d.href] ?? House;
+          const on = here?.href === d.href;
+          return (
+            <Link
+              key={d.href}
+              href={d.href}
+              // aria-current, not role="tab": these are links that load a page.
+              // The ARIA tab pattern would promise arrow-key navigation between
+              // them that does not exist — the same correction the creator and
+              // activity strips needed.
+              aria-current={on ? "page" : undefined}
+              data-sidenav={d.href}
+              onClick={() => haptics.select()}
+              className={`flex h-12 shrink-0 items-center gap-4 rounded-xl px-[11px] text-[15px] transition-colors ${
+                on ? "bg-elevated font-bold text-foreground" : "font-semibold text-muted hover:bg-elevated/60 hover:text-foreground"
+              }`}
+            >
+              <span className="flex w-6 shrink-0 flex-col items-center gap-1">
+                <Icon size={24} weight={on ? "fill" : "regular"} aria-hidden />
+                <span
+                  data-rail-mark={on ? "on" : undefined}
+                  className={`h-[3px] rounded-full ${on ? "w-4 bg-accent" : "w-1 bg-transparent"}`}
+                />
+              </span>
+              <span className={LABEL}>{d.label}</span>
+            </Link>
+          );
+        })}
+
+        {/* The phone's centre (+) tab. Opens the composer, which offers Post,
+            Shot, Show and Live; the phone's hold menu on (+) jumps straight to
+            one, and a mouse cannot hold. */}
+        <Link
+          href="/create"
+          aria-label="Create"
+          data-sidenav-create
+          onClick={() => haptics.select()}
+          className="mt-3 flex h-11 shrink-0 items-center gap-4 rounded-[14px] bg-accent px-[11px] text-[15px] font-extrabold text-accent-ink transition-[filter] hover:brightness-105"
+        >
+          <Plus size={24} weight="bold" aria-hidden className="shrink-0" />
+          <span className={LABEL}>Create</span>
+        </Link>
+      </nav>
+    </div>
   );
 }

@@ -46,6 +46,9 @@ export const DESTINATIONS: readonly Destination[] = [
   { tab: "shots", label: "Shots", href: "/shots", bottomBar: true, sideNav: true },
   { tab: "messages", label: "Messages", href: "/messages", bottomBar: true, sideNav: true },
   { tab: "profile", label: "Profile", href: "/profile", bottomBar: true, sideNav: true },
+  // The bell in the phone's Home top bar. The desktop has no top bar — the
+  // rail is the navigation there — so the bell becomes a rail entry.
+  { tab: null, label: "Activity", href: "/notifications", bottomBar: false, sideNav: true },
 
   // Hidden behind a long-press on the phone; shown outright on a wide screen.
   { tab: null, label: "Search", href: "/search", bottomBar: false, sideNav: true },

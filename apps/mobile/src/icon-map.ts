@@ -41,7 +41,7 @@ export type IconSpec =
  * runtime, and the component map in icons.tsx has to list each one anyway
  * because React Native has no dynamic import of a tree-shaken module.
  */
-export type LucideIconName = "Compass" | "Search" | "Library" | "ShoppingBag" | "Settings";
+export type LucideIconName = "Compass" | "Search" | "Library" | "ShoppingBag" | "Settings" | "Bell";
 
 /**
  * Destination href -> how to draw it.
@@ -68,6 +68,9 @@ export const ICONS: Readonly<Record<string, IconSpec>> = {
   "/library": { kind: "lucide", name: "Library" },
   "/marketplace": { kind: "lucide", name: "ShoppingBag" },
   "/settings": { kind: "lucide", name: "Settings" },
+  // Activity: the web's rail entry for the bell in Home's top bar, which
+  // the desktop does not have. Lucide's Bell, as NotificationBell draws it.
+  "/notifications": { kind: "lucide", name: "Bell" },
 };
 
 /**
