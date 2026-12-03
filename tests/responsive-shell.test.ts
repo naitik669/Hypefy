@@ -522,3 +522,52 @@ describe("shapeFor", () => {
     expect(shapeFor(3840)).toBe("desktop");
   });
 });
+
+/**
+ * Fixed surfaces sit on the column, not on the window.
+ *
+ * At desktop the rail and the column are centred together, so the column's
+ * centre is half the rail to the right of the window's. Every `fixed` surface
+ * drawn as the column (Shots, an open chat, calls, save bars) centred itself
+ * on the window instead and sat 120px off, over the rail. The rule is CSS, so
+ * it is read as text — with comments stripped, because globals.css explains
+ * the rule in prose that names the same selectors.
+ */
+describe("fixed column surfaces make room for the rail", () => {
+  const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const floating = code(readFileSync("src/components/diary/FloatingPages.tsx", "utf8"));
+
+  it("moves a fixed column's left edge by twice the shift, which moves its centre by the shift", () => {
+    expect(cssCode).toMatch(/\.fixed\.app-column\s*\{\s*left:\s*calc\(var\(--col-shift\)\s*\*\s*2\);\s*\}/);
+  });
+
+  it("the shift is zero unless a rail is in the page", () => {
+    // Unconditional declaration: 0. Without it every var() falls back to
+    // nothing and the calc is invalid — which drops the left edge entirely.
+    expect(cssCode).toMatch(/:root\s*\{\s*--col-shift:\s*0px;\s*\}/);
+  });
+
+  it("and is half the rail, at the rail's own breakpoint, only when the rail exists", () => {
+    const m = cssCode.match(
+      /@media \(min-width:\s*(\d+)px\)\s*\{\s*:root:has\(\[data-sidenav-rail\]\)\s*\{\s*--col-shift:\s*calc\(var\(--sidenav-w\)\s*\/\s*2\);\s*\}\s*\}/,
+    );
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBe(breakpoints.desktop);
+  });
+
+  it("the rail carries the marker the shift keys on", () => {
+    expect(code(sideNav)).toMatch(/<nav[^>]*\bdata-sidenav-rail\b/);
+  });
+
+  it("the signed-out shell has no rail, so nothing there moves", () => {
+    const anon = appLayout.slice(0, appLayout.indexOf("const [profile"));
+    expect(anon.length).toBeGreaterThan(100);
+    expect(code(anon)).not.toContain("<SideNav");
+  });
+
+  it("the floating Pages card measures from the shifted column edge", () => {
+    expect(floating).toContain(
+      'right: "calc(max(0px, (100vw - var(--app-col)) / 2 - var(--col-shift)) + 14px)"',
+    );
+  });
+});

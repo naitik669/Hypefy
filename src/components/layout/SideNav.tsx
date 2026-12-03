@@ -55,6 +55,9 @@ export function SideNav() {
   return (
     <nav
       aria-label="Main"
+      // The column's fixed surfaces read this to know there is a rail to
+      // make room for (--col-shift in globals.css).
+      data-sidenav-rail
       className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-1 border-r border-border/60 px-3 py-4 lg:flex"
       style={{ width: "var(--sidenav-w)" }}
     >

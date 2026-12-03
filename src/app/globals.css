@@ -169,7 +169,8 @@
      living inside it. FloatingPages pins a card to the column's right edge
      with calc(max(0px, (100vw - var(--app-col)) / 2) + 14px), and had the
      480 written into that sum — so on a desktop the card sat against a
-     column boundary that had moved 100px outward. */
+     column boundary that had moved 100px outward. The sum now also takes
+     off --col-shift (below), which is where the rail pushes the column. */
   --app-col: 480px;
 }
 .app-column {
@@ -184,6 +185,41 @@
   :root {
     --app-col: 680px;
   }
+}
+
+/*
+  Where the column's CENTRE is, for anything fixed to the window.
+
+  At desktop the shell centres the rail and the column together, as one unit
+  (layout.tsx, `lg:justify-center`), so the column's centre is half the rail's
+  width to the right of the window's centre. Everything `fixed` that draws
+  itself as the column — the Shots stage, an open chat, the call screens, the
+  save bars, the in-app notifier — was centring itself on the WINDOW with
+  `inset-x-0 mx-auto`, so at 1024px and up it sat 120px left of the real
+  column and covered part of the rail.
+
+  --col-shift is that offset: zero wherever there is no rail (phones, tablets,
+  and the signed-out shell, which renders no rail at any width), half the
+  rail where there is one. Keyed on the rail being in the page rather than on
+  width alone, because the anonymous shell is just as wide and has no rail to
+  make room for.
+
+  Moving the left edge by twice the shift moves the centre of the box by the
+  shift, and `mx-auto` does the rest. Unlayered so it beats the `inset-*`
+  utility beside it; plain CSS for the same reason as .app-column above.
+
+  This is a web-only rule: the Expo client has no rail and no desktop shape.
+*/
+:root {
+  --col-shift: 0px;
+}
+@media (min-width: 1024px) {
+  :root:has([data-sidenav-rail]) {
+    --col-shift: calc(var(--sidenav-w) / 2);
+  }
+}
+.fixed.app-column {
+  left: calc(var(--col-shift) * 2);
 }
 
 /*
