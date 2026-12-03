@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -79,11 +78,9 @@ const FOOT: { href: string; label: string; Icon: PhosphorIcon }[] = [
  * The panel's width grows over 200ms; the labels follow it out a beat later
  * (delay on the way in only), so they arrive with the edge rather than
  * appearing in front of it. Asked for on 3 Dec: "A but with a slide".
- * The account card holds the rail open after the pointer leaves
- * (data-account-open), so the labels stay out for as long as it does.
  */
 const LABEL =
-  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75 group-data-[account-open]/rail:translate-x-0 group-data-[account-open]/rail:opacity-100";
+  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75";
 
 export function SideNav({
   currentUserId,
@@ -101,9 +98,6 @@ export function SideNav({
   const pathname = usePathname() ?? "";
   const here = destinationFor(pathname);
   const onProfile = here?.href === "/profile";
-  // While the account card is open the rail stays open too, so the card is
-  // not clipped by the rail closing when the pointer moves onto the page.
-  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     // Pinned to the window's left edge (asked for on 3 Dec: "the side bar is
@@ -121,8 +115,7 @@ export function SideNav({
     >
       <nav
         aria-label="Main"
-        data-account-open={accountOpen ? "" : undefined}
-        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] data-[account-open]:w-[var(--sidenav-open-w)] data-[account-open]:shadow-[24px_0_48px_rgba(0,0,0,0.6)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
+        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
       >
         {/* "H." closed, "Hypefy." open: the letters grow out between the H
             and the dot, so the dot travels right as they appear. */}
@@ -135,7 +128,7 @@ export function SideNav({
           H
           <span
             aria-hidden
-            className="inline-block max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:max-w-[5ch] group-hover/rail:opacity-100 group-focus-within/rail:max-w-[5ch] group-focus-within/rail:opacity-100 group-data-[account-open]/rail:max-w-[5ch] group-data-[account-open]/rail:opacity-100"
+            className="inline-block max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:max-w-[5ch] group-hover/rail:opacity-100 group-focus-within/rail:max-w-[5ch] group-focus-within/rail:opacity-100"
           >
             ypefy
           </span>
@@ -219,8 +212,6 @@ export function SideNav({
           avatarUrl={avatarUrl}
           avatarHue={avatarHue}
           onProfile={onProfile}
-          open={accountOpen}
-          onOpenChange={setAccountOpen}
         />
       </nav>
     </div>
