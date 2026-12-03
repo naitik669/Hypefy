@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ShowViewer, type ShowItem } from "@/components/shows/ShowViewer";
 import { boardLayers } from "@/lib/show-layers";
+import { boardEntries, startIndex, type BoardRow } from "@/lib/showcase-board";
 
 /**
  * Playing a Showcase board.
@@ -16,16 +17,23 @@ import { boardLayers } from "@/lib/show-layers";
  * entry — and on an uploaded item, which has no `shows` row at all, it would
  * silently do nothing. Managing a board belongs to the board.
  *
+ * Plays at once, from `?at=` when the grid page sent somebody to one item.
+ * The grid button in the header goes to /showcase/[id]/grid, and holding
+ * the picture opens a strip of every item (Naitik, 3 Dec 2026: "A
+ * normally, C when holded").
+ *
  * RLS does the access control: a private account's boards are invisible to a
  * non-follower, so an empty result and a board that does not exist are the
  * same 404 here on purpose. Saying "this is private" would confirm it exists.
  */
 export default async function ShowcasePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ showcaseId: string }>;
+  searchParams: Promise<{ at?: string | string[] }>;
 }) {
-  const { showcaseId } = await params;
+  const [{ showcaseId }, { at }] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
   const {
     data: { user },
@@ -44,7 +52,7 @@ export default async function ShowcasePage({
       .select(
         // `layers` on the Show, or a Show kept on a board plays with every
         // sticker missing: no poll, no words, no song label. Shots carry none.
-        "id, kind, media_url, poster_url, caption, position, created_at, shows(id, media_url, caption, created_at, track, layers), shots(id, media_url, poster_url, caption, created_at, track)"
+        "id, kind, media_url, poster_url, caption, position, created_at, shows(id, media_url, poster_url, caption, created_at, track, layers), shots(id, media_url, poster_url, caption, created_at, track)"
       )
       .eq("showcase_id", showcaseId)
       .order("position")
@@ -56,45 +64,33 @@ export default async function ShowcasePage({
       .maybeSingle(),
   ]);
 
-  const items: ShowItem[] = ((rows ?? []) as Record<string, unknown>[]).flatMap(
-    (r): ShowItem[] => {
-      const show = r.shows as Record<string, unknown> | null;
-      const shot = r.shots as Record<string, unknown> | null;
-      const src = show ?? shot;
+  const entries = boardEntries((rows ?? []) as unknown as BoardRow[]);
+  if (entries.length === 0) notFound();
 
-      // A referenced Show or Shot that has been deleted or moderated away
-      // comes back null through the embed, and the board must not render a
-      // gap where it was. This is the reason items are references rather than
-      // copies of the media.
-      const media =
-        (r.media_url as string | null) ??
-        (src?.media_url as string | null) ??
-        null;
-      if (!media) return [];
+  const items: ShowItem[] = entries.map((e) => ({
+    id: e.playId,
+    user_id: board.user_id as string,
+    media_url: e.media,
+    caption: e.caption,
+    created_at: e.createdAt,
+    track: e.track,
+    // Only when the picture is the Show's own — see boardLayers.
+    layers: boardLayers(e.kind === "upload" ? e.media : null, e.show),
+    reactable: e.reactable,
+    profiles: (owner as ShowItem["profiles"]) ?? null,
+  }));
 
-      return [
-        {
-          // The ITEM's id, not the source's: two boards can hold the same Show,
-          // and ShowViewer keys its screens on this.
-          id: r.id as string,
-          user_id: board.user_id as string,
-          media_url: media,
-          caption:
-            (r.caption as string | null) ??
-            (src?.caption as string | null) ??
-            null,
-          created_at:
-            (src?.created_at as string | null) ?? (r.created_at as string),
-          track: src?.track ?? null,
-          // Only when the picture is the Show's own — see boardLayers.
-          layers: boardLayers(r.media_url as string | null, show),
-          profiles: (owner as ShowItem["profiles"]) ?? null,
-        },
-      ];
-    }
+  return (
+    <ShowViewer
+      shows={items}
+      startIdx={startIndex(at, items.length)}
+      currentUserId={user?.id ?? null}
+      hideMenu
+      board={{
+        id: board.id as string,
+        title: board.title as string,
+        thumbs: entries.map((e) => ({ src: e.thumb, isVideo: e.thumbIsVideo })),
+      }}
+    />
   );
-
-  if (items.length === 0) notFound();
-
-  return <ShowViewer shows={items} currentUserId={user?.id ?? null} hideMenu />;
 }
