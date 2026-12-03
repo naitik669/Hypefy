@@ -1,20 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { forgetIdentity } from "@/lib/e2ee/store";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Plus } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useToast } from "@/components/ui/ToastProvider";
-import { createClient } from "@/lib/supabase/client";
+import { switchToSavedAccount } from "@/lib/switch-account";
 import { haptics } from "@/lib/haptics";
 import { AccountSwitchOverlay } from "@/components/auth/AccountSwitchOverlay";
-import {
-  getSavedAccounts,
-  removeSavedAccount,
-  type SavedAccount,
-} from "@/lib/saved-accounts";
+import { getSavedAccounts, type SavedAccount } from "@/lib/saved-accounts";
 
 /**
  * Hold the profile tab to raise the account switcher, slide the thumb to the
@@ -310,17 +305,7 @@ export function AccountSwitchPad({
 
   async function switchTo(account: SavedAccount) {
     setSwitching(account);
-    const supabase = createClient();
-    const { error } = await supabase.auth.setSession({
-      access_token: account.accessToken,
-      refresh_token: account.refreshToken,
-    });
-
-    if (error) {
-      // Refresh tokens expire. Drop the dead entry rather than leaving a tile
-      // that fails every time it is chosen.
-      removeSavedAccount(account.userId);
-      void forgetIdentity(account.userId);
+    if ((await switchToSavedAccount(account)) === "expired") {
       setAccounts(otherAccounts(currentUserId));
       setSwitching(null);
       toast("That account needs signing in again", "error");

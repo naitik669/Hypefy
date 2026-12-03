@@ -1,23 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
-  Books,
   Chat,
   Compass,
-  Gear,
   House,
   Lightning,
-  MagnifyingGlass,
   Plus,
-  ShoppingBag,
-  User,
+  Star,
   type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
 import { sideNavDestinations, destinationFor } from "@hypefy/core/navigation";
 import { haptics } from "@/lib/haptics";
+import { RailAccount } from "@/components/layout/RailAccount";
 
 /**
  * Navigation for a screen wide enough to show it.
@@ -57,12 +54,9 @@ const ICONS: Record<string, PhosphorIcon> = {
   "/discover": Compass,
   "/shots": Lightning,
   "/messages": Chat,
-  "/notifications": Bell,
-  "/profile": User,
-  "/search": MagnifyingGlass,
-  "/library": Books,
-  "/marketplace": ShoppingBag,
-  "/settings": Gear,
+  // A star, not the phone top bar's bell (asked for on 3 Dec): a hype is a
+  // star everywhere else in the app, and most of Activity is hypes.
+  "/notifications": Star,
 };
 
 /**
@@ -74,9 +68,23 @@ const ICONS: Record<string, PhosphorIcon> = {
 const LABEL =
   "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75";
 
-export function SideNav() {
+export function SideNav({
+  currentUserId,
+  avatarUrl,
+  avatarHue,
+  displayName,
+}: {
+  currentUserId: string;
+  avatarUrl?: string | null;
+  avatarHue: number;
+  displayName: string;
+}) {
   const pathname = usePathname() ?? "";
   const here = destinationFor(pathname);
+  const onProfile = here?.href === "/profile";
+  // While the account card is open the rail stays open too, so the card is
+  // not clipped by the rail closing when the pointer moves onto the page.
+  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     // Pinned to the window's left edge (asked for on 3 Dec: "the side bar is
@@ -94,7 +102,8 @@ export function SideNav() {
     >
       <nav
         aria-label="Main"
-        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
+        data-account-open={accountOpen ? "" : undefined}
+        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] data-[account-open]:w-[var(--sidenav-open-w)] data-[account-open]:shadow-[24px_0_48px_rgba(0,0,0,0.6)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
       >
         {/* "H." closed, "Hypefy." open: the letters grow out between the H
             and the dot, so the dot travels right as they appear. */}
@@ -128,12 +137,12 @@ export function SideNav() {
               aria-current={on ? "page" : undefined}
               data-sidenav={d.href}
               onClick={() => haptics.select()}
-              className={`flex h-12 shrink-0 items-center gap-4 rounded-xl px-[11px] text-[15px] transition-colors ${
+              className={`flex h-11 shrink-0 items-center gap-4 rounded-xl px-[12px] text-[15px] transition-colors ${
                 on ? "bg-elevated font-bold text-foreground" : "font-semibold text-muted hover:bg-elevated/60 hover:text-foreground"
               }`}
             >
               <span className="flex w-6 shrink-0 flex-col items-center gap-1">
-                <Icon size={24} weight={on ? "fill" : "regular"} aria-hidden />
+                <Icon size={22} weight={on ? "fill" : "regular"} aria-hidden />
                 <span
                   data-rail-mark={on ? "on" : undefined}
                   className={`h-[3px] rounded-full ${on ? "w-4 bg-accent" : "w-1 bg-transparent"}`}
@@ -154,9 +163,20 @@ export function SideNav() {
           onClick={() => haptics.select()}
           className="mt-3 flex h-11 shrink-0 items-center gap-4 rounded-[14px] bg-accent px-[11px] text-[15px] font-extrabold text-accent-ink transition-[filter] hover:brightness-105"
         >
-          <Plus size={24} weight="bold" aria-hidden className="shrink-0" />
+          <Plus size={22} weight="bold" aria-hidden className="shrink-0" />
           <span className={LABEL}>Create</span>
         </Link>
+
+        {/* You, at the foot of the rail, and the account switch (RailAccount). */}
+        <RailAccount
+          currentUserId={currentUserId}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          avatarHue={avatarHue}
+          onProfile={onProfile}
+          open={accountOpen}
+          onOpenChange={setAccountOpen}
+        />
       </nav>
     </div>
   );

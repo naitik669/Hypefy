@@ -133,6 +133,7 @@ export function CommentsSheet({
   focusCommentId = null,
   reportTop,
   dim,
+  beside,
 }: {
   open: boolean;
   onClose: () => void;
@@ -151,6 +152,8 @@ export function CommentsSheet({
   reportTop?: string;
   /** False where the thing behind the sheet is meant to stay watchable. */
   dim?: boolean;
+  /** Desktop Shots: open beside the clip rather than over it (BottomSheet). */
+  beside?: boolean;
   /**
    * A specific comment to land on, from ?comment= in the URL. A "replied to
    * your comment" notification had nowhere to point before this — a comment
@@ -687,6 +690,7 @@ export function CommentsSheet({
         size="half"
         reportTop={reportTop}
         dim={dim}
+        beside={beside}
         footer={
           commentsOff && currentUserId !== postOwnerId ? (
             <p className="px-4 py-3.5 text-center text-xs font-semibold text-muted" data-comments-off>

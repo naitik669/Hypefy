@@ -224,7 +224,12 @@ export default async function AppLayout({
               width either guesses on the server or flashes the wrong one.
             */}
             <div className="flex min-h-dvh w-full lg:justify-center lg:pl-[var(--sidenav-w)]">
-              <SideNav />
+              <SideNav
+                currentUserId={user!.id}
+                avatarUrl={profile.avatarUrl}
+                avatarHue={profile.avatarHue ?? 200}
+                displayName={profile.displayName ?? "U"}
+              />
               <div className={`relative mx-auto flex min-h-dvh w-full flex-col bg-background lg:mx-0 ${column}`}>
                 <TabScrollTop />
                 {/* Wraps only the scrolling content, never the nav — the bar

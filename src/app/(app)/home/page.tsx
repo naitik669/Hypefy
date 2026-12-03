@@ -637,15 +637,19 @@ export default async function HomePage() {
       <HideOnScroll className="lg:hidden">
         <TopBar />
       </HideOnScroll>
-      {/* Centred in the column at 600px on the desktop (his pick, 3 Dec:
-          "3c but the right side should be like 3a"). Below lg it is the
-          column itself, so the phone layout does not move. */}
-      <div data-home-feed className="lg:mx-auto lg:w-full lg:max-w-[600px]">
+      {/* Centred in the column at 520px on the desktop, with a line down
+          each side (his picks, 3 Dec: size 6B "compact", "add line ... at
+          boundary of feed"). Below lg it is the column itself, so the phone
+          layout does not move. */}
+      <div data-home-feed className="lg:mx-auto lg:w-full lg:max-w-[520px] lg:border-x lg:border-border/60">
       <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block xl:hidden">
         <FeedTabs />
       </HideOnScroll>
       <PullToRefresh>
-        <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
+        {/* A line between the Shows and the feed on the desktop (3 Dec). */}
+        <div data-home-shows className="lg:border-b lg:border-border/60">
+          <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
+        </div>
 
         {/* Always the feed — FeedList renders the warm-up prompt at the END
             when there's nothing (more) to scroll, so it never opens on a

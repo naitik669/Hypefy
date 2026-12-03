@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   DESTINATIONS,
+  DESKTOP_ELSEWHERE,
   bottomBarDestinations,
   sideNavDestinations,
   destinationFor,
@@ -80,22 +81,24 @@ describe("the phone's destinations all exist in the rail", () => {
     expect(bottomNavHrefs().length).toBeGreaterThanOrEqual(7);
   });
 
-  it("every one of them is a known destination, shown in the rail", () => {
+  it("every one of them is reachable on the desktop: in the rail, or linked from where DESKTOP_ELSEWHERE says", () => {
     const rail = new Set(sideNavDestinations().map((d) => d.href));
     for (const href of bottomNavHrefs()) {
-      expect(rail.has(href), `${href} is reachable on the phone but not in the rail`).toBe(true);
+      if (rail.has(href)) continue;
+      const where = DESKTOP_ELSEWHERE[href];
+      expect(where, `${href} is reachable on the phone but nowhere on the desktop`).toBeDefined();
+      expect(code(readFileSync(where, "utf8")), `${where} does not link to ${href}`).toMatch(
+        new RegExp(`href=(?:\\{)?["\`]${href.replace(/\//g, "\\/")}["\`]`),
+      );
     }
   });
 
-  it("the rail is a superset of the bar, not a copy of it", () => {
-    for (const d of bottomBarDestinations()) {
-      expect(d.sideNav, `${d.href} is in the bar but not the rail`).toBe(true);
-    }
-    // The whole point of the rail: the four long-press-only destinations and
-    // Discover get a real entry. If it ever equals the bar, it is a stretched
-    // bottom bar and the gesture-only destinations are still unreachable by
-    // mouse.
-    expect(sideNavDestinations().length).toBeGreaterThan(bottomBarDestinations().length);
+  it("and nothing is in both places: a rail entry is not also listed as reached elsewhere", () => {
+    for (const d of sideNavDestinations()) expect(DESKTOP_ELSEWHERE[d.href]).toBeUndefined();
+  });
+
+  it("the rail is the short one asked for on 3 Dec, in this order", () => {
+    expect(sideNavDestinations().map((d) => d.href)).toEqual(["/home", "/discover", "/shots", "/messages", "/notifications"]);
   });
 
   it("Discover has a rail entry, because a right-swipe is not a pointer gesture", () => {

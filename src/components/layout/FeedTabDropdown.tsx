@@ -168,9 +168,11 @@ export function FeedTabDropdown() {
  * movement these do not implement.
  *
  * Two looks for the one switch: "tabs", underlined, at the top of the column
- * between 1024 and 1280px; "pill", a segmented control at the top of the
- * right-hand column from 1280px, where that column exists (asked for on
- * 3 Dec, from the 3a sketch).
+ * between 1024 and 1280px; "pill", a squircle segmented control at the top of
+ * the right-hand column from 1280px, where that column exists (asked for on
+ * 3 Dec, from the 3a sketch). The pill holds For You and Following only
+ * ("only follow following should be there"); Hype buddies stays in the tabs
+ * and the phone's menu, and its ?feed=hypers link still works.
  */
 export function FeedTabs({ variant = "tabs" }: { variant?: "tabs" | "pill" }) {
   const pill = variant === "pill";
@@ -180,9 +182,9 @@ export function FeedTabs({ variant = "tabs" }: { variant?: "tabs" | "pill" }) {
     <nav
       aria-label="Feeds"
       data-feed-switch={variant}
-      className={pill ? "flex rounded-full border border-border/60 bg-surface p-1" : "flex gap-7 px-1"}
+      className={pill ? "flex rounded-[16px] border border-border/60 bg-surface p-1" : "flex gap-7 px-1"}
     >
-      {OPTIONS.map((o) => {
+      {(pill ? OPTIONS.filter((o) => o.value !== "hypers") : OPTIONS).map((o) => {
         const on = active === o.value;
         return (
           <a
@@ -200,7 +202,7 @@ export function FeedTabs({ variant = "tabs" }: { variant?: "tabs" | "pill" }) {
             }}
             className={
               pill
-                ? `flex-1 whitespace-nowrap rounded-full py-2 text-center text-[13px] font-bold transition-colors ${
+                ? `flex-1 whitespace-nowrap rounded-[12px] py-2 text-center text-[13px] font-bold transition-colors ${
                     on ? "bg-elevated text-foreground" : "text-faint hover:text-muted"
                   }`
                 : `relative py-4 text-[15px] font-bold transition-colors ${

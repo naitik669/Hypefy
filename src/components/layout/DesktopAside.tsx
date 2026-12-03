@@ -10,7 +10,7 @@ import { FollowButton } from "@/components/profile/FollowButton";
 import { isExcludedPerson, suggestedPeople } from "@/lib/people-excluded";
 import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { tolerate } from "@hypefy/core/query";
-import { asideShownOn, asideShowsSearch, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
+import { asideShownOn, asideShowsSearch, asideSpaceKeptOn, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
 
 type Trend = { tag: string; recent: number };
 /** "today" from get_trending_tags; "popular" from recent posts on a quiet day. */
@@ -34,9 +34,10 @@ type Person = {
  *
  * Rendered by the client from the pathname, not decided in the server
  * layout: the layout does not re-render on a client navigation, so a server
- * decision would stick to whatever page the visit started on. When it
- * renders nothing, `[data-desktop-aside]` leaves the page and the column's
- * fixed surfaces re-centre (globals.css, --col-shift).
+ * decision would stick to whatever page the visit started on. On pages with
+ * nothing for it, it keeps an empty column of the same width, so nothing
+ * moves between pages; only on the admin desk does `[data-desktop-aside]`
+ * leave the page and the fixed surfaces re-centre (globals.css, --col-shift).
  */
 export function DesktopAside({ currentUserId }: { currentUserId: string }) {
   const pathname = usePathname() ?? "";
@@ -100,13 +101,29 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
     };
   }, [shown, people, currentUserId]);
 
-  if (!shown) return null;
+  if (!asideSpaceKeptOn(pathname)) return null;
+
+  // An empty column on the pages with nothing for it, so the layout does not
+  // move between pages (asideSpaceKeptOn). Still the marker --col-shift keys
+  // on; no border, since there is nothing beside the column to divide off.
+  if (!shown) {
+    return (
+      <div
+        aria-hidden
+        data-desktop-aside="empty"
+        className="sticky top-0 hidden h-dvh shrink-0 xl:block"
+        style={{ width: "var(--aside-w)" }}
+      />
+    );
+  }
 
   return (
     <aside
       aria-label="More"
       data-desktop-aside
-      className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-border/60 px-5 py-4 xl:flex"
+      // No visible scrollbar (asked for on 3 Dec); it still scrolls by wheel,
+      // trackpad and keyboard when the cards are taller than the window.
+      className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-border/60 px-5 py-4 [scrollbar-width:none] xl:flex [&::-webkit-scrollbar]:hidden"
       style={{ width: "var(--aside-w)" }}
     >
       {/* The feed switch, on Home only, at the top of this column (3a). Its

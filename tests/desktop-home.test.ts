@@ -85,9 +85,14 @@ describe("Home's desktop shape", () => {
     expect(cls.split(" ")).toEqual(expect.arrayContaining(["hidden", "lg:block", "xl:hidden"]));
   });
 
-  it("centres the feed at 600px on the desktop and leaves the phone column alone", () => {
+  it("centres the feed at 520px with a line each side on the desktop, and leaves the phone column alone", () => {
     const wrap = page.match(/<div data-home-feed className="([^"]+)"/)?.[1] ?? "";
-    expect(wrap.split(" ").sort()).toEqual(["lg:max-w-[600px]", "lg:mx-auto", "lg:w-full"]);
+    expect(wrap.split(" ").sort()).toEqual(["lg:border-border/60", "lg:border-x", "lg:max-w-[520px]", "lg:mx-auto", "lg:w-full"]);
+  });
+
+  it("draws a line under the Shows, on the desktop only", () => {
+    const m = page.match(/<div data-home-shows className="([^"]+)">\s*<ShowsRow /);
+    expect(m?.[1].split(" ").sort()).toEqual(["lg:border-b", "lg:border-border/60"]);
   });
 
   it("puts the tabs and the feed inside that wrapper", () => {

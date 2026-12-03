@@ -1,5 +1,5 @@
 /**
- * Which pages get the right-hand column on a wide desktop.
+ * Which pages get the right-hand column's CONTENT on a wide desktop.
  *
  * Reading pages — feeds, profiles, posts, browsing — where the space beside
  * the column would otherwise be empty. Not the full-bleed or tool pages: Shots
@@ -29,6 +29,20 @@ const ASIDE_ROUTES = [
   "/people",
   "/hypers",
 ] as const;
+
+/**
+ * Whether the right-hand column's SPACE is kept, empty or not.
+ *
+ * Everywhere but the admin desk (which takes the whole window). Keeping the
+ * space on pages with nothing to put in it — Shots, Messages, the composer —
+ * is what holds the column, the rail and every fixed surface in the same
+ * place from page to page; dropping it re-centred the column, so going to
+ * Shots made the app jump ("why is the size changing on different pages",
+ * 3 Dec).
+ */
+export function asideSpaceKeptOn(pathname: string): boolean {
+  return !(pathname === "/admin" || pathname.startsWith("/admin/"));
+}
 
 export function asideShownOn(pathname: string): boolean {
   return ASIDE_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));
