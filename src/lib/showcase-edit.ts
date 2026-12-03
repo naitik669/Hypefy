@@ -130,3 +130,17 @@ export async function deleteBoard(
   if (files.length > 0) await release({ files });
   return null;
 }
+
+/** Set the colour and emoji (0229). Either may be null for none. */
+export async function setBoardStyle(
+  supabase: Client,
+  boardId: string,
+  style: { color: string | null; emoji: string | null },
+): Promise<string | null> {
+  const res = await supabase
+    .from("showcases")
+    .update({ color: style.color, emoji: style.emoji })
+    .eq("id", boardId)
+    .select("id");
+  return touched(res) ? null : "Couldn't save that, try again";
+}
