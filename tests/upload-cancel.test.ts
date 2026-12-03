@@ -51,7 +51,10 @@ describe("cancelling", () => {
   it("is checked between slots, which is the first moment it can be", () => {
     // Between files as well as mid-file (the abort, in storage-put.test.ts).
     expect(up).toContain("bailIfCancelled();");
-    const loop = up.slice(up.indexOf("for (let i = 0; i < a.files.length; i++)"));
+    // The post loop starts where a failed try stopped (post-resume).
+    const at = up.indexOf("for (let i = resume.start; i < a.files.length; i++)");
+    expect(at, "the post loop").toBeGreaterThan(-1);
+    const loop = up.slice(at);
     expect(loop.slice(0, 400)).toContain("bailIfCancelled();");
   });
 
@@ -128,7 +131,11 @@ describe("the banner says what happened", () => {
   it("with worthRetrying actually deciding it", () => {
     // Written in the previous change and wired to nothing, which is the
     // state post-media.ts had been in for a month.
-    expect((up.match(/canRetry: worthRetrying\(err\)/g) ?? [])).toHaveLength(2);
+    // The Shot path directly; the post path through `retryable`, which
+    // also decides whether its landed files are kept for Retry.
+    expect((up.match(/canRetry: worthRetrying\(err\)/g) ?? [])).toHaveLength(1);
+    expect(up).toContain("const retryable = !isCancelled(err) && worthRetrying(err);");
+    expect((up.match(/canRetry: retryable,/g) ?? [])).toHaveLength(1);
     expect(worthRetrying(new Error("Payload too large"))).toBe(false);
     expect(worthRetrying(new Error("Failed to fetch"))).toBe(true);
   });

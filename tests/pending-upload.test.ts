@@ -81,8 +81,9 @@ describe("remembered before, forgotten after", () => {
 
   it("not awaited, because an upload should not wait on a disk", () => {
     // Counted, one per path. A toContain passed while the post call had
-    // been gutted, because the Shot one still matched.
-    expect((up.match(/void keepPending\(\{/g) ?? [])).toHaveLength(2);
+    // been gutted, because the Shot one still matched. Three since Retry
+    // resumes: a failed post writes down the files it kept (post-resume).
+    expect((up.match(/void keepPending\(\{/g) ?? [])).toHaveLength(3);
   });
 
   it("and cleared on every way an upload can end", () => {
