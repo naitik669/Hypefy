@@ -29,6 +29,9 @@ import { progressBucket, type PutDeps, type XhrLike } from "@/lib/storage-put";
 import { createUploadLine } from "@/lib/upload-line";
 import { releaseMedia } from "@/lib/media-release-client";
 import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
+import type { ShowLayer } from "@/lib/show-layers";
+import { shotLayers } from "@hypefy/core/shot-layers";
+import type { Json } from "@/lib/supabase/database.types";
 
 type PostUpload = {
   userId: string;
@@ -73,6 +76,8 @@ type ShotUpload = {
   trim: Trim;
   /** Comments closed from the moment it exists. See 0215.  */
   commentsOff?: boolean;
+  /** Words and emoji over the clip, in the Show layer shape. See 0228. */
+  layers?: ShowLayer[];
 };
 
 /**
@@ -675,6 +680,7 @@ export function UploadProvider({
           scheduled_at: a.scheduledAt,
           comments_off: !!a.commentsOff,
           ...trimToStore(a.trim, a.duration),
+          ...decorOf(a),
         });
         if (schErr) throw schErr;
         void clearPending();
@@ -697,6 +703,7 @@ export function UploadProvider({
         duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
         audience: a.audience,
         ...trimToStore(a.trim, a.duration),
+        ...decorOf(a),
       }).select("id").single();
       if (insErr) throw insErr;
 
@@ -827,4 +834,16 @@ export function UploadProvider({
       {children}
     </UploadCtx.Provider>
   );
+}
+
+/**
+ * A Shot's words and emoji for its row, or nothing at all.
+ *
+ * Only written when there are some, so a Shot made without the Text tool
+ * sends exactly the insert it always did. Read through shotLayers on the
+ * way out too: the editor's list is what the database's shape check sees.
+ */
+function decorOf(a: { layers?: ShowLayer[] }): { layers?: Json } {
+  const kept = shotLayers(a.layers ?? []);
+  return kept.length ? { layers: kept as unknown as Json } : {};
 }
