@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
 import { MAX_SHOW_MB } from "@/lib/video-poster";
 import { BLANK_POSTER } from "@/lib/blank-poster";
-import { uploadContentType } from "@/lib/video-mime";
+import { isVideoUrl, uploadContentType } from "@/lib/video-mime";
 import { hashImageFile } from "@/lib/media-hash-client";
 
 type Show = { id: string; media_url: string; caption: string | null };
@@ -221,7 +221,8 @@ export function ShowcaseEditor({
       kind: "show" as const,
       id: s.id,
       thumb: s.media_url,
-      isVideo: true,
+      // A Show is a photo as often as a video; a <video> of a photo is blank.
+      isVideo: isVideoUrl(s.media_url),
       label: s.caption,
     })),
   ];

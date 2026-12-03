@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { suggestedPeople, withoutExcludedPeople } from "@/lib/people-excluded";
 import { FollowSuggestions } from "@/components/onboarding/FollowSuggestions";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 
@@ -12,9 +13,7 @@ export default async function OnboardingFollowPage() {
   if (!user) redirect("/signin");
 
   // Friendly-circle suggestions first (shared interests from onboarding tags, etc.).
-  const { data: suggested } = await supabase.rpc("get_suggested_people", {
-    p_limit: 20,
-  });
+  const { data: suggested } = await suggestedPeople<{ id: string }>(supabase as never, 20);
   let people = (suggested ?? []) as any[];
 
   // Cold start (no interests/graph yet): fall back to recent completed profiles.
@@ -42,7 +41,7 @@ export default async function OnboardingFollowPage() {
         `(${followingIds.join(",")})`
       ) as typeof query;
     }
-    people = ((await query).data ?? []) as any[];
+    people = withoutExcludedPeople(((await query).data ?? []) as any[], (p) => p.id);
   }
 
   // Nobody to suggest — skip straight to the feed

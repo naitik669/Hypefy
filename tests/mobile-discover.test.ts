@@ -196,7 +196,9 @@ describe("the queries are the website's queries", () => {
     expect(TAG_LIMIT).toBe(16);
     expect(web).toMatch(/p_limit: 16/);
     expect(PEOPLE_LIMIT).toBe(12);
-    expect(web).toMatch(/p_limit: 12/);
+    // Suggested people go through the shared wrapper that applies the hide
+    // list (@hypefy/core/people-excluded), so the limit is its argument.
+    expect(web).toMatch(/suggestedPeople<[^>]*>\(supabase as never, 12\)/);
     expect(NEW_PEOPLE).toBe(8);
     expect(web).toMatch(/\.limit\(8\)/);
   });
@@ -204,10 +206,15 @@ describe("the queries are the website's queries", () => {
   it("the same RPCs, by name", () => {
     const web = code(WEB);
     const src = body(LOAD);
-    for (const rpc of ["get_affinity", "get_trending_tags", "get_suggested_people"]) {
+    for (const rpc of ["get_affinity", "get_trending_tags"]) {
       expect(web, `the web no longer calls ${rpc}`).toContain(rpc);
       expect(src, `the phone does not call ${rpc}`).toContain(rpc);
     }
+    // get_suggested_people is named only inside the wrapper that applies the
+    // hide list (tests/people-excluded.test.ts holds every file to that);
+    // both clients call the wrapper.
+    expect(web).toMatch(/suggestedPeople</);
+    expect(src).toMatch(/suggestedPeople<DiscoverProfile>\(supabase as never, PEOPLE_LIMIT\)/);
     // 60 days of lookback, as the web asks for.
     expect(web).toMatch(/p_lookback_days: 60/);
     expect(src).toMatch(/p_lookback_days: 60/);
