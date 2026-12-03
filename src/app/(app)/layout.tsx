@@ -210,18 +210,20 @@ export default async function AppLayout({
             <EncryptionSetup userId={user!.id} />
             <InstallPrompt />
             {/*
-              The rail and the column, side by side.
+              The rail, then the column (and the aside) centred in the rest.
 
-              `lg:justify-center` rather than centring the column on its own:
-              the pair is centred as a unit, so the content does not sit
-              off-centre by half the rail's width on a wide screen.
+              The rail is fixed to the window's left edge (SideNav), and
+              `lg:pl-[var(--sidenav-w)]` keeps its 72px clear; the column and
+              aside are centred as a unit in what is left. So the column sits
+              half the rail's width right of the window's centre, the same
+              offset --col-shift already gives the fixed surfaces (globals.css).
 
               SideNav renders at every size and hides itself below lg. Chosen
               by breakpoint, never by measuring the window — the app is
               server-rendered, and a layout that needs to know the viewport
               width either guesses on the server or flashes the wrong one.
             */}
-            <div className="flex min-h-dvh w-full lg:justify-center">
+            <div className="flex min-h-dvh w-full lg:justify-center lg:pl-[var(--sidenav-w)]">
               <SideNav />
               <div className={`relative mx-auto flex min-h-dvh w-full flex-col bg-background lg:mx-0 ${column}`}>
                 <TabScrollTop />

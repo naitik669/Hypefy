@@ -79,14 +79,17 @@ export function SideNav() {
   const here = destinationFor(pathname);
 
   return (
-    // The slot in the layout: always 72px, so opening the rail moves nothing.
-    // `data-sidenav-rail` is what --col-shift keys on (globals.css).
+    // Pinned to the window's left edge (asked for on 3 Dec: "the side bar is
+    // not aligned to the edge"). Fixed, so it is out of the flow; the shell
+    // reserves its closed 72px with padding instead (layout.tsx), so opening
+    // the rail still moves nothing. `data-sidenav-rail` is what --col-shift
+    // keys on (globals.css).
     // z-[60]: above the column's own full-height surfaces (an open chat and
     // the loading frames are z-50, the Shots stage z-10), so the rail opens
     // over them rather than under; below every veil and dialog (z-70 up).
     <div
       data-sidenav-rail
-      className="sticky top-0 z-[60] hidden h-dvh shrink-0 lg:block"
+      className="fixed left-0 top-0 z-[60] hidden h-dvh lg:block"
       style={{ width: "var(--sidenav-w)" }}
     >
       <nav

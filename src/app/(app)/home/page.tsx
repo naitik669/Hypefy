@@ -630,7 +630,10 @@ export default async function HomePage() {
       {/* The phone's top bar — wordmark feed switch, compass, bell. Not on
           the desktop, where the rail carries the logo, Discover and Activity;
           there the feeds are tabs at the top of the column instead. Web
-          only: the Expo app never has the desktop shape. */}
+          only: the Expo app never has the desktop shape. From xl, where the
+          right-hand column is shown, the feed switch moves to the top of it
+          (DesktopAside, "make for you, following appear on the right", 3 Dec);
+          between lg and xl there is no right column, so the tabs stay here. */}
       <HideOnScroll className="lg:hidden">
         <TopBar />
       </HideOnScroll>
@@ -638,7 +641,7 @@ export default async function HomePage() {
           "3c but the right side should be like 3a"). Below lg it is the
           column itself, so the phone layout does not move. */}
       <div data-home-feed className="lg:mx-auto lg:w-full lg:max-w-[600px]">
-      <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block">
+      <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block xl:hidden">
         <FeedTabs />
       </HideOnScroll>
       <PullToRefresh>

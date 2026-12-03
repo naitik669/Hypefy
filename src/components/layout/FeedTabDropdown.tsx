@@ -166,12 +166,22 @@ export function FeedTabDropdown() {
  * Links, with aria-current, rather than the ARIA tab pattern: each loads a
  * different feed by URL, and the tab pattern would promise arrow-key
  * movement these do not implement.
+ *
+ * Two looks for the one switch: "tabs", underlined, at the top of the column
+ * between 1024 and 1280px; "pill", a segmented control at the top of the
+ * right-hand column from 1280px, where that column exists (asked for on
+ * 3 Dec, from the 3a sketch).
  */
-export function FeedTabs() {
+export function FeedTabs({ variant = "tabs" }: { variant?: "tabs" | "pill" }) {
+  const pill = variant === "pill";
   const router = useRouter();
   const active = useFeedTab();
   return (
-    <nav aria-label="Feeds" className="flex gap-7 px-1">
+    <nav
+      aria-label="Feeds"
+      data-feed-switch={variant}
+      className={pill ? "flex rounded-full border border-border/60 bg-surface p-1" : "flex gap-7 px-1"}
+    >
       {OPTIONS.map((o) => {
         const on = active === o.value;
         return (
@@ -188,15 +198,23 @@ export function FeedTabs() {
               haptics.tap();
               router.replace(o.value === "foryou" ? "/home" : `/home?feed=${o.value}`, { scroll: false });
             }}
-            className={`relative py-4 text-[15px] font-bold transition-colors ${
-              on ? "text-foreground" : "text-faint hover:text-muted"
-            }`}
+            className={
+              pill
+                ? `flex-1 whitespace-nowrap rounded-full py-2 text-center text-[13px] font-bold transition-colors ${
+                    on ? "bg-elevated text-foreground" : "text-faint hover:text-muted"
+                  }`
+                : `relative py-4 text-[15px] font-bold transition-colors ${
+                    on ? "text-foreground" : "text-faint hover:text-muted"
+                  }`
+            }
           >
             {o.label}
-            <span
-              aria-hidden
-              className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${on ? "bg-accent" : "bg-transparent"}`}
-            />
+            {!pill && (
+              <span
+                aria-hidden
+                className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${on ? "bg-accent" : "bg-transparent"}`}
+              />
+            )}
           </a>
         );
       })}

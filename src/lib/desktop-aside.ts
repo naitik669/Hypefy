@@ -41,3 +41,50 @@ export function asideShownOn(pathname: string): boolean {
 export function asideShowsSearch(pathname: string): boolean {
   return !(pathname === "/search" || pathname.startsWith("/search/"));
 }
+
+/**
+ * The tags most used on recent posts, for the Trending card's quiet days.
+ *
+ * get_trending_tags only counts the last 24 hours, so on a day nobody tagged
+ * anything the card had nothing to draw and the column stood empty ("make sure
+ * they show smth instead of being blank", 3 Dec). This counts the tags on the
+ * posts it is given — the newest few hundred — case-folded like the RPC, most
+ * used first, ties to the one seen most recently (rows arrive newest first).
+ */
+export function popularTags(
+  rows: readonly { hashtags: readonly string[] | null }[],
+  limit: number,
+): { tag: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    // A post that repeats a tag counts once, as one post.
+    for (const tag of new Set((row.hashtags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+  }
+  // Map keeps first-seen order and sort is stable, so equal counts stay newest first.
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([tag, count]) => ({ tag, count }));
+}
+
+/**
+ * People for the aside when the suggestion RPC has nobody.
+ *
+ * get_suggested_people only offers friends of friends, followers and
+ * shared-interest matches, so someone who already follows most of a small
+ * network gets nothing back. This falls back to the newest profiles the
+ * viewer does not follow yet — never the viewer, never someone they follow,
+ * never anyone on the excluded list (isExcluded).
+ */
+export function peopleNotFollowed<T extends { id: string }>(
+  profiles: readonly T[],
+  followingIds: readonly string[],
+  viewerId: string,
+  isExcluded: (id: string) => boolean,
+  limit: number,
+): T[] {
+  const skip = new Set([viewerId, ...followingIds]);
+  return profiles.filter((p) => !skip.has(p.id) && !isExcluded(p.id)).slice(0, limit);
+}
