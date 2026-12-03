@@ -86,7 +86,9 @@ describe("the tray's order", () => {
 
   it("and the editor's way on is one small Next, not a bar under the picture", () => {
     const editor = readFileSync("src/components/shows/ShowEditor.tsx", "utf8");
-    expect(editor).toContain('{busy ? "Posting…" : "Next"}');
+    // "Done" when the editor is laid over a Shot's clip: there it hands the
+    // words back to the Shot editor rather than moving on to a caption.
+    expect(editor).toContain('{busy ? "Posting…" : clip ? "Done" : "Next"}');
     expect(editor).not.toContain('"Add to your Show"');
   });
 });

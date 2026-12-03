@@ -209,6 +209,12 @@ export function CreateScreen({
    * reason: stepping back to arrange again must not lose the layers.
    */
   const [arranged, setArranged] = useState<ShowLayer[] | null>(null);
+  /**
+   * Words and emoji placed over a Shot in the editor. Kept here rather than
+   * in the editor so stepping on to the caption and back keeps them. Not
+   * kept in a draft yet: a draft reopened comes back without them.
+   */
+  const [decor, setDecor] = useState<ShowLayer[]>([]);
   /** The photo with what was drawn on it painted in, when anything was. */
   const [drawn, setDrawn] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
@@ -292,6 +298,7 @@ export function CreateScreen({
     setCaptured(null);
     setEdited(null);
     setCaptioning(false);
+    setDecor([]);
     setCaption("");
     setDraftId(null);
     setLeaving(false);
@@ -488,6 +495,9 @@ export function CreateScreen({
           // viewer agreeing is the whole point of passing this.
           maxSecs={mode === "show" ? MAX_SHOW_SECS : MAX_SHOT_SECS}
           what={mode === "show" ? "Show" : "Shot"}
+          // Words and emoji are a Shot's: a video Show has no layer
+          // renderer that plays over a clip.
+          {...(mode === "shot" ? { layers: decor, onLayers: setDecor } : {})}
           onNext={(edit) => {
             setEdited(edit);
             setCaptioning(true);
@@ -538,7 +548,7 @@ export function CreateScreen({
           onCaptionChange={setCaption}
           onBack={back}
           onDone={finish}
-          layers={arranged ?? []}
+          layers={mode === "shot" ? decor : (arranged ?? [])}
           collabId={collabId}
         />
         {leaveSheet}

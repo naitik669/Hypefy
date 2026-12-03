@@ -22,6 +22,7 @@ import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
 import { useUpload } from "@/components/upload/UploadProvider";
 import { DESIGN_WIDTH, type ShowLayer } from "@/lib/show-layers";
+import { ShotLayers } from "@/components/shots/ShotLayers";
 import { LayerStack } from "@/components/shows/LayerView";
 import { publishFailureMessage, publishShow } from "@/lib/show-publish";
 import { ShowAudienceBar } from "@/components/shows/ShowAudienceBar";
@@ -210,6 +211,7 @@ export function ShotPreview({
         audience: room,
         scheduledAt: scheduleAt,
         commentsOff: closeComments,
+        layers,
       });
       onDone();
       return;
@@ -410,6 +412,8 @@ export function ShotPreview({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="absolute inset-0 h-full w-full object-contain" />
       )}
+      {/* A Shot's words and emoji, where the feed will draw them. */}
+      {mode === "shot" && <ShotLayers layers={layers} />}
 
       {/* Scrims so the controls stay readable over any footage. */}
       <div
