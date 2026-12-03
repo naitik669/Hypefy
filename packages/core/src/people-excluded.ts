@@ -35,3 +35,48 @@ export const PEOPLE_EXCLUDED_IDS: ReadonlySet<string> = new Set([
   "f85e5a50-2a4f-407b-81db-faaa12a80cf3", // @realdonaldtrump
   "21804edc-1a0e-4aec-abbe-7216ff67ab6b", // @markzuckerberg
 ]);
+
+/**
+ * Whether a person is on the list above. Every surface that suggests or
+ * features people asks this, rather than keeping its own copy of the ids: a
+ * copy is how the public /explore page came to feature the three
+ * impersonation accounts while /people hid them.
+ */
+export function isExcludedPerson(id: string | null | undefined): boolean {
+  return !!id && PEOPLE_EXCLUDED_IDS.has(id);
+}
+
+/**
+ * The rows whose person is not on the list. `idOf` says which field holds
+ * that person — a profile's own id, or a post's author.
+ */
+export function withoutExcludedPeople<T>(
+  rows: readonly T[],
+  idOf: (row: T) => string | null | undefined
+): T[] {
+  return rows.filter((r) => !isExcludedPerson(idOf(r)));
+}
+
+/**
+ * get_suggested_people, with the list applied.
+ *
+ * The database function has no notion of this list, and it does not skip
+ * suspended accounts either (0004, never restated), so suspending an
+ * account would not take it out of these suggestions. This is the only
+ * place the function is called; a test holds every other file to that.
+ *
+ * It answers in the client's own shape, `{ data, error }`, with the error
+ * passed through untouched, so each caller keeps whatever it already did
+ * with a failure rather than this hiding one. It asks for a few more than
+ * `limit` so that dropping someone does not leave the rail short.
+ */
+export async function suggestedPeople<T extends { id: string }>(
+  supabase: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> },
+  limit: number
+): Promise<{ data: T[] | null; error: unknown }> {
+  const { data, error } = await supabase.rpc("get_suggested_people", {
+    p_limit: limit + PEOPLE_EXCLUDED_IDS.size,
+  });
+  if (!Array.isArray(data)) return { data: null, error };
+  return { data: withoutExcludedPeople(data as T[], (p) => p.id).slice(0, limit), error };
+}

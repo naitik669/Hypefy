@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
+import { PEOPLE_EXCLUDED_IDS } from "@/lib/people-excluded";
+import { firstImage, pickExplorePeople, pickExplorePosts } from "@/lib/explore-content";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
@@ -23,7 +25,8 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
  *
  * It shows only what an anonymous visitor may see, because it runs as one:
  * RLS is the filter, so private profiles and removed posts fall out on their
- * own rather than by a list someone has to maintain.
+ * own. The one list on top is the people hidden everywhere we suggest
+ * someone (src/lib/people-excluded.ts), applied in src/lib/explore-content.ts.
  */
 
 export const metadata = {
@@ -39,13 +42,6 @@ export const revalidate = 3600;
 const POSTS = 24;
 const PEOPLE = 12;
 
-function firstImage(p: {
-  image_urls?: string[] | null;
-  image_url?: string | null;
-}): string | null {
-  return p.image_urls?.[0] ?? p.image_url ?? null;
-}
-
 export default async function ExplorePage() {
   const supabase = await createClient();
 
@@ -53,32 +49,31 @@ export default async function ExplorePage() {
     supabase
       .from("posts")
       .select(
-        "id, caption, body, image_url, image_urls, created_at, hype_count, profiles!posts_user_id_fkey(username, display_name, avatar_hue, avatar_url, is_verified)"
+        "id, user_id, caption, body, image_url, image_urls, created_at, hype_count, profiles!posts_user_id_fkey(username, display_name, avatar_hue, avatar_url, is_verified)"
       )
       .is("removed_at", null)
       .order("created_at", { ascending: false })
       .limit(POSTS * 2),
     supabase
       .from("profiles")
-      .select("username, display_name, bio, avatar_hue, avatar_url, is_verified")
+      .select("id, username, display_name, bio, avatar_hue, avatar_url, is_verified")
       .not("username", "is", null)
       .eq("is_private", false)
       .is("suspended_at", null)
       .order("updated_at", { ascending: false })
-      .limit(PEOPLE),
+      // A few spare, so dropping someone on the hide list leaves the list full.
+      .limit(PEOPLE + PEOPLE_EXCLUDED_IDS.size),
   ]);
 
-  const posts = (postsRes.data ?? [])
-    .map((p: any) => ({
+  const posts = pickExplorePosts(
+    (postsRes.data ?? []).map((p: any) => ({
       ...p,
       profiles: Array.isArray(p.profiles) ? p.profiles[0] ?? null : p.profiles,
-    }))
-    // A tile with no picture is a grey square, and a grid of those says less
-    // about Hypefy than fewer tiles would.
-    .filter((p: any) => firstImage(p))
-    .slice(0, POSTS);
+    })),
+    POSTS
+  );
 
-  const people = peopleRes.data ?? [];
+  const people = pickExplorePeople(peopleRes.data ?? [], PEOPLE);
 
   return (
     <main className="pb-16">

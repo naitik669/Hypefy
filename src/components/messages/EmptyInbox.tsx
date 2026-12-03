@@ -10,6 +10,7 @@ import { PlaneArt } from "@/components/empty/scenes";
 import { FollowButton } from "@/components/profile/FollowButton";
 import { shareProfile } from "@/components/growth/InviteButton";
 import { haptics } from "@/lib/haptics";
+import { suggestedPeople } from "@/lib/people-excluded";
 
 type Person = {
   id: string;
@@ -60,7 +61,7 @@ async function loadSuggestions(me: string): Promise<Suggestions> {
   const [following, followers, suggested, mine] = await Promise.all([
     supabase.from("follows").select("following_id").eq("follower_id", me).limit(500),
     supabase.from("follows").select("follower_id").eq("following_id", me).limit(500),
-    supabase.rpc("get_suggested_people", { p_limit: 8 }),
+    suggestedPeople<Parameters<typeof toPerson>[0]>(supabase as never, 8),
     supabase.from("profiles").select("username").eq("id", me).maybeSingle(),
   ]);
 

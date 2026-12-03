@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { DiscoverView } from "@/components/discover/DiscoverView";
 import { diversify } from "@/lib/feed-rank";
 import { getBlockedIds } from "@/lib/blocked";
+import { isExcludedPerson, suggestedPeople, withoutExcludedPeople } from "@/lib/people-excluded";
 import { discoverScore } from "@/lib/discover-rank";
 import { one as unwrap, jsonRecord } from "@/lib/supabase/typed";
 
@@ -89,7 +90,7 @@ export default async function DiscoverPage() {
     supabase.rpc("get_affinity", { p_lookback_days: 60 }),
     supabase.from("hashtag_follows").select("tag").eq("user_id", user.id),
     supabase.rpc("get_trending_tags", { p_limit: 16 }),
-    supabase.rpc("get_suggested_people", { p_limit: 12 }),
+    suggestedPeople<{ id: string }>(supabase as never, 12),
     // New this week — freshly joined, completed profiles
     supabase
       .from("profiles")
@@ -118,14 +119,14 @@ export default async function DiscoverPage() {
 
   const posts = (postsRes.data ?? [])
     .map(one)
-    .filter((p: any) => !blockedIds.has(p.user_id))
+    .filter((p: any) => !blockedIds.has(p.user_id) && !isExcludedPerson(p.user_id))
     .map((p: any) => ({
       ...p,
       _score: score(p, now, interests, authorAff, tagAff, followedTags),
     }));
   const shots = (shotsRes.data ?? [])
     .map(one)
-    .filter((s: any) => !blockedIds.has(s.user_id))
+    .filter((s: any) => !blockedIds.has(s.user_id) && !isExcludedPerson(s.user_id))
     .map((s: any) => ({
       ...s,
       _score: score(s, now, interests, authorAff, tagAff, followedTags),
@@ -163,9 +164,10 @@ export default async function DiscoverPage() {
   const people = ((suggestedRes.data ?? []) as any[]).filter(
     (p) => !blockedIds.has(p.id)
   );
-  const newPeople = ((newPeopleRes.data ?? []) as any[]).filter(
-    (p) => !blockedIds.has(p.id)
-  );
+  const newPeople = withoutExcludedPeople(
+    (newPeopleRes.data ?? []) as any[],
+    (p) => p.id
+  ).filter((p) => !blockedIds.has(p.id));
 
   // ── Curated buckets, carved from the post pool (no extra queries) ──
   const tagsOf = (p: any) =>
