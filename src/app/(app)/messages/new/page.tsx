@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Avatar } from "@/components/ui/Avatar";
 import { useToast } from "@/components/ui/ToastProvider";
+import { dmStartErrorText, rpcErrorText } from "@hypefy/core/rpc-error-text";
 
 type Person = { id: string; display_name: string | null; username: string | null; avatar_hue: number | null; avatar_url: string | null };
 
@@ -80,7 +81,7 @@ export default function NewChatPage() {
         if (!error && convId) { router.push(`/messages/${convId}`); return; }
         // Was silent: a blocked user or a dropped connection left the button
         // spinning back to idle with no conversation and no explanation.
-        toast(error?.message ?? "Couldn't open that chat.", "error");
+        toast(dmStartErrorText(error?.message), "error");
       } else {
         const { data: convId, error } = await supabase.rpc("create_group", {
           // An untitled group is valid — the RPC names it from its members.
@@ -90,7 +91,7 @@ export default function NewChatPage() {
           p_member_ids: ids,
         });
         if (!error && convId) { router.push(`/messages/${convId}`); return; }
-        toast(error?.message ?? "Couldn't create that group.", "error");
+        toast(rpcErrorText(error?.message, "Couldn't create that group."), "error");
       }
     } finally {
       setCreating(false);

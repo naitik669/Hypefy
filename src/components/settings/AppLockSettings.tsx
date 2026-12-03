@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Lock, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
+import { rpcErrorText } from "@hypefy/core/rpc-error-text";
 
 type Step = "idle" | "set" | "confirm" | "remove";
 
@@ -68,7 +69,7 @@ export function AppLockSettings() {
       });
       setBusy(false);
       if (error) {
-        toast(error.message, "error");
+        toast(rpcErrorText(error.message, "Couldn't change the PIN. Try again."), "error");
         return;
       }
       setHas(true);
@@ -86,7 +87,7 @@ export function AppLockSettings() {
       setBusy(false);
       if (error) {
         // "Incorrect PIN" comes straight from the RPC, as does the rate limit.
-        toast(error.message, "error");
+        toast(rpcErrorText(error.message, "Couldn't change the PIN. Try again."), "error");
         return;
       }
       setHas(false);
