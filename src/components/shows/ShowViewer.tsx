@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, ChevronLeft, ChevronRight, ExternalLink, MoreHorizontal, Trash2, Bookmark, BookmarkCheck, Loader2, FileText, Eye, Flag, Ban } from "lucide-react";
+import { X, LayoutGrid, ChevronLeft, ChevronRight, ExternalLink, MoreHorizontal, Trash2, Bookmark, BookmarkCheck, Loader2, FileText, Eye, Flag, Ban } from "lucide-react";
 import { SendIcon } from "@/components/ui/ShareIcon";
 import { shieldProps } from "@/lib/overlay-shield";
 import { createClient } from "@/lib/supabase/client";
@@ -60,6 +60,19 @@ export type ShowItem = {
   track?: unknown;
   /** What is arranged on top of the picture — see src/lib/show-layers. */
   layers?: unknown;
+  /**
+   * False when there is no Show row for a hype or a reply to land on: a Shot
+   * or an upload played from a Showcase. Absent means true.
+   */
+  reactable?: boolean;
+};
+
+/** A Showcase board being played, for its header, grid button and strip. */
+export type BoardChrome = {
+  id: string;
+  title: string;
+  /** One still per item, in play order, for the hold strip. */
+  thumbs: { src: string; isVideo: boolean }[];
 };
 
 import { showDurationMs, showMediaKind } from "@/lib/show-media";
@@ -76,6 +89,8 @@ import { EMPTY_STICKER_STATE, readStickerState, type StickerState } from "@/lib/
 import { ShowResultsSheet } from "@/components/shows/ShowResultsSheet";
 import type { EmbedState } from "@/components/shows/ShowWidgetPickers";
 import { storyGesture, storyKey, type StoryMove } from "@/lib/story-gesture";
+import { wasStripHold } from "@/lib/showcase-board";
+import Link from "next/link";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { releaseMedia } from "@/lib/media-release-client";
 
@@ -92,10 +107,13 @@ export function ShowViewer({
   startIdx = 0,
   currentUserId,
   hideMenu = false,
+  board,
 }: {
   shows: ShowItem[];
   startIdx?: number;
   currentUserId: string | null;
+  /** Set when playing a Showcase: names it, adds the grid button and the hold strip. */
+  board?: BoardChrome;
   /**
    * Drops the ⋯ menu entirely.
    *
@@ -138,6 +156,8 @@ export function ShowViewer({
         idx={idx}
         currentUserId={currentUserId}
         hideMenu={hideMenu}
+        board={board}
+        onJump={(i) => setIdx(Math.max(0, Math.min(i, shows.length - 1)))}
         isShowcase={showcasedIds.has(show.id)}
         onShowcaseToggle={(id, val) =>
           setShowcasedIds((prev) => {
@@ -160,6 +180,8 @@ function ShowScreen({
   idx,
   currentUserId,
   hideMenu = false,
+  board,
+  onJump,
   isShowcase,
   onShowcaseToggle,
   onNext,
@@ -171,6 +193,8 @@ function ShowScreen({
   idx: number;
   currentUserId: string | null;
   hideMenu?: boolean;
+  board?: BoardChrome;
+  onJump: (idx: number) => void;
   isShowcase: boolean;
   onShowcaseToggle: (id: string, val: boolean) => void;
   onNext: () => void;
@@ -191,6 +215,8 @@ function ShowScreen({
   const progressRef = useRef(0);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  /** The hold strip on a Showcase: every item, tap one to jump. Holds the clock. */
+  const [stripOpen, setStripOpen] = useState(false);
   const [viewerMenuOpen, setViewerMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -716,7 +742,7 @@ function ShowScreen({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (paused || menuOpen || viewersOpen) {
+    if (paused || menuOpen || viewersOpen || stripOpen) {
       v.pause();
       return;
     }
@@ -730,10 +756,10 @@ function ShowScreen({
       v.muted = true;
       void v.play().catch(() => {});
     });
-  }, [show.id, paused, menuOpen, viewersOpen]);
+  }, [show.id, paused, menuOpen, viewersOpen, stripOpen]);
 
   useEffect(() => {
-    if (paused || menuOpen || viewersOpen) return;
+    if (paused || menuOpen || viewersOpen || stripOpen) return;
     const lastP = progressRef.current;
     let base = 0;
     function tick(now: number) {
@@ -746,7 +772,7 @@ function ShowScreen({
     }
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [show.id, paused, menuOpen, viewersOpen, duration, onNext]);
+  }, [show.id, paused, menuOpen, viewersOpen, stripOpen, duration, onNext]);
 
   /**
    * One place where a press turns into a move.
@@ -775,6 +801,16 @@ function ShowScreen({
     setPaused(false);
     if (!from) return;
     const box = e.currentTarget.getBoundingClientRect();
+    // On a Showcase, a long still press opens the strip of every item
+    // instead of only pausing. It stays open after letting go, because the
+    // finger that held is the one that has to pick.
+    if (
+      board &&
+      wasStripHold({ dx: e.clientX - from.x, dy: e.clientY - from.y, ms: performance.now() - from.t })
+    ) {
+      setStripOpen(true);
+      return;
+    }
     act(
       storyGesture({
         dx: e.clientX - from.x,
@@ -795,6 +831,11 @@ function ShowScreen({
   useEffect(() => {
     if (menuOpen || viewersOpen) return;
     function onKey(e: KeyboardEvent) {
+      // With the strip open, Escape puts the strip away and nothing else moves.
+      if (stripOpen) {
+        if (e.key === "Escape") setStripOpen(false);
+        return;
+      }
       const el = document.activeElement;
       // Not while somebody is writing a reply: Escape should leave the
       // field, and an arrow key should move the caret.
@@ -808,7 +849,7 @@ function ShowScreen({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen, viewersOpen, onNext, onPrev, onClose]);
+  }, [menuOpen, viewersOpen, stripOpen, onNext, onPrev, onClose]);
 
   function openLinkedPost() {
     if (!linkedPost) return;
@@ -971,10 +1012,21 @@ function ShowScreen({
           <span className="text-sm font-bold text-white drop-shadow">
             {name}
           </span>
-          <span className="text-xs text-white/55">
-            {timeAgo(show.created_at)}
+          <span className="truncate text-xs text-white/55">
+            {board ? `${board.title} · ${idx + 1} of ${total}` : timeAgo(show.created_at)}
           </span>
         </div>
+
+        {board && (
+          <Link
+            href={`/showcase/${board.id}/grid`}
+            aria-label={`See all of ${board.title}`}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-[11px] bg-black/30 text-white backdrop-blur-sm"
+          >
+            <LayoutGrid size={18} />
+          </Link>
+        )}
 
         {/* Was owner-only, so someone watching a stranger's Show had no menu
             at all and no way to report it. A Show is ephemeral, which makes
@@ -1203,8 +1255,55 @@ function ShowScreen({
         />
       )}
 
+      {/* ── Hold strip (Showcase only) ── */}
+      {board && stripOpen && (
+        <div className="absolute inset-0 z-30" data-testid="showcase-strip">
+          <button
+            type="button"
+            aria-label="Close and keep playing"
+            className="absolute inset-0 bg-black/30"
+            onClick={(e) => {
+              e.stopPropagation();
+              setStripOpen(false);
+            }}
+          />
+          <div className="no-scrollbar absolute inset-x-0 bottom-0 flex gap-2 overflow-x-auto px-3 pb-8 pt-3">
+            {board.thumbs.map((t, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Play ${i + 1} of ${total}`}
+                aria-current={i === idx ? "true" : undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setStripOpen(false);
+                  if (i !== idx) onJump(i);
+                }}
+                className={`relative aspect-[3/4] w-14 shrink-0 overflow-hidden rounded-[12px] bg-white/10 ${
+                  i === idx ? "ring-2 ring-white" : "opacity-80"
+                }`}
+              >
+                {t.isVideo ? (
+                  <video
+                    poster={BLANK_POSTER}
+                    src={`${t.src}#t=0.1`}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={t.src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Reply + Hype bar (viewers only) ── */}
-      {!menuOpen && !isOwner && (
+      {!menuOpen && !stripOpen && !isOwner && show.reactable !== false && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/70 to-transparent px-3 pb-6 pt-12">
           {/* Sent / error feedback */}
           {replyStatus !== "idle" && (

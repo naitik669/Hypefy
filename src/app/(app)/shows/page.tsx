@@ -7,6 +7,7 @@ import { EmptyScene, ctaClass } from "@/components/empty/EmptyScene";
 import { TvArt } from "@/components/empty/scenes";
 import { isRestricted } from "@/lib/show-audience";
 import { SHOW_ARCHIVE_DAYS } from "@/lib/show-media";
+import { archiveBadge, archiveDaysLeft } from "@/lib/showcase-board";
 import { NewCollabButton } from "@/components/shows/NewCollabButton";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { showStill } from "@/lib/show-still";
@@ -34,6 +35,8 @@ type Row = {
   expires_at: string;
   hype_count: number;
   audience: string;
+  /** Any Showcase holding it, which keeps it past the archive window. */
+  showcase_items?: { id: string }[] | null;
 };
 
 /** "4h left" / "18m left" — the number that decides whether you act. */
@@ -45,7 +48,7 @@ function timeLeft(iso: string): string {
   return `${Math.floor(mins / 60)}h left`;
 }
 
-function Tile({ s, badge }: { s: Row; badge: string }) {
+function Tile({ s, badge, warn = false }: { s: Row; badge: string; warn?: boolean }) {
   return (
     <Link
       href={`/shows/${s.id}`}
@@ -76,7 +79,11 @@ function Tile({ s, badge }: { s: Row; badge: string }) {
           className="h-full w-full object-cover"
         />
       )}
-      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pb-1.5 pt-6 text-[10px] font-bold text-white">
+      <span
+        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pb-1.5 pt-6 text-[10px] font-bold ${
+          warn ? "text-hype" : "text-white"
+        }`}
+      >
         {badge}
       </span>
       {s.hype_count > 0 && (
@@ -129,7 +136,7 @@ export default async function ShowsPage() {
 
   const { data } = await supabase
     .from("shows")
-    .select("id, media_url, poster_url, caption, expires_at, hype_count, audience")
+    .select("id, media_url, poster_url, caption, expires_at, hype_count, audience, showcase_items(id)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -234,12 +241,19 @@ export default async function ShowsPage() {
                 Archive
               </h2>
               <p className="mb-2 text-xs text-muted">
-                Only you can see these. They go for good after {SHOW_ARCHIVE_DAYS} days.
+                Only you can see these. They go for good {SHOW_ARCHIVE_DAYS} days after they end, unless a Showcase holds them.
               </p>
               <div className="grid grid-cols-3 gap-2">
-                {archive.map((s) => (
-                  <Tile key={s.id} s={s} badge="Off air" />
-                ))}
+                {archive.map((s) => {
+                  // A countdown rather than "Off air", so nothing leaves
+                  // without its owner having seen it coming (decision 5A,
+                  // 3 Dec 2026). The last 3 days turn yellow.
+                  const b = archiveBadge(
+                    archiveDaysLeft(s.expires_at) ?? SHOW_ARCHIVE_DAYS,
+                    (s.showcase_items?.length ?? 0) > 0,
+                  );
+                  return <Tile key={s.id} s={s} badge={b.text} warn={b.warn} />;
+                })}
               </div>
             </>
           )}

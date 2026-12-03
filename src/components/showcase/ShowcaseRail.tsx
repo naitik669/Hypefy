@@ -88,10 +88,10 @@ export function ShowcaseRail({
         {isOwn && (
           <Link
             href="/showcase/new"
-            className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+            className="flex w-[56px] shrink-0 flex-col items-center gap-1.5"
           >
-            <span className="flex h-[72px] w-[72px] items-center justify-center rounded-[24px] border-2 border-dashed border-border text-faint transition-colors active:border-accent active:text-accent">
-              <Plus size={24} weight="bold" />
+            <span className="flex h-[56px] w-[56px] items-center justify-center rounded-[18px] border-2 border-dashed border-border text-faint transition-colors active:border-accent active:text-accent">
+              <Plus size={20} weight="bold" />
             </span>
             <span className="w-full truncate text-center text-[11px] font-semibold text-muted">
               New
@@ -99,13 +99,16 @@ export function ShowcaseRail({
           </Link>
         )}
 
+        {/* 56px: smaller than the 84px profile picture above it, so the
+            boards sit under the person rather than competing with them
+            (Naitik, 3 Dec 2026). Five fit across a 360px phone. */}
         {boards.map((b) => (
           <Link
             key={b.id}
             href={`/showcase/${b.id}`}
-            className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+            className="flex w-[56px] shrink-0 flex-col items-center gap-1.5"
           >
-            <span className="relative h-[72px] w-[72px] overflow-hidden rounded-[24px] border border-border bg-surface">
+            <span className="relative h-[56px] w-[56px] overflow-hidden rounded-[18px] border border-border bg-surface">
               {b.cover ? (
                 b.coverIsVideo ? (
                   // #t=0.1 forces a decoded frame; preload="metadata" alone is
@@ -131,7 +134,7 @@ export function ShowcaseRail({
                 // fill it — so it gets the Showcase glyph rather than a blank
                 // square that reads as a broken image.
                 <span className="flex h-full w-full items-center justify-center text-faint">
-                  <Television size={26} weight="fill" />
+                  <Television size={20} weight="fill" />
                 </span>
               )}
             </span>
