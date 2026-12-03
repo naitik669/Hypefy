@@ -628,6 +628,18 @@ describe("the rail opens over the page", () => {
     expect(nav).not.toMatch(/on \? "bg-accent/);
   });
 
+  it("on a grey tile, his second pick", () => {
+    expect(nav).toMatch(/on \? "bg-elevated /);
+  });
+
+  it("slides the labels out with the panel, on hover and on focus", () => {
+    const label = sideNav.match(/const LABEL =\s*"([^"]+)"/)?.[1] ?? "";
+    expect(label).toContain("-translate-x-3");
+    expect(label).toContain("group-hover/rail:translate-x-0");
+    expect(label).toContain("group-focus-within/rail:translate-x-0");
+    expect(label).toMatch(/transition-\[[^\]]*translate/);
+  });
+
   it("has a Create link to the composer", () => {
     expect(nav).toMatch(/<Link\s+href="\/create"[^>]*data-sidenav-create/);
   });

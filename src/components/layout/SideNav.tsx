@@ -36,9 +36,10 @@ import { haptics } from "@/lib/haptics";
  * worse than a rail without labels. Keyboard users get the same opening
  * through :focus-within, so the labels are there for them as they tab down.
  *
- * Where you are is the phone bar's own mark: the icon filled, with a short
- * lime line under it (BottomNav's NavDot). Lime is otherwise kept for the one
- * action, Create.
+ * Where you are is the phone bar's own mark — the icon filled, with a short
+ * lime line under it (BottomNav's NavDot) — on a faint grey tile, so the row
+ * is findable from across the rail once it is open. Lime is otherwise kept
+ * for the one action, Create.
  *
  * Rendered alongside the bottom bar and chosen between by breakpoint, never
  * by measuring the window. The app is server-rendered, and a layout that
@@ -64,9 +65,14 @@ const ICONS: Record<string, PhosphorIcon> = {
   "/settings": Gear,
 };
 
-/** Fades a label in as the rail opens, and out as it closes. */
+/**
+ * Slides a label in from the icon as the rail opens, and back as it closes.
+ * The panel's width grows over 200ms; the labels follow it out a beat later
+ * (delay on the way in only), so they arrive with the edge rather than
+ * appearing in front of it. Asked for on 3 Dec: "A but with a slide".
+ */
 const LABEL =
-  "whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100";
+  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75";
 
 export function SideNav() {
   const pathname = usePathname() ?? "";
@@ -120,7 +126,7 @@ export function SideNav() {
               data-sidenav={d.href}
               onClick={() => haptics.select()}
               className={`flex h-12 shrink-0 items-center gap-4 rounded-xl px-[11px] text-[15px] transition-colors ${
-                on ? "font-bold text-foreground" : "font-semibold text-muted hover:bg-elevated/60 hover:text-foreground"
+                on ? "bg-elevated font-bold text-foreground" : "font-semibold text-muted hover:bg-elevated/60 hover:text-foreground"
               }`}
             >
               <span className="flex w-6 shrink-0 flex-col items-center gap-1">
