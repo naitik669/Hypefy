@@ -351,3 +351,54 @@ describe("moveSlot", () => {
     expect(moveSlot(["a", "b"], -1, 0)).toEqual(["a", "b"]);
   });
 });
+
+describe("comments on a new post", () => {
+  it("is a switch: on means comments are open, and turning it off closes them", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    localStorage.clear();
+    uploads.length = 0;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const { PostComposer } = await import("@/components/post/PostComposer");
+    await act(async () =>
+      root.render(createElement(PostComposer, { userId: "me", author: { name: "Maya", username: "maya", hue: 120, avatarUrl: null } })),
+    );
+    const button = (label: string) =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+    await act(async () => button("Next").click());
+    const sw = host.querySelector('[role="switch"][aria-label="Comments"]') as HTMLButtonElement;
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    await act(async () => sw.click());
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const field = host.querySelector("textarea")!;
+    await act(async () => {
+      set.call(field, "quiet one");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("Post").click());
+    expect(uploads[0].commentsOff).toBe(true);
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+});
+
+describe("comments on a new Shot", () => {
+  it("is the same switch: on means open, and it flips closeComments", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/create/ShotPreview.tsx", "utf8")
+      .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/^import[\s\S]*?;$/gm, "");
+    const at = src.indexOf('aria-label="Comments"');
+    expect(at).toBeGreaterThan(-1);
+    const tag = src.slice(src.lastIndexOf("<button", at), src.indexOf("</button>", at));
+    expect(tag).toContain('role="switch"');
+    expect(tag).toContain("aria-checked={!closeComments}");
+    expect(tag).toContain("onClick={() => setCloseComments((v) => !v)}");
+    expect(tag).toContain("<SwitchTrack on={!closeComments} small />");
+  });
+});

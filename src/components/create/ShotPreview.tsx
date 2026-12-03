@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, Clock, Globe, MessageCircle, MessageCircleOff, Music, Users, Volume2, VolumeX, X } from "lucide-react";
 import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { scheduleState } from "@/lib/post-compose";
+import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import { SendIcon } from "@/components/ui/ShareIcon";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -532,13 +533,19 @@ export function ShotPreview({
         {/* Its own line. The row above already holds four controls and a
             fifth overflows a 375px screen. */}
         <div className="flex items-center gap-2">
-          <RoomButton
-            label={closeComments ? "Comments off" : "Comments on"}
-            active={closeComments}
+          {/* A switch, asked for 3 Dec, the same as on a new post. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!closeComments}
+            aria-label="Comments"
             onClick={() => setCloseComments((v) => !v)}
+            className="flex h-9 items-center gap-2 rounded-pill border border-white/25 pl-3 pr-1.5 text-xs font-bold text-white/80 transition active:scale-95"
           >
             {closeComments ? <MessageCircleOff size={13} /> : <MessageCircle size={13} />}
-          </RoomButton>
+            Comments
+            <SwitchTrack on={!closeComments} small />
+          </button>
         </div>
 
         {scheduleError && (

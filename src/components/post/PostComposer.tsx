@@ -37,6 +37,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { haptics } from "@/lib/haptics";
 import { moveSlot } from "@/lib/post-order";
+import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import type { Track } from "@/lib/music";
 
 // One number, shared with the bucket ceiling 0197 sets. These were two
@@ -1288,7 +1289,9 @@ export function PostComposer({
 
               <button
                 type="button"
-                aria-pressed={closeComments}
+                role="switch"
+                aria-checked={!closeComments}
+                aria-label="Comments"
                 data-close-comments={closeComments ? "on" : "off"}
                 onClick={() => {
                   haptics.select();
@@ -1297,12 +1300,13 @@ export function PostComposer({
                 className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.03]"
               >
                 {closeComments ? (
-                  <MessageCircleOff size={16} className="shrink-0 text-accent" />
+                  <MessageCircleOff size={16} className="shrink-0 text-muted" />
                 ) : (
                   <MessageCircle size={16} className="shrink-0 text-muted" />
                 )}
                 <span className="flex-1 text-sm font-semibold">Comments</span>
-                <span className="text-xs text-faint">{closeComments ? "Off" : "On"}</span>
+                {/* A switch, asked for 3 Dec: on is lime, as in Settings. */}
+                <SwitchTrack on={!closeComments} />
               </button>
 
               {scheduleAt === null ? (
