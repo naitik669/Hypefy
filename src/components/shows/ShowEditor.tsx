@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Music, PenLine, Trash2, Undo2, X } from "lucide-react";
 import { LayerView } from "@/components/shows/LayerView";
+import { BLANK_POSTER } from "@/lib/blank-poster";
 import { TrackPicker } from "@/components/music/TrackPicker";
 import { StickerTray, type SheetKey, type WidgetKey } from "@/components/shows/StickerTray";
 import { CountdownWhen } from "@/components/shows/CountdownWhen";
@@ -135,6 +136,7 @@ export type ShowDrawing = { strokes: Stroke[]; frame: { width: number; height: n
 
 export function ShowEditor({
   photoUrl,
+  clip,
   busy = false,
   initial = [],
   onCancel,
@@ -142,6 +144,17 @@ export function ShowEditor({
 }: {
   /** The picture being decorated. */
   photoUrl: string;
+  /**
+   * A Shot's clip instead of a photo: words and emoji over moving video.
+   *
+   * Only those two, because every other sticker on the tray is tied to a
+   * Show — a poll's votes, an Add yours chain and a question's answers are
+   * kept against shows rows, and drawing is painted into the photo file,
+   * which a clip does not have. The frame is a 9:16 box, the same one the
+   * Shots feed draws its layers in (ShotLayers), so a word placed here
+   * lands in the same place there whatever the screen's shape.
+   */
+  clip?: { src: string; start: number; end: number | null };
   busy?: boolean;
   /**
    * Stickers the Show starts with. One case: answering an Add yours carries
@@ -198,17 +211,19 @@ export function ShowEditor({
 
   const chosen = useMemo(() => layers.find((l) => l.id === selected) ?? null, [layers, selected]);
 
+  const isClip = !!clip;
   /** The photo's own colour, deepened, for the Ambient look. Read once. */
   const [ambient, setAmbient] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
+    if (isClip) return;
     void photoAverage(photoUrl).then((avg) => {
       if (live && avg) setAmbient(ambientTint(avg));
     });
     return () => {
       live = false;
     };
-  }, [photoUrl]);
+  }, [photoUrl, isClip]);
 
   const remember = useCallback(() => setPrevious(layers), [layers]);
 
@@ -539,7 +554,7 @@ export function ShowEditor({
     <div className="fixed inset-0 z-[200] flex flex-col bg-black">
       <div
         ref={frameRef}
-        className="relative flex-1 overflow-hidden"
+        className={clip ? "relative m-auto aspect-[9/16] w-[min(100vw,calc(100dvh*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}
         onPointerDown={onFrameDown}
         // The browser's own gestures would take the finger first: a drag
         // of the photo is an image drag, a slide is a scroll, and either
@@ -547,8 +562,30 @@ export function ShowEditor({
         onDragStart={(e) => e.preventDefault()}
         style={{ touchAction: "none" }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photoUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover" />
+        {clip ? (
+          // Contained, as the Shots feed plays it, and looping only the
+          // part that was kept, so the words sit over what will be seen.
+          <video
+            src={clip.src}
+            poster={BLANK_POSTER}
+            autoPlay
+            muted
+            playsInline
+            loop={clip.end === null}
+            onLoadedMetadata={(e) => {
+              e.currentTarget.currentTime = clip.start;
+            }}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              if (v.currentTime < clip.start - 0.25) v.currentTime = clip.start;
+              else if (clip.end !== null && v.currentTime >= clip.end) v.currentTime = clip.start;
+            }}
+            className="absolute inset-0 h-full w-full select-none bg-black object-contain"
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photoUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover" />
+        )}
         {/* What was drawn sits on the photo, under every sticker. */}
         <DrawCanvas strokes={strokes} frame={frame} />
 
@@ -601,15 +638,24 @@ export function ShowEditor({
           >
             <span className="text-[22px] font-extrabold tracking-[-0.06em]">Aa</span>
           </RailButton>
-          <RailButton label="Add something" disabled={full} onClick={() => setTray((t) => !t)}>
-            <PeelIcon />
-          </RailButton>
-          <RailButton label="Add music" disabled={full} onClick={() => setPicking("music")}>
-            <Music size={26} strokeWidth={2.5} />
-          </RailButton>
-          <RailButton label="Draw" onClick={() => setDrawing(true)}>
-            <PenLine size={26} strokeWidth={2.5} />
-          </RailButton>
+          {clip ? (
+            // Straight to the emoji: the tray's other tiles are Show-only.
+            <RailButton label="Add emoji" disabled={full} onClick={() => setPicking("sticker")}>
+              <PeelIcon />
+            </RailButton>
+          ) : (
+            <>
+              <RailButton label="Add something" disabled={full} onClick={() => setTray((t) => !t)}>
+                <PeelIcon />
+              </RailButton>
+              <RailButton label="Add music" disabled={full} onClick={() => setPicking("music")}>
+                <Music size={26} strokeWidth={2.5} />
+              </RailButton>
+              <RailButton label="Draw" onClick={() => setDrawing(true)}>
+                <PenLine size={26} strokeWidth={2.5} />
+              </RailButton>
+            </>
+          )}
           <RailButton label="Undo" disabled={!previous} onClick={() => {
             if (!previous) return;
             setLayers(previous);
@@ -718,7 +764,7 @@ export function ShowEditor({
             onPointerDown={(e) => e.stopPropagation()}
             className="absolute bottom-[max(1.5rem,var(--sab))] right-4 z-20 flex h-12 items-center gap-1.5 rounded-[17px] bg-accent pl-5 pr-4 text-[15px] font-extrabold text-accent-ink shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition active:scale-95 disabled:opacity-60"
           >
-            {busy ? "Posting…" : "Next"}
+            {busy ? "Posting…" : clip ? "Done" : "Next"}
             <ChevronRight size={18} strokeWidth={2.8} />
           </button>
         )}

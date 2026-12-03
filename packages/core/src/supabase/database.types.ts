@@ -2819,6 +2819,10 @@ export type Database = {
           track: Json | null
           trim_end: number | null
           trim_start: number | null
+          clip_volume: number | null
+          filter: string | null
+          layers: Json
+          song_volume: number | null
           user_id: string
         }
         Insert: {
@@ -2836,6 +2840,10 @@ export type Database = {
           track?: Json | null
           trim_end?: number | null
           trim_start?: number | null
+          clip_volume?: number | null
+          filter?: string | null
+          layers?: Json
+          song_volume?: number | null
           user_id: string
         }
         Update: {
@@ -2853,6 +2861,10 @@ export type Database = {
           track?: Json | null
           trim_end?: number | null
           trim_start?: number | null
+          clip_volume?: number | null
+          filter?: string | null
+          layers?: Json
+          song_volume?: number | null
           user_id?: string
         }
         Relationships: [
@@ -3048,6 +3060,10 @@ export type Database = {
           track: Json | null
           trim_end: number | null
           trim_start: number | null
+          clip_volume: number | null
+          filter: string | null
+          layers: Json
+          song_volume: number | null
           user_id: string
         }
         Insert: {
@@ -3074,6 +3090,10 @@ export type Database = {
           track?: Json | null
           trim_end?: number | null
           trim_start?: number | null
+          clip_volume?: number | null
+          filter?: string | null
+          layers?: Json
+          song_volume?: number | null
           user_id: string
         }
         Update: {
@@ -3100,6 +3120,10 @@ export type Database = {
           track?: Json | null
           trim_end?: number | null
           trim_start?: number | null
+          clip_volume?: number | null
+          filter?: string | null
+          layers?: Json
+          song_volume?: number | null
           user_id?: string
         }
         Relationships: [

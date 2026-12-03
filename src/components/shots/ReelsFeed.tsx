@@ -135,6 +135,7 @@ import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/s
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { reelPreload } from "@/lib/reel-preload";
 import { releaseMedia } from "@/lib/media-release-client";
+import { ShotLayers } from "@/components/shots/ShotLayers";
 
 type ReelProfile = {
   display_name: string | null;
@@ -164,6 +165,8 @@ export type Reel = {
   repost_count?: number;
   /** The song this Shot was made with, as saved by the composer. */
   track?: unknown;
+  /** Words and emoji over the clip (0228), read through shotLayers. */
+  layers?: unknown;
   profiles: ReelProfile;
   /** Set when a Shot reached the feed through someone's rehype: who, by id.
    *  Recorded as the link when you rehype it; the deck shows the faces. */
@@ -171,7 +174,7 @@ export type Reel = {
 };
 
 const MORE_SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 const noSubscribe = () => () => {};
 const noSeen = () => null;
@@ -1867,6 +1870,14 @@ function ReelCard({
           setBuffering(false);
           setFrameReady(true);
         }}
+      />
+
+      {/* The words and emoji placed on it, in the same box as the video
+          so they shrink with it when the comments open. */}
+      <ShotLayers
+        layers={reel.layers}
+        className={`absolute top-0 ${commentsOpen ? "" : "inset-x-0 h-full w-full"}`}
+        style={{ ...shotStage(commentsOpen, pinchScale), transition: pinching ? "none" : "transform 220ms ease-out" }}
       />
 
       {/* Placeholder for the gap before any frame exists. A tinted shimmer

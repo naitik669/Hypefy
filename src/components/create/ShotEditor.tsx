@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Scissors, ImageIcon, Music, X } from "lucide-react";
+import { ArrowLeft, Scissors, ImageIcon, Music, Type, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { ShotTrimmer } from "@/components/post/ShotTrimmer";
 import { ShotCoverPicker } from "@/components/post/ShotCoverPicker";
 import { BLANK_POSTER } from "@/lib/blank-poster";
@@ -18,6 +19,13 @@ import {
   type Trim,
 } from "@/lib/shot-trim";
 import type { Track } from "@/lib/music";
+import type { ShowLayer } from "@/lib/show-layers";
+import { ShotLayers } from "@/components/shots/ShotLayers";
+
+// The Show editor, run over the clip: only loaded once Text is pressed.
+const ShowEditor = dynamic(() => import("@/components/shows/ShowEditor").then((m) => m.ShowEditor), {
+  ssr: false,
+});
 
 type Tool = "trim" | "cover" | null;
 
@@ -45,7 +53,15 @@ export function ShotEditor({
   onNext,
   maxSecs = MAX_SHOT_SECS,
   what = "Shot",
+  layers,
+  onLayers,
 }: {
+  /**
+   * Words and emoji over the clip. Only a Shot passes these; without them
+   * there is no Text tool, which is how a video Show goes without.
+   */
+  layers?: ShowLayer[];
+  onLayers?: (layers: ShowLayer[]) => void;
   file: File;
   /**
    * The edit to open on: coming back from the caption, or picking a draft
@@ -78,6 +94,7 @@ export function ShotEditor({
   const [trim, setTrim] = useState<Trim>({ start: 0, end: 0 });
   const [coverTime, setCoverTime] = useState<number | null>(initial?.coverTime ?? null);
   const [tool, setTool] = useState<Tool>(null);
+  const [decorating, setDecorating] = useState(false);
 
   useEffect(() => {
     if (duration > 0) onEdit?.({ duration, trim, coverTime });
@@ -151,6 +168,8 @@ export function ShotEditor({
               }
             }}
           />
+          {/* What has been placed, drawn as the feed will draw it. */}
+          {layers && layers.length > 0 && <ShotLayers layers={layers} />}
         </div>
 
         {/* One button per thing you can change. A rail rather than a row of
@@ -169,6 +188,17 @@ export function ShotEditor({
             active={tool === "cover"}
             onClick={() => setTool((t) => (t === "cover" ? null : "cover"))}
           />
+          {onLayers && (
+            <ToolButton
+              label="Text"
+              icon={Type}
+              active={!!layers?.length}
+              onClick={() => {
+                setTool(null);
+                setDecorating(true);
+              }}
+            />
+          )}
           <ToolButton
             label={track ? "Sound" : "Add sound"}
             icon={Music}
@@ -231,6 +261,19 @@ export function ShotEditor({
             <ShotCoverPicker src={url} value={coverTime} onChange={setCoverTime} />
           )}
         </div>
+      )}
+
+      {decorating && onLayers && url && (
+        <ShowEditor
+          photoUrl=""
+          clip={{ src: url, start: window0.start, end: window0.end }}
+          initial={layers ?? []}
+          onCancel={() => setDecorating(false)}
+          onPublish={(next) => {
+            onLayers(next);
+            setDecorating(false);
+          }}
+        />
       )}
     </div>
   );
