@@ -226,6 +226,7 @@ export default async function AppLayout({
             <div className="flex min-h-dvh w-full lg:justify-center lg:pl-[var(--sidenav-w)]">
               <SideNav
                 currentUserId={user!.id}
+                username={profile.username}
                 avatarUrl={profile.avatarUrl}
                 avatarHue={profile.avatarHue ?? 200}
                 displayName={profile.displayName ?? "U"}

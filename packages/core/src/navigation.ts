@@ -55,9 +55,9 @@ export const DESTINATIONS: readonly Destination[] = [
   // Hidden behind a long-press on the phone. Out of the desktop rail since
   // 3 Dec ("search needs to be removed", a shorter rail like the 3c sketch):
   // Search is the box at the top of the right-hand column and on Discover;
-  // Library and Settings are on your Profile page; Marketplace is reached
-  // from editing your profile. DESKTOP_ELSEWHERE says where, and a test holds
-  // each of those places to it.
+  // Marketplace, Library and Settings are the small group at the rail's foot
+  // (his pick C, 3 Dec). DESKTOP_ELSEWHERE says where, and a test holds each
+  // of those places to it.
   { tab: null, label: "Search", href: "/search", bottomBar: false, sideNav: false },
   { tab: null, label: "Library", href: "/library", bottomBar: false, sideNav: false },
   { tab: null, label: "Marketplace", href: "/marketplace", bottomBar: false, sideNav: false },
@@ -71,9 +71,9 @@ export const DESTINATIONS: readonly Destination[] = [
 export const DESKTOP_ELSEWHERE: Readonly<Record<string, string>> = {
   "/profile": "src/components/layout/RailAccount.tsx",
   "/search": "src/components/discover/DiscoverView.tsx",
-  "/library": "src/app/(app)/profile/page.tsx",
-  "/settings": "src/app/(app)/profile/page.tsx",
-  "/marketplace": "src/components/billing/StyleEditor.tsx",
+  "/library": "src/components/layout/SideNav.tsx",
+  "/settings": "src/components/layout/SideNav.tsx",
+  "/marketplace": "src/components/layout/SideNav.tsx",
 };
 
 /** The phone's bottom bar, in order. */
