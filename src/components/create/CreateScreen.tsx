@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CLIP_UNDER_SONG } from "@hypefy/core/shot-playback";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -215,6 +216,8 @@ export function CreateScreen({
    * kept in a draft yet: a draft reopened comes back without them.
    */
   const [decor, setDecor] = useState<ShowLayer[]>([]);
+  /** The clip's level under its song, set on the caption screen. */
+  const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);
   /** The photo with what was drawn on it painted in, when anything was. */
   const [drawn, setDrawn] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
@@ -299,6 +302,7 @@ export function CreateScreen({
     setEdited(null);
     setCaptioning(false);
     setDecor([]);
+    setClipVolume(DEFAULT_CLIP_UNDER_SONG);
     setCaption("");
     setDraftId(null);
     setLeaving(false);
@@ -550,6 +554,8 @@ export function CreateScreen({
           onDone={finish}
           layers={mode === "shot" ? decor : (arranged ?? [])}
           collabId={collabId}
+          clipVolume={clipVolume}
+          onClipVolume={setClipVolume}
         />
         {leaveSheet}
       </>

@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/MentionHashtagPicker";
 import { claimPreview, type Track } from "@/lib/music";
 import { playbackWindow, trimToStore, type Trim } from "@/lib/shot-trim";
-import { shotSound, windowSeek } from "@hypefy/core/shot-playback";
+import { DEFAULT_CLIP_UNDER_SONG, shotSound, windowSeek } from "@hypefy/core/shot-playback";
+import { setClipVolume } from "@/lib/clip-volume";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
@@ -49,6 +50,8 @@ export function ShotPreview({
   onDone,
   layers = [],
   collabId,
+  clipVolume,
+  onClipVolume,
 }: {
   file: File;
   mode: "shot" | "show";
@@ -75,6 +78,9 @@ export function ShotPreview({
   layers?: ShowLayer[];
   /** The shared Show this one is being added to, if any. */
   collabId?: string;
+  /** A Shot's own sound under its song, 0 to 1. Unset is the default mix. */
+  clipVolume?: number;
+  onClipVolume?: (level: number) => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const toast = useToast();
@@ -101,7 +107,11 @@ export function ShotPreview({
   const playWindow = edit
     ? playbackWindow(trimToStore(edit.trim, edit.duration))
     : { start: 0, end: null };
-  const sound = shotSound({ hasSong: !!track, muted: previewMuted });
+  /** The level this screen plays and the level that is posted: one value. */
+  const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
+  const sound = shotSound({ hasSong: !!track, muted: previewMuted, clipVolume: mixLevel });
+  const clipRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => setClipVolume(clipRef.current, sound.clipVolume), [sound.clipVolume]);
   const trackId = track?.id;
   useEffect(() => {
     if (mode !== "shot" || !track || !sound.songAudible) return;
@@ -213,6 +223,7 @@ export function ShotPreview({
         scheduledAt: scheduleAt,
         commentsOff: closeComments,
         layers,
+        clipVolume: mixLevel,
       });
       onDone();
       return;
@@ -388,6 +399,7 @@ export function ShotPreview({
     <div className="fixed inset-0 z-[200] flex flex-col bg-black">
       {isVideo ? (
         <video poster={BLANK_POSTER}
+          ref={clipRef}
           src={url}
           className="absolute inset-0 h-full w-full object-contain"
           autoPlay
@@ -402,6 +414,7 @@ export function ShotPreview({
           muted={sound.clipMuted}
           playsInline
           onLoadedMetadata={(e) => {
+            setClipVolume(e.currentTarget, sound.clipVolume);
             if (playWindow.start > 0) e.currentTarget.currentTime = playWindow.start;
           }}
           onTimeUpdate={(e) => {
@@ -489,6 +502,27 @@ export function ShotPreview({
           The rule itself is in the shots select policy (0210), not here.
           This only decides what gets written.
         */}
+        {/* The mix. Adding a song used to silence the clip outright; now
+            both play, and this sets how loud the clip is under the song.
+            Heard here as it will be heard in the feed (shotSound). */}
+        {mode === "shot" && track && isVideo && (
+          <label className="flex items-center gap-2.5 text-xs font-bold text-white/80" data-clip-mix>
+            <Volume2 size={13} className="shrink-0" />
+            <span className="shrink-0">Clip sound</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(mixLevel * 100)}
+              onChange={(e) => onClipVolume?.(Number(e.target.value) / 100)}
+              aria-label="Clip sound under the song"
+              className="h-1 min-w-0 flex-1 accent-accent"
+            />
+            <span className="w-9 shrink-0 text-right tabular-nums text-white/60">{Math.round(mixLevel * 100)}%</span>
+          </label>
+        )}
+
         <div className="flex items-center gap-2" role="group" aria-label="Who can see this Shot">
           <RoomButton
             label="Everyone"

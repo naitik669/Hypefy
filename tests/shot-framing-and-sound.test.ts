@@ -47,7 +47,8 @@ describe("the caption screen can be heard", () => {
     // chosen, as the Shots feed does. The button's state is still what
     // drives it. See tests/shot-playback.test.ts.
     expect(preview).toContain("muted={sound.clipMuted}");
-    expect(preview).toContain("shotSound({ hasSong: !!track, muted: previewMuted })");
+    // With the clip's level since the sound mix (shot-playback.test.ts).
+    expect(preview).toContain("shotSound({ hasSong: !!track, muted: previewMuted, clipVolume: mixLevel })");
   });
 
   it("and there is something to press", () => {

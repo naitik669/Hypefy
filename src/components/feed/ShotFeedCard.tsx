@@ -1,5 +1,7 @@
 "use client";
 
+import { shotSound } from "@hypefy/core/shot-playback";
+import { setClipVolume } from "@/lib/clip-volume";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import Link from "next/link";
 import { Play, VolumeX, Volume2, Bookmark, MoreHorizontal, Flag, Ban, ChevronRight, Link2, Share2, EyeOff } from "lucide-react";
@@ -193,6 +195,12 @@ function ShotFeedCardInner({
   const track = useMemo(() => parseTrack(shot.track), [shot.track]);
   const trackId = track?.id;
   const hasTrack = !!track;
+  /** Who is heard and how loud: the same rule the caption screen played. */
+  const sound = shotSound({ hasSong: hasTrack, muted, clipVolume: shot.clip_volume });
+  const clipMuted = sound.clipMuted;
+  /** Under a song with a level of 0, or a Shot from before the mix: the clip is never heard. */
+  const clipSilent = hasTrack && sound.clipVolume === 0;
+  useEffect(() => setClipVolume(videoRef.current, sound.clipVolume), [sound.clipVolume]);
   /** Set once the card has been near the viewport — gates the download. */
   const [armed, setArmed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -448,7 +456,7 @@ function ShotFeedCardInner({
     if (!v || !inViewRef.current) return;
 
     // A Shot with a song never asks the video itself for sound.
-    const wantSound = !hasTrack && !isMuted() && ownsAudio(shot.id);
+    const wantSound = !clipSilent && !isMuted() && ownsAudio(shot.id);
 
     if (wantSound) {
       v.muted = false;
@@ -476,7 +484,7 @@ function ShotFeedCardInner({
     } catch {
       setPlaying(false);
     }
-  }, [shot.id, hasTrack]);
+  }, [shot.id, clipSilent]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -551,7 +559,7 @@ function ShotFeedCardInner({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const wantSound = !muted && !hasTrack;
+    const wantSound = !clipMuted;
 
     v.muted = !wantSound;
     // The attribute, separately: autoplay policy reads the attribute rather
@@ -579,7 +587,7 @@ function ShotFeedCardInner({
         setMuted(true);
       }
     );
-  }, [muted, hasTrack]);
+  }, [clipMuted]);
 
   // The song, for as long as this card is the one being heard: playing, not
   // muted (which here also means it owns the feed's sound), and not standing
@@ -697,7 +705,9 @@ function ShotFeedCardInner({
           // every render, so a literal `muted` here would quietly re-mute the
           // element the next time anything in this card re-rendered — the
           // toggle would appear to work and the sound would not come back.
-          muted={muted}
+          // clipMuted rather than muted: under a song the clip follows the
+          // Shot's own mix (shotSound), as it does on the caption screen.
+          muted={clipMuted}
           loop
           playsInline
           // Deliberately NO autoPlay attribute. React sets `muted` as a DOM

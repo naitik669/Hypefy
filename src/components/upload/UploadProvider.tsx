@@ -30,6 +30,7 @@ import { createUploadLine } from "@/lib/upload-line";
 import { releaseMedia } from "@/lib/media-release-client";
 import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
 import { afterFailure, heldFiles, resumeFrom, type Landed } from "@/lib/post-resume";
+import { clipVolumeToStore } from "@hypefy/core/shot-playback";
 import type { ShowLayer } from "@/lib/show-layers";
 import { shotLayers } from "@hypefy/core/shot-layers";
 import type { Json } from "@/lib/supabase/database.types";
@@ -81,6 +82,8 @@ type ShotUpload = {
   commentsOff?: boolean;
   /** Words and emoji over the clip, in the Show layer shape. See 0228. */
   layers?: ShowLayer[];
+  /** How loud the clip plays under its song, 0 to 1 (0228). Ignored without a song. */
+  clipVolume?: number | null;
 };
 
 /**
@@ -611,6 +614,7 @@ export function UploadProvider({
       audience: a.audience,
       scheduledAt: a.scheduledAt ?? null,
       commentsOff: !!a.commentsOff,
+      clipVolume: a.clipVolume ?? null,
     });
     // Its own object URL: the composer that made one has already unmounted
     // and revoked it by the time the poster is captured.
@@ -708,6 +712,7 @@ export function UploadProvider({
           comments_off: !!a.commentsOff,
           ...trimToStore(a.trim, a.duration),
           ...decorOf(a),
+          ...mixOf(a),
         });
         if (schErr) throw schErr;
         void clearPending();
@@ -731,6 +736,7 @@ export function UploadProvider({
         audience: a.audience,
         ...trimToStore(a.trim, a.duration),
         ...decorOf(a),
+        ...mixOf(a),
       }).select("id").single();
       if (insErr) throw insErr;
 
@@ -875,4 +881,15 @@ export function UploadProvider({
 function decorOf(a: { layers?: ShowLayer[] }): { layers?: Json } {
   const kept = shotLayers(a.layers ?? []);
   return kept.length ? { layers: kept as unknown as Json } : {};
+}
+
+/**
+ * A Shot's sound mix for its row, or nothing at all.
+ *
+ * Only a Shot with a song has one (clipVolumeToStore), so a Shot without
+ * sends exactly the insert it always did.
+ */
+function mixOf(a: { track?: Track | null; clipVolume?: number | null }): { clip_volume?: number } {
+  const v = clipVolumeToStore(!!a.track, a.clipVolume);
+  return v === null ? {} : { clip_volume: v };
 }

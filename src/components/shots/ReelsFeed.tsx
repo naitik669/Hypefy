@@ -1,5 +1,7 @@
 "use client";
 
+import { shotSound } from "@hypefy/core/shot-playback";
+import { setClipVolume } from "@/lib/clip-volume";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -167,6 +169,8 @@ export type Reel = {
   track?: unknown;
   /** Words and emoji over the clip (0228), read through shotLayers. */
   layers?: unknown;
+  /** How loud the clip plays under its song (0228), read through shotSound. */
+  clip_volume?: unknown;
   profiles: ReelProfile;
   /** Set when a Shot reached the feed through someone's rehype: who, by id.
    *  Recorded as the link when you rehype it; the deck shows the faces. */
@@ -174,7 +178,7 @@ export type Reel = {
 };
 
 const MORE_SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 const noSubscribe = () => () => {};
 const noSeen = () => null;
@@ -866,6 +870,9 @@ function ReelCard({
    */
   const track = useMemo(() => parseTrack(reel.track), [reel.track]);
   const trackId = track?.id;
+  /** Who is heard and how loud: the same rule the caption screen played. */
+  const mix = shotSound({ hasSong: !!track, muted, clipVolume: reel.clip_volume });
+  useEffect(() => setClipVolume(videoRef.current, mix.clipVolume), [mix.clipVolume]);
   /**
    * What the Shot sounds like, to show: the song if it has one, and its own
    * audio if it does not. Only a song is played from here (above); original
@@ -1836,7 +1843,7 @@ function ReelCard({
         // native loop would run to the end of the file, past the part its
         // author chose.
         loop={window0.end === null}
-        muted={muted || !!track}
+        muted={mix.clipMuted}
         playsInline
         preload={preload}
         onClick={handleTap}
