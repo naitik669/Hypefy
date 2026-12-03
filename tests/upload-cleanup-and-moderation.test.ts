@@ -81,8 +81,11 @@ describe("a failed upload takes its files back out", () => {
     // Three sites now, not two: both catch blocks, plus the early return
     // when a post's clip is refused by the blocklist — that one has
     // already stored a poster by the time it turns back.
+    // The post catch now takes out only what Retry cannot use (post-resume),
+    // so it is counted by its own form.
     const calls = up.match(/await discardUploaded\(supabase, stored\)/g) ?? [];
-    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(up).toContain("await discardUploaded(supabase, split.discard);");
   });
 
   it("including the branch that turns back rather than throwing", () => {

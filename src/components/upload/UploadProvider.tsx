@@ -23,12 +23,13 @@ import { coverOf, imageUrlsOf, type PostSlot } from "@/lib/post-media";
 import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
 import { setCommentsOff } from "@/lib/post-controls";
-import { clearPending, keepPending, readPending } from "@/lib/pending-upload";
+import { clearPending, keepPending, readPending, type PendingPost } from "@/lib/pending-upload";
 import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
 import { progressBucket, type PutDeps, type XhrLike } from "@/lib/storage-put";
 import { createUploadLine } from "@/lib/upload-line";
 import { releaseMedia } from "@/lib/media-release-client";
 import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
+import { afterFailure, heldFiles, resumeFrom, type Landed } from "@/lib/post-resume";
 import type { ShowLayer } from "@/lib/show-layers";
 import { shotLayers } from "@hypefy/core/shot-layers";
 import type { Json } from "@/lib/supabase/database.types";
@@ -56,6 +57,8 @@ type PostUpload = {
   commentsOff?: boolean;
   /** ISO timestamp to publish later — routes the post to scheduled_posts. */
   scheduledAt?: string | null;
+  /** The files already up from a try that failed, so Retry starts after them. */
+  done?: Landed[];
 };
 
 type ShotUpload = {
@@ -318,7 +321,7 @@ export function UploadProvider({
      * not lose the work. Not awaited: the upload should not wait on a
      * disk, and an upload that cannot be remembered is still an upload.
      */
-    void keepPending({
+    const pending: PendingPost = {
       kind: "post",
       userId: a.userId,
       files: a.files,
@@ -331,11 +334,21 @@ export function UploadProvider({
       aspectRatio: a.aspectRatio ?? null,
       scheduledAt: a.scheduledAt ?? null,
       commentsOff: !!a.commentsOff,
-    });
+      done: a.done ?? [],
+    };
+    void keepPending({ ...pending });
+    // The whole files that made it up, in order, so a failure worth retrying
+    // can keep them and Retry can start after them. See post-resume.
+    const landed: Landed[] = [];
     // What has actually landed in the bucket, so a failure part-way through
     // can take it back out again. Outside the try so the catch can see it.
     const stored: { bucket: string; path: string }[] = [];
     try {
+      // A Retry carries on from the first file that did not finish.
+      const resume = resumeFrom(a.files.length, a.done);
+      stored.push(...resume.stored);
+      landed.push(...(a.done ?? []).slice(0, resume.start));
+      if (resume.start > 0) setProgress(storedPercent(sizes, resume.start));
       // Hashed before anything is uploaded, so a picture that has already
       // been taken down is refused in a second rather than after a minute on
       // a phone uplink. A file that will not decode hashes to null, which
@@ -362,13 +375,15 @@ export function UploadProvider({
 
       // Slot by slot, in the order they were picked — the order is the
       // post, so [photo, clip, photo] has to survive the upload.
-      const slots: PostSlot[] = [];
-      for (let i = 0; i < a.files.length; i++) {
+      const slots: PostSlot[] = [...resume.slots];
+      for (let i = resume.start; i < a.files.length; i++) {
         // Between slots. A request in flight is stopped by the abort signal
         // its bucket carries; this catches a Cancel pressed while nothing
         // was being sent (hashing, a poster, shrinking a photo).
         bailIfCancelled();
         const pick = a.files[i];
+        // Where this file's own objects start in `stored`.
+        const before = stored.length;
         // Re-aimed at this file's own boundary, so a small file's creep
         // covers a little and a large one's covers a lot.
         startTrickle(creepCeiling(sizes, i));
@@ -414,13 +429,15 @@ export function UploadProvider({
               });
             if (vErr) throw vErr;
             stored.push({ bucket: "post-videos", path: vPath });
-            slots.push({
+            const slot: PostSlot = {
               kind: "video",
               url: supabase.storage.from("post-videos").getPublicUrl(vPath).data.publicUrl,
               poster: posterUrl,
               duration: pick.duration,
               alt: pick.alt,
-            });
+            };
+            slots.push(slot);
+            landed.push({ slot, files: stored.slice(before) });
           } finally {
             URL.revokeObjectURL(localUrl);
           }
@@ -451,11 +468,13 @@ export function UploadProvider({
         });
         for (const path of photo.paths) stored.push({ bucket: "post-images", path });
         if (!photo.ok) throw photo.error;
-        slots.push({
+        const slot: PostSlot = {
           kind: "image",
           url: photo.url,
           alt: pick.alt,
-        });
+        };
+        slots.push(slot);
+        landed.push({ slot, files: stored.slice(before) });
         setProgress(storedPercent(sizes, i + 1));
       }
 
@@ -531,7 +550,11 @@ export function UploadProvider({
       setProgress(null);
       // Nothing references these: the row they were for was never written,
       // or was written and failed. Leaving them is a bucket that only grows.
-      await discardUploaded(supabase, stored);
+      // Except the whole files that landed, when Retry can still use them:
+      // those wait for Retry, and go when the banner is dismissed instead.
+      const retryable = !isCancelled(err) && worthRetrying(err);
+      const split = afterFailure(stored, landed, retryable);
+      await discardUploaded(supabase, split.discard);
       // A cancelled upload is not a failed one. No banner, and nothing
       // offering to retry the thing somebody just stopped.
       if (isCancelled(err)) {
@@ -540,12 +563,16 @@ export function UploadProvider({
         toast("Upload cancelled", "success");
         return;
       }
+      const again: PostUpload = { ...a, done: split.keep };
+      // Written down too, so a banner that comes back after the app closed
+      // can still finish the post with them, or take them out.
+      if (split.keep.length) void keepPending({ ...pending, done: split.keep });
       // Stash the payload (Files still valid) so the user can one-tap retry.
       setFailed({
         kind: "post",
-        post: a,
+        post: again,
         message: uploadFailureMessage(err, "post"),
-        canRetry: worthRetrying(err),
+        canRetry: retryable,
       });
       toast(uploadFailureMessage(err, "post"), "error");
     }
@@ -824,8 +851,10 @@ export function UploadProvider({
     // on the next launch. Unless another upload is running: the one record
     // is that upload's now, and clearing it would lose that one instead.
     if (!line.busy) void clearPending();
+    // Files a failed post kept for Retry are nobody's once Retry is off.
+    if (failed?.kind === "post") void discardUploaded(supabase, heldFiles(failed.post.done));
     setFailed(null);
-  }, [line]);
+  }, [line, failed, supabase]);
 
   return (
     <UploadCtx.Provider
