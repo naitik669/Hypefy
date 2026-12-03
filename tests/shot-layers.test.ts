@@ -123,3 +123,42 @@ describe("the editor over a clip offers only what a Shot can keep", () => {
     expect(create).toContain('layers={mode === "shot" ? decor : (arranged ?? [])}');
   });
 });
+
+/**
+ * Photo Shows are unchanged by the clip mode. ShowEditor is the Show
+ * editor on the demo path; every branch the clip mode added has to leave
+ * the photo side exactly as it was. Each check names the photo half.
+ */
+describe("a photo Show's editor is as it was", () => {
+  const editor = code("src/components/shows/ShowEditor.tsx");
+
+  it("the photo fills the editor, full screen, as before", () => {
+    expect(editor).toContain('className={clip ? "relative m-auto aspect-[9/16] w-[min(100vw,calc(100dvh*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}');
+  });
+
+  it("the photo is still an <img>, covering the frame", () => {
+    const at = editor.indexOf("{clip ? (\n");
+    const branch = editor.slice(at, editor.indexOf(")}", editor.indexOf("<img", at)) + 2);
+    expect(branch.slice(branch.indexOf(") : ("))).toContain('<img src={photoUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover" />');
+  });
+
+  it("the rail still has the tray, music and drawing for a photo", () => {
+    const at = editor.indexOf('<RailButton label="Add emoji"');
+    const photo = editor.slice(at, editor.indexOf("</RailButton>", editor.indexOf('label="Draw"', at)));
+    const other = photo.slice(photo.indexOf(") : ("));
+    expect(other).toContain('<RailButton label="Add something" disabled={full} onClick={() => setTray((t) => !t)}>');
+    expect(other).toContain('<RailButton label="Add music" disabled={full} onClick={() => setPicking("music")}>');
+    expect(other).toContain('<RailButton label="Draw" onClick={() => setDrawing(true)}>');
+  });
+
+  it("the Ambient colour is still read from the photo", () => {
+    const fx = editor.slice(editor.indexOf("const isClip = !!clip;"), editor.indexOf("}, [photoUrl, isClip]);"));
+    expect(fx).toContain("if (isClip) return;");
+    expect(fx).toContain("void photoAverage(photoUrl).then((avg) => {");
+  });
+
+  it("and the clip mode is only ever asked for by the Shot editor", () => {
+    expect(code("src/components/create/CreateScreen.tsx")).not.toContain("clip={");
+    expect(code("src/components/create/ShotEditor.tsx")).toContain("clip={{ src: url, start: window0.start, end: window0.end }}");
+  });
+});
