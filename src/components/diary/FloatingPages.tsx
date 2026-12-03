@@ -341,7 +341,7 @@ export function FloatingPages({
       data-hswipe=""
       className="fixed bottom-[var(--nav-space)] z-20 block select-none rounded-[18px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       style={{
-        right: "calc(max(0px, (100vw - var(--app-col)) / 2) + 14px)",
+        right: "calc(max(0px, (100vw - var(--app-col)) / 2 - var(--col-shift)) + 14px)",
         width,
         height: top ? 132 : 122,
         transform: resting.transform,
