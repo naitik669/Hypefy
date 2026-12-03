@@ -130,7 +130,8 @@ import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shot
 import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
 import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
-import { hideContent, muteUser, QUIET_COPY } from "@/lib/feed-quiet";
+import { hideContent, muteUser, QUIET_COPY, unhideContent } from "@/lib/feed-quiet";
+import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { reelPreload } from "@/lib/reel-preload";
 import { releaseMedia } from "@/lib/media-release-client";
@@ -293,7 +294,14 @@ export function ReelsFeed({
     resetKey: initialReels,
     opts: SHOT_AD_OPTS,
   });
-  const items = useMemo(() => spliceFeed(order.items, NO_SHOTS, ads), [order.items, ads]);
+  /**
+   * Shots taken off this visit's feed by Not interested, and the one to go
+   * back to after an Undo. See lib/shot-dismiss.
+   */
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
+  const items = useMemo(() => spliceFeed(shown, NO_SHOTS, ads), [shown, ads]);
   /**
    * A sheet is up over the active reel.
    *
@@ -473,11 +481,38 @@ export function ReelsFeed({
 
   /** What the card between the two stretches says and shows; see chapterBreak. */
   const chapter = useMemo(
-    () => chapterBreak(order.items, order.caughtUpBefore),
-    [order.items, order.caughtUpBefore],
+    () => chapterBreak(shown, order.caughtUpBefore),
+    [shown, order.caughtUpBefore],
   );
   /** And the same two bands for the card after the last Shot; see reelEnds. */
-  const ends = useMemo(() => reelEnds(order.items), [order.items]);
+  const ends = useMemo(() => reelEnds(shown), [shown]);
+
+  // Undo put a Shot back: go to it, wherever the feed has got to since.
+  // Adjusted during render, so the restored Shot is never drawn one frame
+  // in the wrong place.
+  if (refocus) {
+    const at = slideOf(slides, refocus);
+    setRefocus(null);
+    if (at >= 0 && at !== activeIdx) setActiveIdx(at);
+  }
+
+  /** Not interested: off the feed now. Only ever the Shot on screen. */
+  const dropShot = useCallback(
+    (id: string) => {
+      setDismissed((prev) => new Set(prev).add(id));
+      setActiveIdx((i) => activeAfterDrop(i, slides.length));
+    },
+    [slides.length],
+  );
+  /** Undo: back in the feed, and on screen. */
+  const restoreShot = useCallback((id: string) => {
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setRefocus(id);
+  }, []);
 
   // A Shot that has been on screen a moment has been watched.
   const activeShotId = (() => {
@@ -764,6 +799,8 @@ export function ReelsFeed({
             // metadata; the rest fetch nothing. Every byte is Supabase egress
             // and Safari re-downloads on every visit: see reel-preload.ts.
             preload={reelPreload(i, activeIdx)}
+            onDrop={dropShot}
+            onRestore={restoreShot}
           />
           ) : null}
         </div>
@@ -785,6 +822,8 @@ function ReelCard({
   onSheetChange,
   preload = "metadata",
   watchedBefore = false,
+  onDrop,
+  onRestore,
 }: {
   reel: Reel;
   currentUserId: string | null;
@@ -803,6 +842,9 @@ function ReelCard({
    */
   watchedBefore?: boolean;
   preload?: "auto" | "metadata" | "none";
+  /** Not interested takes this Shot off the feed; Undo puts it back. */
+  onDrop: (id: string) => void;
+  onRestore: (id: string) => void;
 }) {
   const supabase = createClient();
   const showToast = useToast();
@@ -1199,14 +1241,30 @@ function ReelCard({
     }
   }
 
-  // Both redraw the reel from the server, which now leaves this out, the
-  // same way blocking its author does.
-  async function notInterested() {
-    if (await hideContent(supabase, "shot", reel.id)) {
-      showToast(QUIET_COPY.hidden);
-      cardRouter.refresh();
-    } else showToast(QUIET_COPY.hideFailed);
+  // Off the feed at once, with Undo; the hide is written when the undo
+  // window closes. See lib/shot-dismiss.
+  function notInterested() {
+    const id = reel.id;
+    dismissShot({
+      drop: () => onDrop(id),
+      restore: () => onRestore(id),
+      hide: () => hideContent(supabase, "shot", id),
+      unhide: () =>
+        currentUserId ? unhideContent(supabase, currentUserId, "shot", id) : Promise.resolve(false),
+      schedule: (commit) => scheduleUndoable(commit),
+      offerUndo: (undo) =>
+        showToast(QUIET_COPY.shotRemoved, "plain", {
+          label: "Undo",
+          detail: reel.caption?.trim() || (handle ? `@${handle}` : name),
+          thumb: { src: reel.poster_url ?? null, name: reel.caption ?? "Shot" },
+          onClick: undo,
+        }),
+      failed: () => showToast(QUIET_COPY.shotHideFailed),
+    });
   }
+
+  // Redraws the reel from the server, which now leaves their Shots out, the
+  // same way blocking them does.
 
   async function muteAuthor() {
     if (await muteUser(supabase, reel.user_id)) {
@@ -2164,7 +2222,7 @@ function ReelCard({
         saved={currentUserId ? soundSaved : undefined}
         onToggleSave={() => void toggleSoundSave()}
         onCopyLink={() => void copyLink()}
-        onNotInterested={() => void notInterested()}
+        onNotInterested={notInterested}
         onMute={() => void muteAuthor()}
         onReport={() => setReportOpen(true)}
         onMore={() => setMoreTurns((n) => n + 1)}
@@ -2215,7 +2273,7 @@ function ReelCard({
           ) : (
             <>
               <MoreGroup title="This Shot">
-                <MoreRow icon={EyeOff} label="Not interested" onClick={closeThen(() => void notInterested())} />
+                <MoreRow icon={EyeOff} label="Not interested" onClick={closeThen(notInterested)} />
                 <MoreRow icon={Send} label="Send in a chat" onClick={closeThen(() => setShareOpen(true))} />
                 <MoreRow icon={Link2} label="Copy link" onClick={closeThen(() => void copyLink())} />
                 <MoreRow icon={Flag} label="Report Shot" danger onClick={closeThen(() => setReportOpen(true))} />

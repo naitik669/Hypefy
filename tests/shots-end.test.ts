@@ -400,7 +400,10 @@ describe("where it is wired", () => {
   });
 
   it("the card is counted over the Shots, never the reel with its ads in it", () => {
-    expect(reel).toContain("chapterBreak(order.items, order.caughtUpBefore)");
+    // Over the Shots still in the feed: one taken out by Not interested is
+    // not counted (3 Dec 2026). Still Shots alone, never the ads.
+    expect(reel).toContain("withoutDismissed(order.items, dismissed)");
+    expect(reel).toContain("chapterBreak(shown, order.caughtUpBefore)");
     expect(reel).toContain("newCount={chapter.newCount}");
     expect(reel).toContain("chapter.belowPoster}");
   });
@@ -413,7 +416,7 @@ describe("where it is wired", () => {
    */
   it("each card shows the Shots at its own place in the reel", () => {
     const body = reel.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    expect(body).toContain("reelEnds(order.items)");
+    expect(body).toContain("reelEnds(shown)");
     expect(body).toContain('abovePoster={item.kind === "end" ? ends.lastPoster : chapter.abovePoster}');
     expect(body).toContain('belowPoster={item.kind === "end" ? ends.firstPoster : chapter.belowPoster}');
   });
