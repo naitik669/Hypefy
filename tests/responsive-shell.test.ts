@@ -7,7 +7,7 @@ import {
   sideNavDestinations,
   destinationFor,
 } from "@hypefy/core/navigation";
-import { breakpoints, columns, sideNavWidth, sideNavOpenWidth, shapeFor, columnWidth } from "@hypefy/tokens";
+import { breakpoints, columns, sideNavWidth, sideNavOpenWidth, shapeFor, columnWidth, asideBreakpoint, asideWidth } from "@hypefy/tokens";
 
 /**
  * The responsive shell: one navigation, two renderings.
@@ -650,3 +650,46 @@ describe("the rail opens over the page", () => {
     expect(activity?.bottomBar).toBe(false);
   });
 });
+
+/**
+ * The third column (DesktopAside). Which pages and what it renders are run in
+ * tests/desktop-aside.test.ts; what is CSS or JSX is read here.
+ */
+describe("the right-hand column fits and re-centres the column", () => {
+  const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const aside = code(readFileSync("src/components/layout/DesktopAside.tsx", "utf8"));
+
+  it("rail, column and aside fit side by side at the aside's breakpoint", () => {
+    expect(sideNavWidth + columns.desktop + asideWidth).toBeLessThanOrEqual(asideBreakpoint);
+  });
+
+  it("its width in CSS is the token's figure", () => {
+    expect(cssCode).toMatch(new RegExp(`--aside-w:\\s*${asideWidth}px;`));
+  });
+
+  it("shifts the column by half the difference of the sides, from the aside's breakpoint, only when both exist", () => {
+    const m = cssCode.match(
+      /@media \(min-width:\s*(\d+)px\)\s*\{\s*:root:has\(\[data-sidenav-rail\]\):has\(\[data-desktop-aside\]\)\s*\{\s*--col-shift:\s*calc\(\(var\(--sidenav-w\)\s*-\s*var\(--aside-w\)\)\s*\/\s*2\);/,
+    );
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBe(asideBreakpoint);
+  });
+
+  it("and that rule comes after the rail-only one, so it wins", () => {
+    expect(cssCode.indexOf(":has([data-desktop-aside])")).toBeGreaterThan(
+      cssCode.indexOf(":root:has([data-sidenav-rail]) {"),
+    );
+  });
+
+  it("the aside is hidden below xl, where Tailwind's xl is the token", () => {
+    expect(asideBreakpoint).toBe(1280);
+    expect(aside).toMatch(/<aside[^>]*\bhidden\b[^"]*\bxl:flex\b/);
+  });
+
+  it("the signed-in shell renders it and the signed-out one does not", () => {
+    const split = appLayout.indexOf("const [profile");
+    expect(code(appLayout.slice(split))).toContain("<DesktopAside");
+    expect(code(appLayout.slice(0, split))).not.toContain("<DesktopAside");
+  });
+});
+

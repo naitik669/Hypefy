@@ -122,6 +122,9 @@
   /* How wide the rail opens on hover or focus. It opens OVER the page, so
      nothing in the layout depends on this figure. */
   --sidenav-open-w: 232px;
+
+  /* The right-hand column's width at 1280px and up (DesktopAside). */
+  --aside-w: 320px;
 }
 
 /*
@@ -220,6 +223,18 @@
 @media (min-width: 1024px) {
   :root:has([data-sidenav-rail]) {
     --col-shift: calc(var(--sidenav-w) / 2);
+  }
+}
+/*
+  With the right-hand column too (DesktopAside, from 1280px, on the pages that
+  show it), the unit is rail + column + aside, so the column's centre moves by
+  half the DIFFERENCE between the two side widths. Negative here, since the
+  aside is the wider; the arithmetic in .fixed.app-column holds either way.
+  After the rule above so it wins at the same specificity.
+*/
+@media (min-width: 1280px) {
+  :root:has([data-sidenav-rail]):has([data-desktop-aside]) {
+    --col-shift: calc((var(--sidenav-w) - var(--aside-w)) / 2);
   }
 }
 .fixed.app-column {

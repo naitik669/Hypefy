@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { must, tolerate } from "@hypefy/core/query";
 import { TopBar } from "@/components/layout/TopBar";
 import { HideOnScroll } from "@/components/layout/HideOnScroll";
+import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { isRestricted } from "@/lib/show-audience";
 import { ShowsRow } from "@/components/home/ShowsRow";
 import { FeedList } from "@/components/feed/FeedList";
@@ -626,8 +627,19 @@ export default async function HomePage() {
 
   return (
     <>
-      <HideOnScroll>
+      {/* The phone's top bar — wordmark feed switch, compass, bell. Not on
+          the desktop, where the rail carries the logo, Discover and Activity;
+          there the feeds are tabs at the top of the column instead. Web
+          only: the Expo app never has the desktop shape. */}
+      <HideOnScroll className="lg:hidden">
         <TopBar />
+      </HideOnScroll>
+      {/* Centred in the column at 600px on the desktop (his pick, 3 Dec:
+          "3c but the right side should be like 3a"). Below lg it is the
+          column itself, so the phone layout does not move. */}
+      <div data-home-feed className="lg:mx-auto lg:w-full lg:max-w-[600px]">
+      <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block">
+        <FeedTabs />
       </HideOnScroll>
       <PullToRefresh>
         <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
@@ -654,6 +666,7 @@ export default async function HomePage() {
           adPersonalised={adPersonalised}
         />
       </PullToRefresh>
+      </div>
     </>
   );
 }
