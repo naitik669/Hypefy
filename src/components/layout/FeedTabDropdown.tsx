@@ -152,3 +152,54 @@ export function FeedTabDropdown() {
     </div>
   );
 }
+
+/**
+ * The same switch as a row of tabs, for the desktop.
+ *
+ * The phone switches feeds from the wordmark in Home's top bar. The desktop
+ * has no top bar — the rail is its navigation and carries the logo — so the
+ * three feeds sit as tabs at the top of the column instead (the 3a layout
+ * picked on 3 Dec). Same ?feed= param, same options, so a link or a reload
+ * lands on the same feed on either. A platform-forced difference from the
+ * Expo app, which only ever has the phone's top bar.
+ *
+ * Links, with aria-current, rather than the ARIA tab pattern: each loads a
+ * different feed by URL, and the tab pattern would promise arrow-key
+ * movement these do not implement.
+ */
+export function FeedTabs() {
+  const router = useRouter();
+  const active = useFeedTab();
+  return (
+    <nav aria-label="Feeds" className="flex gap-7 px-1">
+      {OPTIONS.map((o) => {
+        const on = active === o.value;
+        return (
+          <a
+            key={o.value}
+            href={o.value === "foryou" ? "/home" : `/home?feed=${o.value}`}
+            aria-current={on ? "page" : undefined}
+            data-feed-tab={o.value}
+            onClick={(e) => {
+              // A plain click switches in place, like the phone's menu; a
+              // middle- or modified click still opens a new tab from the href.
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              haptics.tap();
+              router.replace(o.value === "foryou" ? "/home" : `/home?feed=${o.value}`, { scroll: false });
+            }}
+            className={`relative py-4 text-[15px] font-bold transition-colors ${
+              on ? "text-foreground" : "text-faint hover:text-muted"
+            }`}
+          >
+            {o.label}
+            <span
+              aria-hidden
+              className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${on ? "bg-accent" : "bg-transparent"}`}
+            />
+          </a>
+        );
+      })}
+    </nav>
+  );
+}

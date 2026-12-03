@@ -5,6 +5,7 @@ import { readSessionId, deviceLabel } from "@/lib/login-alert";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
 import { SideNav } from "@/components/layout/SideNav";
+import { DesktopAside } from "@/components/layout/DesktopAside";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { CallProvider } from "@/components/calls/CallProvider";
 import { GroupCallProvider } from "@/components/calls/GroupCallProvider";
@@ -239,6 +240,9 @@ export default async function AppLayout({
                   lockedUnread={toVaultOverview(vaultRows).unread}
                 />
               </div>
+              {/* The third column, from 1280px on reading pages. It decides
+                  for itself whether to render, from the pathname. */}
+              <DesktopAside currentUserId={user!.id} />
             </div>
           </MessageStreamProvider>
           </UploadProvider>

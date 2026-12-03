@@ -48,6 +48,9 @@ const PINNED = new Set([
   // is the behaviour — and at >= lg it is the only navigation on screen,
   // because the bottom bar is gone. Hiding it on scroll would leave a wide
   // screen with no way to navigate at all.
+  // The desktop's right-hand column, the rail's counterpart on the other
+  // side: a full-height column beside the content, not a header over it.
+  "src/components/layout/DesktopAside.tsx",
   "src/components/layout/SideNav.tsx",
 ]);
 
