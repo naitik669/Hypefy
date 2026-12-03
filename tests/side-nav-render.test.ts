@@ -89,6 +89,26 @@ describe("SideNav", () => {
     expect(label.className).toContain("group-hover/rail:opacity-100");
   });
 
+  // 3 Dec: with the switch card open and the pointer gone, the rail stayed
+  // wide (data-account-open) but every label faded out, because the labels
+  // only answered hover and focus. Each thing hover reveals must also be
+  // revealed while the card holds the rail open.
+  it("keeps every label shown while the account card holds the rail open", async () => {
+    await render("/home");
+    const revealed = [...host.querySelectorAll("nav *")].filter((el) =>
+      String(el.getAttribute("class") ?? "").includes("group-hover/rail:"),
+    );
+    expect(revealed.length).toBeGreaterThanOrEqual(10);
+    for (const el of revealed) {
+      const cls = el.getAttribute("class")!.split(/\s+/);
+      const hover = cls.filter((c) => c.startsWith("group-hover/rail:")).map((c) => c.slice("group-hover/rail:".length));
+      for (const u of hover) {
+        if (u.startsWith("delay")) continue;
+        expect(cls, `${el.tagName} ${el.textContent}`).toContain(`group-data-[account-open]/rail:${u}`);
+      }
+    }
+  });
+
   it("has no Search entry", async () => {
     await render("/home");
     const hrefs = [...host.querySelectorAll("nav a")].map((a) => a.getAttribute("href"));
