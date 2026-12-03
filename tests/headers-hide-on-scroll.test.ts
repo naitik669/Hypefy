@@ -43,15 +43,10 @@ const PINNED = new Set([
   // Loading placeholders, never scrolled and never interactive.
   "src/components/skeletons/Skeletons.tsx",
   "src/components/skeletons/TabSkeleton.tsx",
-  // The desktop side rail: a full-height column BESIDE the content, not a
-  // header over it. It is sticky so it stays while the column scrolls, which
-  // is the behaviour — and at >= lg it is the only navigation on screen,
-  // because the bottom bar is gone. Hiding it on scroll would leave a wide
-  // screen with no way to navigate at all.
-  // The desktop's right-hand column, the rail's counterpart on the other
-  // side: a full-height column beside the content, not a header over it.
+  // The desktop's right-hand column: a full-height column beside the
+  // content, not a header over it. (The rail was listed here too while it was
+  // sticky; since 3 Dec it is fixed to the window's edge, so it is not.)
   "src/components/layout/DesktopAside.tsx",
-  "src/components/layout/SideNav.tsx",
 ]);
 
 describe("one set of rules", () => {

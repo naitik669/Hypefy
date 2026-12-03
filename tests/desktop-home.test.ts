@@ -79,8 +79,10 @@ describe("Home's desktop shape", () => {
     expect(page).toMatch(/<HideOnScroll className="lg:hidden">\s*<TopBar \/>/);
   });
 
-  it("shows the feed tabs only from lg up", () => {
-    expect(page).toMatch(/<HideOnScroll className="hidden[^"]*\blg:block\b[^"]*">\s*<FeedTabs \/>/);
+  it("shows the tabs in the column only between lg and xl, where there is no right-hand column", () => {
+    // From xl the switch is a pill in DesktopAside (tests/desktop-aside.test.ts).
+    const cls = page.match(/<HideOnScroll className="([^"]+)">\s*<FeedTabs \/>/)?.[1] ?? "";
+    expect(cls.split(" ")).toEqual(expect.arrayContaining(["hidden", "lg:block", "xl:hidden"]));
   });
 
   it("centres the feed at 600px on the desktop and leaves the phone column alone", () => {

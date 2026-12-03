@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
 import { FollowButton } from "@/components/profile/FollowButton";
-import { suggestedPeople } from "@/lib/people-excluded";
+import { isExcludedPerson, suggestedPeople } from "@/lib/people-excluded";
+import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { tolerate } from "@hypefy/core/query";
-import { asideShownOn, asideShowsSearch } from "@/lib/desktop-aside";
+import { asideShownOn, asideShowsSearch, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
 
 type Trend = { tag: string; recent: number };
+/** "today" from get_trending_tags; "popular" from recent posts on a quiet day. */
+type Trends = { kind: "today" | "popular"; items: { tag: string; count: number }[] };
 
 type Person = {
   id: string;
@@ -39,29 +42,59 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
   const pathname = usePathname() ?? "";
   const shown = asideShownOn(pathname);
   const [people, setPeople] = useState<Person[] | null>(null);
-  const [trends, setTrends] = useState<Trend[] | null>(null);
+  const [trends, setTrends] = useState<Trends | null>(null);
 
   useEffect(() => {
     // Asked for once per visit, and only once the aside has been shown, so a
-    // session that never opens a reading page never pays for the RPCs.
+    // session that never opens a reading page never pays for the reads.
     if (!shown || people !== null) return;
     let active = true;
     const supabase = createClient();
-    // Both optional: the aside is extras, so a failed read leaves its card
+    // All optional: the aside is extras, so a failed read leaves its card
     // out rather than breaking the page — but logged, never silent.
-    void suggestedPeople<Person>(supabase as never, 5).then((res) => {
-      if (!active) return;
-      const data = tolerate(res as { data: Person[] | null; error: unknown }, "aside people");
-      setPeople((data ?? []).filter((p) => p.id !== currentUserId).slice(0, 4));
-    });
+    void (async () => {
+      const res = await suggestedPeople<Person>(supabase as never, 5);
+      let list = (tolerate(res as { data: Person[] | null; error: unknown }, "aside people") ?? []).filter(
+        (p) => p.id !== currentUserId,
+      );
+      if (list.length === 0) {
+        // Nobody from the RPC (it only offers friends of friends, followers
+        // and shared interests): the newest profiles not followed yet.
+        const [profiles, follows] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id, display_name, username, avatar_hue, avatar_url")
+            .eq("profile_completed", true)
+            .order("created_at", { ascending: false })
+            .limit(40),
+          supabase.from("follows").select("following_id").eq("follower_id", currentUserId).limit(1000),
+        ]);
+        const rows = tolerate(profiles as { data: Person[] | null; error: unknown }, "aside people fallback") ?? [];
+        const followed = tolerate(follows as { data: { following_id: string }[] | null; error: unknown }, "aside follows") ?? [];
+        list = peopleNotFollowed(rows, followed.map((f) => f.following_id), currentUserId, isExcludedPerson, 4);
+      }
+      if (active) setPeople(list.slice(0, 4));
+    })();
     // Tags on posts in the last 24 hours, rising against the three days
-    // before (get_trending_tags). Empty on a quiet day, and then the card
-    // is simply not drawn — never a box that says nothing is trending.
-    void supabase.rpc("get_trending_tags", { p_limit: 5 }).then((res) => {
-      if (!active) return;
-      const data = tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending");
-      setTrends((data ?? []).filter((t) => t.tag));
-    });
+    // before (get_trending_tags). On a quiet day, the tags most used on recent
+    // posts instead, titled as what they are, so the card is never empty
+    // while anything has ever been tagged.
+    void (async () => {
+      const res = await supabase.rpc("get_trending_tags", { p_limit: 5 });
+      const today = (tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending") ?? []).filter((t) => t.tag);
+      if (today.length > 0) {
+        if (active) setTrends({ kind: "today", items: today.map((t) => ({ tag: t.tag, count: t.recent })) });
+        return;
+      }
+      const posts = await supabase
+        .from("posts")
+        .select("hashtags")
+        .is("removed_at", null)
+        .order("created_at", { ascending: false })
+        .limit(300);
+      const rows = tolerate(posts as { data: { hashtags: string[] | null }[] | null; error: unknown }, "aside popular tags") ?? [];
+      if (active) setTrends({ kind: "popular", items: popularTags(rows, 5) });
+    })();
     return () => {
       active = false;
     };
@@ -76,6 +109,15 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
       className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-border/60 px-5 py-4 xl:flex"
       style={{ width: "var(--aside-w)" }}
     >
+      {/* The feed switch, on Home only, at the top of this column (3a). Its
+          own Suspense: it reads the URL's ?feed=, and a search-params read
+          must not hold up the rest of the shell. */}
+      {pathname === "/home" && (
+        <Suspense fallback={null}>
+          <FeedTabs variant="pill" />
+        </Suspense>
+      )}
+
       {asideShowsSearch(pathname) && (
         <Link
           href="/search"
@@ -86,13 +128,13 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
         </Link>
       )}
 
-      {trends && trends.length > 0 && (
+      {trends && trends.items.length > 0 && (
         <section aria-labelledby="aside-trending" className="rounded-[20px] border border-border/60 p-4">
           <h2 id="aside-trending" className="mb-3 text-base font-extrabold">
-            Trending
+            {trends.kind === "today" ? "Trending" : "Popular tags"}
           </h2>
           <ul className="flex flex-col gap-1">
-            {trends.map((t) => (
+            {trends.items.map((t) => (
               <li key={t.tag}>
                 <Link
                   href={`/tag/${encodeURIComponent(t.tag)}`}
@@ -100,7 +142,8 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
                 >
                   <span className="block text-sm font-bold">#{t.tag}</span>
                   <span className="block text-xs text-faint">
-                    {t.recent === 1 ? "1 post today" : `${t.recent} posts today`}
+                    {t.count === 1 ? "1 post" : `${t.count} posts`}
+                    {trends.kind === "today" ? " today" : ""}
                   </span>
                 </Link>
               </li>

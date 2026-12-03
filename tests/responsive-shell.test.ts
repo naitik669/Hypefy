@@ -584,10 +584,21 @@ describe("the rail opens over the page", () => {
   const navTag = nav.slice(nav.indexOf("<nav"), nav.indexOf(">", nav.indexOf("<nav")));
 
   it("reserves only the closed width in the layout", () => {
+    // The rail is fixed to the window's left edge (3 Dec), so the shell keeps
+    // its room with padding of exactly the closed width — never the open one.
     expect(slotTag).toContain("data-sidenav-rail");
     expect(slotTag).toContain('width: "var(--sidenav-w)"');
-    expect(slotTag).toMatch(/\bshrink-0\b/);
     expect(slotTag).not.toMatch(/hover:|focus-within:/);
+    const shell = code(appLayout);
+    const row = shell.slice(shell.lastIndexOf("<div", shell.indexOf("<SideNav")), shell.indexOf("<SideNav"));
+    expect(row).toContain("lg:pl-[var(--sidenav-w)]");
+    expect(row).not.toContain("sidenav-open-w");
+  });
+
+  it("sits on the window's left edge, not beside the centred column", () => {
+    const cls = slotTag.match(/className="([^"]+)"/)?.[1].split(" ") ?? [];
+    expect(cls).toEqual(expect.arrayContaining(["fixed", "left-0", "top-0"]));
+    expect(slotTag).not.toMatch(/\bsticky\b/);
   });
 
   it("opens a positioned panel, on hover and on keyboard focus alike", () => {

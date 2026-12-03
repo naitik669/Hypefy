@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { asideShownOn, asideShowsSearch } from "@/lib/desktop-aside";
+import { asideShownOn, asideShowsSearch, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
 
 /**
  * The right-hand column on a wide desktop.
@@ -16,9 +16,21 @@ import { asideShownOn, asideShowsSearch } from "@/lib/desktop-aside";
 const pathname = vi.hoisted(() => ({ value: "/home" }));
 const rpcCalls = vi.hoisted(() => [] as string[]);
 const trending = vi.hoisted(() => ({ value: [] as { tag: string; recent: number; score: number }[] }));
+const suggested = vi.hoisted(() => ({
+  value: [
+    { id: "me", display_name: "Me", username: "me", avatar_hue: 1, avatar_url: null },
+    { id: "a", display_name: "Mayo", username: "mayo", avatar_hue: 2, avatar_url: null },
+  ] as { id: string; display_name: string; username: string; avatar_hue: number; avatar_url: null }[],
+}));
+/** Rows a table read returns, and the tables read, for the quiet-day fallbacks. */
+const tables = vi.hoisted(() => ({
+  rows: {} as Record<string, unknown[]>,
+  read: [] as string[],
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname.value,
   useRouter: () => ({ back() {}, push() {}, replace() {}, refresh() {} }),
+  useSearchParams: () => new URLSearchParams(""),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
@@ -29,17 +41,17 @@ vi.mock("@/lib/supabase/client", () => ({
     rpc: async (fn: string) => {
       rpcCalls.push(fn);
       return {
-        data:
-          fn === "get_suggested_people"
-            ? [
-                { id: "me", display_name: "Me", username: "me", avatar_hue: 1, avatar_url: null },
-                { id: "a", display_name: "Mayo", username: "mayo", avatar_hue: 2, avatar_url: null },
-              ]
-            : fn === "get_trending_tags"
-              ? trending.value
-              : null,
+        data: fn === "get_suggested_people" ? suggested.value : fn === "get_trending_tags" ? trending.value : null,
         error: null,
       };
+    },
+    from: (table: string) => {
+      tables.read.push(table);
+      const result = { data: tables.rows[table] ?? [], error: null };
+      const chain: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "is", "order", "limit", "neq"]) chain[m] = () => chain;
+      chain.then = (ok: (v: unknown) => unknown) => Promise.resolve(result).then(ok);
+      return chain;
     },
     auth: { getUser: async () => ({ data: { user: { id: "me" } } }) },
   }),
@@ -83,6 +95,13 @@ describe("DesktopAside", () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     rpcCalls.length = 0;
+    tables.rows = {};
+    tables.read.length = 0;
+    trending.value = [];
+    suggested.value = [
+      { id: "me", display_name: "Me", username: "me", avatar_hue: 1, avatar_url: null },
+      { id: "a", display_name: "Mayo", username: "mayo", avatar_hue: 2, avatar_url: null },
+    ];
     host = document.createElement("div");
     document.body.appendChild(host);
   });
@@ -132,10 +151,63 @@ describe("DesktopAside", () => {
     ]);
   });
 
-  it("leaves the Trending card out entirely on a day with nothing tagged", async () => {
+  it("on a quiet day, shows the most used recent tags, titled as popular rather than trending", async () => {
     trending.value = [];
+    tables.rows.posts = [{ hashtags: ["Loml", "hot"] }, { hashtags: ["loml"] }, { hashtags: null }];
     await render("/home");
-    expect(host.textContent).not.toContain("Trending");
+    expect(tables.read).toContain("posts");
+    expect(host.querySelector("#aside-trending")?.textContent).toBe("Popular tags");
+    const links = [...host.querySelectorAll('a[href^="/tag/"]')].map((a) => [a.getAttribute("href"), a.textContent]);
+    expect(links).toEqual([
+      ["/tag/loml", "#loml2 posts"],
+      ["/tag/hot", "#hot1 post"],
+    ]);
+  });
+
+  it("does not read posts when today has trending tags", async () => {
+    trending.value = [{ tag: "nameplates", recent: 4, score: 3 }];
+    await render("/home");
+    expect(host.querySelector("#aside-trending")?.textContent).toBe("Trending");
+    expect(tables.read).not.toContain("posts");
+  });
+
+  it("leaves the card out only when nothing recent is tagged at all", async () => {
+    trending.value = [];
+    tables.rows.posts = [{ hashtags: [] }, { hashtags: null }];
+    await render("/home");
+    expect(host.querySelector("#aside-trending")).toBeNull();
+  });
+
+  it("when the suggestion RPC has nobody, suggests the newest people the viewer does not follow", async () => {
+    suggested.value = [];
+    tables.rows.profiles = [
+      { id: "me", display_name: "Me", username: "me", avatar_hue: 1, avatar_url: null },
+      { id: "f1", display_name: "Followed", username: "f1", avatar_hue: 1, avatar_url: null },
+      { id: "n1", display_name: "New", username: "n1", avatar_hue: 1, avatar_url: null },
+      // On the excluded list (@devtestclaude): never suggested.
+      { id: "7cb90d02-e11f-45b0-bad7-92a2e00232a1", display_name: "T", username: "t", avatar_hue: 1, avatar_url: null },
+      { id: "n2", display_name: "Newer", username: "n2", avatar_hue: 1, avatar_url: null },
+    ];
+    tables.rows.follows = [{ following_id: "f1" }];
+    await render("/home");
+    const follows = [...host.querySelectorAll("[data-follow]")].map((b) => b.getAttribute("data-follow"));
+    expect(follows).toEqual(["n1", "n2"]);
+  });
+
+  it("does not fall back when the RPC has someone", async () => {
+    await render("/home");
+    expect(tables.read).not.toContain("profiles");
+  });
+
+  it("carries the feed switch as a pill on Home, and nowhere else", async () => {
+    await render("/home");
+    const pill = host.querySelector('[data-feed-switch="pill"]');
+    expect(pill).not.toBeNull();
+    expect([...pill!.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["For You", "Following", "Hype buddies"]);
+    act(() => root?.unmount());
+    root = undefined;
+    await render("/discover");
+    expect(host.querySelector("[data-feed-switch]")).toBeNull();
   });
 
   it("links the search box to /search, and drops it on /search", async () => {
@@ -145,5 +217,32 @@ describe("DesktopAside", () => {
     root = undefined;
     await render("/search");
     expect(host.querySelector('a[href="/search"]')).toBeNull();
+  });
+});
+
+describe("popularTags", () => {
+  it("counts a tag once per post, case-folded, most used first, ties newest first", () => {
+    expect(
+      popularTags(
+        [{ hashtags: ["B", "b", "a"] }, { hashtags: ["c"] }, { hashtags: ["a"] }, { hashtags: null }, { hashtags: [" "] }],
+        5,
+      ),
+    ).toEqual([
+      { tag: "a", count: 2 },
+      { tag: "b", count: 1 },
+      { tag: "c", count: 1 },
+    ]);
+  });
+
+  it("stops at the limit", () => {
+    expect(popularTags([{ hashtags: ["a", "b", "c"] }], 2).map((t) => t.tag)).toEqual(["a", "b"]);
+  });
+});
+
+describe("peopleNotFollowed", () => {
+  const p = (id: string) => ({ id });
+  it("skips the viewer, the followed and the excluded, in order, up to the limit", () => {
+    const out = peopleNotFollowed([p("me"), p("x"), p("f"), p("y"), p("z"), p("w")], ["f"], "me", (id) => id === "y", 2);
+    expect(out.map((r) => r.id)).toEqual(["x", "z"]);
   });
 });
