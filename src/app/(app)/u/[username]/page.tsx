@@ -146,8 +146,13 @@ export default async function PublicProfilePage({
     <PullToRefresh>
       {/* Counted from the client, because a server render fires on route
           prefetch — Next prefetches links in the viewport, which on a feed
-          is every author whose post you scrolled past. */}
-      <ProfileViewPing profileId={profile.id} />
+          is every author whose post you scrolled past. Only for a signed-in
+          visitor who is not the owner: record_profile_view refuses anyone
+          signed out with a 401, which logged an error in the console of
+          every shared-profile visit, and drops your own views anyway. */}
+      {currentUser && currentUser.id !== profile.id && (
+        <ProfileViewPing profileId={profile.id} />
+      )}
       <ProfileHeader
         name={name}
         username={profile.username}
