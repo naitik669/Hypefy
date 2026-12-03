@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { must, tolerate } from "@hypefy/core/query";
+import { withStyleFallback } from "@/lib/showcase-style";
 import { boardEntries, type BoardRow } from "@/lib/showcase-board";
 import { ShowcaseGrid } from "@/components/showcase/ShowcaseGrid";
 
@@ -25,14 +26,23 @@ export default async function ShowcaseGridPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const board = must(
-    await supabase
+  // Colour and emoji arrive with 0229; until it is run the read falls back
+  // without them and the cover sheet leaves their pickers out.
+  const boardRes = await withStyleFallback((withStyle) =>
+    supabase
       .from("showcases")
-      .select("id, user_id, title, cover_url")
+      .select(withStyle ? "id, user_id, title, cover_url, color, emoji" : "id, user_id, title, cover_url")
       .eq("id", showcaseId)
       .maybeSingle(),
-    "showcase",
   );
+  const board = must(boardRes, "showcase") as unknown as {
+    id: string;
+    user_id: string;
+    title: string;
+    cover_url: string | null;
+    color?: string | null;
+    emoji?: string | null;
+  } | null;
   if (!board) notFound();
 
   const isOwner = !!user && user.id === board.user_id;
@@ -79,7 +89,10 @@ export default async function ShowcaseGridPage({
         title: board.title as string,
         coverUrl: (board.cover_url as string | null) ?? null,
         username: (owner?.username as string | null) ?? null,
+        color: (board.color as string | null | undefined) ?? null,
+        emoji: (board.emoji as string | null | undefined) ?? null,
       }}
+      styling={boardRes.styling}
       entries={boardEntries((rows ?? []) as unknown as BoardRow[])}
       isOwner={isOwner}
       addable={[
