@@ -116,8 +116,12 @@
   --top-bar-h: 56px;
 
   /* The side rail's width, used by SideNav and by the shell that leaves room
-     for it. One number, because two would be a gap or an overlap. */
-  --sidenav-w: 240px;
+     for it. One number, because two would be a gap or an overlap. This is the
+     CLOSED rail — icons only — and it is all the layout ever reserves. */
+  --sidenav-w: 72px;
+  /* How wide the rail opens on hover or focus. It opens OVER the page, so
+     nothing in the layout depends on this figure. */
+  --sidenav-open-w: 232px;
 }
 
 /*

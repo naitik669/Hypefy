@@ -7,7 +7,7 @@ import {
   sideNavDestinations,
   destinationFor,
 } from "@hypefy/core/navigation";
-import { breakpoints, columns, sideNavWidth, shapeFor, columnWidth } from "@hypefy/tokens";
+import { breakpoints, columns, sideNavWidth, sideNavOpenWidth, shapeFor, columnWidth } from "@hypefy/tokens";
 
 /**
  * The responsive shell: one navigation, two renderings.
@@ -556,7 +556,7 @@ describe("fixed column surfaces make room for the rail", () => {
   });
 
   it("the rail carries the marker the shift keys on", () => {
-    expect(code(sideNav)).toMatch(/<nav[^>]*\bdata-sidenav-rail\b/);
+    expect(code(sideNav)).toMatch(/<div\s+data-sidenav-rail\b/);
   });
 
   it("the signed-out shell has no rail, so nothing there moves", () => {
@@ -569,5 +569,72 @@ describe("fixed column surfaces make room for the rail", () => {
     expect(floating).toContain(
       'right: "calc(max(0px, (100vw - var(--app-col)) / 2 - var(--col-shift)) + 14px)"',
     );
+  });
+});
+
+/**
+ * The rail opens over the page on hover (his pick, 3 Dec: "opens over the
+ * page", not "pushes the page"). What is asserted is the property that
+ * choice was about: the layout only ever reserves the closed width, and the
+ * opening happens on a positioned panel that the layout does not see.
+ */
+describe("the rail opens over the page", () => {
+  const nav = code(sideNav);
+  const slotTag = nav.slice(nav.indexOf("<div"), nav.indexOf(">", nav.indexOf("<div")));
+  const navTag = nav.slice(nav.indexOf("<nav"), nav.indexOf(">", nav.indexOf("<nav")));
+
+  it("reserves only the closed width in the layout", () => {
+    expect(slotTag).toContain("data-sidenav-rail");
+    expect(slotTag).toContain('width: "var(--sidenav-w)"');
+    expect(slotTag).toMatch(/\bshrink-0\b/);
+    expect(slotTag).not.toMatch(/hover:|focus-within:/);
+  });
+
+  it("opens a positioned panel, on hover and on keyboard focus alike", () => {
+    expect(navTag).toMatch(/\babsolute\b/);
+    expect(navTag).toContain("w-[var(--sidenav-w)]");
+    expect(navTag).toContain("hover:w-[var(--sidenav-open-w)]");
+    expect(navTag).toContain("focus-within:w-[var(--sidenav-open-w)]");
+  });
+
+  it("the open width in CSS is the token's figure, and wider than closed", () => {
+    expect(css).toMatch(new RegExp(`--sidenav-open-w:\\s*${sideNavOpenWidth}px`));
+    expect(sideNavOpenWidth).toBeGreaterThan(sideNavWidth);
+  });
+
+  it("sits above the column's own full-height surfaces and below every veil", () => {
+    // An open chat is z-50; the bottom sheet's veil is z-[200].
+    const z = Number(slotTag.match(/\bz-\[(\d+)\]/)?.[1]);
+    expect(z).toBeGreaterThan(50);
+    expect(z).toBeLessThan(70);
+  });
+
+  it("grows the logo from H. to Hypefy. between the H and the dot", () => {
+    const logo = nav.slice(nav.indexOf("data-rail-logo"), nav.indexOf("</Link>", nav.indexOf("data-rail-logo")));
+    const h = logo.indexOf(">\n          H\n");
+    const letters = logo.indexOf(">\n            ypefy\n");
+    const dot = logo.indexOf('text-accent">.<');
+    expect(h).toBeGreaterThan(-1);
+    expect(letters).toBeGreaterThan(h);
+    expect(dot).toBeGreaterThan(letters);
+    expect(logo).toContain("max-w-0");
+    expect(logo).toContain("group-hover/rail:max-w-[5ch]");
+    expect(logo).toContain("group-focus-within/rail:max-w-[5ch]");
+  });
+
+  it("marks where you are with a filled icon and a short lime line, as the phone bar does", () => {
+    expect(nav).toContain('weight={on ? "fill" : "regular"}');
+    expect(nav).toContain('on ? "w-4 bg-accent" : "w-1 bg-transparent"');
+    expect(nav).not.toMatch(/on \? "bg-accent/);
+  });
+
+  it("has a Create link to the composer", () => {
+    expect(nav).toMatch(/<Link\s+href="\/create"[^>]*data-sidenav-create/);
+  });
+
+  it("offers Activity, which the desktop has no top bar to hold", () => {
+    const activity = sideNavDestinations().find((d) => d.href === "/notifications");
+    expect(activity?.label).toBe("Activity");
+    expect(activity?.bottomBar).toBe(false);
   });
 });
