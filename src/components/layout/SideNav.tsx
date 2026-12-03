@@ -4,11 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Books,
   Chat,
   Compass,
+  Gear,
   House,
   Lightning,
   Plus,
+  ShoppingBag,
   Star,
   type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
@@ -60,6 +63,18 @@ const ICONS: Record<string, PhosphorIcon> = {
 };
 
 /**
+ * The quieter group at the foot of the rail, above your photo, under a line
+ * (his pick C, 3 Dec): the pages that are not where you spend your time but
+ * should never be more than a click away. Not rail entries in core — the
+ * phone reaches them by holding a tab — so they are listed here.
+ */
+const FOOT: { href: string; label: string; Icon: PhosphorIcon }[] = [
+  { href: "/marketplace", label: "Marketplace", Icon: ShoppingBag },
+  { href: "/library", label: "Library", Icon: Books },
+  { href: "/settings", label: "Settings", Icon: Gear },
+];
+
+/**
  * Slides a label in from the icon as the rail opens, and back as it closes.
  * The panel's width grows over 200ms; the labels follow it out a beat later
  * (delay on the way in only), so they arrive with the edge rather than
@@ -70,11 +85,13 @@ const LABEL =
 
 export function SideNav({
   currentUserId,
+  username,
   avatarUrl,
   avatarHue,
   displayName,
 }: {
   currentUserId: string;
+  username?: string | null;
   avatarUrl?: string | null;
   avatarHue: number;
   displayName: string;
@@ -167,9 +184,35 @@ export function SideNav({
           <span className={LABEL}>Create</span>
         </Link>
 
+        {/* The foot group, pushed to the bottom with you, under a line. */}
+        <div data-rail-foot className="mt-auto flex flex-col gap-1 border-t border-border/60 pt-2">
+          {FOOT.map(({ href, label, Icon }) => {
+            const on = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                data-sidenav={href}
+                onClick={() => haptics.select()}
+                className={`flex h-10 shrink-0 items-center gap-4 rounded-xl px-[12px] text-[14px] transition-colors ${
+                  on ? "bg-elevated font-bold text-foreground" : "font-semibold text-faint hover:bg-elevated/60 hover:text-foreground"
+                }`}
+              >
+                <span className="flex w-6 shrink-0 justify-center">
+                  <Icon size={20} weight={on ? "fill" : "regular"} aria-hidden />
+                </span>
+                <span className={LABEL}>{label}</span>
+              </Link>
+            );
+          })}
+        </div>
+
         {/* You, at the foot of the rail, and the account switch (RailAccount). */}
         <RailAccount
           currentUserId={currentUserId}
+          username={username}
+          labelClass={LABEL}
           displayName={displayName}
           avatarUrl={avatarUrl}
           avatarHue={avatarHue}

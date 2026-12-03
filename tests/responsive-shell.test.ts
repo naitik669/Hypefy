@@ -88,7 +88,8 @@ describe("the phone's destinations all exist in the rail", () => {
       const where = DESKTOP_ELSEWHERE[href];
       expect(where, `${href} is reachable on the phone but nowhere on the desktop`).toBeDefined();
       expect(code(readFileSync(where, "utf8")), `${where} does not link to ${href}`).toMatch(
-        new RegExp(`href=(?:\\{)?["\`]${href.replace(/\//g, "\\/")}["\`]`),
+        // A JSX attribute, or an href field in a list the file renders.
+        new RegExp(`href(?:=(?:\\{)?|:\\s*)["\`]${href.replace(/\//g, "\\/")}["\`]`),
       );
     }
   });

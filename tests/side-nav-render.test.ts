@@ -51,7 +51,7 @@ describe("SideNav", () => {
     pathname.value = path;
     const { SideNav } = await import("@/components/layout/SideNav");
     root = createRoot(host);
-    await act(async () => root!.render(createElement(SideNav, { currentUserId: "me", avatarUrl: null, avatarHue: 120, displayName: "Naitik" })));
+    await act(async () => root!.render(createElement(SideNav, { currentUserId: "me", username: "naitik", avatarUrl: null, avatarHue: 120, displayName: "Naitik" })));
   }
 
   it("links, in order: the logo, the five places, Create, then you", async () => {
@@ -64,19 +64,41 @@ describe("SideNav", () => {
       "/messages",
       "/notifications",
       "/create",
+      "/marketplace",
+      "/library",
+      "/settings",
       "/profile",
     ]);
   });
 
-  it("has no Search, Library, Marketplace or Settings entry", async () => {
+  it("puts Marketplace, Library and Settings in a group at the foot, under a line, marked when you are on one", async () => {
+    await render("/settings/privacy");
+    const foot = host.querySelector("[data-rail-foot]")!;
+    expect(foot.className.split(" ")).toEqual(expect.arrayContaining(["mt-auto", "border-t"]));
+    expect([...foot.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
+      ["/marketplace", null],
+      ["/library", null],
+      ["/settings", "page"],
+    ]);
+  });
+
+  it("names you beside the photo as the rail opens: name over @username", async () => {
+    await render("/home");
+    const label = host.querySelector("[data-sidenav-me] [data-me-label]")!;
+    expect(label.textContent).toBe("Naitik@naitik");
+    expect(label.className).toContain("group-hover/rail:opacity-100");
+  });
+
+  it("has no Search entry", async () => {
     await render("/home");
     const hrefs = [...host.querySelectorAll("nav a")].map((a) => a.getAttribute("href"));
-    for (const gone of ["/search", "/library", "/marketplace", "/settings"]) expect(hrefs).not.toContain(gone);
+    expect(hrefs).not.toContain("/search");
   });
 
   it("puts your photo at the foot, linking to your profile, marked when you are on it", async () => {
     await render("/home");
-    expect(host.querySelector("[data-rail-account]")!.className).toContain("mt-auto");
+    // Last in the rail, after the foot group.
+    expect(host.querySelector("nav")!.lastElementChild!.hasAttribute("data-rail-account")).toBe(true);
     const me = host.querySelector("[data-sidenav-me]")!;
     expect(me.getAttribute("href")).toBe("/profile");
     expect(me.getAttribute("aria-current")).toBeNull();
@@ -92,6 +114,9 @@ describe("SideNav", () => {
     expect(cls).toEqual(expect.arrayContaining(["opacity-0", "group-hover/me:opacity-100", "focus-visible:opacity-100", "z-10"]));
     expect(host.querySelector("[data-sidenav-me]")!.className.split(" ")).toContain("z-20");
     expect(strip.textContent).toBe("Switch account");
+    // Centred over the card, as wide as it, with a grey arrow (3 Dec).
+    expect(cls).toEqual(expect.arrayContaining(["justify-center", "w-[208px]"]));
+    expect(strip.querySelector("svg")!.getAttribute("class")).toContain("text-muted");
   });
 
   it("clicking the strip opens the card in its place, holds the rail open, and lists you and your saved accounts", async () => {
@@ -112,6 +137,8 @@ describe("SideNav", () => {
     expect(host.querySelector("nav")!.hasAttribute("data-account-open")).toBe(true);
     expect([...card.querySelectorAll("[data-switch-to]")].map((b) => b.getAttribute("data-switch-to"))).toEqual(["b"]);
     expect(card.textContent).toContain("Naitik");
+    expect(card.textContent).toContain("@naitik");
+    expect(card.textContent).toContain("@hypefy");
   });
 
   it("switches through the shared step, and drops an expired account with a message", async () => {
