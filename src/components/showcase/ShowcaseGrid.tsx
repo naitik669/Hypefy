@@ -33,7 +33,9 @@ import {
   renameBoard,
   saveBoardOrder,
   setBoardCover,
+  setBoardStyle,
 } from "@/lib/showcase-edit";
+import { SHOWCASE_COLORS, SHOWCASE_EMOJI, cleanEmoji } from "@/lib/showcase-style";
 
 type Board = {
   id: string;
@@ -41,6 +43,8 @@ type Board = {
   title: string;
   coverUrl: string | null;
   username: string | null;
+  color: string | null;
+  emoji: string | null;
 };
 
 type Addable = { kind: "show" | "shot"; id: string; media: string; poster: string | null };
@@ -63,11 +67,14 @@ export function ShowcaseGrid({
   entries: initial,
   isOwner,
   addable,
+  styling,
 }: {
   board: Board;
   entries: BoardEntry[];
   isOwner: boolean;
   addable: Addable[];
+  /** Whether colour and emoji can be saved: false until 0229 is run. */
+  styling: boolean;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -76,6 +83,7 @@ export function ShowcaseGrid({
   const [entries, setEntries] = useState(initial);
   const [title, setTitle] = useState(board.title);
   const [coverUrl, setCoverUrl] = useState(board.coverUrl);
+  const [style, setStyle] = useState({ color: board.color, emoji: board.emoji });
   const [editing, setEditing] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -249,7 +257,10 @@ export function ShowcaseGrid({
         )}
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/80" />
         <div className="absolute inset-x-4 bottom-3">
-          <h1 className="truncate text-xl font-extrabold text-white">{title}</h1>
+          <h1 className="truncate text-xl font-extrabold text-white">
+            {style.emoji ? `${style.emoji} ` : ""}
+            {title}
+          </h1>
           <p className="text-xs text-white/75">
             {board.username ? `@${board.username} · ` : ""}
             {countLabel}
@@ -383,6 +394,14 @@ export function ShowcaseGrid({
         userId={board.userId}
         current={coverUrl}
         choices={coverChoices(entries)}
+        style={styling ? style : null}
+        onStyle={async (next) => {
+          const problem = await setBoardStyle(supabase, board.id, next);
+          if (problem) return problem;
+          setStyle(next);
+          router.refresh();
+          return null;
+        }}
         onPick={async (url) => {
           const problem = await setBoardCover(supabase, releaseMedia, board.id, url, coverUrl);
           if (problem) return problem;
@@ -532,6 +551,8 @@ function CoverSheet({
   current,
   choices,
   onPick,
+  style,
+  onStyle,
 }: {
   open: boolean;
   onClose: () => void;
@@ -539,6 +560,9 @@ function CoverSheet({
   current: string | null;
   choices: BoardEntry[];
   onPick: (url: string | null) => Promise<string | null>;
+  /** The board's colour and emoji, or null when they cannot be saved yet (0229). */
+  style: { color: string | null; emoji: string | null } | null;
+  onStyle: (next: { color: string | null; emoji: string | null }) => Promise<string | null>;
 }) {
   const supabase = createClient();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -592,7 +616,7 @@ function CoverSheet({
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Edit cover" size="half">
+    <BottomSheet open={open} onClose={onClose} title="Edit cover" size={style ? "tall" : "half"}>
       <div className="flex flex-col gap-4 px-4 pb-6">
         <div className="grid grid-cols-4 gap-2">
           <button
@@ -634,6 +658,77 @@ function CoverSheet({
           >
             Use the first item instead
           </button>
+        )}
+        {style && (
+          <>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-widest text-faint">Colour</p>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  aria-label="No colour"
+                  aria-pressed={!style.color}
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setProblem(await onStyle({ ...style, color: null }));
+                    setBusy(false);
+                  }}
+                  className={`h-8 w-8 rounded-[11px] border-2 border-dashed border-border ${!style.color ? "ring-2 ring-white ring-offset-2 ring-offset-elevated" : ""}`}
+                />
+                {SHOWCASE_COLORS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    aria-label={c.key}
+                    aria-pressed={style.color === c.key}
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setProblem(await onStyle({ ...style, color: c.key }));
+                      setBusy(false);
+                    }}
+                    style={{ background: c.hex }}
+                    className={`h-8 w-8 rounded-[11px] ${style.color === c.key ? "ring-2 ring-white ring-offset-2 ring-offset-elevated" : ""}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-widest text-faint">Emoji</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={!style.emoji}
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setProblem(await onStyle({ ...style, emoji: null }));
+                    setBusy(false);
+                  }}
+                  className={`h-10 rounded-[12px] px-3 text-xs font-semibold text-muted ${!style.emoji ? "bg-white/10" : "bg-surface"}`}
+                >
+                  None
+                </button>
+                {SHOWCASE_EMOJI.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    aria-pressed={style.emoji === e}
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setProblem(await onStyle({ ...style, emoji: cleanEmoji(e) }));
+                      setBusy(false);
+                    }}
+                    className={`h-10 w-10 rounded-[12px] text-lg ${style.emoji === e ? "bg-white/10" : "bg-surface"}`}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
         )}
         {problem && <p className="text-sm text-danger">{problem}</p>}
         <input

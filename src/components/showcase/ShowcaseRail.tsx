@@ -6,6 +6,8 @@ import { Television, Plus } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { boardCover, type BoardItem } from "@/lib/showcase-cover";
+import { colorHex, withStyleFallback } from "@/lib/showcase-style";
+import { tolerate } from "@hypefy/core/query";
 
 type Board = {
   id: string;
@@ -14,6 +16,9 @@ type Board = {
   /** True when the cover is a video frame rather than an image. */
   coverIsVideo: boolean;
   count: number;
+  /** The board's colour as a ring round the cover, when it has one. */
+  ring: string | null;
+  emoji: string | null;
 };
 
 /**
@@ -42,19 +47,24 @@ export function ShowcaseRail({
     const supabase = createClient();
     let active = true;
     (async () => {
-      const { data } = await supabase
-        .from("showcases")
-        .select(
-          "id, title, cover_url, position, created_at, showcase_items(media_url, poster_url, position, created_at, shows(media_url), shots(media_url, poster_url))",
-        )
-        .eq("user_id", userId)
-        .order("position")
-        .order("created_at");
+      // Colour and emoji come with 0229, run by hand; until then the read
+      // is asked again without them and every cover draws as before.
+      const res = await withStyleFallback((withStyle) =>
+        supabase
+          .from("showcases")
+          .select(
+            `id, title, cover_url, position, created_at,${withStyle ? " color, emoji," : ""} showcase_items(media_url, poster_url, position, created_at, shows(media_url), shots(media_url, poster_url))`,
+          )
+          .eq("user_id", userId)
+          .order("position")
+          .order("created_at"),
+      );
+      const data = tolerate(res, "showcase rail");
 
       if (!active) return;
 
       setBoards(
-        ((data ?? []) as Record<string, unknown>[]).map((b) => {
+        ((data ?? []) as unknown as Record<string, unknown>[]).map((b) => {
           const items = (b.showcase_items ?? []) as BoardItem[];
           const { cover, coverIsVideo } = boardCover(b.cover_url as string | null, items);
           return {
@@ -63,6 +73,8 @@ export function ShowcaseRail({
             cover,
             coverIsVideo,
             count: items.length,
+            ring: colorHex(b.color as string | null),
+            emoji: (b.emoji as string | null) ?? null,
           };
         }),
       );
@@ -108,7 +120,15 @@ export function ShowcaseRail({
             href={`/showcase/${b.id}`}
             className="flex w-[56px] shrink-0 flex-col items-center gap-1.5"
           >
-            <span className="relative h-[56px] w-[56px] overflow-hidden rounded-[18px] border border-border bg-surface">
+            <span className="relative h-[56px] w-[56px] shrink-0">
+            <span
+              className="relative block h-full w-full overflow-hidden rounded-[18px] border border-border bg-surface"
+              style={
+                b.ring
+                  ? { boxShadow: `0 0 0 2px var(--color-background), 0 0 0 3.5px ${b.ring}`, borderColor: "transparent" }
+                  : undefined
+              }
+            >
               {b.cover ? (
                 b.coverIsVideo ? (
                   // #t=0.1 forces a decoded frame; preload="metadata" alone is
@@ -137,6 +157,15 @@ export function ShowcaseRail({
                   <Television size={20} weight="fill" />
                 </span>
               )}
+            </span>
+            {b.emoji && (
+              <span
+                aria-hidden
+                className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-[8px] border-2 border-background bg-elevated text-[11px] leading-none"
+              >
+                {b.emoji}
+              </span>
+            )}
             </span>
             <span className="w-full truncate text-center text-[11px] font-semibold text-foreground">
               {b.title}
