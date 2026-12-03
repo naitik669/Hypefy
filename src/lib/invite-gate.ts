@@ -165,6 +165,18 @@ const OPEN_PATHS = [
  */
 const OPEN_PREFIXES = ["/_next/", "/icons/", "/onboarding/", "/u/", "/p/", "/shots/"];
 
+/**
+ * A Showcase board, played or as its grid: tapped from a public profile, so
+ * a stranger who can read the profile must be able to open what is on it
+ * (before this, a shared profile's Showcase answered "Invite only").
+ *
+ * Only a board's own address, by id: /showcase/new stays behind the gate.
+ * Privacy is the database's job, as on /u/: the showcases and
+ * showcase_items read policies require can_see_profile(owner), so a private
+ * account's board comes back empty and the page 404s.
+ */
+const OPEN_SHOWCASE = /^\/showcase\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/grid)?\/?$/i;
+
 const OPEN_FILES = [
   "/favicon.ico",
   "/manifest.webmanifest",
@@ -176,6 +188,7 @@ export function isOpenPath(pathname: string): boolean {
   if (OPEN_PATHS.includes(pathname)) return true;
   if (OPEN_FILES.includes(pathname)) return true;
   if (OPEN_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+  if (OPEN_SHOWCASE.test(pathname)) return true;
   // Static assets served straight out of /public.
   return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest)$/.test(
     pathname
