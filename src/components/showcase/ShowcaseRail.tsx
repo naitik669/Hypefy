@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Television, Plus } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { BLANK_POSTER } from "@/lib/blank-poster";
+import { boardCover, type BoardItem } from "@/lib/showcase-cover";
 
 type Board = {
   id: string;
@@ -54,39 +55,13 @@ export function ShowcaseRail({
 
       setBoards(
         ((data ?? []) as Record<string, unknown>[]).map((b) => {
-          const items = (b.showcase_items ?? []) as Record<string, unknown>[];
-          // Board order, so "the cover is the first thing in it" means the
-          // thing you actually see first.
-          const sorted = [...items].sort(
-            (x, y) =>
-              (x.position as number) - (y.position as number) ||
-              String(x.created_at).localeCompare(String(y.created_at)),
-          );
-          const first = sorted[0];
-          const show = first?.shows as { media_url?: string } | null;
-          const shot = first?.shots as {
-            media_url?: string;
-            poster_url?: string | null;
-          } | null;
-
-          // Prefer a still: a poster, then the board's own cover, then the
-          // video itself as a last resort. A frame pulled from a video is
-          // slower and heavier than an image that already exists.
-          const poster =
-            (first?.poster_url as string | null) ?? shot?.poster_url ?? null;
-          const video =
-            (first?.media_url as string | null) ??
-            show?.media_url ??
-            shot?.media_url ??
-            null;
-          const explicit = b.cover_url as string | null;
-
-          const cover = explicit ?? poster ?? video ?? null;
+          const items = (b.showcase_items ?? []) as BoardItem[];
+          const { cover, coverIsVideo } = boardCover(b.cover_url as string | null, items);
           return {
             id: b.id as string,
             title: b.title as string,
             cover,
-            coverIsVideo: !explicit && !poster && !!video,
+            coverIsVideo,
             count: items.length,
           };
         }),
