@@ -14,7 +14,7 @@ import { RETURN_COOKIE, safeReturnPath, takeReturnPath } from "@/lib/return-path
 vi.mock("@/lib/native", () => ({ isNative: () => false }));
 
 describe("pages Google Play asks for at a public address", () => {
-  it.each(["/delete-account", "/child-safety", "/privacy", "/terms", "/guidelines"])(
+  it.each(["/delete-account", "/child-safety", "/privacy", "/terms", "/guidelines", "/grievance"])(
     "%s opens for someone signed out, even with the invite wall up",
     (path) => {
       expect(isOpenPath(path)).toBe(true);

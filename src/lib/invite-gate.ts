@@ -140,6 +140,10 @@ const OPEN_PATHS = [
   "/child-safety",
   // The cookie banner links here before anyone has signed in — it has to open.
   "/cookies",
+  // The IT Rules require the Grievance Officer's name and contact to be
+  // published, and the public /explore footer links here. Gated, that link
+  // landed a stranger on the invite wall.
+  "/grievance",
 ];
 
 /**
