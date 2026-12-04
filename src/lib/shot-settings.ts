@@ -53,9 +53,16 @@ export function hasCustomSettings(s: Partial<ShotSettings> | null | undefined): 
 export async function shotSettingsReady(
   supabase: Pick<SupabaseClient, "from">,
 ): Promise<boolean> {
-  const { error } = await supabase
-    .from("shots")
-    .select("hide_hype_count, hide_share_count, allow_rehype")
-    .limit(0);
-  return !error;
+  // A throw counts as a failure too. The caller fires this and forgets it,
+  // so a rejection would surface as an unhandled one (CI caught exactly
+  // that, from a test's stand-in client with no .limit).
+  try {
+    const { error } = await supabase
+      .from("shots")
+      .select("hide_hype_count, hide_share_count, allow_rehype")
+      .limit(0);
+    return !error;
+  } catch {
+    return false;
+  }
 }

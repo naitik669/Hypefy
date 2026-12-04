@@ -51,6 +51,13 @@ describe("shotSettingsReady: the switches show only when the columns exist", () 
     expect(await shotSettingsReady(fake({ code: "42703", message: "column shots.allow_rehype does not exist" }))).toBe(false);
   });
 
+  it("a client that throws instead of answering: not ready, never an unhandled rejection", async () => {
+    const throwing = {
+      from: () => ({ select: () => ({}) }),
+    } as unknown as Parameters<typeof shotSettingsReady>[0];
+    await expect(shotSettingsReady(throwing)).resolves.toBe(false);
+  });
+
   it("any other failure: not ready either, which leaves the old defaults", async () => {
     expect(await shotSettingsReady(fake({ code: "500", message: "down" }))).toBe(false);
   });
