@@ -23,6 +23,7 @@ import { coverOf, imageUrlsOf, type PostSlot } from "@/lib/post-media";
 import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
 import { shotAudienceRow } from "@/lib/shot-audience-row";
+import { shotSettingsRow, type ShotSettings } from "@/lib/shot-settings";
 import { setCommentsOff } from "@/lib/post-controls";
 import { clearPending, keepPending, readPending, type PendingPost } from "@/lib/pending-upload";
 import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
@@ -85,6 +86,8 @@ type ShotUpload = {
   layers?: ShowLayer[];
   /** How loud the clip plays under its song, 0 to 1 (0228). Ignored without a song. */
   clipVolume?: number | null;
+  /** More settings (0231): hidden counts, rehypes. Only changes are written. */
+  settings?: Partial<ShotSettings> | null;
 };
 
 /**
@@ -616,6 +619,7 @@ export function UploadProvider({
       scheduledAt: a.scheduledAt ?? null,
       commentsOff: !!a.commentsOff,
       clipVolume: a.clipVolume ?? null,
+      settings: a.settings ?? null,
     });
     // Its own object URL: the composer that made one has already unmounted
     // and revoked it by the time the poster is captured.
@@ -714,6 +718,7 @@ export function UploadProvider({
           ...trimToStore(a.trim, a.duration),
           ...decorOf(a),
           ...mixOf(a),
+          ...shotSettingsRow(a.settings),
         });
         if (schErr) throw schErr;
         void clearPending();
@@ -738,6 +743,7 @@ export function UploadProvider({
         ...trimToStore(a.trim, a.duration),
         ...decorOf(a),
         ...mixOf(a),
+        ...shotSettingsRow(a.settings),
       }).select("id").single();
       if (insErr) throw insErr;
 

@@ -2820,6 +2820,9 @@ export type Database = {
           trim_end: number | null
           trim_start: number | null
           clip_volume: number | null
+          allow_rehype: boolean
+          hide_hype_count: boolean
+          hide_share_count: boolean
           filter: string | null
           layers: Json
           song_volume: number | null
@@ -2841,6 +2844,9 @@ export type Database = {
           trim_end?: number | null
           trim_start?: number | null
           clip_volume?: number | null
+          allow_rehype?: boolean
+          hide_hype_count?: boolean
+          hide_share_count?: boolean
           filter?: string | null
           layers?: Json
           song_volume?: number | null
@@ -2862,6 +2868,9 @@ export type Database = {
           trim_end?: number | null
           trim_start?: number | null
           clip_volume?: number | null
+          allow_rehype?: boolean
+          hide_hype_count?: boolean
+          hide_share_count?: boolean
           filter?: string | null
           layers?: Json
           song_volume?: number | null
@@ -3061,6 +3070,9 @@ export type Database = {
           trim_end: number | null
           trim_start: number | null
           clip_volume: number | null
+          allow_rehype: boolean
+          hide_hype_count: boolean
+          hide_share_count: boolean
           filter: string | null
           layers: Json
           song_volume: number | null
@@ -3091,6 +3103,9 @@ export type Database = {
           trim_end?: number | null
           trim_start?: number | null
           clip_volume?: number | null
+          allow_rehype?: boolean
+          hide_hype_count?: boolean
+          hide_share_count?: boolean
           filter?: string | null
           layers?: Json
           song_volume?: number | null
@@ -3121,6 +3136,9 @@ export type Database = {
           trim_end?: number | null
           trim_start?: number | null
           clip_volume?: number | null
+          allow_rehype?: boolean
+          hide_hype_count?: boolean
+          hide_share_count?: boolean
           filter?: string | null
           layers?: Json
           song_volume?: number | null

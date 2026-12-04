@@ -120,20 +120,31 @@ describe("the caption screen follows those rules", () => {
     expect(call.slice(0, call.indexOf("});"))).toContain("clipVolume: mixLevel,");
   });
 
-  it("and the slider moves that one level", () => {
-    const at = src.indexOf('aria-label="Clip sound under the song"');
-    const input = src.slice(src.lastIndexOf("<input", at), src.indexOf("/>", at));
-    expect(input).toContain("value={Math.round(mixLevel * 100)}");
-    expect(input).toContain("onChange={(e) => onClipVolume?.(Number(e.target.value) / 100)}");
+  it("has no slider of its own: the mix is set in the editor's Sound row (4 Dec)", () => {
+    expect(src).not.toContain('aria-label="Clip sound under the song"');
   });
 
-  it("and the Create screen keeps what the slider set and hands it back", () => {
+  it("and the editor's slider moves that one level, heard by the same rule", () => {
+    const ed = code("src/components/create/ShotEditor.tsx");
+    const at = ed.indexOf('aria-label="Clip sound under the song"');
+    expect(at).toBeGreaterThan(-1);
+    const input = ed.slice(ed.lastIndexOf("<input", at), ed.indexOf("/>", at));
+    expect(input).toContain("value={Math.round(mixLevel * 100)}");
+    expect(input).toContain("onChange={(e) => onClipVolume(Number(e.target.value) / 100)}");
+    expect(ed).toContain("const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;");
+    expect(ed).toContain("const sound = shotSound({ hasSong: !!track, muted: !listening, clipVolume: mixLevel });");
+    expect(ed).toContain("useEffect(() => setClipVolume(video.current, sound.clipVolume), [sound.clipVolume]);");
+    const player = ed.slice(ed.indexOf("<video"), ed.indexOf("/>", ed.indexOf("<video")));
+    expect(player).toContain("muted={sound.clipMuted}");
+  });
+
+  it("and the Create screen keeps what the slider set and hands it to both", () => {
     const screen = code("src/components/create/CreateScreen.tsx");
-    const preview = screen.slice(screen.indexOf("<ShotPreview"));
-    const props = preview.slice(0, preview.indexOf("/>"));
     expect(screen).toContain("const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);");
-    expect(props).toContain("clipVolume={clipVolume}");
-    expect(props).toContain("onClipVolume={setClipVolume}");
+    const preview = screen.slice(screen.indexOf("<ShotPreview"));
+    expect(preview.slice(0, preview.indexOf("/>"))).toContain("clipVolume={clipVolume}");
+    const editor = screen.slice(screen.indexOf("<ShotEditor"));
+    expect(editor.slice(0, editor.indexOf("/>"))).toContain("clipVolume, onClipVolume: setClipVolume");
   });
 
   it("plays only the trimmed window the author chose", () => {

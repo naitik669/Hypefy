@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Scissors, ImageIcon, Music, Type, X } from "lucide-react";
+import { ArrowLeft, Scissors, ImageIcon, Music, Type, Volume2, VolumeX, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { ShotTrimmer } from "@/components/post/ShotTrimmer";
 import { ShotCoverPicker } from "@/components/post/ShotCoverPicker";
@@ -18,7 +18,9 @@ import {
   trimToStore,
   type Trim,
 } from "@/lib/shot-trim";
-import type { Track } from "@/lib/music";
+import { claimPreview, type Track } from "@/lib/music";
+import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
+import { setClipVolume } from "@/lib/clip-volume";
 import type { ShowLayer } from "@/lib/show-layers";
 import { ShotLayers } from "@/components/shots/ShotLayers";
 
@@ -27,7 +29,7 @@ const ShowEditor = dynamic(() => import("@/components/shows/ShowEditor").then((m
   ssr: false,
 });
 
-type Tool = "trim" | "cover" | null;
+export type Tool = "trim" | "cover" | null;
 
 /**
  * The edit stage: the clip, and the three things you can do to it.
@@ -55,7 +57,19 @@ export function ShotEditor({
   what = "Shot",
   layers,
   onLayers,
+  clipVolume,
+  onClipVolume,
+  openTool = null,
 }: {
+  /**
+   * The clip's own sound under its song, 0 to 1, and its setter. It lives
+   * with the song here, where the song is chosen; it sat on the caption
+   * screen until 4 Dec, where nobody looks for a sound control.
+   */
+  clipVolume?: number;
+  onClipVolume?: (level: number) => void;
+  /** A tool to open on arrival: "Edit cover" on the caption screen opens Cover. */
+  openTool?: Tool;
   /**
    * Words and emoji over the clip. Only a Shot passes these; without them
    * there is no Text tool, which is how a video Show goes without.
@@ -93,7 +107,24 @@ export function ShotEditor({
   const [duration, setDuration] = useState(0);
   const [trim, setTrim] = useState<Trim>({ start: 0, end: 0 });
   const [coverTime, setCoverTime] = useState<number | null>(initial?.coverTime ?? null);
-  const [tool, setTool] = useState<Tool>(null);
+  const [tool, setTool] = useState<Tool>(openTool);
+  /*
+   * Hearing the mix while setting it. The clip plays silent here because a
+   * browser refuses to autoplay sound; this switch is a tap, which lets it.
+   * Same rule as the feed and the caption preview (shotSound), so what is
+   * heard while the slider moves is what will be posted.
+   */
+  const [listening, setListening] = useState(false);
+  const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
+  const sound = shotSound({ hasSong: !!track, muted: !listening, clipVolume: mixLevel });
+  useEffect(() => setClipVolume(video.current, sound.clipVolume), [sound.clipVolume]);
+  const trackId = track?.id;
+  useEffect(() => {
+    if (!track || !sound.songAudible) return;
+    return claimPreview(track, { loop: true, audible: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackId, sound.songAudible]);
   const [decorating, setDecorating] = useState(false);
 
   /** The clip's length, and the window that starts selected. */
@@ -173,9 +204,12 @@ export function ShotEditor({
             className="h-full w-full object-cover"
             autoPlay
             loop={window0.end === null}
-            muted
+            muted={sound.clipMuted}
             playsInline
-            onLoadedMetadata={(e) => readMeta(e.currentTarget)}
+            onLoadedMetadata={(e) => {
+              readMeta(e.currentTarget);
+              setClipVolume(e.currentTarget, sound.clipVolume);
+            }}
             onTimeUpdate={(e) => {
               // Looping the chosen window rather than the file. The native
               // loop only knows about the whole clip.
@@ -234,20 +268,49 @@ export function ShotEditor({
 
       {/* The chosen song, where you can see it is chosen and drop it. */}
       {track && !tool && (
-        <div className="flex items-center gap-2.5 border-t border-white/10 px-4 py-3">
-          <Music size={16} className="shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">
-            {track.title}
-            {track.artist && <span className="font-normal text-white/50"> · {track.artist}</span>}
-          </span>
-          <button
-            type="button"
-            onClick={onClearSound}
-            aria-label="Remove sound"
-            className="shrink-0 rounded-full p-1 text-white/50 active:scale-90"
-          >
-            <X size={16} />
-          </button>
+        <div className="flex flex-col gap-2.5 border-t border-white/10 px-4 py-3" data-sound-row>
+          <div className="flex items-center gap-2.5">
+            <Music size={16} className="shrink-0 text-accent" />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">
+              {track.title}
+              {track.artist && <span className="font-normal text-white/50"> · {track.artist}</span>}
+            </span>
+            <button
+              type="button"
+              onClick={() => setListening((v) => !v)}
+              aria-label={listening ? "Stop listening" : "Listen to the mix"}
+              aria-pressed={listening}
+              className="shrink-0 rounded-full p-1 text-white/70 active:scale-90"
+            >
+              {listening ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={onClearSound}
+              aria-label="Remove sound"
+              className="shrink-0 rounded-full p-1 text-white/50 active:scale-90"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          {/* The mix: how loud the clip plays under the song. Heard here
+              as it will be heard in the feed (shotSound). */}
+          {onClipVolume && (
+            <label className="flex items-center gap-2.5 text-xs font-bold text-white/80" data-clip-mix>
+              <span className="shrink-0">Clip sound</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(mixLevel * 100)}
+                onChange={(e) => onClipVolume(Number(e.target.value) / 100)}
+                aria-label="Clip sound under the song"
+                className="h-1 min-w-0 flex-1 accent-accent"
+              />
+              <span className="w-9 shrink-0 text-right tabular-nums text-white/60">{Math.round(mixLevel * 100)}%</span>
+            </label>
+          )}
         </div>
       )}
 

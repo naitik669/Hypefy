@@ -399,6 +399,7 @@ describe("comments on a new Shot", () => {
     expect(tag).toContain('role="switch"');
     expect(tag).toContain("aria-checked={!closeComments}");
     expect(tag).toContain("onClick={() => setCloseComments((v) => !v)}");
-    expect(tag).toContain("<SwitchTrack on={!closeComments} small />");
+    // A row in the settings card since 4 Dec (layout A), so the full-size switch.
+    expect(tag).toContain("<SwitchTrack on={!closeComments} />");
   });
 });

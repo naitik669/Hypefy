@@ -120,7 +120,8 @@ describe("the editor over a clip offers only what a Shot can keep", () => {
 
   it("only a Shot gets the Text tool, not a video Show", () => {
     const create = code("src/components/create/CreateScreen.tsx");
-    expect(create).toContain('{...(mode === "shot" ? { layers: decor, onLayers: setDecor } : {})}');
+    // The mix rides the same Shot-only spread since 4 Dec: a video Show has no song mix.
+    expect(create).toContain('{...(mode === "shot" ? { layers: decor, onLayers: setDecor, clipVolume, onClipVolume: setClipVolume } : {})}');
     expect(create).toContain('layers={mode === "shot" ? decor : (arranged ?? [])}');
   });
 });

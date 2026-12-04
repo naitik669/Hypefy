@@ -107,8 +107,12 @@ function clickableNonInteractive(): Hit[] {
  * The ones still worth looking at sit in files held by the lint ratchet
  * (CallProvider, FeedCard, InAppNotifier, RealChatView), which cannot be
  * touched until their react-hooks debt is paid.
+ *
+ * 44 → 46 on 4 Dec: the Shot details page's More settings sheet. Its
+ * backdrop closes it on a tap and its panel swallows that tap; neither is a
+ * control, and the sheet's Done button is the keyboard's way out.
  */
-const CEILING = 44;
+const CEILING = 46;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {

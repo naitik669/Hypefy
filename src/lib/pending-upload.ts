@@ -74,6 +74,8 @@ export type PendingShot = {
   commentsOff: boolean;
   /** The clip's level under its song. Optional: older records have none. */
   clipVolume?: number | null;
+  /** More settings (0231), only what was changed. */
+  settings?: { hideHypeCount?: boolean; hideShareCount?: boolean; allowRehype?: boolean } | null;
 };
 
 export type PendingUpload = (PendingPost | PendingShot) & {

@@ -138,7 +138,8 @@ describe("choosing the room, on the screen where it is posted", () => {
     expect(show).toContain("<ShowAudienceBar");
     expect(show).toContain('onClick={() => { setAudience("hypers"); void publish("hypers"); }}');
     expect(show).toContain('label={busy && audience === "hypers" ? "Posting…" : "Hype buddies"}');
-    const shotStart = preview.indexOf('  return (\n    <div className="fixed inset-0 z-[200] flex flex-col bg-black">');
+    // The Shot's details page (layout A since 4 Dec).
+    const shotStart = preview.indexOf("data-shot-details");
     expect(shotStart).toBeGreaterThan(0);
     const shot = preview.slice(shotStart, preview.indexOf("function ShareButton"));
     expect(shot).not.toContain("<ShowAudienceBar");
