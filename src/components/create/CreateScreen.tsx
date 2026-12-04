@@ -218,6 +218,8 @@ export function CreateScreen({
   const [decor, setDecor] = useState<ShowLayer[]>([]);
   /** The clip's level under its song, set on the caption screen. */
   const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);
+  /** A tool the editor opens on: "Edit cover" on the caption screen asks for Cover. */
+  const [editorTool, setEditorTool] = useState<"trim" | "cover" | null>(null);
   /** The photo with what was drawn on it painted in, when anything was. */
   const [drawn, setDrawn] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
@@ -501,9 +503,11 @@ export function CreateScreen({
           what={mode === "show" ? "Show" : "Shot"}
           // Words and emoji are a Shot's: a video Show has no layer
           // renderer that plays over a clip.
-          {...(mode === "shot" ? { layers: decor, onLayers: setDecor } : {})}
+          {...(mode === "shot" ? { layers: decor, onLayers: setDecor, clipVolume, onClipVolume: setClipVolume } : {})}
+          openTool={editorTool}
           onNext={(edit) => {
             setEdited(edit);
+            setEditorTool(null);
             setCaptioning(true);
           }}
         />
@@ -555,7 +559,10 @@ export function CreateScreen({
           layers={mode === "shot" ? decor : (arranged ?? [])}
           collabId={collabId}
           clipVolume={clipVolume}
-          onClipVolume={setClipVolume}
+          onEditCover={() => {
+            setEditorTool("cover");
+            setCaptioning(false);
+          }}
         />
         {leaveSheet}
       </>
