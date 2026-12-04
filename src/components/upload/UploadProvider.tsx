@@ -22,6 +22,7 @@ import {
 import { coverOf, imageUrlsOf, type PostSlot } from "@/lib/post-media";
 import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
+import { shotAudienceRow } from "@/lib/shot-audience-row";
 import { setCommentsOff } from "@/lib/post-controls";
 import { clearPending, keepPending, readPending, type PendingPost } from "@/lib/pending-upload";
 import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
@@ -733,7 +734,7 @@ export function UploadProvider({
         hashtags: a.hashtags,
         mentions: a.mentions,
         duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
-        audience: a.audience,
+        ...shotAudienceRow(a.audience),
         ...trimToStore(a.trim, a.duration),
         ...decorOf(a),
         ...mixOf(a),
