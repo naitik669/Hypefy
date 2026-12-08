@@ -5,7 +5,7 @@ import { DiscoverView } from "@/components/discover/DiscoverView";
 import { diversify } from "@/lib/feed-rank";
 import { getBlockedIds } from "@/lib/blocked";
 import { isExcludedPerson, suggestedPeople, withoutExcludedPeople } from "@/lib/people-excluded";
-import { discoverScore } from "@/lib/discover-rank";
+import { discoverScore, withQuality, type QualityRow } from "@/lib/discover-rank";
 import { one as unwrap, jsonRecord } from "@/lib/supabase/typed";
 
 /** Flatten a row's embedded `profiles` join from `T | T[]` down to `T | null`. */
@@ -115,17 +115,31 @@ export default async function DiscoverPage() {
   const followedTags = new Set<string>(
     (followedTagRes.data ?? []).map((r: any) => r.tag)
   );
-  const blockedIds = await getBlockedIds(supabase);
+  // Hypes-per-person and watch-to-the-end for the pool, from 0232. Counted
+  // in the score at full weight (Naitik, 8 Dec 2026). If the function is not
+  // there yet, or fails, data is null and withQuality returns the pool as it
+  // was: the ranking falls back to exactly the pre-0232 order.
+  // Fetched beside the block list, not after it, so it adds no round trip.
+  const [blockedIds, { data: qualityRows, error: qualityError }] = await Promise.all([
+    getBlockedIds(supabase),
+    supabase.rpc("discover_quality" as never, {
+      p_post_ids: (postsRes.data ?? []).map((p) => p.id),
+      p_shot_ids: (shotsRes.data ?? []).map((s) => s.id),
+    } as never),
+  ]);
+  // A refusal (0232 not applied yet, or any failure) is read, not mistaken
+  // for "no signals": either way the pool ranks without them, but the error
+  // is logged so a missing function shows up in the server logs.
+  if (qualityError) console.warn("discover_quality unavailable:", qualityError.message);
+  const quality = qualityError ? null : ((qualityRows ?? null) as QualityRow[] | null);
 
-  const posts = (postsRes.data ?? [])
-    .map(one)
+  const posts = withQuality((postsRes.data ?? []).map(one), "post", quality)
     .filter((p: any) => !blockedIds.has(p.user_id) && !isExcludedPerson(p.user_id))
     .map((p: any) => ({
       ...p,
       _score: score(p, now, interests, authorAff, tagAff, followedTags),
     }));
-  const shots = (shotsRes.data ?? [])
-    .map(one)
+  const shots = withQuality((shotsRes.data ?? []).map(one), "shot", quality)
     .filter((s: any) => !blockedIds.has(s.user_id) && !isExcludedPerson(s.user_id))
     .map((s: any) => ({
       ...s,

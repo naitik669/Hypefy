@@ -106,11 +106,76 @@ export function baseScore(
     comment_count?: number | null;
     save_count?: number | null;
     share_count?: number | null;
-  },
+  } & Quality,
   now: number,
 ): number {
   const hours = hoursOld(x.created_at, now);
-  return engagementOf(x) * ageDecay(hours) + recencyBoost(hours);
+  return (engagementOf(x) + qualityOf(x)) * ageDecay(hours) + recencyBoost(hours);
+}
+
+/**
+ * How well something landed with the people who saw it, as opposed to how
+ * much happened to it. From discover_quality (migration 0232): two ratios,
+ * each 0..1 to one decimal, or absent.
+ */
+export type Quality = {
+  /** Hypes per distinct person who viewed it. */
+  hype_rate?: number | null;
+  /** Average furthest point watched. Shots only. */
+  completion?: number | null;
+};
+
+/** Each ratio's share of the quality term; together they reach the cap. */
+export const QUALITY_WEIGHT = 30;
+
+/**
+ * The quality term, 0 to ENGAGEMENT_CAP.
+ *
+ * Naitik's call on 8 Dec 2026, made knowingly against "record now, tune
+ * later": rank on hypes-per-person and watch-to-the-end at full weight,
+ * meaning as much as raw engagement can count. Hence the same 60 ceiling as
+ * engagementOf, and the same age decay in baseScore. With a few viewers per
+ * item, the order moves on a few views; that was the stated trade.
+ *
+ * Absent signals count as nothing rather than as an average: a Shot nobody
+ * has watched to any measured length has earned no watch-time credit. Posts
+ * have no watch signal, so their ceiling here is half; posts and Shots are
+ * ranked in separate lists, so the two never compete on it.
+ */
+export function qualityOf(x: Quality): number {
+  const unit = (v: number | null | undefined) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+  return (unit(x.hype_rate) + unit(x.completion)) * QUALITY_WEIGHT;
+}
+
+/** A row of discover_quality. Postgres numerics may arrive as strings. */
+export type QualityRow = {
+  kind: string;
+  id: string;
+  hype_rate: number | string | null;
+  completion: number | string | null;
+};
+
+/**
+ * The pool with each item's quality attached, matched by kind and id.
+ * Items with no row are returned unchanged, so a missing or failed
+ * discover_quality leaves the ranking exactly as it was without it.
+ */
+export function withQuality<T extends { id: string }>(
+  items: readonly T[],
+  kind: "post" | "shot",
+  rows: readonly QualityRow[] | null | undefined,
+): (T & Quality)[] {
+  const num = (v: number | string | null) => {
+    const n = typeof v === "string" ? Number(v) : v;
+    return typeof n === "number" && Number.isFinite(n) ? n : null;
+  };
+  const byId = new Map<string, QualityRow>();
+  for (const r of rows ?? []) if (r.kind === kind) byId.set(r.id, r);
+  return items.map((it) => {
+    const r = byId.get(it.id);
+    return r ? { ...it, hype_rate: num(r.hype_rate), completion: num(r.completion) } : { ...it };
+  });
 }
 
 /**
@@ -137,7 +202,7 @@ export function discoverScore(
     comment_count?: number | null;
     save_count?: number | null;
     share_count?: number | null;
-  },
+  } & Quality,
   ctx: {
     now: number;
     /** The reader's own interests and profile tags, lower-cased, no `#`. */
