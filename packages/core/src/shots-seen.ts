@@ -133,6 +133,26 @@ export function orderReel<T extends { id: string }>(items: T[], seen: SeenAtOpen
   return { items: [...fresh, ...watched], caughtUpBefore: watched[0]?.id ?? null };
 }
 
+/**
+ * The Shot the card sits above, once Not interested has taken Shots off the
+ * feed: the marked one if it is still there, else the next watched one that
+ * is. The marked Shot leaving used to take the card with it, and the slides
+ * shifted under the viewer so the Shot after it was skipped. When every Shot
+ * is watched the marked one is the first, the most likely to be dismissed.
+ * Null when none of the watched ones is left.
+ */
+export function cardBefore<T extends { id: string }>(
+  ordered: readonly T[],
+  shown: readonly T[],
+  marker: string | null,
+): string | null {
+  if (!marker) return null;
+  const at = ordered.findIndex((x) => x.id === marker);
+  if (at < 0) return null;
+  const onFeed = new Set(shown.map((x) => x.id));
+  return ordered.slice(at).find((x) => onFeed.has(x.id))?.id ?? null;
+}
+
 export type ChapterBreak = {
   /** New Shots watched before the card. */
   newCount: number;
