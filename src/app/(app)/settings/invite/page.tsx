@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { tolerate } from "@hypefy/core/query";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { InviteLinkCard, type Joiner } from "@/components/growth/InviteLinkCard";
@@ -19,10 +20,12 @@ export default async function InviteFriendsPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/signin");
 
-  const [{ data: rows, error }, { data: prof }] = await Promise.all([
+  const [{ data: rows, error }, profRes] = await Promise.all([
     supabase.rpc("my_invite" as never),
     supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
   ]);
+  // Only for the fallback share link; the page works without it.
+  const prof = tolerate(profRes, "invite page username");
   const row = !error && Array.isArray(rows) ? (rows as InviteRowData[])[0] : undefined;
 
   return (
