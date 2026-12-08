@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   Sparkles,
   ShoppingBag,
+  Activity,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -201,6 +202,18 @@ export default async function SettingsPage() {
               sub="Review reports, remove content, suspend accounts"
               icon={ShieldAlert}
               tone="warn"
+            />
+            {/* The deployment check: which keys and jobs are on, and the
+                report queue against the /grievance deadlines. It was built
+                and linked from nowhere (8 Dec 2026 audit). Admin-gated by
+                the route itself; this row is convenience. Raw JSON, so a
+                document link rather than an app page. */}
+            <SettingsRow
+              href="/api/readiness"
+              document
+              label="Readiness check"
+              sub="Which services and jobs are switched on, as raw data"
+              icon={Activity}
             />
           </SettingsCard>
         )}

@@ -47,6 +47,7 @@ export function SettingsRow({
   icon: Icon,
   tone = "default",
   trailing,
+  document = false,
 }: {
   href: string;
   label: string;
@@ -55,9 +56,16 @@ export function SettingsRow({
   /** "warn" tints the glyph for rows that lead somewhere consequential. */
   tone?: "default" | "warn";
   trailing?: React.ReactNode;
+  /**
+   * A plain <a> rather than <Link>: for an address that is not a page of the
+   * app, such as an API route, which client navigation and prefetching would
+   * otherwise request as if it were one.
+   */
+  document?: boolean;
 }) {
+  const Tag = document ? "a" : Link;
   return (
-    <Link
+    <Tag
       href={href}
       className="flex items-center gap-3 px-3 py-3.5 transition-colors active:bg-white/[0.05] hover:bg-white/[0.03]"
     >
@@ -80,6 +88,6 @@ export function SettingsRow({
       </div>
       {trailing}
       <ChevronRight size={17} className="shrink-0 text-faint" />
-    </Link>
+    </Tag>
   );
 }
