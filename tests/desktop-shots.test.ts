@@ -127,6 +127,23 @@ describe("the clip's desktop shape", () => {
     expect(classOf("data-shot-words")).toEqual(expect.arrayContaining(["lg:right-[calc(100%+22px)]", "lg:left-auto", "lg:w-[200px]"]));
   });
 
+  // 8 Dec: "Reposts on shots on desktop should be inside the shot canvas".
+  it("keeps the reposts (the rehype faces) on the clip on the desktop, and in the words on the phone", () => {
+    expect(classOf("data-shot-reposts")).toEqual(expect.arrayContaining(["absolute", "left-4", "z-20"]));
+    // Exactly one deck element, used in two places chosen by width.
+    expect(reels.match(/<RehypeDeck\b/g)).toHaveLength(1);
+    const at = reels.indexOf("data-shot-reposts");
+    expect(reels.slice(reels.lastIndexOf("{", at) - 20, at)).toMatch(/\{wide && \(\s*<div\s*$/);
+    // On the clip: inside the clip's section, not inside the words beside it.
+    const clip = reels.indexOf("data-shot-clip");
+    const words = reels.indexOf("data-shot-words");
+    expect(at).toBeGreaterThan(clip);
+    expect(at).toBeLessThan(words);
+    const wordsBody = reels.slice(words, reels.indexOf("</Link>", words));
+    expect(wordsBody).toContain("{!wide && rehypeDeck}");
+    expect(reels.slice(at, reels.indexOf("</div>", at))).toContain("{rehypeDeck}");
+  });
+
   it("lets the words reach past the column's side without showing the Shots above and below", () => {
     const stage = reels.slice(reels.indexOf('className="fixed inset-x-0 top-0 bottom-[var(--nav-edge)]'));
     const cls = stage.slice(0, stage.indexOf('"', 12)).split(/\s+/);
