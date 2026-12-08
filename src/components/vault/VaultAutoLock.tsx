@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearVaultOpen, inMessages, vaultMarkedOpen } from "@/lib/chat-vault";
+import { sendAndForget } from "@hypefy/core/send-and-forget";
 
 const VAULT_PATH = "/messages/vault";
 
@@ -63,7 +64,7 @@ export function VaultAutoLock() {
     document.addEventListener("visibilitychange", onVisibility);
 
     const keep = setInterval(() => {
-      if (vaultMarkedOpen() && inMessages(window.location.pathname)) void supabase.rpc("touch_vault");
+      if (vaultMarkedOpen() && inMessages(window.location.pathname)) sendAndForget(supabase.rpc("touch_vault"));
     }, KEEP_OPEN_MS);
 
     return () => {

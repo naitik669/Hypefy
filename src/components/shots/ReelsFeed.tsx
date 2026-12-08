@@ -52,6 +52,7 @@ import { noteAdShown } from "@/lib/ads";
 import { useAdFill, useAdSlots } from "@/components/feed/useAdSlots";
 import { ShotAdCard } from "@/components/shots/ShotAdCard";
 import { useSaveMenus } from "@/components/saved/SaveMenus";
+import { sendAndForget } from "@hypefy/core/send-and-forget";
 
 /**
  * How far down the screen the comments sheet’s top edge currently is.
@@ -945,13 +946,13 @@ function ReelCard({
     const dur = watchWindow.current;
     watch.current = startWatch();
     if (!currentUserId || !worthRecording(s)) return;
-    void supabase.rpc("record_shot_watch", {
+    sendAndForget(supabase.rpc("record_shot_watch", {
       p_shot_id: reel.id,
       p_watched_ms: Math.round(s.watchedMs),
       p_duration_ms: Math.round(dur * 1000),
       p_completion: Math.round(completionOf(s, dur) * 100),
       p_replays: s.replays,
-    });
+    }));
   }, [currentUserId, reel.id, supabase]);
 
   useEffect(() => {

@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { SendIcon } from "@/components/ui/ShareIcon";
 import { useToast } from "@/components/ui/ToastProvider";
 import { CommentIcon } from "@/components/ui/CommentIcon";
+import { sendAndForget } from "@hypefy/core/send-and-forget";
 
 /**
  * Someone or somewhere to send to: a person, or a group chat you are in.
@@ -314,11 +315,11 @@ export function ShareSheet({
    * and failing to record it must not make the share look like it failed.
    */
   function noteShare(destination: "copy" | "native" | "whatsapp" | "show" | "dm") {
-    void supabase.rpc("record_share", {
+    sendAndForget(supabase.rpc("record_share", {
       p_target_type: targetType,
       p_target_id: postId,
       p_destination: destination,
-    });
+    }));
   }
 
   async function copyLink() {
