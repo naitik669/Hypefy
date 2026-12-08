@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Check, UserPlus, ChevronRight } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { haptics } from "@/lib/haptics";
@@ -55,31 +56,17 @@ export function InviteIconButton({ username }: { username: string | null }) {
   );
 }
 
-/** Full-width row for the settings hub, styled like its nav links. */
-export function InviteRow({
-  username,
-  joined = 0,
-}: {
-  username: string | null;
-  joined?: number;
-}) {
-  const [copied, setCopied] = useState(false);
-  const sub = copied
-    ? "Link copied ✓"
-    : joined > 0
-    ? `${joined} ${
-        joined === 1 ? "friend" : "friends"
-      } joined from your link 🎉`
-    : "Share your profile link";
+/** Full-width row for the settings hub, styled like its nav links.
+ *  Opens Invite friends, where the member's own invite link lives (0234):
+ *  a profile link alone never got anyone past the invite wall. */
+export function InviteRow({ joined = 0 }: { joined?: number }) {
+  const sub =
+    joined > 0
+      ? `${joined} ${joined === 1 ? "friend" : "friends"} joined from your link 🎉`
+      : "Your invite link lets five friends in";
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        if ((await shareProfile(username)) === "copied") {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }
-      }}
+    <Link
+      href="/settings/invite"
       className="flex w-full items-center gap-3 rounded-2xl px-2 py-4 text-left transition-colors hover:bg-white/[0.03]"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
@@ -90,6 +77,6 @@ export function InviteRow({
         <p className="truncate text-xs text-muted">{sub}</p>
       </div>
       <ChevronRight size={18} className="shrink-0 text-faint" />
-    </button>
+    </Link>
   );
 }

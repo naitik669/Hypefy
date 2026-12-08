@@ -13,7 +13,15 @@ export const metadata: Metadata = {
  * rewrites *every* ungated path here and a route group would drag its own
  * segment layout along.
  */
-export default function GatePage() {
+export default async function GatePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Set by /i/<code> when an invite link could not let someone in.
+  const { invite } = await searchParams;
+  const notice = invite === "used" || invite === "slow" ? invite : undefined;
+
   return (
     <div className="relative w-full bg-black">
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
@@ -23,7 +31,7 @@ export default function GatePage() {
 
       <div className="relative z-10 flex min-h-dvh w-full flex-col items-center overflow-y-auto px-5 py-12">
         <div className="my-auto w-full max-w-[360px]">
-          <GateCard />
+          <GateCard notice={notice} />
         </div>
       </div>
     </div>

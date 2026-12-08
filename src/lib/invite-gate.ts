@@ -163,7 +163,9 @@ const OPEN_PATHS = [
  * (app) layout renders a bare shell with a Join banner. So this reopens share
  * links as well, which is what they were built for.
  */
-const OPEN_PREFIXES = ["/_next/", "/icons/", "/onboarding/", "/u/", "/p/", "/shots/"];
+// "/i/" is an invite link (0234): it checks its own code against the
+// database, and only an open one lets the visitor past.
+const OPEN_PREFIXES = ["/_next/", "/icons/", "/onboarding/", "/u/", "/p/", "/shots/", "/i/"];
 
 /**
  * A Showcase board, played or as its grid: tapped from a public profile, so
