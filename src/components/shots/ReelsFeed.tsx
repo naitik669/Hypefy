@@ -132,7 +132,7 @@ import { useWideShots } from "@/lib/wide-shots";
 import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
 import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
-import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
+import { cardBefore, chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
 import { hideContent, muteUser, QUIET_COPY, unhideContent } from "@/lib/feed-quiet";
 import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
 import { HypeIcon } from "@/components/ui/HypeIcon";
@@ -310,6 +310,11 @@ export function ReelsFeed({
   const [refocus, setRefocus] = useState<string | null>(null);
   const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
   const items = useMemo(() => spliceFeed(shown, NO_SHOTS, ads), [shown, ads]);
+  /** Where "You're all caught up" goes, after Not interested; see cardBefore. */
+  const caughtUpBefore = useMemo(
+    () => cardBefore(order.items, shown, order.caughtUpBefore),
+    [order.items, shown, order.caughtUpBefore],
+  );
   /**
    * A sheet is up over the active reel.
    *
@@ -480,17 +485,17 @@ export function ReelsFeed({
     // A slide: a Shot or an ad, or one of the two cards.
     const out: ((typeof items)[number] | { kind: "caught-up" } | { kind: "end" })[] = [];
     for (const item of items) {
-      if (item.kind === "post" && item.post.id === order.caughtUpBefore) out.push({ kind: "caught-up" });
+      if (item.kind === "post" && item.post.id === caughtUpBefore) out.push({ kind: "caught-up" });
       out.push(item);
     }
     if (seen && noMore && items.length > 0) out.push({ kind: "end" });
     return out;
-  }, [items, order.caughtUpBefore, seen, noMore]);
+  }, [items, caughtUpBefore, seen, noMore]);
 
   /** What the card between the two stretches says and shows; see chapterBreak. */
   const chapter = useMemo(
-    () => chapterBreak(shown, order.caughtUpBefore),
-    [shown, order.caughtUpBefore],
+    () => chapterBreak(shown, caughtUpBefore),
+    [shown, caughtUpBefore],
   );
   /** And the same two bands for the card after the last Shot; see reelEnds. */
   const ends = useMemo(() => reelEnds(shown), [shown]);
@@ -828,7 +833,7 @@ export function ReelsFeed({
             // Only the Shot the card sits above: the one swiping up from it
             // lands on. On every watched Shot after it the badge would say
             // the same thing over and over, which is noise, not a signpost.
-            watchedBefore={item.post.id === order.caughtUpBefore}
+            watchedBefore={item.post.id === caughtUpBefore}
             // Only the reel on screen loads in full and the next one gets its
             // metadata; the rest fetch nothing. Every byte is Supabase egress
             // and Safari re-downloads on every visit: see reel-preload.ts.

@@ -4,6 +4,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import {
+  cardBefore,
   chapterBreak,
   reelEnds,
   SEEN_CAP,
@@ -124,11 +125,24 @@ describe("the order the reel plays in", () => {
     const all = shots("a", "b", "c", "d", "e", "f", "g", "h");
     const ids = idsOf(all);
     const today = orderReel(all, seen(ids, 100));
-    expect(today.caughtUpBefore).toBeNull();
     expect(idsOf(today.items).sort()).toEqual(ids);
     // The same all day; different tomorrow.
     expect(idsOf(orderReel(all, seen(ids, 100)).items)).toEqual(idsOf(today.items));
     expect(idsOf(orderReel(all, seen(ids, 101)).items)).not.toEqual(idsOf(today.items));
+  });
+
+  /*
+   * 8 Dec 2026, reported: "all caught up for shots should come even after
+   * watched before shots". With every Shot already watched there was no
+   * card at all: the reel opened straight onto rewatched Shots, with
+   * nothing to say there was nothing new. The card now opens the reel, so
+   * "caught up" always comes before the first rewatched Shot.
+   */
+  it("when everything has been watched, the card still comes first, before any rewatched Shot", () => {
+    const all = shots("a", "b", "c", "d");
+    const out = orderReel(all, seen(idsOf(all)));
+    expect(out.caughtUpBefore).not.toBeNull();
+    expect(out.caughtUpBefore).toBe(out.items[0].id);
   });
 
   it("Watch again is everything, reshuffled, with no marker, and differs each time", () => {
@@ -289,6 +303,21 @@ describe("the card at the end", () => {
   });
 
   /*
+   * The card that opens a reel of nothing but rewatched Shots (8 Dec 2026):
+   * no new Shot was watched, so "All 0 new Shots watched" and a band
+   * labelled "Last new Shot" would both be false.
+   */
+  it("when nothing was new, says so rather than counting zero new Shots", async () => {
+    await mount({ variant: "caught-up", thin: true, newCount: 0, watchedCount: 9 });
+    expect(host.textContent).toContain("You\u2019re all caught up");
+    expect(host.textContent).toContain("No new Shots since you last looked.");
+    expect(host.textContent).toContain("Below are 9 Shots from before.");
+    expect(host.textContent).not.toContain("0 new");
+    expect(host.textContent).not.toContain("Last new Shot");
+    expect(q("[data-end-continue]")).not.toBeNull();
+  });
+
+  /*
    * The two bands are what make it a chapter break rather than a wall: the
    * Shot just watched above, the next one below. Without a poster each is
    * still a band, so the card never collapses to a plain screen.
@@ -339,6 +368,32 @@ describe("the two ends of the reel", () => {
   });
 });
 
+/*
+ * The card hangs on a Shot. With every Shot watched that Shot is the first
+ * one after the card, the one most likely to get Not interested; taking it
+ * off the feed took the card with it, and the slides shifted under the
+ * viewer so the next Shot was skipped. The card moves to the next Shot
+ * still on the feed instead.
+ */
+describe("which Shot the card sits above, once Shots are taken off the feed", () => {
+  it("the marked one while it is still on the feed", () => {
+    expect(cardBefore(shots("a", "b", "c"), shots("a", "b", "c"), "a")).toBe("a");
+  });
+
+  it("the next one still on the feed when the marked one is taken off", () => {
+    expect(cardBefore(shots("n", "a", "b", "c"), shots("n", "b", "c"), "a")).toBe("b");
+  });
+
+  it("never a new Shot from above the card", () => {
+    expect(cardBefore(shots("n", "a"), shots("n"), "a")).toBeNull();
+  });
+
+  it("none when there is no marker, or it is not in the reel", () => {
+    expect(cardBefore(shots("a"), shots("a"), null)).toBeNull();
+    expect(cardBefore(shots("a"), shots("a"), "gone")).toBeNull();
+  });
+});
+
 describe("what the chapter break says", () => {
   const p = (id: string, poster: string | null = null) => ({ id, poster_url: poster });
 
@@ -354,7 +409,12 @@ describe("what the chapter break says", () => {
     expect(got.belowPoster).toBe("C.jpg");
   });
 
-  it("has nothing to say when the reel is all new or all watched", () => {
+  it("opening the reel, it counts no new ones, every watched one, and has no Shot above", () => {
+    const got = chapterBreak([p("a", "A.jpg"), p("b", "B.jpg"), p("c")], "a");
+    expect(got).toEqual({ newCount: 0, watchedCount: 3, abovePoster: null, belowPoster: "A.jpg" });
+  });
+
+  it("has nothing to say when the reel is all new", () => {
     expect(chapterBreak([p("a"), p("b")], null)).toEqual({
       newCount: 0,
       watchedCount: 0,
@@ -391,7 +451,7 @@ describe("where it is wired", () => {
   });
 
   it("the cards are slides of their own, counted by the swipe", () => {
-    expect(reel).toContain('if (item.kind === "post" && item.post.id === order.caughtUpBefore) out.push({ kind: "caught-up" });');
+    expect(reel).toContain('if (item.kind === "post" && item.post.id === caughtUpBefore) out.push({ kind: "caught-up" });');
     expect(reel).toContain('if (seen && noMore && items.length > 0) out.push({ kind: "end" });');
     expect(reel).toContain("const atEnd = activeIdx === slides.length - 1 && dy < 0;");
     // Still clamped to the last slide; the swipe now names the index it is
@@ -403,7 +463,9 @@ describe("where it is wired", () => {
     // Over the Shots still in the feed: one taken out by Not interested is
     // not counted (3 Dec 2026). Still Shots alone, never the ads.
     expect(reel).toContain("withoutDismissed(order.items, dismissed)");
-    expect(reel).toContain("chapterBreak(shown, order.caughtUpBefore)");
+    expect(reel).toContain("chapterBreak(shown, caughtUpBefore)");
+    // The marker after Not interested, not the one orderReel first gave.
+    expect(reel).toContain("cardBefore(order.items, shown, order.caughtUpBefore)");
     expect(reel).toContain("newCount={chapter.newCount}");
     expect(reel).toContain("chapter.belowPoster}");
   });
@@ -428,7 +490,7 @@ describe("where it is wired", () => {
    */
   it("the badge is on the first watched Shot only, and fades by itself", () => {
     const body = reel.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    expect(body).toContain("watchedBefore={item.post.id === order.caughtUpBefore}");
+    expect(body).toContain("watchedBefore={item.post.id === caughtUpBefore}");
     expect(body).toContain("{watchedBefore && isActive && (");
     expect(body).toContain("data-watched-pill");
     // It fades itself out, and ends hidden rather than parked on the video.

@@ -99,9 +99,9 @@ export function shuffled<T extends { id: string }>(items: T[], seed: number | st
 export type ReelOrder<T> = {
   items: T[];
   /**
-   * The first already-watched Shot, when there are new ones before it and
-   * watched ones after: the "you're caught up" card goes just above it.
-   * Null when the reel is all new or all watched.
+   * The first already-watched Shot: the "you're caught up" card goes just
+   * above it. When the reel is all watched that is the first Shot, so the
+   * card opens the reel. Null when the reel is all new, and on Watch again.
    */
   caughtUpBefore: string | null;
 };
@@ -112,15 +112,45 @@ export type ReelOrder<T> = {
  *   - Some new, some watched: the new ones first, in the order they were
  *     ranked; then the watched ones.
  *   - All watched: every one of them, in an order that changes by the day,
- *     so tomorrow's visit is not today's again.
+ *     so tomorrow's visit is not today's again. The card still comes first:
+ *     without it the reel opened straight onto rewatched Shots with nothing
+ *     to say none of them was new (reported 8 Dec 2026).
  *   - `round` above 0 is "Watch again": everything, reshuffled, no marker.
+ *     The person asked for the rewatch, so the card would only repeat them.
+ *
+ * Web only for now: the phone app does not read this module and has no
+ * caught-up card, because the Expo app is on hold while the web app is
+ * finished (26 Nov 2026). Parity work picks it up from here.
  */
 export function orderReel<T extends { id: string }>(items: T[], seen: SeenAtOpen, round = 0): ReelOrder<T> {
   if (round > 0) return { items: shuffled(items, `again-${round}`), caughtUpBefore: null };
   const fresh = items.filter((x) => !seen.ids.has(x.id));
   const watched = items.filter((x) => seen.ids.has(x.id));
-  if (fresh.length === 0) return { items: shuffled(watched, `day-${seen.day}`), caughtUpBefore: null };
+  if (fresh.length === 0) {
+    const again = shuffled(watched, `day-${seen.day}`);
+    return { items: again, caughtUpBefore: again[0]?.id ?? null };
+  }
   return { items: [...fresh, ...watched], caughtUpBefore: watched[0]?.id ?? null };
+}
+
+/**
+ * The Shot the card sits above, once Not interested has taken Shots off the
+ * feed: the marked one if it is still there, else the next watched one that
+ * is. The marked Shot leaving used to take the card with it, and the slides
+ * shifted under the viewer so the Shot after it was skipped. When every Shot
+ * is watched the marked one is the first, the most likely to be dismissed.
+ * Null when none of the watched ones is left.
+ */
+export function cardBefore<T extends { id: string }>(
+  ordered: readonly T[],
+  shown: readonly T[],
+  marker: string | null,
+): string | null {
+  if (!marker) return null;
+  const at = ordered.findIndex((x) => x.id === marker);
+  if (at < 0) return null;
+  const onFeed = new Set(shown.map((x) => x.id));
+  return ordered.slice(at).find((x) => onFeed.has(x.id))?.id ?? null;
 }
 
 export type ChapterBreak = {
