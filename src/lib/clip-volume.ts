@@ -14,3 +14,32 @@ export function setClipVolume(el: HTMLMediaElement | null, level: number): void 
   const v = Math.min(1, Math.max(0, level));
   if (el.volume !== v) el.volume = v;
 }
+
+/**
+ * Start a clip with its sound, or silent if the browser will not allow it.
+ *
+ * A browser that refuses sound refuses the whole play(), so a refused
+ * player would sit frozen. This mutes it, tells the caller (so its switch
+ * shows silent), and plays it again. Never throws, never rejects.
+ */
+export function playOrSilence(el: HTMLMediaElement, onSilenced: () => void): Promise<void> {
+  el.muted = false;
+  let started: Promise<void> | undefined;
+  try {
+    started = el.play();
+  } catch {
+    started = Promise.reject(new Error("play threw"));
+  }
+  return Promise.resolve(started).then(
+    () => undefined,
+    () => {
+      el.muted = true;
+      onSilenced();
+      try {
+        return Promise.resolve(el.play()).catch(() => undefined);
+      } catch {
+        return undefined;
+      }
+    },
+  );
+}

@@ -80,6 +80,11 @@ export function newPost(args: {
     image_url: coverOf(slots),
     image_urls: imageUrlsOf(slots),
     media: slots.length ? slots : null,
+    // Parity gap, on purpose: the web caption boxes allow at most six
+    // hashtags (@hypefy/core/caption-tags, 8 Dec). The phone app is on hold
+    // ("make the webapp good first", 26 Nov), so its caption box does not
+    // refuse a 7th tag yet. Add acceptCaptionEdit and tagsToStore here when
+    // the app resumes.
     hashtags: extractHashtags(caption),
     mentions: extractMentions(caption),
   };

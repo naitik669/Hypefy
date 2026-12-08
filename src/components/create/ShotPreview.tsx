@@ -10,6 +10,7 @@ import { DEFAULT_SHOT_SETTINGS, hasCustomSettings, shotSettingsReady, type ShotS
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, captionTagsOk, tagCounter } from "@/lib/caption-tags";
 import { MAX_SHOT_MB, MAX_SHOW_MB } from "@/lib/video-poster";
 import {
   SuggestionDropdown,
@@ -19,7 +20,7 @@ import {
 import { claimPreview, type Track } from "@/lib/music";
 import { playbackWindow, trimToStore, type Trim } from "@/lib/shot-trim";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound, windowSeek } from "@hypefy/core/shot-playback";
-import { setClipVolume } from "@/lib/clip-volume";
+import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
@@ -88,9 +89,15 @@ export function ShotPreview({
   const toast = useToast();
   const { uploadShot } = useUpload();
   const [caption, setCaptionState] = useState(initialCaption);
+  /** Set when a 7th hashtag was just refused; cleared by the next edit that goes in. */
+  const [tagRefused, setTagRefused] = useState(false);
+  /** Every edit to the caption, typed, picked or pasted, comes through here. */
   function setCaption(next: string) {
-    setCaptionState(next);
-    onCaptionChange?.(next);
+    const { text, refused } = acceptCaptionEdit(caption, next);
+    setTagRefused(refused);
+    if (refused) return;
+    setCaptionState(text);
+    onCaptionChange?.(text);
   }
   const [cursor, setCursor] = useState(0);
   /** The caption screen was hard-muted, so you wrote the caption against a
@@ -200,6 +207,12 @@ export function ShotPreview({
 
   async function publish(room: ShowAudience = audience) {
     if (busy) return;
+    // The box already refuses a 7th tag; this covers a caption that
+    // arrived over the limit (a draft carried in from before it).
+    if (!captionTagsOk(caption)) {
+      setTagRefused(true);
+      return;
+    }
 
     if (tooBig) {
       toast(`That clip is over ${maxMb}MB. Try a shorter one.`);
@@ -368,6 +381,11 @@ export function ShotPreview({
                   : "That video format isn't supported."}
               </p>
             )}
+            {(tagRefused || !captionTagsOk(caption)) && (
+              <p role="status" className="mb-2 rounded-lg bg-black/60 px-3 py-2 text-xs font-semibold text-danger" data-tag-limit>
+                {TAG_LIMIT_MESSAGE} {tagCounter(caption)}
+              </p>
+            )}
             {captionField}
           </div>
         </div>
@@ -471,7 +489,13 @@ export function ShotPreview({
           {isVideo && (
             <button
               type="button"
-              onClick={() => setPreviewing(true)}
+              // Opening Preview is a tap, which lets a browser play sound, so
+              // it opens heard (8 Dec: it opened silent, with the speaker
+              // the only way to hear it). Refused anyway, it falls back below.
+              onClick={() => {
+                setPreviewMuted(false);
+                setPreviewing(true);
+              }}
               className="absolute right-1.5 top-1.5 flex h-7 items-center gap-1 rounded-pill bg-black/60 pl-2 pr-2.5 text-[11px] font-bold text-white backdrop-blur-sm active:scale-95"
             >
               <Play size={11} className="fill-current" />
@@ -492,7 +516,15 @@ export function ShotPreview({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-xs font-bold text-white/70">Caption</span>
           {captionField}
-          <span className="text-right text-[11px] text-white/45">{caption.length}/280</span>
+          <span className="flex justify-between gap-2 text-[11px] text-white/45">
+            <span data-tag-counter>{tagCounter(caption)}</span>
+            <span>{caption.length}/280</span>
+          </span>
+          {(tagRefused || !captionTagsOk(caption)) && (
+            <span role="status" className="text-[11px] font-semibold text-danger" data-tag-limit>
+              {TAG_LIMIT_MESSAGE}
+            </span>
+          )}
         </div>
       </div>
 
@@ -673,6 +705,7 @@ export function ShotPreview({
             onLoadedMetadata={(e) => {
               setClipVolume(e.currentTarget, sound.clipVolume);
               if (playWindow.start > 0) e.currentTarget.currentTime = playWindow.start;
+              if (!sound.clipMuted) void playOrSilence(e.currentTarget, () => setPreviewMuted(true));
             }}
             onTimeUpdate={(e) => {
               const to = windowSeek(e.currentTarget.currentTime, playWindow);

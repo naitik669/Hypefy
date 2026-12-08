@@ -101,7 +101,8 @@ describe("the details page", () => {
 
   it("the cover has Preview and Edit cover", () => {
     const cover = shot.slice(shot.indexOf("data-cover"), shot.indexOf("Edit cover"));
-    expect(cover).toContain("onClick={() => setPreviewing(true)}");
+    // Opens with the sound on since 8 Dec, so the click does two things.
+    expect(cover).toMatch(/onClick=\{\(\) => \{\s*setPreviewMuted\(false\);\s*setPreviewing\(true\);/);
     expect(cover).toContain("onClick={onEditCover}");
   });
 

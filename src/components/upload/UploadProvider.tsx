@@ -24,6 +24,7 @@ import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
 import { shotAudienceRow } from "@/lib/shot-audience-row";
 import { shotSettingsRow, type ShotSettings } from "@/lib/shot-settings";
+import { tagsToStore } from "@/lib/caption-tags";
 import { setCommentsOff } from "@/lib/post-controls";
 import { clearPending, keepPending, readPending, type PendingPost } from "@/lib/pending-upload";
 import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
@@ -503,7 +504,7 @@ export function UploadProvider({
         // The truth about what this post carries, in order. Null for a
         // text-only post rather than an empty array: nothing to describe.
         media: slots.length ? slots : null,
-        hashtags: a.hashtags,
+        hashtags: tagsToStore(a.hashtags),
         mentions: a.mentions,
         track: a.track ?? null,
         poll: a.poll ?? null,
@@ -708,7 +709,7 @@ export function UploadProvider({
           media_url: mediaUrl,
           poster_url: posterUrl,
           caption: a.caption,
-          hashtags: a.hashtags,
+          hashtags: tagsToStore(a.hashtags),
           mentions: a.mentions,
           track: a.track ?? null,
           duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
@@ -736,7 +737,7 @@ export function UploadProvider({
         caption: a.caption,
         poster_url: posterUrl,
         track: a.track ?? null,
-        hashtags: a.hashtags,
+        hashtags: tagsToStore(a.hashtags),
         mentions: a.mentions,
         duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
         ...shotAudienceRow(a.audience),

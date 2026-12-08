@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Scissors, ImageIcon, Music, Type, Volume2, VolumeX, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { ShotTrimmer } from "@/components/post/ShotTrimmer";
-import { ShotCoverPicker } from "@/components/post/ShotCoverPicker";
+import { ShotCoverScrubber } from "@/components/create/ShotCoverScrubber";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import {
@@ -20,7 +20,8 @@ import {
 } from "@/lib/shot-trim";
 import { claimPreview, type Track } from "@/lib/music";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
-import { setClipVolume } from "@/lib/clip-volume";
+import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
+import { clampCoverTime } from "@/lib/cover-time";
 import type { ShowLayer } from "@/lib/show-layers";
 import { ShotLayers } from "@/components/shots/ShotLayers";
 
@@ -109,15 +110,24 @@ export function ShotEditor({
   const [coverTime, setCoverTime] = useState<number | null>(initial?.coverTime ?? null);
   const [tool, setTool] = useState<Tool>(openTool);
   /*
-   * Hearing the mix while setting it. The clip plays silent here because a
-   * browser refuses to autoplay sound; this switch is a tap, which lets it.
+   * Whether the clip is heard. On by default (8 Dec: "the playback of shots
+   * doesnt play sound"): it used to start silent, and the only way to hear
+   * it was a switch inside the Sound tool, so most people never heard their
+   * Shot at all. Getting here took taps (picking or recording the clip),
+   * which is what lets a browser play sound; where it still refuses, the
+   * effect below falls back to silent and the switch turns it on.
    * Same rule as the feed and the caption preview (shotSound), so what is
    * heard while the slider moves is what will be posted.
    */
-  const [listening, setListening] = useState(false);
+  const [listening, setListening] = useState(true);
   const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
   const sound = shotSound({ hasSong: !!track, muted: !listening, clipVolume: mixLevel });
   useEffect(() => setClipVolume(video.current, sound.clipVolume), [sound.clipVolume]);
+  useEffect(() => {
+    const el = video.current;
+    if (el) playOrSilence(el, () => setListening(false));
+    // Once per clip: a later choice to listen is the person's own tap.
+  }, [url]);
   const trackId = track?.id;
   useEffect(() => {
     if (!track || !sound.songAudible) return;
@@ -173,6 +183,31 @@ export function ShotEditor({
   // trim is something you watch rather than something you compute.
   const window0 = playbackWindow(trimToStore(trim, duration));
 
+  /*
+   * Choosing a cover: the big player stops and holds the frame under the
+   * scrubber, so the cover is seen at full size. Leaving Cover plays again.
+   */
+  const choosingCover = useRef(false);
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (tool !== "cover") {
+      // Only on the way out of Cover: playback otherwise starts on its own.
+      if (choosingCover.current) {
+        choosingCover.current = false;
+        el.currentTime = window0.start;
+        void el.play().catch(() => {});
+      }
+      return;
+    }
+    choosingCover.current = true;
+    el.pause();
+    el.currentTime = clampCoverTime(coverTime ?? 0, duration);
+    // window0 is read only on the way out; following it would re-run this
+    // on every trim change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, coverTime, duration]);
+
   return (
     <div className="fixed inset-0 z-[200] flex flex-col bg-black">
       <div className="flex items-center justify-between px-4 pt-[max(0.75rem,var(--sat))]">
@@ -211,6 +246,9 @@ export function ShotEditor({
               setClipVolume(e.currentTarget, sound.clipVolume);
             }}
             onTimeUpdate={(e) => {
+              // Held on the cover frame while choosing it, which may lie
+              // outside the trimmed window: no looping back then.
+              if (tool === "cover") return;
               // Looping the chosen window rather than the file. The native
               // loop only knows about the whole clip.
               const v = e.currentTarget;
@@ -338,8 +376,8 @@ export function ShotEditor({
               maxSecs={maxSecs}
             />
           )}
-          {tool === "cover" && (
-            <ShotCoverPicker src={url} value={coverTime} onChange={setCoverTime} />
+          {tool === "cover" && duration > 0 && (
+            <ShotCoverScrubber key={url} src={url} duration={duration} value={coverTime} onChange={setCoverTime} />
           )}
         </div>
       )}

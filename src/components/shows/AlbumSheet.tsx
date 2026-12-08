@@ -19,6 +19,7 @@ import {
   selectedPicks,
   toggleSelected,
 } from "@/lib/show-album";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, tagCounter } from "@/lib/caption-tags";
 
 let seq = 0;
 const nextId = () => `pick-${Date.now()}-${seq++}`;
@@ -69,6 +70,8 @@ export function AlbumSheet({
   });
   const [step, setStep] = useState<"pick" | "post">("pick");
   const [caption, setCaption] = useState("");
+  /** A 7th hashtag was just refused. */
+  const [tagRefused, setTagRefused] = useState(false);
   const [audience, setAudience] = useState<ShowAudience>("everyone");
   const [hiddenFrom, setHiddenFrom] = useState<string[]>([]);
   /** Picks already up, so a retry carries on from where it stopped. */
@@ -174,13 +177,25 @@ export function AlbumSheet({
             <span className="text-xs font-semibold text-muted">Caption · shown on the first one</span>
             <textarea
               value={caption}
-              onChange={(e) => setCaption(e.target.value)}
+              onChange={(e) => {
+                const { text, refused } = acceptCaptionEdit(caption, e.target.value);
+                setTagRefused(refused);
+                setCaption(text);
+              }}
               rows={2}
               maxLength={280}
               disabled={posted.length > 0}
               placeholder="Say something… use #hashtags"
               className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3 text-sm outline-none placeholder:text-faint focus:border-white/30"
             />
+            <span className="flex justify-between text-[11px] text-faint">
+              <span data-tag-counter>{tagCounter(caption)}</span>
+              {tagRefused && (
+                <span role="status" className="font-semibold text-danger" data-tag-limit>
+                  {TAG_LIMIT_MESSAGE}
+                </span>
+              )}
+            </span>
           </label>
           <ShowAudienceBar
             userId={userId}
