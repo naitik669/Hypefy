@@ -11,7 +11,13 @@ import { useState } from "react";
  * waitlist is a full second action rather than a link inside a sentence,
  * because for that majority it is the only door that opens.
  */
-export function GateCard() {
+/** Why an invite link landed here (/i/<code>, 0234), in words. */
+export const INVITE_NOTICE = {
+  used: "That invite link has been used up or no longer works. Ask whoever sent it for a new one, or enter a code.",
+  slow: "Too many tries from here. Wait a few minutes, then open the link again.",
+} as const;
+
+export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {}) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +77,12 @@ export function GateCard() {
         Hypefy isn&rsquo;t open to everyone yet. Enter your invite code to get
         in, or join the waitlist and we&rsquo;ll email you the day it opens.
       </p>
+
+      {notice ? (
+        <p role="status" className="mt-4 rounded-lg bg-white/[0.06] px-3 py-2 text-xs leading-relaxed text-foreground/80">
+          {INVITE_NOTICE[notice]}
+        </p>
+      ) : null}
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
         <label htmlFor="invite-code" className="sr-only">

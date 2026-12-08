@@ -34,7 +34,6 @@
   "src/app/(app)/profile/insights/page.tsx": 5,
   "src/app/(app)/search/page.tsx": 4,
   "src/app/(app)/settings/account/page.tsx": 2,
-  "src/app/(app)/settings/page.tsx": 2,
   "src/app/(app)/settings/privacy/page.tsx": 1,
   "src/app/(app)/settings/style/page.tsx": 2,
   "src/app/(app)/settings/subscription/page.tsx": 1,
