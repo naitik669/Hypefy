@@ -1,21 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Grid3x3, Zap, Repeat2 } from "lucide-react";
+import { Grid3x3, Zap, Repeat2, BarChart3 } from "lucide-react";
 import Link from "next/link";
 import { EmptyScene, SceneLine, ctaClass } from "@/components/empty/EmptyScene";
 import { ClapperArt, FrameArt } from "@/components/empty/scenes";
 import { RehypesGrid } from "@/components/profile/RehypesGrid";
 import { PostsGrid, ShotsGrid } from "@/components/profile/ProfileGrids";
+import { StudioTab } from "@/components/profile/StudioTab";
 
 /** Saved is not a tab: it has its own page, behind the bookmark at the top of
  *  the profile, which paginates where the tab stopped at 30. */
-type Tab = "Posts" | "Shots" | "Rehypes";
+type Tab = "Posts" | "Shots" | "Rehypes" | "Studio";
 
 const tabs: { key: Tab; Icon: typeof Grid3x3 }[] = [
   { key: "Posts", Icon: Grid3x3 },
   { key: "Shots", Icon: Zap },
   { key: "Rehypes", Icon: Repeat2 },
+  // Your numbers. This component is only mounted on your own profile.
+  { key: "Studio", Icon: BarChart3 },
 ];
 
 export function ProfileTabs({ userId }: { userId: string }) {
@@ -100,6 +103,8 @@ export function ProfileTabs({ userId }: { userId: string }) {
 
         {/* Rehypes — what they passed on, posts and Shots together */}
         {tab === "Rehypes" && <RehypesGrid userId={userId} isOwn viewerId={userId} />}
+
+        {tab === "Studio" && <StudioTab userId={userId} />}
       </div>
     </div>
   );
