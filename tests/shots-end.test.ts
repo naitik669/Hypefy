@@ -4,6 +4,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import {
+  cardBefore,
   chapterBreak,
   reelEnds,
   SEEN_CAP,
@@ -367,6 +368,32 @@ describe("the two ends of the reel", () => {
   });
 });
 
+/*
+ * The card hangs on a Shot. With every Shot watched that Shot is the first
+ * one after the card, the one most likely to get Not interested; taking it
+ * off the feed took the card with it, and the slides shifted under the
+ * viewer so the next Shot was skipped. The card moves to the next Shot
+ * still on the feed instead.
+ */
+describe("which Shot the card sits above, once Shots are taken off the feed", () => {
+  it("the marked one while it is still on the feed", () => {
+    expect(cardBefore(shots("a", "b", "c"), shots("a", "b", "c"), "a")).toBe("a");
+  });
+
+  it("the next one still on the feed when the marked one is taken off", () => {
+    expect(cardBefore(shots("n", "a", "b", "c"), shots("n", "b", "c"), "a")).toBe("b");
+  });
+
+  it("never a new Shot from above the card", () => {
+    expect(cardBefore(shots("n", "a"), shots("n"), "a")).toBeNull();
+  });
+
+  it("none when there is no marker, or it is not in the reel", () => {
+    expect(cardBefore(shots("a"), shots("a"), null)).toBeNull();
+    expect(cardBefore(shots("a"), shots("a"), "gone")).toBeNull();
+  });
+});
+
 describe("what the chapter break says", () => {
   const p = (id: string, poster: string | null = null) => ({ id, poster_url: poster });
 
@@ -424,7 +451,7 @@ describe("where it is wired", () => {
   });
 
   it("the cards are slides of their own, counted by the swipe", () => {
-    expect(reel).toContain('if (item.kind === "post" && item.post.id === order.caughtUpBefore) out.push({ kind: "caught-up" });');
+    expect(reel).toContain('if (item.kind === "post" && item.post.id === caughtUpBefore) out.push({ kind: "caught-up" });');
     expect(reel).toContain('if (seen && noMore && items.length > 0) out.push({ kind: "end" });');
     expect(reel).toContain("const atEnd = activeIdx === slides.length - 1 && dy < 0;");
     // Still clamped to the last slide; the swipe now names the index it is
@@ -436,7 +463,9 @@ describe("where it is wired", () => {
     // Over the Shots still in the feed: one taken out by Not interested is
     // not counted (3 Dec 2026). Still Shots alone, never the ads.
     expect(reel).toContain("withoutDismissed(order.items, dismissed)");
-    expect(reel).toContain("chapterBreak(shown, order.caughtUpBefore)");
+    expect(reel).toContain("chapterBreak(shown, caughtUpBefore)");
+    // The marker after Not interested, not the one orderReel first gave.
+    expect(reel).toContain("cardBefore(order.items, shown, order.caughtUpBefore)");
     expect(reel).toContain("newCount={chapter.newCount}");
     expect(reel).toContain("chapter.belowPoster}");
   });
@@ -461,7 +490,7 @@ describe("where it is wired", () => {
    */
   it("the badge is on the first watched Shot only, and fades by itself", () => {
     const body = reel.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    expect(body).toContain("watchedBefore={item.post.id === order.caughtUpBefore}");
+    expect(body).toContain("watchedBefore={item.post.id === caughtUpBefore}");
     expect(body).toContain("{watchedBefore && isActive && (");
     expect(body).toContain("data-watched-pill");
     // It fades itself out, and ends hidden rather than parked on the video.
