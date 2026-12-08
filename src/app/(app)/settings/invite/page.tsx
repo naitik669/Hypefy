@@ -1,0 +1,44 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { InviteLinkCard, type Joiner } from "@/components/growth/InviteLinkCard";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Invite friends (design A, 8 Dec 2026): one link per member that lets five
+ * people past the invite wall and credits them. my_invite makes the link the
+ * first time it is asked for.
+ *
+ * If the function is not there (0234 not yet run on the database), the page
+ * still offers the old profile link rather than an error, so the Settings row
+ * never leads somewhere broken.
+ */
+export default async function InviteFriendsPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/signin");
+
+  const [{ data: rows, error }, { data: prof }] = await Promise.all([
+    supabase.rpc("my_invite" as never),
+    supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
+  ]);
+  const row = !error && Array.isArray(rows) ? (rows as InviteRowData[])[0] : undefined;
+
+  return (
+    <>
+      <PageHeader title="Invite friends" showBack />
+      <div className="px-4 pb-10 pt-4">
+        <InviteLinkCard
+          code={row?.code ?? null}
+          left={row ? Math.max(0, row.max_uses - row.uses) : 0}
+          max={row?.max_uses ?? 0}
+          joined={row?.joined ?? []}
+          username={(prof?.username as string | null) ?? null}
+        />
+      </div>
+    </>
+  );
+}
+
+type InviteRowData = { code: string; max_uses: number; uses: number; joined: Joiner[] };
