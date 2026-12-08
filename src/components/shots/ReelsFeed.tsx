@@ -1837,6 +1837,21 @@ function ReelCard({
     }
   }
 
+  // Who passed this Shot on: the rehype faces. On the phone they sit above
+  // the author in the words at the foot of the stage. On the desktop the
+  // words are moved out beside the clip, and the faces went with them,
+  // which put the reposts outside the Shot; asked for on 8 Dec, they stay
+  // on the clip instead (data-shot-reposts below).
+  const rehypeDeck = (
+    <RehypeDeck
+      seated={faces}
+      size={34}
+      markScale={0.5}
+      bounds={reelRef}
+      onPick={(person) => (person.mark === "hype" ? setHypedBySheet(true) : setReplyTo(person))}
+    />
+  );
+
   return (
     <section
       ref={reelRef}
@@ -2135,6 +2150,19 @@ function ReelCard({
         />
       </div>
 
+      {/* Desktop only: the reposts on the clip itself, top left, level with
+          the mute button opposite (8 Dec: "Reposts on shots on desktop
+          should be inside the shot canvas"). Placed on the squircle like the
+          mute button and the progress bar, not on the picture inside it,
+          whose edges move with each clip's shape. The rest of the action
+          rail stays beside the clip, as picked in 5B. A platform-forced
+          difference: on the phone the faces stay in the words above. */}
+      {wide && (
+        <div data-shot-reposts className="absolute left-4 top-[calc(1rem+var(--sat))] z-20">
+          {rehypeDeck}
+        </div>
+      )}
+
       {/* Author and caption, which also stand down. Both describe the
           Shot, and with the comments up they would be sitting directly on
           top of a panel that describes it better. */}
@@ -2149,13 +2177,7 @@ function ReelCard({
             the loudest thing on the video and the first thing reported
             about this corner; 34 is the size at which they read as people
             who reacted rather than as stickers on the picture. */}
-        <RehypeDeck
-          seated={faces}
-          size={34}
-          markScale={0.5}
-          bounds={reelRef}
-          onPick={(person) => (person.mark === "hype" ? setHypedBySheet(true) : setReplyTo(person))}
-        />
+        {!wide && rehypeDeck}
         <Link
           href={handle ? `/u/${handle}` : "#"}
           className="flex items-center gap-2.5"
