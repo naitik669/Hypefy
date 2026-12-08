@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InboxRow } from "@/components/messages/MessagesInbox";
 import { pageText } from "@/lib/diary";
 import type { ChatLevel } from "@/lib/chat-vault";
+import { ownReadPositions, type ReadMarksResult } from "@/lib/read-marks";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -78,7 +79,7 @@ export async function loadInboxRows(
 
   let rows: InboxRow[] = [];
   if (convIds.length > 0) {
-    const [membersRes, msgsRes, myMemberRes, reactionsRes, nicknamesRes] = await Promise.all([
+    const [membersRes, msgsRes, myMemberRes, reactionsRes, nicknamesRes, marksRes] = await Promise.all([
       // The other participant in each conversation
       supabase
         .from("conversation_members")
@@ -110,6 +111,8 @@ export async function loadInboxRows(
         .from("conversation_display_names")
         .select("conversation_id, subject_id, nickname")
         .in("conversation_id", convIds),
+      // My true read position: last_read_at is what others see (0235).
+      supabase.rpc("my_read_marks" as never, { p_conversation_ids: convIds } as never),
     ]);
 
     // Latest reaction per conversation
@@ -181,13 +184,15 @@ export async function loadInboxRows(
       unreadCountByConv.set(s.conversation_id, s.unread_count ?? 0);
     });
 
-    const readByConv = new Map<string, string | null>();
+    const readByConv = ownReadPositions(
+      marksRes as unknown as ReadMarksResult,
+      (myMemberRes.data ?? []) as Array<{ conversation_id: string; last_read_at: string | null }>,
+    );
     const requestByConv = new Map<string, boolean>();
     const blockedByConv = new Set<string>();
     const mutedByConv = new Set<string>();
     const pinnedByConv = new Set<string>();
     (myMemberRes.data ?? []).forEach((m: any) => {
-      readByConv.set(m.conversation_id, m.last_read_at);
       requestByConv.set(m.conversation_id, m.request_accepted !== false);
       if (m.blocked_at) blockedByConv.add(m.conversation_id);
       if (m.muted_at) mutedByConv.add(m.conversation_id);

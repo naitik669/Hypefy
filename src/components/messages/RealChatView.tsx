@@ -1,5 +1,6 @@
 "use client";
 
+import { ownReadPositions, type ReadMarksResult } from "@/lib/read-marks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -805,13 +806,24 @@ export function RealChatView({
       // Re-fetch my own read position fresh — don't trust the server-rendered
       // prop alone, since Next's client router cache can serve a stale RSC
       // snapshot from before a previous visit already marked this read.
-      const { data } = await supabase
-        .from("conversation_members")
-        .select("last_read_at")
-        .eq("conversation_id", conversationId)
-        .eq("user_id", currentUserId)
-        .maybeSingle();
-      const lastReadAt = (data as any)?.last_read_at ?? null;
+      //
+      // Mine, through my_read_marks: last_read_at is what others may see, and
+      // is null while I hide read receipts (0235). Both reads go together so
+      // the answer is right before and after that migration runs.
+      const [marks, own] = await Promise.all([
+        supabase.rpc("my_read_marks" as never, { p_conversation_ids: [conversationId] } as never),
+        supabase
+          .from("conversation_members")
+          .select("conversation_id, last_read_at")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", currentUserId)
+          .maybeSingle(),
+      ]);
+      const lastReadAt =
+        ownReadPositions(
+          marks as unknown as ReadMarksResult,
+          own.data ? [own.data as { conversation_id: string; last_read_at: string | null }] : [],
+        ).get(conversationId) ?? null;
       const idx = initialMessages.findIndex(
         (m) => m.sender_id !== currentUserId && (!lastReadAt || m.created_at > lastReadAt),
       );
