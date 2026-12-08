@@ -10,6 +10,7 @@ import { DEFAULT_SHOT_SETTINGS, hasCustomSettings, shotSettingsReady, type ShotS
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, captionTagsOk, tagCounter } from "@/lib/caption-tags";
 import { MAX_SHOT_MB, MAX_SHOW_MB } from "@/lib/video-poster";
 import {
   SuggestionDropdown,
@@ -88,9 +89,15 @@ export function ShotPreview({
   const toast = useToast();
   const { uploadShot } = useUpload();
   const [caption, setCaptionState] = useState(initialCaption);
+  /** Set when a 7th hashtag was just refused; cleared by the next edit that goes in. */
+  const [tagRefused, setTagRefused] = useState(false);
+  /** Every edit to the caption, typed, picked or pasted, comes through here. */
   function setCaption(next: string) {
-    setCaptionState(next);
-    onCaptionChange?.(next);
+    const { text, refused } = acceptCaptionEdit(caption, next);
+    setTagRefused(refused);
+    if (refused) return;
+    setCaptionState(text);
+    onCaptionChange?.(text);
   }
   const [cursor, setCursor] = useState(0);
   /** The caption screen was hard-muted, so you wrote the caption against a
@@ -200,6 +207,12 @@ export function ShotPreview({
 
   async function publish(room: ShowAudience = audience) {
     if (busy) return;
+    // The box already refuses a 7th tag; this covers a caption that
+    // arrived over the limit (a draft carried in from before it).
+    if (!captionTagsOk(caption)) {
+      setTagRefused(true);
+      return;
+    }
 
     if (tooBig) {
       toast(`That clip is over ${maxMb}MB. Try a shorter one.`);
@@ -368,6 +381,11 @@ export function ShotPreview({
                   : "That video format isn't supported."}
               </p>
             )}
+            {(tagRefused || !captionTagsOk(caption)) && (
+              <p role="status" className="mb-2 rounded-lg bg-black/60 px-3 py-2 text-xs font-semibold text-danger" data-tag-limit>
+                {TAG_LIMIT_MESSAGE} {tagCounter(caption)}
+              </p>
+            )}
             {captionField}
           </div>
         </div>
@@ -498,7 +516,15 @@ export function ShotPreview({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-xs font-bold text-white/70">Caption</span>
           {captionField}
-          <span className="text-right text-[11px] text-white/45">{caption.length}/280</span>
+          <span className="flex justify-between gap-2 text-[11px] text-white/45">
+            <span data-tag-counter>{tagCounter(caption)}</span>
+            <span>{caption.length}/280</span>
+          </span>
+          {(tagRefused || !captionTagsOk(caption)) && (
+            <span role="status" className="text-[11px] font-semibold text-danger" data-tag-limit>
+              {TAG_LIMIT_MESSAGE}
+            </span>
+          )}
         </div>
       </div>
 

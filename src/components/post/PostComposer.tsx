@@ -22,6 +22,7 @@ import { Image as ImageIcon, X, Crop, Plus, Music, FileText, BarChart2, Clock, C
 import { SendIcon } from "@/components/ui/ShareIcon";
 import Link from "next/link";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, captionTagsOk, tagCounter } from "@/lib/caption-tags";
 import { TopicSuggestions } from "@/components/post/TopicSuggestions";
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { useUpload } from "@/components/upload/UploadProvider";
@@ -219,6 +220,8 @@ export function PostComposer({
   const [autoRatio, setAutoRatio] = useState<number | null>(null);
   const [caption, setCaption] = useState("");
   const [body, setBody] = useState("");
+  /** A 7th hashtag was just refused. */
+  const [tagRefused, setTagRefused] = useState(false);
   const captionRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [captionCursor, setCaptionCursor] = useState(0);
@@ -305,6 +308,25 @@ export function PostComposer({
     } catch {}
   }
 
+  /*
+   * Every edit to the caption or the body comes through these two, so a 7th
+   * hashtag is refused however it arrives: typed, pasted, picked from the
+   * suggestions or tapped as a topic. Caption and body count together, as
+   * they are stored together (extractHashtags of both, above).
+   */
+  function editCaption(next: string): boolean {
+    const r = acceptCaptionEdit(caption + " " + body, next + " " + body);
+    setTagRefused(r.refused);
+    if (!r.refused) setCaption(next);
+    return !r.refused;
+  }
+  function editBody(next: string): boolean {
+    const r = acceptCaptionEdit(caption + " " + body, caption + " " + next);
+    setTagRefused(r.refused);
+    if (!r.refused) setBody(next);
+    return !r.refused;
+  }
+
   function applyPickerSelection(
     s: Parameters<typeof applySuggestion>[2]
   ): void {
@@ -314,7 +336,7 @@ export function PostComposer({
         captionCursor,
         s
       );
-      setCaption(newValue.slice(0, 280));
+      if (!editCaption(newValue.slice(0, 280))) return;
       setCaptionCursor(newCursor);
       setTimeout(
         () => captionRef.current?.setSelectionRange(newCursor, newCursor),
@@ -322,7 +344,7 @@ export function PostComposer({
       );
     } else if (activeField === "body") {
       const { newValue, newCursor } = applySuggestion(body, bodyCursor, s);
-      setBody(newValue.slice(0, 1000));
+      if (!editBody(newValue.slice(0, 1000))) return;
       setBodyCursor(newCursor);
       setTimeout(
         () => bodyRef.current?.setSelectionRange(newCursor, newCursor),
@@ -646,6 +668,11 @@ export function PostComposer({
 
   function handlePost() {
     if (submitted || !canPost) return;
+    // The boxes already refuse a 7th tag; this covers a draft from before.
+    if (!captionTagsOk(caption + " " + body)) {
+      setTagRefused(true);
+      return;
+    }
     // The time they picked has gone by. Posting now instead, under a chip
     // that still shows that time, is not what they asked for: say so.
     if (scheduleState(scheduleAt) === "passed") {
@@ -1058,7 +1085,7 @@ export function PostComposer({
                 ref={captionRef}
                 value={caption}
                 onChange={(e) => {
-                  setCaption(e.target.value.slice(0, 280));
+                  editCaption(e.target.value.slice(0, 280));
                   setCaptionCursor(e.target.selectionStart ?? 0);
                   setActiveField("caption");
                 }}
@@ -1082,20 +1109,24 @@ export function PostComposer({
               {/* No echo box under the field. It restated the text you were looking
             at while you typed it, and the Preview page now shows the styled
             version properly, in place. */}
-              <p className="mt-0.5 text-right text-xs text-faint">
-                {caption.length}/280
+              <p className="mt-0.5 flex justify-between gap-2 text-xs text-faint">
+                <span data-tag-counter>{tagCounter(caption + " " + body)}</span>
+                <span>{caption.length}/280</span>
               </p>
+              {(tagRefused || !captionTagsOk(caption + " " + body)) && (
+                <p role="status" className="mt-0.5 text-xs font-semibold text-danger" data-tag-limit>
+                  {TAG_LIMIT_MESSAGE}
+                </p>
+              )}
 
               {/* Appends rather than replaces, and respects the 280 cap so a full
             caption cannot be silently truncated by tapping a chip. */}
               <TopicSuggestions
                 caption={caption}
                 onPick={(tag) => {
-                  setCaption((prev) => {
-                    const next =
-                      prev.trimEnd() + (prev.trim() ? " " : "") + "#" + tag;
-                    return next.length > 280 ? prev : next;
-                  });
+                  const next =
+                    caption.trimEnd() + (caption.trim() ? " " : "") + "#" + tag;
+                  if (next.length <= 280) editCaption(next);
                 }}
               />
             </div>
@@ -1122,7 +1153,7 @@ export function PostComposer({
                   ref={bodyRef}
                   value={body}
                   onChange={(e) => {
-                    setBody(e.target.value.slice(0, 1000));
+                    editBody(e.target.value.slice(0, 1000));
                     setBodyCursor(e.target.selectionStart ?? 0);
                     setActiveField("body");
                   }}
