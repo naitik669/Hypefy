@@ -90,7 +90,16 @@ export function sectionOf(iso: string, now = new Date()): "today" | "week" | "ea
 }
 
 /** Types that ask something of you: they go in "Needs you" while unread. */
-const NEEDS_ANSWER = new Set(["comment_post", "comment_shot", "comment_reply", "mention_post"]);
+const NEEDS_ANSWER = new Set([
+  "comment_post",
+  "comment_shot",
+  "comment_reply",
+  "mention_post",
+  // Mentions in comments notify from 0233.
+  "mention_comment",
+  // A report waits on staff, against the /grievance timeframes.
+  "report_received",
+]);
 export function needsYou(type: string, isRead: boolean): boolean {
   if (type === "follow_request") return true;
   return !isRead && NEEDS_ANSWER.has(type);

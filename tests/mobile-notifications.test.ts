@@ -108,6 +108,7 @@ describe("a notification names a place, which each client routes itself", () => 
       { kind: "library" },
       { kind: "security" },
       { kind: "subscription" },
+      { kind: "moderation" },
       { kind: "activity" },
       { kind: "none" },
     ];
@@ -123,6 +124,18 @@ describe("a notification names a place, which each client routes itself", () => 
     expect(notifTarget(n({ type: "security_alert", target_type: null, target_id: null }))).toEqual({
       kind: "security",
     });
+  });
+
+  it("a report alert opens the reports queue, and names no reporter", () => {
+    // 0233 sends this to admins when a report or message report arrives.
+    const alert = n({ type: "report_received", target_type: null, target_id: null, actor_id: null });
+    expect(notifTarget(alert)).toEqual({ kind: "moderation" });
+    expect(webHref(notifTarget(alert))).toBe("/admin/reports");
+    expect(hasNoActor("report_received")).toBe(true);
+    expect(NEVER_GROUP.has("report_received")).toBe(true);
+    // The reports queue is web-first by decision: the phone says "on the web".
+    expect(mobileRoute({ kind: "moderation" })).toBeNull();
+    expect(elsewhere({ kind: "moderation" })).toBe(true);
   });
 
   it("all four person notifications go to the person", () => {

@@ -40,6 +40,11 @@ export function isCancelled(err: unknown): boolean {
   return err instanceof UploadCancelled;
 }
 
+/** The text public.rate_limit raises, already lower-cased. */
+function isRateLimited(t: string): boolean {
+  return t.includes("rate limit exceeded");
+}
+
 /** Pull a message out of whatever was thrown. */
 function textOf(err: unknown): string {
   if (!err) return "";
@@ -75,6 +80,16 @@ export function uploadFailureMessage(err: unknown, kind: UploadKind = "post"): s
     t.includes("entity too large")
   ) {
     return "That file is too large to upload. Try a smaller one.";
+  }
+
+  // The hourly ceiling on new rows (public.rate_limit: 20 Shots or 30 posts
+  // an hour). It raises with errcode check_violation, so PostgREST answers
+  // 400 / 23514 with this sentence. Said plainly, because the bare fallback
+  // sent a tester on 8 Dec 2026 through five Retries, each uploading the
+  // whole clip again into the same refusal.
+  if (isRateLimited(t)) {
+    const things = kind === "Shot" ? "Shots" : "posts";
+    return `You've shared too many ${things} in the last hour. Try again later.`;
   }
 
   // The connection, not the content. "Failed to fetch" is what a browser
@@ -132,6 +147,8 @@ export function worthRetrying(err: unknown): boolean {
     t.includes("maximum allowed size") ||
     t.includes("entity too large") ||
     t.includes("mime type") ||
-    t.includes("invalid_mime");
+    t.includes("invalid_mime") ||
+    // Retrying re-uploads the whole file, and the limit lasts the hour.
+    isRateLimited(t);
   return !hopeless;
 }

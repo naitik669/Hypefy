@@ -32,6 +32,8 @@ export type NotifTarget =
   | { kind: "library" }
   | { kind: "security" }
   | { kind: "subscription" }
+  /** The reports queue: a staff member is told a report has arrived (0233). */
+  | { kind: "moderation" }
   /** Activity itself — where a push lands when its subject has no screen. */
   | { kind: "activity" }
   /** Nowhere to go. Not a failure: some notifications are just news. */
@@ -53,6 +55,7 @@ export const NOTIF_TARGET_KINDS = [
   "library",
   "security",
   "subscription",
+  "moderation",
   "activity",
   "none",
 ] as const;
@@ -72,6 +75,9 @@ export function notifTarget(n: TargetableNotif): NotifTarget {
   if (n.type === "security_alert") return { kind: "security" };
   if (n.type === "playlist_invite") return { kind: "library" };
   if (n.type === "trial_reminder") return { kind: "subscription" };
+  // Staff only: sent to admins when a report arrives, so the queue is opened
+  // because something is in it rather than by luck (0233).
+  if (n.type === "report_received") return { kind: "moderation" };
 
   // A reaction to your Diary opens the Diary, where yours is — not the
   // profile it used to live on as a status bubble, which is switched off.
@@ -147,6 +153,8 @@ export function webHref(t: NotifTarget): string {
       return "/settings/security";
     case "subscription":
       return "/settings/subscription";
+    case "moderation":
+      return "/admin/reports";
     case "activity":
       return "/notifications";
     case "none":
@@ -199,6 +207,7 @@ export function parseWebHref(href: string): NotifTarget {
     return { kind: "conversation", id: parts[1] };
   }
   if (parts[0] === "notifications") return { kind: "activity" };
+  if (parts[0] === "admin" && parts[1] === "reports") return { kind: "moderation" };
   if (parts[0] === "calls") return { kind: "calls" };
   if (parts[0] === "library") return { kind: "library" };
   if (parts[0] === "settings" && parts[1] === "security") return { kind: "security" };
