@@ -431,7 +431,7 @@ export function ShotPreview({
    * being that player itself.
    */
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-bg pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
+    <div className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
       <div className="flex items-center gap-2 px-4 pb-2">
         <button
           type="button"
