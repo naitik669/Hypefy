@@ -27,6 +27,11 @@ import { rows, row } from "../query";
  *  - **The category rails** carved out of the same pool.
  *  - **The endless feed** that reads on past the pool from a cursor.
  *  - **Following a tag** from a chip (a write).
+ *  - **Quality signals** (hypes per person, watch to the end) from the
+ *    discover_quality RPC, which the web adds with `withQuality` since
+ *    8 Dec 2026. Not a platform reason: the Expo app is on hold ("make the
+ *    webapp good first", 26 Nov 2026), so its Discover still ranks on
+ *    engagement and recency alone. Owed when the app resumes.
  */
 
 /** The web's windows. Posts only, because Shots are not rendered yet. */
