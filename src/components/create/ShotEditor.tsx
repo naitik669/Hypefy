@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Scissors, ImageIcon, Music, Type, Volume2, VolumeX, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { ShotTrimmer } from "@/components/post/ShotTrimmer";
-import { ShotCoverPicker } from "@/components/post/ShotCoverPicker";
+import { ShotCoverScrubber } from "@/components/create/ShotCoverScrubber";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import {
@@ -21,6 +21,7 @@ import {
 import { claimPreview, type Track } from "@/lib/music";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
 import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
+import { clampCoverTime } from "@/lib/cover-time";
 import type { ShowLayer } from "@/lib/show-layers";
 import { ShotLayers } from "@/components/shots/ShotLayers";
 
@@ -182,6 +183,31 @@ export function ShotEditor({
   // trim is something you watch rather than something you compute.
   const window0 = playbackWindow(trimToStore(trim, duration));
 
+  /*
+   * Choosing a cover: the big player stops and holds the frame under the
+   * scrubber, so the cover is seen at full size. Leaving Cover plays again.
+   */
+  const choosingCover = useRef(false);
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (tool !== "cover") {
+      // Only on the way out of Cover: playback otherwise starts on its own.
+      if (choosingCover.current) {
+        choosingCover.current = false;
+        el.currentTime = window0.start;
+        void el.play().catch(() => {});
+      }
+      return;
+    }
+    choosingCover.current = true;
+    el.pause();
+    el.currentTime = clampCoverTime(coverTime ?? 0, duration);
+    // window0 is read only on the way out; following it would re-run this
+    // on every trim change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, coverTime, duration]);
+
   return (
     <div className="fixed inset-0 z-[200] flex flex-col bg-black">
       <div className="flex items-center justify-between px-4 pt-[max(0.75rem,var(--sat))]">
@@ -220,6 +246,9 @@ export function ShotEditor({
               setClipVolume(e.currentTarget, sound.clipVolume);
             }}
             onTimeUpdate={(e) => {
+              // Held on the cover frame while choosing it, which may lie
+              // outside the trimmed window: no looping back then.
+              if (tool === "cover") return;
               // Looping the chosen window rather than the file. The native
               // loop only knows about the whole clip.
               const v = e.currentTarget;
@@ -347,8 +376,8 @@ export function ShotEditor({
               maxSecs={maxSecs}
             />
           )}
-          {tool === "cover" && (
-            <ShotCoverPicker src={url} value={coverTime} onChange={setCoverTime} />
+          {tool === "cover" && duration > 0 && (
+            <ShotCoverScrubber key={url} src={url} duration={duration} value={coverTime} onChange={setCoverTime} />
           )}
         </div>
       )}
