@@ -314,7 +314,8 @@ describe("the inbox agrees with the thread", () => {
 
   it("the names are loaded with everything else, not in a round trip of their own", () => {
     expect(rows).toContain('.from("conversation_display_names")');
-    expect(rows).toContain("const [membersRes, msgsRes, myMemberRes, reactionsRes, nicknamesRes] = await Promise.all([");
+    // nicknamesRes is one of the batch; 0235 added my_read_marks after it.
+    expect(rows).toMatch(/const \[membersRes, msgsRes, myMemberRes, reactionsRes, nicknamesRes(, \w+)*\] = await Promise\.all\(\[/);
   });
 
   it("and applied to the members, so every line that writes a name follows", () => {
