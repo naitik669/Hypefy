@@ -56,6 +56,7 @@ export function mobileRoute(t: NotifTarget): MobileRoute | null {
     case "library":
     case "security":
     case "subscription": // Settings is not ported
+    case "moderation": // the reports queue is web-first by decision (1 Dec 2026)
     case "none": // some notifications are just news
       return null;
   }

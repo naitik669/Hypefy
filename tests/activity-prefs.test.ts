@@ -63,6 +63,10 @@ describe("activity preferences", () => {
     expect(needsYou("comment_reply", false)).toBe(true);
     expect(needsYou("comment_reply", true)).toBe(false);
     expect(needsYou("hype_post", false)).toBe(false);
+    // From 0233: a mention in a comment, and a report waiting on staff.
+    expect(needsYou("mention_comment", false)).toBe(true);
+    expect(needsYou("report_received", false)).toBe(true);
+    expect(needsYou("report_received", true)).toBe(false);
   });
 });
 
