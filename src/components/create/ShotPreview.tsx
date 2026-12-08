@@ -19,7 +19,7 @@ import {
 import { claimPreview, type Track } from "@/lib/music";
 import { playbackWindow, trimToStore, type Trim } from "@/lib/shot-trim";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound, windowSeek } from "@hypefy/core/shot-playback";
-import { setClipVolume } from "@/lib/clip-volume";
+import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
@@ -471,7 +471,13 @@ export function ShotPreview({
           {isVideo && (
             <button
               type="button"
-              onClick={() => setPreviewing(true)}
+              // Opening Preview is a tap, which lets a browser play sound, so
+              // it opens heard (8 Dec: it opened silent, with the speaker
+              // the only way to hear it). Refused anyway, it falls back below.
+              onClick={() => {
+                setPreviewMuted(false);
+                setPreviewing(true);
+              }}
               className="absolute right-1.5 top-1.5 flex h-7 items-center gap-1 rounded-pill bg-black/60 pl-2 pr-2.5 text-[11px] font-bold text-white backdrop-blur-sm active:scale-95"
             >
               <Play size={11} className="fill-current" />
@@ -673,6 +679,7 @@ export function ShotPreview({
             onLoadedMetadata={(e) => {
               setClipVolume(e.currentTarget, sound.clipVolume);
               if (playWindow.start > 0) e.currentTarget.currentTime = playWindow.start;
+              if (!sound.clipMuted) void playOrSilence(e.currentTarget, () => setPreviewMuted(true));
             }}
             onTimeUpdate={(e) => {
               const to = windowSeek(e.currentTarget.currentTime, playWindow);

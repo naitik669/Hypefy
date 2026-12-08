@@ -20,7 +20,7 @@ import {
 } from "@/lib/shot-trim";
 import { claimPreview, type Track } from "@/lib/music";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
-import { setClipVolume } from "@/lib/clip-volume";
+import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
 import type { ShowLayer } from "@/lib/show-layers";
 import { ShotLayers } from "@/components/shots/ShotLayers";
 
@@ -109,15 +109,24 @@ export function ShotEditor({
   const [coverTime, setCoverTime] = useState<number | null>(initial?.coverTime ?? null);
   const [tool, setTool] = useState<Tool>(openTool);
   /*
-   * Hearing the mix while setting it. The clip plays silent here because a
-   * browser refuses to autoplay sound; this switch is a tap, which lets it.
+   * Whether the clip is heard. On by default (8 Dec: "the playback of shots
+   * doesnt play sound"): it used to start silent, and the only way to hear
+   * it was a switch inside the Sound tool, so most people never heard their
+   * Shot at all. Getting here took taps (picking or recording the clip),
+   * which is what lets a browser play sound; where it still refuses, the
+   * effect below falls back to silent and the switch turns it on.
    * Same rule as the feed and the caption preview (shotSound), so what is
    * heard while the slider moves is what will be posted.
    */
-  const [listening, setListening] = useState(false);
+  const [listening, setListening] = useState(true);
   const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
   const sound = shotSound({ hasSong: !!track, muted: !listening, clipVolume: mixLevel });
   useEffect(() => setClipVolume(video.current, sound.clipVolume), [sound.clipVolume]);
+  useEffect(() => {
+    const el = video.current;
+    if (el) playOrSilence(el, () => setListening(false));
+    // Once per clip: a later choice to listen is the person's own tap.
+  }, [url]);
   const trackId = track?.id;
   useEffect(() => {
     if (!track || !sound.songAudible) return;
