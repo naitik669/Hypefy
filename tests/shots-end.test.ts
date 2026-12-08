@@ -124,11 +124,24 @@ describe("the order the reel plays in", () => {
     const all = shots("a", "b", "c", "d", "e", "f", "g", "h");
     const ids = idsOf(all);
     const today = orderReel(all, seen(ids, 100));
-    expect(today.caughtUpBefore).toBeNull();
     expect(idsOf(today.items).sort()).toEqual(ids);
     // The same all day; different tomorrow.
     expect(idsOf(orderReel(all, seen(ids, 100)).items)).toEqual(idsOf(today.items));
     expect(idsOf(orderReel(all, seen(ids, 101)).items)).not.toEqual(idsOf(today.items));
+  });
+
+  /*
+   * 8 Dec 2026, reported: "all caught up for shots should come even after
+   * watched before shots". With every Shot already watched there was no
+   * card at all: the reel opened straight onto rewatched Shots, with
+   * nothing to say there was nothing new. The card now opens the reel, so
+   * "caught up" always comes before the first rewatched Shot.
+   */
+  it("when everything has been watched, the card still comes first, before any rewatched Shot", () => {
+    const all = shots("a", "b", "c", "d");
+    const out = orderReel(all, seen(idsOf(all)));
+    expect(out.caughtUpBefore).not.toBeNull();
+    expect(out.caughtUpBefore).toBe(out.items[0].id);
   });
 
   it("Watch again is everything, reshuffled, with no marker, and differs each time", () => {
@@ -289,6 +302,21 @@ describe("the card at the end", () => {
   });
 
   /*
+   * The card that opens a reel of nothing but rewatched Shots (8 Dec 2026):
+   * no new Shot was watched, so "All 0 new Shots watched" and a band
+   * labelled "Last new Shot" would both be false.
+   */
+  it("when nothing was new, says so rather than counting zero new Shots", async () => {
+    await mount({ variant: "caught-up", thin: true, newCount: 0, watchedCount: 9 });
+    expect(host.textContent).toContain("You\u2019re all caught up");
+    expect(host.textContent).toContain("No new Shots since you last looked.");
+    expect(host.textContent).toContain("Below are 9 Shots from before.");
+    expect(host.textContent).not.toContain("0 new");
+    expect(host.textContent).not.toContain("Last new Shot");
+    expect(q("[data-end-continue]")).not.toBeNull();
+  });
+
+  /*
    * The two bands are what make it a chapter break rather than a wall: the
    * Shot just watched above, the next one below. Without a poster each is
    * still a band, so the card never collapses to a plain screen.
@@ -354,7 +382,12 @@ describe("what the chapter break says", () => {
     expect(got.belowPoster).toBe("C.jpg");
   });
 
-  it("has nothing to say when the reel is all new or all watched", () => {
+  it("opening the reel, it counts no new ones, every watched one, and has no Shot above", () => {
+    const got = chapterBreak([p("a", "A.jpg"), p("b", "B.jpg"), p("c")], "a");
+    expect(got).toEqual({ newCount: 0, watchedCount: 3, abovePoster: null, belowPoster: "A.jpg" });
+  });
+
+  it("has nothing to say when the reel is all new", () => {
     expect(chapterBreak([p("a"), p("b")], null)).toEqual({
       newCount: 0,
       watchedCount: 0,
