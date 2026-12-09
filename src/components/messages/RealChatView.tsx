@@ -114,7 +114,6 @@ import { HypeIcon } from "@/components/ui/HypeIcon";
 import {
   DOC_ACCEPT,
   DOC_MIMES,
-  MEDIA_W,
   MSG_PAGE,
   MSG_SELECT,
   QUICK,
@@ -139,6 +138,7 @@ import {
 } from "@/lib/chat-thread";
 import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
 import { MemoRow, useLiveFns } from "@/components/messages/MemoRow";
+import { measureFile, mediaBoxStyle, readMediaSize, sizeMeta, type MediaSize } from "@/lib/chat-media-size";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -1578,7 +1578,7 @@ export function RealChatView({
   }
 
   /** Send a GIF (selected from the picker) as a message. */
-  async function sendGif(gifUrl: string) {
+  async function sendGif(gifUrl: string, size?: MediaSize | null) {
     setDrawerOpen(false);
     if (sending) return;
     setSending(true);
@@ -1590,12 +1590,15 @@ export function RealChatView({
       id: tempId, body: gifUrl, sender_id: currentUserId, kind: "gif",
       post_id: null, reply_to_id: replyId, is_unsent: false,
       created_at: new Date().toISOString(), _status: "pending",
+      metadata: { ...sizeMeta(size) },
     };
     setMessages((p) => [...p, optimistic]);
 
     const { data, error } = await supabase.rpc("send_message", {
       p_conversation_id: conversationId, p_body: gifUrl, p_kind: "gif",
       p_post_id: undefined, p_reply_to_id: replyId ?? undefined,
+      // Its shape, so every bubble of it holds its space before it loads.
+      p_metadata: sizeMeta(size),
     });
     if (error || !data) {
       keepFailed(optimistic);
@@ -1787,7 +1790,12 @@ export function RealChatView({
       setMessages((p) => p.map((m) => (m.id === tempId ? { ...m, ...patch } : m)));
     mark({ _status: "pending" });
 
+    // A single photo or video is measured while it uploads, so its bubble
+    // — here and on the other phone — holds its shape before it loads.
+    const one = files.length === 1 ? files[0] : null;
+    const measuring = one?.file ? measureFile(one.file, one.type) : Promise.resolve(null);
     const uploads = await uploadAlbumFiles(files, supabase.storage.from("chat-media"), currentUserId);
+    const size = await measuring;
     if (!uploads) {
       mark({ _status: "failed" });
       showToast(files.length > 1 ? "Photos didn't upload. Tap Retry." : "Didn't upload. Tap Retry.");
@@ -1799,12 +1807,13 @@ export function RealChatView({
     // The real body goes on before the send, so the realtime echo can find
     // this message by it; the picture keeps drawing from the device.
     const body = single ? uploads[0].url : encodeAlbum({ caption, items: uploads });
-    mark({ body });
+    mark(single && size ? { body, metadata: { ...sizeMeta(size) } } : { body });
     albumFiles.current.delete(tempId);
 
     const { data, error } = await supabase.rpc("send_message", {
       p_conversation_id: conversationId, p_body: body, p_kind: kind,
       p_post_id: undefined, p_reply_to_id: replyId ?? undefined,
+      ...(single ? { p_metadata: sizeMeta(size) } : {}),
     });
     if (error || !data) {
       mark({ _status: "failed" });
@@ -2755,9 +2764,9 @@ export function RealChatView({
                           role={m.kind === "image" ? "button" : undefined}
                           aria-label={m.kind === "image" ? "Open photo" : undefined}
                           className={`relative overflow-hidden rounded-2xl ${m.kind === "image" ? "cursor-zoom-in" : ""}`}
-                          style={{ width: m.kind === "image" ? MEDIA_W : undefined, maxWidth: MEDIA_W }}
+                          style={mediaBoxStyle(m.kind, readMediaSize(m.metadata))}
                         >
-                          <ChatImg url={m._localUrl ?? m.body} alt={m.kind === "gif" ? "GIF" : ""} className="w-full rounded-2xl object-cover" />
+                          <ChatImg url={m._localUrl ?? m.body} alt={m.kind === "gif" ? "GIF" : ""} className={`w-full rounded-2xl object-cover ${readMediaSize(m.metadata) ? "h-full" : ""}`} />
                           {/* GIF badge */}
                           {m.kind === "gif" && (
                             <span className="absolute left-2 top-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-sm">
@@ -2806,9 +2815,9 @@ export function RealChatView({
                           onPointerLeave={live.onPressEnd}
                           onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative overflow-hidden rounded-2xl bg-black"
-                          style={{ width: MEDIA_W, maxWidth: "100%" }}
+                          style={mediaBoxStyle(m.kind, readMediaSize(m.metadata))}
                         >
-                          <ChatVideo url={m._localUrl ?? m.body} className="w-full rounded-2xl" controls playsInline preload="metadata" />
+                          <ChatVideo url={m._localUrl ?? m.body} className={`w-full rounded-2xl ${readMediaSize(m.metadata) ? "h-full" : ""}`} controls playsInline preload="metadata" />
                           <span className="absolute bottom-1.5 right-2 flex items-center gap-[3px] rounded-full bg-black/60 px-1.5 py-[3px] backdrop-blur-sm">
                             <span className="text-[9px] font-medium leading-none text-white/85">{timeLabel(m.created_at)}</span>
                             {mine && <MsgStatusTick status={getMsgStatus(m)} />}

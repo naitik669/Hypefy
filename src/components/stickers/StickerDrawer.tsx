@@ -65,7 +65,7 @@ export function StickerDrawer({
   /** Send this sticker. */
   onSticker: (s: Sticker) => void;
   /** Send this GIF. */
-  onGif: (url: string) => void;
+  onGif: (url: string, size: { w: number; h: number } | null) => void;
 }) {
   const supabase = createClient();
   const [tab, setTab] = useState<Tab>(startTab);
