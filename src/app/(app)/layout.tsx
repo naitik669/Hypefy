@@ -120,6 +120,9 @@ export default async function AppLayout({
   const column = pathname.startsWith("/admin")
     ? "max-w-[1400px]"
     : "app-column";
+  const pageWidth = pathname.startsWith("/admin")
+    ? undefined
+    : "lg:mx-auto lg:min-h-dvh lg:w-full lg:max-w-[520px] lg:border-x lg:border-border/60";
 
   const suspendedNow =
     !!profile.suspendedAt &&
@@ -237,7 +240,20 @@ export default async function AppLayout({
                     has to stay put while the page slides under the finger.
                     --nav-space becomes 0 at lg, where there is no bar. */}
                 <div className="flex-1 pb-[var(--nav-space)]">
-                  <SwipeNav>{children}</SwipeNav>
+                  {/*
+                    The reading width on a desktop: every page sits in Home's
+                    520px with a line each side (9 Dec audit: pages stretched
+                    to 680 made 3-across grids of 225x400 tiles and lines too
+                    long to read). The column itself stays 680 because the
+                    full-window surfaces (Shots, chats, calls) centre on it and
+                    the tokens keep desktop wider than tablet. Fixed surfaces
+                    are not in this box's flow, so they keep their own widths.
+                    The admin desk is a tool with tables and keeps its 1400.
+                    Web only: the Expo client has no desktop shape.
+                  */}
+                  <div data-desktop-page className={pageWidth}>
+                    <SwipeNav>{children}</SwipeNav>
+                  </div>
                 </div>
                 <BottomNav
                   avatarUrl={profile.avatarUrl}
