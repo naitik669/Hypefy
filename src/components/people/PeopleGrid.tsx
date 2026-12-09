@@ -59,7 +59,10 @@ function writeHidden(ids: string[]) {
 function usePageSize() {
   const [size, setSize] = useState(4);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
+    // Eight across a tablet's 600px column. A desktop reads at 520px (the
+    // shell's reading width), where four across made 110px tiles, so it
+    // goes back to the phone's 2x2 at a larger size.
+    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023.98px)");
     const set = () => setSize(mq.matches ? 8 : 4);
     set();
     mq.addEventListener("change", set);
@@ -137,7 +140,7 @@ export function PeopleGrid({ people }: { people: PeopleSuggestion[] }) {
             key={i}
             role="group"
             aria-label={`Page ${i + 1} of ${pages.length}`}
-            className="grid w-full shrink-0 snap-start auto-rows-[17rem] grid-cols-2 gap-3 px-4 md:grid-cols-4 md:gap-4 md:px-6"
+            className="grid w-full shrink-0 snap-start auto-rows-[17rem] grid-cols-2 gap-3 px-4 md:grid-cols-4 md:gap-4 md:px-6 lg:grid-cols-2 lg:gap-3 lg:px-4"
           >
             {pg.map((p) => (
               <PersonTile key={p.id} person={p} onHide={() => hide(p.id)} />
