@@ -85,7 +85,10 @@ describe("after a post is shared", () => {
 
     await act(async () => {
       root.render(
-        createElement(UploadProvider, { userId: "me" }, createElement(Starter), createElement(UploadStatus)),
+        createElement(UploadProvider, {
+          userId: "me",
+          children: [createElement(Starter, { key: "s" }), createElement(UploadStatus, { key: "u" })],
+        }),
       );
     });
     await act(async () => {

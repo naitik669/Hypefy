@@ -140,6 +140,7 @@ import { hideContent, muteUser, QUIET_COPY, unhideContent } from "@/lib/feed-qui
 import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { reelPreload } from "@/lib/reel-preload";
+import { rememberHere, resumeHere } from "@/lib/came-back";
 import { releaseMedia } from "@/lib/media-release-client";
 import { ShotLayers } from "@/components/shots/ShotLayers";
 
@@ -310,7 +311,12 @@ export function ReelsFeed({
    * back to after an Undo. See lib/shot-dismiss.
    */
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  const [refocus, setRefocus] = useState<string | null>(null);
+  /*
+   * Also where Back lands: leaving for a creator's profile and coming back
+   * reopens the Shot you left, not the top of a reel the page has just
+   * rebuilt (see lib/came-back). Null on any other arrival.
+   */
+  const [refocus, setRefocus] = useState<string | null>(() => resumeHere());
   const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
   const items = useMemo(() => spliceFeed(shown, NO_SHOTS, ads), [shown, ads]);
   /** Where "You're all caught up" goes, after Not interested; see cardBefore. */
@@ -535,6 +541,10 @@ export function ReelsFeed({
     const s = slides[activeIdx];
     return s?.kind === "post" ? s.post.id : null;
   })();
+  // And is where Back should bring you if you leave from it.
+  useEffect(() => {
+    if (activeShotId) rememberHere(activeShotId);
+  }, [activeShotId]);
   useEffect(() => {
     if (!remember || !activeShotId) return;
     const t = setTimeout(() => markShotSeen(activeShotId), SEEN_AFTER_MS);
