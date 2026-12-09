@@ -232,16 +232,17 @@ export function UploadProvider({
    */
   const abort = useRef<AbortController | null>(null);
   /**
-   * Which upload is running, counted up as each one starts. The bar is
-   * cleared 700ms after an upload finishes, and with a queue the next one
-   * can start inside that gap: clearing it then would hide a live bar.
+   * The row is written: the bar goes now, in the same render as the toast
+   * that says so.
+   *
+   * It used to sit at 100% for another 700ms on a timer. Measured in a
+   * browser on 9 Dec 2026, that put "Post shared" on top of a tray still
+   * reading "Sharing your post…" with a live Cancel, for something already
+   * public. The toast is the confirmation; the bar has nothing left to say.
    */
-  const job = useRef(0);
-  const hideBarSoon = () => {
-    const mine = job.current;
-    setTimeout(() => {
-      if (job.current === mine) setProgress(null);
-    }, 700);
+  const finishBar = () => {
+    stopTrickle();
+    setProgress(null);
   };
   /** Read by the restore effect, which must not interrupt a live upload. */
   const progressRef = useRef<number | null>(null);
@@ -318,7 +319,6 @@ export function UploadProvider({
     setProgress(START_PCT);
     cancelled.current = false;
     abort.current = new AbortController();
-    job.current += 1;
     // What the bar is weighted by. Taken once, before anything is sent:
       // four photos of 200KB, 200KB, 200KB and 9MB used to report three
     // quarters done with nine tenths of the bytes still to go.
@@ -548,11 +548,9 @@ export function UploadProvider({
       // the window the header of pending-upload describes: the row is
       // written and this has not run yet. Milliseconds, against minutes.
       void clearPending();
-      stopTrickle();
-      setProgress(100);
+      finishBar();
       toast(a.scheduledAt ? "Post scheduled" : "Post shared", "success");
       router.refresh();
-      hideBarSoon();
     } catch (err) {
       stopTrickle();
       setProgress(null);
@@ -600,7 +598,6 @@ export function UploadProvider({
     setProgress(START_PCT);
     cancelled.current = false;
     abort.current = new AbortController();
-    job.current += 1;
     // One file, so one boundary: the clip itself. Its poster is a fraction
     // of its size and is uploaded after, inside the same span.
     const sizes = [a.file.size];
@@ -723,11 +720,9 @@ export function UploadProvider({
         });
         if (schErr) throw schErr;
         void clearPending();
-        stopTrickle();
-        setProgress(100);
+        finishBar();
         toast("Shot scheduled", "success");
         router.refresh();
-        hideBarSoon();
         return;
       }
 
@@ -759,11 +754,9 @@ export function UploadProvider({
       }
 
       void clearPending();
-      stopTrickle();
-      setProgress(100);
+      finishBar();
       toast("Shot posted", "success");
       router.refresh();
-      hideBarSoon();
     } catch (err) {
       stopTrickle();
       setProgress(null);
