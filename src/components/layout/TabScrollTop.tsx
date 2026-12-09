@@ -2,6 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+// Listens for Back from the first page of the app, before any page that
+// resumes on Back has loaded (see lib/came-back).
+import "@/lib/came-back";
 
 /**
  * A tab you open starts at its top.

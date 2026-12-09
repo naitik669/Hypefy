@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PlusCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { FeedCard, type FeedPost } from "@/components/feed/FeedCard";
@@ -19,6 +19,16 @@ import { noteAdShown } from "@/lib/ads";
 import { useAdFill, useAdSlots } from "@/components/feed/useAdSlots";
 import { useHypeProof } from "@/components/hype/useHypeProof";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { hereNow, rememberAt, resumeHere } from "@/lib/came-back";
+import {
+  anchorOf,
+  firstVisible,
+  keepFeed,
+  readAnchor,
+  scrollFor,
+  takeFeed,
+  withOwn,
+} from "@/lib/feed-snapshot";
 
 const PAGE_SIZE = 20;
 
@@ -62,6 +72,17 @@ type IdsListState = {
   failed: boolean;
 };
 const EMPTY_IDS_STATE: IdsListState = { posts: [], done: false, init: false, failed: false };
+
+/** Everything Back needs to put the feed back as it was. */
+type FeedSnapshot = {
+  posts: FeedPost[];
+  shots: PlacedShot<ShotCard>[];
+  fyDone: boolean;
+  idsState: Record<IdsTab, IdsListState>;
+};
+
+/** Below the header: a card hidden under it is not the one being read. */
+const HEADER_EDGE = 64;
 
 /**
  * Home feed. The active tab (For You / Following / Hypers) comes
@@ -124,16 +145,36 @@ export function FeedList({
   const mutualHyperSet = new Set(mutualHyperIds);
   const requestedSet = new Set(requestedIds);
 
+  /*
+   * Reached by Back: start from the feed as it was left, not the server's
+   * first page, and put the card you were on back in place (see
+   * lib/feed-snapshot). Null on any other arrival.
+   */
+  const [resume] = useState(() => {
+    const anchor = readAnchor(resumeHere());
+    const snap = anchor ? takeFeed<FeedSnapshot>(currentUserId) : null;
+    return anchor && snap ? { anchor, snap } : null;
+  });
+
   // For You — seeded by the server.
-  const [posts, setPosts] = useState<FeedPost[]>(initialPosts);
-  const [shots, setShots] = useState<PlacedShot<ShotCard>[]>(initialShots);
-  const [fyDone, setFyDone] = useState(initialPosts.length < PAGE_SIZE);
+  const [posts, setPosts] = useState<FeedPost[]>(() => (resume ? withOwn(resume.snap.posts) : initialPosts));
+  const [shots, setShots] = useState<PlacedShot<ShotCard>[]>(() => (resume ? resume.snap.shots : initialShots));
+  const [fyDone, setFyDone] = useState(() => (resume ? resume.snap.fyDone : initialPosts.length < PAGE_SIZE));
 
   // Following / Hypers — each lazily loaded client-side.
-  const [idsState, setIdsState] = useState<Record<IdsTab, IdsListState>>({
-    following: EMPTY_IDS_STATE,
-    hypers: EMPTY_IDS_STATE,
-  });
+  const [idsState, setIdsState] = useState<Record<IdsTab, IdsListState>>(() =>
+    resume
+      ? {
+          following: { ...resume.snap.idsState.following, posts: withOwn(resume.snap.idsState.following.posts) },
+          hypers: { ...resume.snap.idsState.hypers, posts: withOwn(resume.snap.idsState.hypers.posts) },
+        }
+      : { following: EMPTY_IDS_STATE, hypers: EMPTY_IDS_STATE },
+  );
+
+  // Kept current, so whatever is loaded when you leave is what Back finds.
+  useEffect(() => {
+    keepFeed<FeedSnapshot>(currentUserId, { posts, shots, fyDone, idsState });
+  }, [currentUserId, posts, shots, fyDone, idsState]);
   const idsByTab: Record<IdsTab, string[]> = {
     following: followingIds,
     hypers: hyperIds,
@@ -156,7 +197,13 @@ export function FeedList({
   // and can't spuriously trigger this. Without this effect, `posts` was seeded
   // once via useState(initialPosts) and never updated again: a refresh re-ran the
   // server query but the visible list stayed frozen on the first load.
+  // The page this mounted with. On a Back it is the server's fresh first
+  // page, and the feed being resumed already covers it: replacing the
+  // resumed feed with it is exactly the jump to the top this avoids. A
+  // later refresh (pull to refresh) is a different array and still lands.
+  const mountedWith = useRef(initialPosts);
   useEffect(() => {
+    if (resume && initialPosts === mountedWith.current) return;
     setPosts(initialPosts);
     // Shots need the identical treatment for the identical reason. Without
     // this line they would be seeded once and then freeze, while the posts
@@ -330,6 +377,78 @@ export function FeedList({
     }
   }, [tab]);
 
+  /*
+   * Where you are, written down as you scroll: the first card below the
+   * header and how far down the window its top sits. The address is taken
+   * at mount, because by the time this page is leaving the address is
+   * already the next page's.
+   */
+  const [href] = useState(() => hereNow());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const note = () => {
+      // Leaving: the router scrolls the window to the top for the next page
+      // before this one is gone, and that is not where you were.
+      if (hereNow() !== href) return;
+      const cards = [...document.querySelectorAll<HTMLElement>("[data-feed-anchor]")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { key: el.dataset.feedAnchor ?? "", top: r.top, bottom: r.bottom };
+      });
+      const at = firstVisible(cards, HEADER_EDGE);
+      // At the very top, forget: Back to the top of the feed is the top.
+      rememberAt(href, at && window.scrollY > 0 ? anchorOf(at.key, at.top) : null);
+    };
+    const onScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(note, 120);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, [href]);
+
+  /*
+   * And on the way back, put that card where it was. Applied again for a
+   * short while, because the browser's own scroll restoration and the
+   * page's entrance can each move the window after the first paint; stops
+   * the moment the person touches or scrolls the page themselves.
+   */
+  useLayoutEffect(() => {
+    if (!resume) return;
+    const { key, top } = resume.anchor;
+    let stopped = false;
+    const place = () => {
+      if (stopped) return;
+      const el = document.querySelector<HTMLElement>(`[data-feed-anchor="${CSS.escape(key)}"]`);
+      if (!el) return;
+      const y = scrollFor(el.getBoundingClientRect().top, window.scrollY, top);
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    };
+    const stop = () => {
+      stopped = true;
+    };
+    place();
+    const frames = [requestAnimationFrame(place)];
+    const timers = [60, 200, 450].map((ms) => setTimeout(place, ms));
+    const ended = setTimeout(stop, 700);
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    return () => {
+      stop();
+      frames.forEach(cancelAnimationFrame);
+      timers.forEach(clearTimeout);
+      clearTimeout(ended);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("keydown", stop);
+    };
+    // Once, for the mount that resumed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const activePosts = tab === "foryou" ? posts : idsState[tab].posts;
   const activeDone = tab === "foryou" ? fyDone : idsState[tab].done;
 
@@ -416,6 +535,7 @@ export function FeedList({
           ) : item.kind === "shot" ? (
             <Reveal
               key={`shot-${item.shot.id}`}
+              anchor={`shot-${item.shot.id}`}
               delay={Math.min(i, 4) * 55}
               // Taller than a post card, so it needs its own placeholder size —
               // reusing 480px makes the scroll anchor jump as it resolves.
@@ -431,6 +551,7 @@ export function FeedList({
           ) : (
             <Reveal
               key={`${tab}-${item.post.id}`}
+              anchor={`post-${item.post.id}`}
               delay={Math.min(i, 4) * 55}
               // content-visibility virtualizes: off-screen cards skip layout+paint
               className="[content-visibility:auto] [contain-intrinsic-size:auto_480px]"
