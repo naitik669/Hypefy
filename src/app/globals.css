@@ -242,6 +242,34 @@
 }
 
 /*
+  Messages in two panes on the desktop (9 Dec audit): the chat list on the
+  left (DesktopInboxPane, from the messages layout) and the open chat filling
+  the rest, instead of the chat covering the list. Only with a mouse and
+  room: a phone or a tablet keeps one pane, the chat sliding over the list,
+  so the pane is display:none everywhere else and the inbox page's own list
+  is the one shown. Web only; the Expo app has no desktop shape.
+*/
+[data-inbox-pane],
+[data-inbox-empty] {
+  display: none;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  [data-inbox-pane]:not([hidden]),
+  [data-inbox-empty] {
+    display: flex;
+  }
+  :root:has([data-inbox-pane]:not([hidden])) [data-inbox-page] {
+    display: none;
+  }
+  :root:has([data-inbox-pane]:not([hidden])) [data-chat-view] {
+    left: calc(var(--sidenav-w) + 360px);
+    right: 0;
+    max-width: none;
+    margin: 0;
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 
