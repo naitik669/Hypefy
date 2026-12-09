@@ -57,6 +57,8 @@ import { PollBlock, parsePoll } from "@/components/feed/PollBlock";
 import { useSaveMenus } from "@/components/saved/SaveMenus";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { LinkRow } from "@/components/feed/LinkRow";
+import { firstPreviewable } from "@/lib/link-preview";
 
 /**
  * How far outside the viewport a card starts loading its rehype deck.
@@ -729,6 +731,7 @@ function FeedCardInner({
   const [zoomOpen, setZoomOpen] = useState(false);
   const [liveCaption, setLiveCaption] = useState(post.caption);
   const [liveBody, setLiveBody] = useState(post.body);
+  const captionLink = firstPreviewable(liveCaption) ?? firstPreviewable(liveBody);
   const [isHyper, setIsHyper] = useState(initialIsHyper ?? false);
   const [isMutualHyper, setIsMutualHyper] = useState(
     initialIsMutualHyper ?? false
@@ -1485,6 +1488,9 @@ function FeedCardInner({
           )}
         </ExpandableText>
       )}
+
+      {/* A link in the words: the slim row (design P1), first link only. */}
+      {captionLink && <LinkRow url={captionLink} />}
 
       {/* The song, under the words.
 

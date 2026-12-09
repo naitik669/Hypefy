@@ -1,6 +1,8 @@
 "use client";
 
 import { shotSound } from "@hypefy/core/shot-playback";
+import { LinkChip } from "@/components/feed/LinkRow";
+import { firstPreviewable } from "@/lib/link-preview";
 import { setClipVolume } from "@/lib/clip-volume";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -1644,6 +1646,7 @@ function ReelCard({
    *  Tied to the Shot it belongs to, so moving to the next one drops it. */
   const [rewritten, setRewritten] = useState<{ id: string; caption: string | null } | null>(null);
   const caption = rewritten?.id === reel.id ? rewritten.caption : (reel.caption ?? null);
+  const captionLink = firstPreviewable(caption);
 
   // Whether this Shot is taking comments. Asked for only by its author, when
   // they open their own menu.
@@ -2213,6 +2216,9 @@ function ReelCard({
             {reel.caption}
           </ExpandableText>
         )}
+        {/* A link in the caption: a chip naming the site (board 3, "On a
+            Shot"). No card over the clip. */}
+        {captionLink && !commentsOpen && <LinkChip url={captionLink} />}
         {/* No hype line under the caption. It named the same people the
             deck above it is already showing — "AMAN, MEHUL & 1 other hyped
             this" directly beneath their own two faces — so the bottom of
