@@ -641,7 +641,7 @@ export default async function HomePage() {
           each side (his picks, 3 Dec: size 6B "compact", "add line ... at
           boundary of feed"). Below lg it is the column itself, so the phone
           layout does not move. */}
-      <div data-home-feed className="lg:mx-auto lg:w-full lg:max-w-[520px] lg:border-x lg:border-border/60">
+      <div data-home-feed>
       <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block xl:hidden">
         <FeedTabs />
       </HideOnScroll>

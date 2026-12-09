@@ -79,7 +79,10 @@ describe("the uploader writes the settings into both rows", () => {
 
 describe("the details page", () => {
   const src = code("src/components/create/ShotPreview.tsx");
-  const shot = src.slice(src.indexOf("data-shot-details"));
+  // From the page's named parts: since the desktop studio (U1, 9 Dec) the
+  // cover, caption, settings and sheets are built once above both layouts,
+  // so the page's text starts there rather than at its root element.
+  const shot = src.slice(src.indexOf("const cover = ("));
 
   it("sends the settings only once the columns exist", () => {
     const call = src.slice(src.indexOf("uploadShot({"));

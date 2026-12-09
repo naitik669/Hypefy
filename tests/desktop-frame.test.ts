@@ -17,7 +17,9 @@ const SURFACES: [string, number][] = [
   ["src/components/create/CreateScreen.tsx", 1],
   ["src/components/create/CreateExtras.tsx", 2],
   ["src/components/create/ShotEditor.tsx", 1],
-  ["src/components/create/ShotPreview.tsx", 4],
+  // 5 = the four framed surfaces plus the details studio, which replaces
+  // the frame on a desktop (checked below).
+  ["src/components/create/ShotPreview.tsx", 5],
   ["src/components/shows/ShowEditor.tsx", 1],
   ["src/components/shows/TextShowComposer.tsx", 1],
   ["src/components/shows/ShowViewer.tsx", 1],
@@ -32,7 +34,17 @@ describe("full-screen screens on the desktop", () => {
     // Each `fixed inset-0` surface in the file is an element carrying the marker.
     const opening = [...src.matchAll(/<div\b[^>]*\bfixed inset-0\b[^>]*>/g)].map((m) => m[0]);
     expect(opening).toHaveLength(n);
-    for (const tag of opening) expect(tag, tag).toMatch(/\bdata-desktop-frame\b/);
+    // A studio (U1) is the desktop's own layout of a surface, so it is the
+    // one thing allowed to fill the window unframed.
+    for (const tag of opening) expect(tag, tag).toMatch(/\bdata-desktop-frame\b|\bdata-shot-studio\b/);
+  });
+
+  it("draws the Shot details studio only on a desktop, in place of the framed page", () => {
+    const src = read("src/components/create/ShotPreview.tsx");
+    const at = src.indexOf("data-shot-studio");
+    const branch = src.slice(src.lastIndexOf("if (wide) {", at), at);
+    expect(branch).toMatch(/^if \(wide\) \{\s*return \(\s*<div className="fixed inset-0[^"]*" data-shot-details $/);
+    expect(src).toContain("const wide = useWideShots();");
   });
 
   it("frames them only where there is a mouse and desktop room, dimming the rest with the element's own border", () => {
