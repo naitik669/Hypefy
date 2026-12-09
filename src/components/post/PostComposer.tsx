@@ -18,7 +18,7 @@ import {
   scheduleState,
 } from "@/lib/post-compose";
 import { PostLeaveSheet } from "@/components/create/CreateExtras";
-import { Image as ImageIcon, X, Crop, Plus, Music, FileText, BarChart2, Clock, CalendarClock, ChevronLeft, ChevronRight, MessageCircle, MessageCircleOff } from "lucide-react";
+import { Image as ImageIcon, Upload, X, Crop, Plus, Music, FileText, BarChart2, Clock, CalendarClock, ChevronLeft, ChevronRight, MessageCircle, MessageCircleOff } from "lucide-react";
 import { SendIcon } from "@/components/ui/ShareIcon";
 import Link from "next/link";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
@@ -37,6 +37,7 @@ import { PostPreview, type PreviewAuthor } from "@/components/post/PostPreview";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { haptics } from "@/lib/haptics";
+import { useWideShots } from "@/lib/wide-shots";
 import { moveSlot } from "@/lib/post-order";
 import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import type { Track } from "@/lib/music";
@@ -198,6 +199,17 @@ export function PostComposer({
   const [imgs, setImgs] = useState<Img[]>([]);
   /** 0: the pictures. 1: the words and extras. */
   const [step, setStep] = useState(0);
+  /**
+   * Desktop "Studio" (U1): on a wide window with a mouse, both pages are on
+   * screen at once, the pictures large on the left and the words and extras
+   * on the right, with Post in the header. A platform-forced difference under
+   * the parity rule: a phone has no room for two panes, so the phone keeps
+   * the two-page flow, and so does the Expo app. Off on any touch screen,
+   * whatever its width, because useWideShots asks for a fine pointer.
+   */
+  const wide = useWideShots();
+  /** A file is being dragged over the studio (desktop only). */
+  const [dropping, setDropping] = useState(false);
   /** Which picture the big frame is showing. */
   const [shown, setShown] = useState(0);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -426,6 +438,18 @@ export function PostComposer({
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (fileRef.current) fileRef.current.value = "";
+    await addFiles(files);
+  }
+
+  /** Dropped files take the same road as picked ones: same type, size,
+   *  length and count checks, same cropper queue. */
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDropping(false);
+    void addFiles(Array.from(e.dataTransfer.files ?? []));
+  }
+
+  async function addFiles(files: File[]) {
     if (!files.length) return;
     setFileError(null);
 
@@ -710,13 +734,42 @@ export function PostComposer({
 
   return (
     <>
+      {/* Desktop studio: covers the page beside the rail (the rail stays, at
+        z-60, above it), so the two panes get the whole window rather than the
+        feed column. On a phone this wrapper is display:contents and the page
+        is exactly the two-step flow it always was. */}
+      <div
+        data-post-studio={wide ? "" : undefined}
+        className={
+          wide
+            ? "fixed inset-y-0 left-[var(--sidenav-w)] right-0 z-50 flex flex-col overflow-hidden bg-background"
+            : "contents"
+        }
+        onDragEnter={wide ? (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } } : undefined}
+        onDragOver={wide ? (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); } : undefined}
+        onDragLeave={wide ? (e) => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); } : undefined}
+        onDrop={wide ? onDrop : undefined}
+      >
       {/* One back arrow for the whole flow: on Preview it returns to the
         composer, on the composer it leaves the screen. */}
       <PageHeader
-        title={STEPS[step].label}
+        title={wide ? "New post" : STEPS[step].label}
         showBack
         onBack={back}
+        right={wide ? <div className="pr-2">{postButton("px-6")}</div> : undefined}
       />
+      {wide && dropping && (
+        <div
+          data-drop-overlay
+          className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-accent bg-black/70 text-center"
+        >
+          <Upload size={34} className="text-accent" />
+          <p className="text-base font-bold">Drop to add</p>
+          <p className="text-xs text-muted">
+            Up to {MAX_IMAGES} photos, or a clip up to {MAX_POST_VIDEO_SECS}s
+          </p>
+        </div>
+      )}
       {leaving && (
         <PostLeaveSheet
           photos={imgs.length}
@@ -724,7 +777,19 @@ export function PostComposer({
           onStay={() => setLeaving(false)}
         />
       )}
-      <div className="flex flex-col gap-4 px-4 pb-8 pt-2">
+      <div
+        className={
+          wide
+            ? "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-8 px-8"
+            : "flex flex-col gap-4 px-4 pb-8 pt-2"
+        }
+      >
+        {/* Left pane: the pictures. */}
+        <div
+          data-studio-media={wide ? "" : undefined}
+          className={wide ? "no-scrollbar flex min-w-0 flex-col gap-4 overflow-y-auto py-6" : "contents"}
+        >
+        {!wide && (<>
         {/* ── Roadmap ─────────────────────────────────────────────
           Bars only. Naming the steps put a label on each pane that repeated
           what the pane already showed, and the labels had to be vague enough
@@ -755,6 +820,7 @@ export function PostComposer({
             />
           ))}
         </nav>
+        </>)}
 
         {/* Draft restored notice */}
         {draftRestored && (
@@ -777,23 +843,27 @@ export function PostComposer({
           The pictures are the screen: as big as the frame allows, swiped
           through one at a time, with shape and order underneath. Words come
           on the next page, the same order a Shot already uses. */}
-        {step === 0 && (
+        {(step === 0 || wide) && (
           <>
             {imgs.length === 0 ? (
               <>
                 <div
-                  className={`cursor-pointer ${frameClass} w-full flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-center transition-colors hover:border-accent/50`}
-                  style={frameStyle}
+                  className={`cursor-pointer ${frameClass} mx-auto w-full flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-center transition-colors hover:border-accent/50`}
+                  style={wide ? { ...frameStyle, maxWidth: `calc(72dvh * ${postAspect})` } : frameStyle}
                   onClick={openPicker}
                 >
                   <ImageIcon size={32} className="text-faint" />
-                  <p className="text-sm text-muted">Tap to add photos</p>
+                  <p className="text-sm text-muted">
+                    {wide ? "Drop photos here, or click to choose" : "Tap to add photos"}
+                  </p>
                   <p className="text-xs text-faint">
                     Up to {MAX_IMAGES} · photos or a clip up to {MAX_POST_VIDEO_SECS}s · max {MAX_SIZE_MB}MB
                     each
                   </p>
                 </div>
-                <p className="text-center text-xs text-faint">Only words? Tap Next.</p>
+                <p className="text-center text-xs text-faint">
+                  {wide ? "Only words? Write them on the right." : "Only words? Tap Next."}
+                </p>
               </>
             ) : (
               <>
@@ -805,7 +875,7 @@ export function PostComposer({
                   onScroll={onHeroScroll}
                   data-hero
                   className="no-scrollbar mx-auto flex w-full snap-x snap-mandatory overflow-x-auto rounded-2xl"
-                  style={{ maxWidth: `calc(56dvh * ${postAspect})` }}
+                  style={{ maxWidth: `calc(${wide ? 72 : 56}dvh * ${postAspect})` }}
                 >
                   {imgs.map((img, i) => (
                     <div
@@ -1008,12 +1078,19 @@ export function PostComposer({
             onDone={onCropDone}
           />
         )}
+        </div>
+
+        {/* Right pane: the words and extras, scrolling on their own. */}
+        <div
+          data-studio-details={wide ? "" : undefined}
+          className={wide ? "no-scrollbar flex min-w-0 flex-col gap-4 overflow-y-auto border-l border-border/60 py-6 pl-8" : "contents"}
+        >
 
         {/* ═══ Page 2 · Details ═══════════════════════════════════
           What the post says and what it carries. The card on top is what
           the feed will show, kept up to date as you type, so there is no
           separate Preview page; tap it for the full-size version. */}
-        {step === 1 && (
+        {(step === 1 || wide) && (
           <>
             <button
               type="button"
@@ -1227,7 +1304,7 @@ export function PostComposer({
           and three of them wrapped into an untidy row; as full-width rows
           they read as a menu of what a post can carry, and each one has
           somewhere to show what you picked. */}
-        {step === 1 && (
+        {(step === 1 || wide) && (
           <>
             <div className="overflow-hidden rounded-2xl border border-border bg-surface">
               {track ? (
@@ -1417,7 +1494,7 @@ export function PostComposer({
           One button per page. Going back is the header arrow's job, so
           nothing down here competes with it. Next is never locked: a post
           can be words alone, and this is how you get to them. */}
-        {step === 0 ? (
+        {wide ? null : step === 0 ? (
           <button
             type="button"
             onClick={() => setStep(1)}
@@ -1439,6 +1516,8 @@ export function PostComposer({
             {postButton("flex-1")}
           </div>
         )}
+        </div>
+      </div>
       </div>
 
       {/*

@@ -101,7 +101,13 @@ describe("the shared header covers most of the app", () => {
     // The composer was the case I expected to need pinning. Its header holds
     // a title and a back arrow and nothing else.
     expect(pageHeader).not.toContain("pinned");
-    expect(read("src/components/post/PostComposer.tsx")).not.toContain("right=");
+    // Since the desktop studio (U1) its header carries Post, but only there:
+    // the studio's panes scroll inside a fixed box, the window never scrolls,
+    // so the header never hides and Post can't slide away. On a phone the
+    // header is still a title and a back arrow.
+    const composer = read("src/components/post/PostComposer.tsx");
+    expect(composer.match(/right=/g)).toHaveLength(1);
+    expect(composer).toContain("right={wide ? ");
   });
 
   it("and it reaches the screens that were asked for by name", () => {

@@ -32,6 +32,7 @@ import { publishFailureMessage, publishShow } from "@/lib/show-publish";
 import { ShowAudienceBar } from "@/components/shows/ShowAudienceBar";
 import { SHOW_LIFETIMES, type ShowAudience, type ShowLifetime } from "@/lib/show-audience";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { useWideShots } from "@/lib/wide-shots";
 
 /**
  * Preview and publish step for the camera-first creator.
@@ -291,6 +292,9 @@ export function ShotPreview({
     onDone();
   }
 
+  /** Desktop studio (U1): see the wide branch of the details page below. */
+  const wide = useWideShots();
+
   const captionField = (
     <div className={mode === "shot" ? "relative flex-1" : "relative"}>
       {/* On a Show the field sits at the bottom of the picture, so the
@@ -448,26 +452,10 @@ export function ShotPreview({
    * song, clip under the song) — the guarantee this screen used to give by
    * being that player itself.
    */
-  return (
-    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
-      <div className="flex items-center gap-2 px-4 pb-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to edit"
-          className="-ml-2 flex h-11 w-11 items-center justify-center text-white active:scale-95"
-        >
-          <ChevronLeft size={24} strokeWidth={2.4} />
-        </button>
-        <h1 className="text-lg font-extrabold text-white">Details</h1>
-      </div>
-      <div aria-hidden className="flex gap-1.5 px-4 pb-4">
-        <span className="h-[3px] flex-1 rounded-full bg-accent/40" />
-        <span className="h-[3px] flex-1 rounded-full bg-accent" />
-      </div>
-
-      <div className="flex gap-3 px-4">
-        <div className="relative aspect-[9/16] w-[120px] shrink-0 overflow-hidden rounded-2xl bg-neutral-900" data-cover>
+  /* The details page's parts, named so the phone page and the desktop
+     studio draw the same pieces, one arrangement each. */
+  const cover = (
+        <div className={`relative aspect-[9/16] ${wide ? "h-full max-h-[820px] ring-1 ring-white/10" : "w-[120px]"} shrink-0 overflow-hidden rounded-2xl bg-neutral-900`} data-cover>
           {isVideo ? (
             <video
               src={url}
@@ -513,6 +501,8 @@ export function ShotPreview({
             </button>
           )}
         </div>
+  );
+  const captionColumn = (
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-xs font-bold text-white/70">Caption</span>
           {captionField}
@@ -526,8 +516,9 @@ export function ShotPreview({
             </span>
           )}
         </div>
-      </div>
-
+  );
+  const settingsBlock = (
+    <>
       <div className="px-4 pt-3">
         <TopicSuggestions
           caption={caption}
@@ -614,28 +605,10 @@ export function ShotPreview({
       {scheduleError && (
         <p className="mx-4 mt-2 rounded-lg bg-danger/15 px-3 py-2 text-xs text-danger">{scheduleError}</p>
       )}
-
-      <div className="mt-auto flex gap-2.5 px-4 pt-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to edit"
-          className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white active:scale-95"
-        >
-          <ChevronLeft size={20} />
-        </button>
-        {/* Grey with no arrow, asked for 4 Dec. */}
-        <button
-          type="button"
-          onClick={() => publish()}
-          disabled={busy || tooBig || badType}
-          className="h-[52px] flex-1 rounded-2xl bg-white/[0.14] text-base font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50"
-          data-post-shot
-        >
-          {busy ? (scheduleAt ? "Scheduling…" : "Posting…") : scheduleAt ? "Schedule" : "Post Shot"}
-        </button>
-      </div>
-
+    </>
+  );
+  const overlays = (
+    <>
       <SchedulePicker
         open={schedulePicker}
         value={scheduleAt}
@@ -745,6 +718,102 @@ export function ShotPreview({
           </div>
         </div>
       )}
+    </>
+  );
+  const postLabel = busy ? (scheduleAt ? "Scheduling…" : "Posting…") : scheduleAt ? "Schedule" : "Post Shot";
+
+  /*
+   * Desktop studio (U1, picked 9 Dec): the cover big on the left, the caption
+   * and settings on the right, Post Shot in the header. A platform-forced
+   * difference under the parity rule: a phone has no room for two panes, so
+   * phones (and the Expo app) keep layout A below. Only with a mouse on a
+   * window 1024px or wider (useWideShots). Covers the rail, as the editor
+   * before it does, so the flow can't be left half-way by a stray click.
+   */
+  if (wide) {
+    return (
+      <div className="fixed inset-0 z-[200] flex flex-col bg-background" data-shot-details data-shot-studio>
+        <div className="flex h-16 shrink-0 items-center gap-2 border-b border-border/60 px-4">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to edit"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/5"
+          >
+            <ChevronLeft size={24} strokeWidth={2.4} />
+          </button>
+          <h1 className="flex-1 text-lg font-extrabold text-white">Details</h1>
+          <button
+            type="button"
+            onClick={() => publish()}
+            disabled={busy || tooBig || badType}
+            className="h-11 rounded-2xl bg-white/[0.14] px-7 text-sm font-extrabold text-white transition hover:bg-white/[0.2] disabled:opacity-50"
+            data-post-shot
+          >
+            {postLabel}
+          </button>
+        </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_420px]">
+          <div className="flex min-h-0 items-center justify-center p-8" data-studio-media>
+            {cover}
+          </div>
+          <div className="no-scrollbar flex min-h-0 flex-col overflow-y-auto border-l border-border/60 py-6" data-studio-details>
+            <div className="flex min-h-[180px] px-4">{captionColumn}</div>
+            {settingsBlock}
+          </div>
+        </div>
+        {overlays}
+      </div>
+    );
+  }
+
+  return (
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
+      <div className="flex items-center gap-2 px-4 pb-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to edit"
+          className="-ml-2 flex h-11 w-11 items-center justify-center text-white active:scale-95"
+        >
+          <ChevronLeft size={24} strokeWidth={2.4} />
+        </button>
+        <h1 className="text-lg font-extrabold text-white">Details</h1>
+      </div>
+      <div aria-hidden className="flex gap-1.5 px-4 pb-4">
+        <span className="h-[3px] flex-1 rounded-full bg-accent/40" />
+        <span className="h-[3px] flex-1 rounded-full bg-accent" />
+      </div>
+
+      <div className="flex gap-3 px-4">
+{cover}
+{captionColumn}
+      </div>
+
+{settingsBlock}
+
+      <div className="mt-auto flex gap-2.5 px-4 pt-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to edit"
+          className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white active:scale-95"
+        >
+          <ChevronLeft size={20} />
+        </button>
+        {/* Grey with no arrow, asked for 4 Dec. */}
+        <button
+          type="button"
+          onClick={() => publish()}
+          disabled={busy || tooBig || badType}
+          className="h-[52px] flex-1 rounded-2xl bg-white/[0.14] text-base font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50"
+          data-post-shot
+        >
+          {postLabel}
+        </button>
+      </div>
+
+{overlays}
     </div>
   );
 }
