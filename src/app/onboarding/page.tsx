@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/auth-user";
 import { getProfile } from "@/lib/profile";
 import { IntroCarousel } from "@/components/onboarding/IntroCarousel";
+import { DesktopLanding } from "@/components/onboarding/DesktopLanding";
 
 /**
  * Intro slides. Route guard:
@@ -19,5 +20,16 @@ export default async function OnboardingPage() {
     redirect(profile?.profileCompleted ? "/home" : "/setup-profile");
   }
 
-  return <IntroCarousel />;
+  // The phone's carousel below lg, the desktop front door (L1) from lg.
+  // Chosen in CSS, not by measuring, so the server renders the right one.
+  return (
+    <>
+      <div data-intro-phone className="lg:hidden">
+        <IntroCarousel />
+      </div>
+      <div data-intro-desktop className="hidden lg:block">
+        <DesktopLanding />
+      </div>
+    </>
+  );
 }
