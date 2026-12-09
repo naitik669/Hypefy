@@ -55,7 +55,9 @@ export default async function MessagesPage() {
     // Holds still under a chat as it slides in over the inbox (globals.css),
     // instead of vanishing the moment the chat's route takes over.
     <ViewTransition exit="dm-under" default="none">
-      <div>
+      {/* data-inbox-page: hidden on a desktop, where the messages layout's
+          pane draws this list on the left (DesktopInboxPane, globals.css). */}
+      <div data-inbox-page>
       <MessagesHeader
         currentUserId={user.id}
         name={mine.name}
