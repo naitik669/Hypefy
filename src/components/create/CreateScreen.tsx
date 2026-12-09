@@ -570,7 +570,7 @@ export function CreateScreen({
   }
 
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black">
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black">
       {/*
         Viewfinder, framed at the shape it will actually be recorded in.
 

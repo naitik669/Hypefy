@@ -736,9 +736,40 @@ function NotifRow({
 
   return (
     <div
-      className="animate-row-in relative overflow-hidden"
+      className="group/row animate-row-in relative overflow-hidden"
       style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
     >
+      {/* Mute and clear for a mouse, which cannot swipe the row (desktop
+          audit, 9 Dec). They appear on hover or keyboard focus, over the
+          row's right end, and do exactly what the swiped-open buttons do.
+          Only where the pointer is fine: on a touch screen the swipe is the
+          way, and a hover state would stick after a tap. */}
+      <div
+        data-row-hover-actions
+        className="absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 pointer-fine:flex"
+        hidden={dragX !== 0 || leaving}
+      >
+        {onMute && (
+          <button
+            type="button"
+            aria-label="Mute notifications from this person"
+            title="Mute"
+            onClick={() => { setLeaving(true); setDragX(-400); setTimeout(onMute, 200); }}
+            className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-elevated text-muted hover:text-foreground"
+          >
+            <BellOff size={15} />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="Clear notification"
+          title="Clear"
+          onClick={() => { setLeaving(true); setDragX(-400); setTimeout(onClear, 200); }}
+          className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-elevated text-muted hover:text-danger"
+        >
+          <Trash2 size={15} />
+        </button>
+      </div>
       {/* Mute and clear, revealed behind the row */}
       {onMute && (
         <button

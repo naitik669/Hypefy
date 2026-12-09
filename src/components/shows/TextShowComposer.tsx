@@ -52,6 +52,7 @@ export function TextShowComposer({
 
   return (
     <div
+      data-desktop-frame
       className="fixed inset-0 z-[200] flex flex-col transition-colors"
       style={{ background: bg.bg, color: bg.ink }}
       data-text-show

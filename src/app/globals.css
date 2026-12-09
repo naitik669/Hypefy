@@ -242,6 +242,45 @@
 }
 
 /*
+  The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
+  the desktop audit).
+
+  Create and its camera, the Shot editor, the Shot details page and its
+  preview, the Show editor and text Shows, the Show viewer (Showcase plays
+  through it), the image cropper and the chat camera are all `fixed inset-0`:
+  on a phone that is the screen, on a 1440px window it was the phone layout
+  stretched edge to edge and laid over the rail. Each one carries
+  `data-desktop-frame`, and here it becomes a phone-shaped frame, 9:16 and
+  at most 440px wide, centred on the column, with the rest of the window
+  dimmed.
+
+  The dimmed part is the element's own border, not a separate veil, so it is
+  still the same element: a click there lands on the surface (and does
+  nothing) instead of reaching the rail or the page underneath and leaving a
+  half-made Shot. Nothing in the components changes; their layout is laid
+  into the frame exactly as it is laid into a phone. Where the pointer is
+  coarse (a touch laptop, a tablet) they stay full screen.
+
+  --frame-w / --frame-h are for the one thing inside that sizes itself on
+  the window (ShowEditor's 9:16 clip): it reads these, falling back to
+  100vw / 100dvh everywhere else. Web only; the Expo client has no desktop.
+*/
+@media (min-width: 1024px) and (pointer: fine) {
+  [data-desktop-frame] {
+    --frame-h: calc(100dvh - 48px);
+    --frame-w: min(440px, calc(var(--frame-h) * 9 / 16));
+    box-sizing: border-box;
+    border-style: solid;
+    border-color: rgb(0 0 0 / 0.82);
+    border-top-width: 24px;
+    border-bottom-width: 24px;
+    border-left-width: calc(50vw + var(--col-shift) - var(--frame-w) / 2);
+    border-right-width: calc(50vw - var(--col-shift) - var(--frame-w) / 2);
+    background-clip: padding-box;
+  }
+}
+
+/*
   A sheet becomes a centred dialog where there is a mouse and room for one.
 
   BottomSheet is the overlay all 45 of them arrive in, and it is a sheet in
