@@ -90,6 +90,9 @@ export type ChatMsg = {
     edge?: string;
     w?: number;
     h?: number;
+    /* w and h are also a photo's, video's or GIF's shape (send_message,
+       0237), so its bubble holds its space before it loads. Untrusted like
+       the rest: readMediaSize checks them. */
   } | null;
   /** Client-only: set on optimistic messages before server confirms */
   _status?: "pending" | "failed";

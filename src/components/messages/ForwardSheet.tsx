@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/ToastProvider";
 import { forwardSticker } from "@/lib/sticker-store";
+import { readMediaSize, sizeMeta } from "@/lib/chat-media-size";
 import { canSendForward, forwardToEach, toggleRecipient, type DeliverResult } from "@hypefy/core/chat-forward-pick";
 
 type Friend = {
@@ -124,7 +125,8 @@ export function ForwardSheet({
         // not style, the inbox preview repeated, a second forward wrote
         // again — and which only text ever got, so a forwarded photo or
         // voice note said nothing at all.
-        p_metadata: { forwarded: true },
+        // A photo, video or GIF keeps its shape (chat-media-size).
+        p_metadata: { forwarded: true, ...sizeMeta(readMediaSize(one.metadata as { w?: unknown; h?: unknown } | null)) },
       });
       if (error) {
         // Named rather than counted: "3 of 5 sent" is worse than knowing

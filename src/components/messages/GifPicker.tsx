@@ -12,11 +12,14 @@ export interface GifResult {
   /** Intrinsic size of previewUrl, so the grid can hold the space for it. */
   width?: number;
   height?: number;
+  /** Intrinsic size of gifUrl, sent with the message (chat-media-size). */
+  sentWidth?: number;
+  sentHeight?: number;
   title: string;
 }
 
 interface Props {
-  onSelect: (gifUrl: string) => void;
+  onSelect: (gifUrl: string, size: { w: number; h: number } | null) => void;
   /** Inside the Stickers & GIFs drawer, which draws the frame itself. */
   embedded?: boolean;
 }
@@ -318,7 +321,7 @@ export function GifPicker({ onSelect, embedded = false }: Props) {
               <div key={gif.id} className="relative break-inside-avoid">
                 <button
                   type="button"
-                  onClick={() => onSelect(gif.gifUrl)}
+                  onClick={() => onSelect(gif.gifUrl, gif.sentWidth && gif.sentHeight ? { w: gif.sentWidth, h: gif.sentHeight } : null)}
                   className="block w-full overflow-hidden rounded-lg transition-opacity active:opacity-60"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}

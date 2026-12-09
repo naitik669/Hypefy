@@ -60,6 +60,10 @@ export async function GET(req: NextRequest) {
           // being recomputed two dozen times.
           width: Number(preview?.width) || 0,
           height: Number(preview?.height) || 0,
+          // The size of gifUrl itself, which the chat sends with the GIF so
+          // its bubble holds its space before it loads (chat-media-size).
+          sentWidth: Number((imgs.downsized_medium?.url ? imgs.downsized_medium : imgs.original)?.width) || 0,
+          sentHeight: Number((imgs.downsized_medium?.url ? imgs.downsized_medium : imgs.original)?.height) || 0,
           title: String(r.title ?? ""),
         };
       })
