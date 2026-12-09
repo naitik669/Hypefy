@@ -148,25 +148,25 @@ describe("typing in a long thread", () => {
     expect(box().value).toBe("hello");
   });
 
-  it("the first character is the only one that costs the thread anything", async () => {
+  // These two used to expect the first character, and emptying the box, to
+  // re-render the thread once: the microphone turning into a send button
+  // was a state change in RealChatView and every row redrew with it. Since
+  // the rows are memoised (MemoRow, 9 Dec 2026) nothing a row shows depends
+  // on that, so it costs the thread nothing either.
+  it("the first character costs the thread nothing either", async () => {
     await open();
     rowRenders = 0;
     await type("h");
-    const onTransition = rowRenders;
-    rowRenders = 0;
+    expect(rowRenders).toBe(0);
     await type("hi");
-    expect(onTransition).toBeGreaterThan(0);
     expect(rowRenders).toBe(0);
   });
 
-  it("emptying the box costs one more, and nothing after", async () => {
+  it("nor does emptying the box", async () => {
     await open();
     await type("hi");
     rowRenders = 0;
     // Back to empty: the send button becomes a microphone again.
-    await type("");
-    expect(rowRenders).toBeGreaterThan(0);
-    rowRenders = 0;
     await type("");
     expect(rowRenders).toBe(0);
   });

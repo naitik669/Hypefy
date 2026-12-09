@@ -141,7 +141,8 @@ describe("the thread keys its rows by rowKey", () => {
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 
   it("the message row's key is rowKey(m), not m.id", () => {
-    const row = src.match(/<div\s+key=\{([^}]+\)?)\}\s+data-msg-id=\{m\.id\}/);
+    // The row is wrapped in MemoRow (see chat-row-memo), which carries the key.
+    const row = src.match(/messages\.map\(\(m, i\) => \(\s*<MemoRow key=\{([^}]+\)?)\}/);
     expect(row?.[1]).toBe("rowKey(m)");
   });
 });
