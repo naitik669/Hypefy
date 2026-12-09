@@ -13,6 +13,9 @@
  *
  * Kept in sessionStorage: one tab's history, gone when the tab closes, the
  * same lifetime as the history entries it stands for.
+ *
+ * Web only, and the Expo app needs no copy: a native stack keeps the screen
+ * underneath mounted, so Back there already returns to it as it was.
  */
 
 /** How long after a Back the page may still claim it. Long enough for a
