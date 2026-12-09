@@ -138,6 +138,7 @@ import {
   type Reader,
 } from "@/lib/chat-thread";
 import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
+import { MemoRow, useLiveFns } from "@/components/messages/MemoRow";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -2173,6 +2174,54 @@ export function RealChatView({
     setMenu({ msg: m, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() });
   }
 
+
+  /**
+   * Every handler a message row calls, as stable functions that always run
+   * the newest version. A row MemoRow keeps from an earlier render keeps
+   * that render's closures; these are what make that safe. See MemoRow.
+   */
+  const live = useLiveFns({
+    doSwipe, onHoldContextMenu, onPressEnd, onPressMove, onPressStart,
+    openMenu, openPhoto, retrySend, openEncryptionSetup, showToast,
+  });
+
+  /**
+   * Everything one message row shows that can change, as flat values.
+   *
+   * The contract MemoRow redraws by: a value the row reads that is not in
+   * here leaves the row stale. Per-row where it can be (this message's
+   * reactions, receipt, sender's bubble style), so a change to one message
+   * redraws that message and its neighbours, not the thread. The helpers
+   * the row calls while drawing — senderName, withForwarded, getMsgStatus —
+   * are covered through what they read. tests/chat-row-memo.test.ts checks
+   * this list against the row's source.
+   */
+  function rowDeps(m: ChatMsg, i: number): unknown[] {
+    const reacts = reactionsByMsg.get(m.id);
+    const commentId = m.metadata?.comment_id;
+    return [
+      // The message, its neighbours (grouping, day breaks, time, faces) and
+      // the one it replies to.
+      m, messages[i - 1], messages[i + 1],
+      m.reply_to_id ? byId.get(m.reply_to_id) : null,
+      // Shared by every row.
+      currentUserId, isGroup, other, members, nicknames, theme, frameCatalog,
+      reader.self, peerName, group?.memberCount,
+      // This row's own slice of thread-wide state.
+      bubbleStyles[m.sender_id],
+      commentId ? fwdComments[commentId] : undefined,
+      reacts ? reacts.map((r) => `${r.emoji}:${r.count}:${r.mine ? 1 : 0}`).join(",") : "",
+      markers.get(m.id)?.join(",") ?? "",
+      myLast?.id === m.id && myReceipt ? `${myReceipt.kind}:${myReceipt.kind === "seen" ? myReceipt.label : ""}` : null,
+      m.sender_id === currentUserId ? getMsgStatus(m) : null,
+      i === firstUnreadIndex, i === firstEncryptedIndex,
+      !seenAtLoadRef.current.has(m.id),
+      foundId === m.id, picked?.has(m.id) ?? false, picked !== null,
+      editing?.id === m.id ? captionPreview : null,
+      starBurstId === m.id,
+      oneshotView[m.id],
+    ];
+  }
   return (
     <div data-chat-view className="fixed inset-0 z-50 mx-auto flex app-column flex-col overflow-hidden bg-background">
       {/* Header */}
@@ -2331,7 +2380,8 @@ export function RealChatView({
           />
         ) : (
           <div className="flex flex-col gap-1.5">
-            {messages.map((m, i) => {
+            {messages.map((m, i) => (
+              <MemoRow key={rowKey(m)} deps={rowDeps(m, i)} render={() => {
               const mine = m.sender_id === currentUserId;
               const prev = messages[i - 1];
               const next = messages[i + 1];
@@ -2364,7 +2414,6 @@ export function RealChatView({
 
               return (
                 <div
-                  key={rowKey(m)}
                   data-msg-id={m.id}
                   className={`relative ${isNew ? "animate-msg-in" : ""} ${
                     foundId === m.id ? "animate-found rounded-2xl" : ""
@@ -2381,7 +2430,7 @@ export function RealChatView({
                       type="button"
                       onClick={(e) => {
                         const row = e.currentTarget.parentElement;
-                        if (row) openMenu(m, row);
+                        if (row) live.openMenu(m, row);
                       }}
                       className="sr-only focus:not-sr-only focus:absolute focus:right-1 focus:top-1 focus:z-10 focus:rounded-full focus:bg-elevated focus:px-2.5 focus:py-1 focus:text-[11px] focus:font-bold focus:text-foreground focus:outline focus:outline-2 focus:outline-accent"
                     >
@@ -2427,10 +2476,10 @@ export function RealChatView({
                   ) : (
                   <SwipeRow
                     actionFor={(direction) => swipeAction(m, currentUserId, direction, Date.now())}
-                    onAction={(action) => doSwipe(m, action)}
+                    onAction={(action) => live.doSwipe(m, action)}
                     // A claimed swipe is not also a long-press: the menu
                     // would open under the moving bubble.
-                    onClaim={onPressEnd}
+                    onClaim={live.onPressEnd}
                   >
                   <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
                     {!mine && (
@@ -2529,7 +2578,7 @@ export function RealChatView({
                         <button
                           type="button"
                           disabled={reader.self !== "device-locked"}
-                          onClick={openEncryptionSetup}
+                          onClick={live.openEncryptionSetup}
                           className={`relative flex min-w-[80px] items-center gap-1.5 rounded-2xl border border-border px-3.5 pt-2 pb-5 text-left text-sm italic text-faint enabled:active:opacity-70 ${mine ? "rounded-br-md" : "rounded-bl-md"}`}
                         >
                           <Lock size={12} className="shrink-0" />
@@ -2554,12 +2603,12 @@ export function RealChatView({
                           slide={m.metadata?.slide}
                           showCaption={!m.metadata?.comment_id}
                           onMore={(rect) => setMenu({ msg: m, rect })}
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         />)
                       ) : m.kind === "shot" && m.shot ? (
                         withForwarded(m, "shot",
@@ -2567,20 +2616,20 @@ export function RealChatView({
                           shot={m.shot}
                           author={m.shotProfile ?? null}
                           onMore={(rect) => setMenu({ msg: m, rect })}
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         />)
                       ) : m.kind === "page_reply" && pageSnapshot(m.metadata) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative select-none"
                         >
                           <PageReplyEmbed
@@ -2603,12 +2652,12 @@ export function RealChatView({
                         // run after the hold had already started playback.
                         <div
                           className="w-[230px] max-w-full"
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         >
                           <TrackChip track={unpackTrack(m.body)!} />
                         </div>
@@ -2648,12 +2697,12 @@ export function RealChatView({
                             url={docUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            onPointerDown={(e) => onPressStart(m, e)}
-                            onPointerUp={onPressEnd}
-                            onPointerMove={onPressMove}
-                            onPointerLeave={onPressEnd}
+                            onPointerDown={(e) => live.onPressStart(m, e)}
+                            onPointerUp={live.onPressEnd}
+                            onPointerMove={live.onPressMove}
+                            onPointerLeave={live.onPressEnd}
                             onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                            onContextMenu={(e) => onHoldContextMenu(m, e)}
+                            onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                             className={`relative flex items-center gap-2.5 rounded-2xl px-3 py-2.5 ${
                               mine ? "rounded-br-md bg-accent text-accent-ink" : "rounded-bl-md bg-surface text-foreground"
                             }`}
@@ -2676,11 +2725,11 @@ export function RealChatView({
                            shadow, turned by a hash of its id so it never
                            jitters. Time and tick sit under it. */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className={`relative flex py-1.5 ${mine ? "justify-end" : "justify-start"}`}
                           data-sticker
                         >
@@ -2694,15 +2743,15 @@ export function RealChatView({
                       ) : (m.kind === "gif" || m.kind === "image") && m.body ? (
                         /* GIF / image — media bubble with time+status pill overlay */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           // A single photo opens full-screen, as a photo in a
                           // folder always has. It had no tap at all. Not a
                           // GIF: that already plays where it is.
-                          onClick={m.kind === "image" ? () => openPhoto(m) : undefined}
+                          onClick={m.kind === "image" ? () => live.openPhoto(m) : undefined}
                           role={m.kind === "image" ? "button" : undefined}
                           aria-label={m.kind === "image" ? "Open photo" : undefined}
                           className={`relative overflow-hidden rounded-2xl ${m.kind === "image" ? "cursor-zoom-in" : ""}`}
@@ -2729,11 +2778,11 @@ export function RealChatView({
                       ) : m.kind === "album" && albumOf(m) ? (
                         /* Several photos and videos sent together — the folder */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <MediaFolder
@@ -2751,11 +2800,11 @@ export function RealChatView({
                       ) : m.kind === "video" && m.body ? (
                         /* Video bubble — player with time+status overlay */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative overflow-hidden rounded-2xl bg-black"
                           style={{ width: MEDIA_W, maxWidth: "100%" }}
                         >
@@ -2785,11 +2834,11 @@ export function RealChatView({
                         } catch {}
                         return (
                           <div
-                            onPointerDown={(e) => onPressStart(m, e)}
-                            onPointerUp={onPressEnd}
-                            onPointerMove={onPressMove}
-                            onPointerLeave={onPressEnd}
-                            onContextMenu={(e) => onHoldContextMenu(m, e)}
+                            onPointerDown={(e) => live.onPressStart(m, e)}
+                            onPointerUp={live.onPressEnd}
+                            onPointerMove={live.onPressMove}
+                            onPointerLeave={live.onPressEnd}
+                            onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                             className="relative"
                           >
                             <VoiceMessage url={voiceUrl} storedDuration={voiceDuration} peaks={voicePeaks} mine={mine} />
@@ -2802,11 +2851,11 @@ export function RealChatView({
                         );
                       })() : readPoll(m) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <PollBubble
@@ -2816,16 +2865,16 @@ export function RealChatView({
                             mine={mine}
                             askerName={isGroup ? senderName(m.sender_id) : peerName}
                             memberCount={isGroup ? group!.memberCount : 2}
-                            onError={(msg) => showToast(msg)}
+                            onError={(msg) => live.showToast(msg)}
                           />
                         </div>
                       ) : readChatSticker(m) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <ChatStickerCard
@@ -2835,17 +2884,17 @@ export function RealChatView({
                             mine={mine}
                             askerName={isGroup ? senderName(m.sender_id) : peerName}
                             memberCount={isGroup ? group!.memberCount : 2}
-                            onError={(msg) => showToast(msg)}
+                            onError={(msg) => live.showToast(msg)}
                           />
                         </div>
                       ) : (
                         /* Plain text — time + status tick live inside bubble, bottom-right */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className={`relative min-w-[80px] max-w-full cursor-default select-none rounded-2xl px-3.5 pt-2 pb-5 text-sm ${
                             mine ? "rounded-br-md" : "rounded-bl-md"
                           } ${
@@ -2947,7 +2996,7 @@ export function RealChatView({
                       {mine && m._status === "failed" && (
                         <button
                           type="button"
-                          onClick={() => retrySend(m)}
+                          onClick={() => live.retrySend(m)}
                           className="flex items-center justify-end gap-1 self-end px-1 py-1 text-[11px] font-semibold text-danger"
                         >
                           <AlertCircle size={13} strokeWidth={2.4} aria-hidden />
@@ -2990,7 +3039,8 @@ export function RealChatView({
                   )}
                 </div>
               );
-            })}
+              }} />
+            ))}
 
             {/* Someone is recording or typing: a bubble where their message
                 will land, beside their face. Recording takes priority — it

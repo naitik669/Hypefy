@@ -348,7 +348,7 @@ describe("the gesture itself", () => {
   it("a claimed swipe cancels the long-press", () => {
     // Otherwise the hold menu opens under a moving bubble.
     expect(row).toContain("onClaim();");
-    expect(read("src/components/messages/RealChatView.tsx")).toContain("onClaim={onPressEnd}");
+    expect(read("src/components/messages/RealChatView.tsx")).toContain("onClaim={live.onPressEnd}");
   });
 
   it("and the restore respects reduced motion", () => {
