@@ -126,13 +126,16 @@ describe("SideNav", () => {
     expect(cls).toContain("bg-[#323232]");
   });
 
-  it("opens when a mouse reaches the notch, and closes when it leaves you", async () => {
+  it("opens when the notch is clicked, not when a mouse merely reaches it, and closes when it leaves you", async () => {
     localStorage.setItem(
       "hypefy_accounts",
       JSON.stringify([{ userId: "b", email: "b@x", displayName: "Hypefy", username: "hypefy", avatarHue: 2, avatarUrl: null, accessToken: "a", refreshToken: "r" }]),
     );
     await render("/home");
     await act(async () => pointer("pointerover", host.querySelector("[data-account-notch]")!, "mouse"));
+    // Hover shows the notch only (9 Dec: open on click).
+    expect(host.querySelector("[data-account-card]")).toBeNull();
+    await act(async () => (host.querySelector("[data-account-notch]") as HTMLButtonElement).click());
     const card = host.querySelector("[data-account-card]")!;
     expect(card).not.toBeNull();
     expect([...card.querySelectorAll("[data-switch-to]")].map((b) => b.getAttribute("data-switch-to"))).toEqual(["b"]);

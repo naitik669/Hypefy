@@ -181,13 +181,14 @@ export function RailAccount({
       )}
 
       {/* The notch: on top of your row while you are hovered, joined to it by
-          two curved shoulders (the radial gradients), the same grey. Hover it
-          to open the sheet; gone while the sheet is open. */}
+          two curved shoulders (the radial gradients), the same grey. Hovering
+          your row shows it; CLICKING it opens the sheet (asked 9 Dec: it used
+          to open as soon as the mouse touched it, which opened it by accident
+          on the way to your photo). Gone while the sheet is open. */}
       {!open && (
         <button
           type="button"
           data-account-notch
-          onPointerEnter={(e) => e.pointerType === "mouse" && openSheet(false)}
           onClick={() => {
             haptics.tap();
             openSheet(true);
