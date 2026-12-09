@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Activity,
   Mail,
+  Image as ImageIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -205,6 +206,15 @@ export default async function SettingsPage() {
               label="Waitlist"
               sub="Copy an invite for each person who asked to join"
               icon={Mail}
+            />
+            {/* Photos uploaded before the small-copy change (PR 129) are
+                still drawn at 1080px everywhere, the desktop rail included
+                (9 Dec 2026). One button makes their small copies. */}
+            <SettingsRow
+              href="/admin/avatars"
+              label="Profile photo sizes"
+              sub="Make small copies of photos uploaded before 1 Dec"
+              icon={ImageIcon}
             />
             {/* The deployment check: which keys and jobs are on, and the
                 report queue against the /grievance deadlines. It was built
