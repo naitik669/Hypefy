@@ -112,10 +112,17 @@ describe("the uploader queues through it", () => {
     expect(retry.slice(0, 200)).toContain("setFailed(null);");
   });
 
-  it("the bar is only cleared if no newer upload has started since", () => {
-    expect(up.match(/job\.current \+= 1;/g) ?? []).toHaveLength(2);
-    expect(up).toContain("if (job.current === mine) setProgress(null);");
-    expect(up).not.toContain("setTimeout(() => setProgress(null), 700)");
+  // Changed 9 Dec 2026. This guarded a race: the bar was cleared 700ms after
+  // an upload finished, and a newer upload starting inside that gap had its
+  // live bar hidden, so the timer checked a job counter first. The timer is
+  // gone (the bar now clears with the toast, see
+  // upload-bar-after-share.test.ts), and with it the race. What is left to
+  // hold is that nothing clears the bar later, on a timer, at all.
+  it("nothing clears the bar on a timer, so a newer upload's bar is never hidden", () => {
+    // Each timer's body: the 160 characters after it opens.
+    const timers = [...up.matchAll(/setTimeout\(/g)].map((m) => up.slice(m.index, m.index + 160));
+    expect(timers.filter((t) => t.includes("setProgress("))).toEqual([]);
+    expect(up).toContain("const finishBar = () => {\n    stopTrickle();\n    setProgress(null);\n  };");
   });
 
   it("dismissing a failure leaves the running upload's resume record alone", () => {

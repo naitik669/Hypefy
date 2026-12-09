@@ -59,6 +59,7 @@ import { CommentIcon } from "@/components/ui/CommentIcon";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { LinkRow } from "@/components/feed/LinkRow";
 import { firstPreviewable } from "@/lib/link-preview";
+import { noteOwn } from "@/lib/feed-snapshot";
 
 /**
  * How far outside the viewport a card starts loading its rehype deck.
@@ -743,6 +744,12 @@ function FeedCardInner({
   // page opened, so a first tap in the first 300ms of that would otherwise
   // read as the second half of a double-tap and hype the post.
   const lastTapRef = useRef({ at: -Infinity, x: 0, y: 0 });
+
+  // What Back puts on this post if the feed is resumed (lib/feed-snapshot):
+  // the feed's own copy still carries the state it was fetched with.
+  useEffect(() => {
+    noteOwn(post.id, { hyped, saved });
+  }, [post.id, hyped, saved]);
 
   // â”€â”€ Self-sync: resolve user + fetch hype/save/comment state â”€â”€
   useEffect(() => {

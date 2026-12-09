@@ -15,10 +15,13 @@ export function Reveal({
   children,
   delay = 0,
   className,
+  anchor,
 }: {
   children: React.ReactNode;
   delay?: number;
   className?: string;
+  /** Names the card for Back to find again (see lib/feed-snapshot). */
+  anchor?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -47,6 +50,7 @@ export function Reveal({
   return (
     <div
       ref={ref}
+      data-feed-anchor={anchor}
       className={`reveal-up ${visible ? "is-visible" : ""}${className ? ` ${className}` : ""}`}
       style={delay ? { transitionDelay: `${delay}ms` } : undefined}
     >

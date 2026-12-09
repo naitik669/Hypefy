@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { createElement, act } from "react";
+import { createElement, act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 /**
@@ -85,10 +85,13 @@ describe("after a post is shared", () => {
 
     await act(async () => {
       root.render(
-        createElement(UploadProvider, {
-          userId: "me",
-          children: [createElement(Starter, { key: "s" }), createElement(UploadStatus, { key: "u" })],
-        }),
+        createElement(
+          UploadProvider,
+          // Children go as arguments; the cast only satisfies the props type.
+          { userId: "me" } as ComponentProps<typeof UploadProvider>,
+          createElement(Starter),
+          createElement(UploadStatus),
+        ),
       );
     });
     await act(async () => {

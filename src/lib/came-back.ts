@@ -123,4 +123,16 @@ export function rememberHere(id: string | null): void {
   markPlace(window.sessionStorage, here(), id);
 }
 
+/** The address now, to hold on to: by the time a page is leaving, the
+ *  address has already changed to where it is going. */
+export function hereNow(): string {
+  return typeof window === "undefined" ? "" : here();
+}
+
+/** Remember the item on screen at an address captured earlier. */
+export function rememberAt(href: string, id: string | null): void {
+  if (typeof window === "undefined" || !href) return;
+  markPlace(window.sessionStorage, href, id);
+}
+
 watchBack();
