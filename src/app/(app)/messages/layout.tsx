@@ -5,6 +5,7 @@ import { MessagesInbox } from "@/components/messages/MessagesInbox";
 import { DesktopInboxPane } from "@/components/messages/DesktopInboxPane";
 import { loadInboxRows } from "@/app/(app)/messages/load-rows";
 import { toVaultOverview } from "@/lib/chat-vault";
+import { tolerate } from "@hypefy/core/query";
 
 /** A phone or tablet browser, from its user agent. */
 const HANDHELD = /Mobi|Android|iPhone|iPad|iPod/i;
@@ -28,11 +29,14 @@ export default async function MessagesLayout({ children }: { children: React.Rea
   } = await supabase.auth.getUser();
   if (!user) return <>{children}</>;
 
-  const [{ data: me }, rows, { data: overviewRows }] = await Promise.all([
+  const [meRes, rows, overviewRes] = await Promise.all([
     supabase.from("profiles").select("display_name, username, avatar_hue, avatar_url").eq("id", user.id).maybeSingle(),
     loadInboxRows(supabase, user.id, "normal"),
     supabase.rpc("vault_overview"),
   ]);
+  // Both optional: without them the pane shows "You" and no Vault row.
+  const me = tolerate(meRes, "messages pane profile");
+  const overviewRows = tolerate(overviewRes, "messages pane vault overview");
   const profile = me as {
     display_name: string | null;
     username: string | null;
