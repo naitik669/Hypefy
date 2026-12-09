@@ -137,6 +137,7 @@ import {
   type ReactionRow,
   type Reader,
 } from "@/lib/chat-thread";
+import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -765,10 +766,13 @@ export function RealChatView({
       // end — never auto-scroll; the layout effect restores the position.
       if (justPrepended.current) {
         justPrepended.current = false;
-        prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+        prevLastIdRef.current = lastRowKey(messages);
         return;
       }
-      const lastId = messages[messages.length - 1]?.id ?? null;
+      // By row, not id: a message I sent changes id when the server's row
+      // replaces its stand-in, and that is the same message settling, not
+      // a new one — following it down again restarted the smooth scroll.
+      const lastId = lastRowKey(messages);
       if (lastId !== prevLastIdRef.current) {
         const last = messages[messages.length - 1];
         prevLastIdRef.current = lastId;
@@ -789,7 +793,7 @@ export function RealChatView({
       divider.scrollIntoView({ behavior: "auto", block: "center" });
     }
     initialScrollDone.current = true;
-    prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+    prevLastIdRef.current = lastRowKey(messages);
   }, [messages, firstUnreadIndex]);
 
   // Close the long-press menu on Escape.
@@ -1038,25 +1042,7 @@ export function RealChatView({
         { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
         (payload) => {
           const m = payload.new as ChatMsg;
-          setMessages((prev) => {
-            if (prev.some((x) => x.id === m.id)) return prev; // already have the real row
-            // Reconcile my own optimistic temp if the realtime echo wins the
-            // race against the send RPC's return — replace it instead of
-            // appending a duplicate.
-            if (m.sender_id === currentUserId) {
-              // An encrypted message's optimistic copy holds the plaintext,
-              // so compare against the envelope we actually sent.
-              const tempIdx = prev.findIndex(
-                (x) => x.id.startsWith("temp-") && x.kind === m.kind && (x.body === m.body || (!!x._cipher && x._cipher === m.body)),
-              );
-              if (tempIdx !== -1) {
-                const copy = [...prev];
-                copy[tempIdx] = { ...m, post: null, _preview: prev[tempIdx]._preview, _localUrl: prev[tempIdx]._localUrl };
-                return copy;
-              }
-            }
-            return [...prev, { ...m, post: null }];
-          });
+          setMessages((prev) => settleEcho(prev, m, currentUserId));
           if (m.kind === "post" && m.post_id) hydratePost(m.id, m.post_id);
           if (m.kind === "shot" && m.shot_id) hydrateShot(m.id, m.shot_id);
           if (m.sender_id !== currentUserId) supabase.rpc("mark_conversation_read", { p_conversation_id: conversationId }).then(() => {});
@@ -1364,12 +1350,7 @@ export function RealChatView({
     }
     const real = data as ChatMsg;
     dropOutbox(currentUserId, tempId);
-    // If the realtime echo already added the real row, just drop the temp.
-    setMessages((p) =>
-      p.some((m) => m.id === real.id)
-        ? p.filter((m) => m.id !== tempId)
-        : p.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined } : m)),
-    );
+    setMessages((p) => settleSent(p, tempId, real));
     setSending(false);
     return true;
   }
@@ -1465,11 +1446,7 @@ export function RealChatView({
         return;
       }
       const real = sent.value as ChatMsg;
-      setMessages((p) =>
-        p.some((m) => m.id === real.id)
-          ? p.filter((m) => m.id !== failed.id)
-          : p.map((m) => (m.id === failed.id ? { ...m, ...real, _status: undefined } : m)),
-      );
+      setMessages((p) => settleSent(p, failed.id, real));
       return;
     }
     // A OneShot has no body by design — the image is private.
@@ -1495,11 +1472,7 @@ export function RealChatView({
     } else {
       const real = data as ChatMsg;
       dropOutbox(currentUserId, failed.id);
-      setMessages((p) =>
-        p.some((m) => m.id === real.id)
-          ? p.filter((m) => m.id !== failed.id)
-          : p.map((m) => (m.id === failed.id ? { ...m, ...real, _status: undefined } : m)),
-      );
+      setMessages((p) => settleSent(p, failed.id, real));
     }
   }
 
@@ -1600,11 +1573,7 @@ export function RealChatView({
       return;
     }
     const real = data as ChatMsg;
-    setMessages((p) =>
-      p.some((m) => m.id === real.id)
-        ? p.filter((m) => m.id !== tempId)
-        : p.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined } : m)),
-    );
+    setMessages((p) => settleSent(p, tempId, real));
   }
 
   /** Send a GIF (selected from the picker) as a message. */
@@ -1632,7 +1601,7 @@ export function RealChatView({
       showToast("Couldn't send GIF.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1662,7 +1631,7 @@ export function RealChatView({
       showToast("Couldn't send sticker.");
     } else {
       const real = sent.value as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1694,7 +1663,7 @@ export function RealChatView({
       showToast("Couldn't send that song.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1842,7 +1811,7 @@ export function RealChatView({
       return;
     }
     const real = data as ChatMsg;
-    setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+    setMessages((p) => settleSent(p, tempId, real));
 
     if (single && caption.trim()) {
       const { data: note } = await supabase.rpc("send_message", {
@@ -1934,7 +1903,7 @@ export function RealChatView({
       showToast("Couldn't send. Try again.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setUploading(false);
   }
@@ -2395,7 +2364,7 @@ export function RealChatView({
 
               return (
                 <div
-                  key={m.id}
+                  key={rowKey(m)}
                   data-msg-id={m.id}
                   className={`relative ${isNew ? "animate-msg-in" : ""} ${
                     foundId === m.id ? "animate-found rounded-2xl" : ""
