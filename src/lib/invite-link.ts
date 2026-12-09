@@ -6,7 +6,9 @@
  * the database (invite_is_open) and nowhere else — a username never opens
  * the gate, because usernames are public.
  *
- * Opening a link only lets the visitor past the wall and remembers the code.
+ * /i/<code> is a page showing the pass and who sent it (also what a chat
+ * app's link preview reads); its Join button goes to /i/<code>/join, which
+ * lets the visitor past the wall and remembers the code.
  * It is counted when an account is made with it (claim_invite), so a link
  * opened and never used costs its owner nothing.
  *
@@ -24,11 +26,27 @@ export const INVITE_WINDOW_SECONDS = 15 * 60;
 
 export const SITE = "https://app.hypefy.chat";
 
-/** The code as the database stores it, or null if it cannot be one. */
+/** The 32 symbols a short code is made of: no 0, O, 1 or I (0236). */
+export const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/**
+ * The code as the database stores it, or null if it cannot be one.
+ *
+ * Short codes (0236) are six symbols, typed any way a person might: lower
+ * case, with a dash or spaces. Links made under 0234 are twelve lower-case
+ * hex characters and still work.
+ */
 export function normaliseInviteCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const code = raw.trim().toLowerCase();
-  return /^[a-z0-9]{12}$/.test(code) ? code : null;
+  const bare = raw.replace(/[^A-Za-z0-9]/g, "");
+  if (/^[0-9a-fA-F]{12}$/.test(bare)) return bare.toLowerCase();
+  const code = bare.toUpperCase();
+  return new RegExp(`^[${CODE_ALPHABET}]{6}$`).test(code) ? code : null;
+}
+
+/** How a short code is shown and said: 7Q2-KXV. An old long code as it is. */
+export function formatInviteCode(code: string): string {
+  return code.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
 }
 
 export function inviteUrl(code: string): string {
@@ -90,4 +108,21 @@ export async function claimRememberedInvite(deps: {
   if (error) return "failed";
   deps.forget();
   return "claimed";
+}
+
+/**
+ * What the invite wall does with a typed code (0236): the shared beta code
+ * as before, or a member's or waitlister's own invite code, which also gets
+ * remembered so the sign-up is counted against it. Dependencies passed in so
+ * the test drives the real decision.
+ */
+export async function gateAnswer(
+  submitted: unknown,
+  deps: { isShared: (typed: string) => boolean; isOpen: (code: string) => Promise<boolean> },
+): Promise<{ kind: "shared" } | { kind: "invite"; code: string } | { kind: "wrong" }> {
+  if (typeof submitted !== "string") return { kind: "wrong" };
+  if (deps.isShared(submitted.trim())) return { kind: "shared" };
+  const code = normaliseInviteCode(submitted);
+  if (code && (await deps.isOpen(code))) return { kind: "invite", code };
+  return { kind: "wrong" };
 }

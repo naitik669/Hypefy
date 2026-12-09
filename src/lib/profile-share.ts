@@ -23,7 +23,7 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
  * missing, oversized or undrawable image falls back to the initial instead of
  * failing the whole preview.
  */
-async function photoData(url: string | null): Promise<string | null> {
+export async function photoData(url: string | null): Promise<string | null> {
   if (!url || !url.startsWith("https://")) return null;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
