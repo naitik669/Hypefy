@@ -22,10 +22,12 @@ export default async function InviteFriendsPage() {
 
   const [{ data: rows, error }, profRes] = await Promise.all([
     supabase.rpc("my_invite" as never),
-    supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("username, display_name, avatar_url, avatar_hue").eq("id", user.id).maybeSingle(),
   ]);
-  // Only for the fallback share link; the page works without it.
-  const prof = tolerate(profRes, "invite page username");
+  // For the pass and the fallback share link; the page works without it.
+  const prof = tolerate(profRes, "invite page profile") as
+    | { username: string | null; display_name: string | null; avatar_url: string | null; avatar_hue: number | null }
+    | null;
   const row = !error && Array.isArray(rows) ? (rows as InviteRowData[])[0] : undefined;
 
   return (
@@ -37,7 +39,10 @@ export default async function InviteFriendsPage() {
           left={row ? Math.max(0, row.max_uses - row.uses) : 0}
           max={row?.max_uses ?? 0}
           joined={row?.joined ?? []}
-          username={(prof?.username as string | null) ?? null}
+          username={prof?.username ?? null}
+          name={prof?.display_name ?? null}
+          avatarUrl={prof?.avatar_url ?? null}
+          hue={prof?.avatar_hue ?? 200}
         />
       </div>
     </>

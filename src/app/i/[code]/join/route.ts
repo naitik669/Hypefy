@@ -11,7 +11,7 @@ import {
 } from "@/lib/invite-link";
 
 /**
- * Where an invite link lands (0234). An open code lets the visitor past the
+ * The Join button on an invite page (/i/<code>, 0234/0236). An open code lets the visitor past the
  * invite wall and sends them to sign up; anything else lands on the wall,
  * which says the invite has been used. See src/lib/invite-link.ts.
  */

@@ -6,7 +6,8 @@ import { Check, Copy } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { Avatar } from "@/components/ui/Avatar";
 import { haptics } from "@/lib/haptics";
-import { inviteUrl } from "@/lib/invite-link";
+import { formatInviteCode, inviteUrl } from "@/lib/invite-link";
+import { BoardingPass } from "@/components/growth/BoardingPass";
 import { shareProfile } from "@/components/growth/InviteButton";
 
 export type Joiner = {
@@ -25,12 +26,18 @@ export function InviteLinkCard({
   max,
   joined,
   username,
+  name,
+  avatarUrl,
+  hue,
 }: {
   code: string | null;
   left: number;
   max: number;
   joined: Joiner[];
   username: string | null;
+  name: string | null;
+  avatarUrl: string | null;
+  hue: number;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -53,9 +60,11 @@ export function InviteLinkCard({
   const url = inviteUrl(code);
   const usedUp = left === 0;
 
+  // Copy gives the code, to say or type on the invite wall; Share gives the
+  // link, whose preview shows the pass.
   async function copy() {
     haptics.tap();
-    await navigator.clipboard.writeText(url).catch(() => {});
+    await navigator.clipboard.writeText(formatInviteCode(code!)).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -70,24 +79,32 @@ export function InviteLinkCard({
     } catch {
       return; // the share sheet was dismissed
     }
-    await copy();
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-2xl border border-border bg-surface p-4">
-        <p className="text-xs font-semibold text-muted">Your invite link</p>
-        <p className="mt-2 break-all rounded-xl bg-elevated px-3 py-2.5 text-sm text-foreground/85">
-          {url.replace("https://", "")}
-        </p>
+      <div>
+        <BoardingPass
+          code={code}
+          kind="member"
+          name={name}
+          username={username}
+          avatarUrl={avatarUrl}
+          hue={hue}
+          left={left}
+          max={max}
+        />
         <div className="mt-3 flex gap-2">
           <button
             type="button"
             onClick={share}
             disabled={usedUp}
-            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-black active:scale-[0.99] disabled:opacity-50"
+            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold text-black active:scale-[0.99] disabled:opacity-50"
           >
-            <ShareIcon size={16} weight="bold" /> Share link
+            <ShareIcon size={16} weight="bold" /> Share ticket
           </button>
           <button
             type="button"
@@ -96,7 +113,7 @@ export function InviteLinkCard({
             className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold active:scale-[0.99] disabled:opacity-50"
           >
             {copied ? <Check size={16} className="text-accent" /> : <Copy size={16} />}
-            {copied ? "Copied" : "Copy"}
+            {copied ? "Copied" : "Copy code"}
           </button>
         </div>
         <p className="mt-3 text-center text-xs text-muted" aria-live="polite">
@@ -131,7 +148,7 @@ export function InviteLinkCard({
         </div>
       )}
       <p className="px-1 text-xs text-muted">
-        A friend who opens your link skips the invite code. You see them here once they make an account.
+        A friend can open your link or type your code on the invite screen. You see them here once they make an account.
       </p>
     </div>
   );
