@@ -26,12 +26,21 @@ export function rowKey(m: ChatMsg): string {
   return m._key ?? m.id;
 }
 
+/** The key of the newest row, or null for an empty thread. */
+export function lastRowKey(list: ChatMsg[]): string | null {
+  const last = list[list.length - 1];
+  return last ? rowKey(last) : null;
+}
+
 /** The send RPC came back with `real`, the row for stand-in `tempId`. */
 export function settleSent(prev: ChatMsg[], tempId: string, real: ChatMsg): ChatMsg[] {
-  // If the realtime echo already added the real row, just drop the temp.
-  return prev.some((m) => m.id === real.id)
-    ? prev.filter((m) => m.id !== tempId)
-    : prev.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined, _key: rowKey(m) } : m));
+  // If the realtime echo already added the real row, just drop the temp —
+  // and when the echo already replaced it, there is nothing to drop, so hand
+  // back the same list: a new array is a re-render of every row for nothing.
+  if (prev.some((m) => m.id === real.id)) {
+    return prev.some((m) => m.id === tempId) ? prev.filter((m) => m.id !== tempId) : prev;
+  }
+  return prev.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined, _key: rowKey(m) } : m));
 }
 
 /**

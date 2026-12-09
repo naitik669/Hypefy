@@ -137,7 +137,7 @@ import {
   type ReactionRow,
   type Reader,
 } from "@/lib/chat-thread";
-import { rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
+import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -766,10 +766,13 @@ export function RealChatView({
       // end — never auto-scroll; the layout effect restores the position.
       if (justPrepended.current) {
         justPrepended.current = false;
-        prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+        prevLastIdRef.current = lastRowKey(messages);
         return;
       }
-      const lastId = messages[messages.length - 1]?.id ?? null;
+      // By row, not id: a message I sent changes id when the server's row
+      // replaces its stand-in, and that is the same message settling, not
+      // a new one — following it down again restarted the smooth scroll.
+      const lastId = lastRowKey(messages);
       if (lastId !== prevLastIdRef.current) {
         const last = messages[messages.length - 1];
         prevLastIdRef.current = lastId;
@@ -790,7 +793,7 @@ export function RealChatView({
       divider.scrollIntoView({ behavior: "auto", block: "center" });
     }
     initialScrollDone.current = true;
-    prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+    prevLastIdRef.current = lastRowKey(messages);
   }, [messages, firstUnreadIndex]);
 
   // Close the long-press menu on Escape.

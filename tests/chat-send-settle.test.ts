@@ -145,3 +145,10 @@ describe("the thread keys its rows by rowKey", () => {
     expect(row?.[1]).toBe("rowKey(m)");
   });
 });
+
+describe("settling twice is free", () => {
+  it("the RPC returning after the echo already replaced the stand-in hands back the same list", () => {
+    const afterEcho = settleEcho([earlier, temp], real, ME);
+    expect(settleSent(afterEcho, temp.id, real)).toBe(afterEcho);
+  });
+});
