@@ -177,7 +177,26 @@ const OPEN_PREFIXES = ["/_next/", "/icons/", "/onboarding/", "/u/", "/p/", "/sho
  * showcase_items read policies require can_see_profile(owner), so a private
  * account's board comes back empty and the page 404s.
  */
-const OPEN_SHOWCASE = /^\/showcase\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/grid)?\/?$/i;
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+// The link preview picture beside a page (opengraph-image, with the hash
+// suffix Next may add). Chat apps fetch it signed out.
+const OG = "\\/opengraph-image(?:-[0-9a-z]+)?";
+const OPEN_SHOWCASE = new RegExp(`^\\/showcase\\/${UUID}(?:\\/grid|${OG})?\\/?$`, "i");
+
+/**
+ * A Show, by id, and its link preview picture (9 Dec 2026): a shared Show
+ * must unfurl in a chat, and the chat app's fetch is signed out. The page
+ * already plays for a signed-out visitor (Showcase uses the same viewer).
+ * Privacy is the database's: shows_select_public calls can_see_show, which
+ * hides a private account's, a Close-friends-only and an expired Show from
+ * anon, and the page says "off air". /shows/add and /shows/collab stay shut.
+ */
+const OPEN_SHOW = new RegExp(`^\\/shows\\/${UUID}(?:${OG})?\\/?$`, "i");
+
+/** A single Show's own address or its preview picture: open to signed-out visitors. */
+export function isSharedShowPath(pathname: string): boolean {
+  return OPEN_SHOW.test(pathname);
+}
 
 const OPEN_FILES = [
   "/favicon.ico",
@@ -191,6 +210,7 @@ export function isOpenPath(pathname: string): boolean {
   if (OPEN_FILES.includes(pathname)) return true;
   if (OPEN_PREFIXES.some((p) => pathname.startsWith(p))) return true;
   if (OPEN_SHOWCASE.test(pathname)) return true;
+  if (isSharedShowPath(pathname)) return true;
   // Static assets served straight out of /public.
   return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest)$/.test(
     pathname

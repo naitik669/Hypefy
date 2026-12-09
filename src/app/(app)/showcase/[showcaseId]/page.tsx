@@ -3,6 +3,31 @@ import { createClient } from "@/lib/supabase/server";
 import { ShowViewer, type ShowItem } from "@/components/shows/ShowViewer";
 import { boardLayers } from "@/lib/show-layers";
 import { boardEntries, startIndex, type BoardRow } from "@/lib/showcase-board";
+import type { Metadata } from "next";
+import { createAnonClient } from "@/lib/supabase/anon";
+import { loadBoardCard } from "@/lib/share/share-card";
+
+/**
+ * The words under the link preview, read signed out like the picture
+ * (./opengraph-image), so a private account's board gives nothing.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ showcaseId: string }>;
+}): Promise<Metadata> {
+  const { showcaseId } = await params;
+  const card = await loadBoardCard(createAnonClient(), showcaseId);
+  if (!card || card.kind !== "board") return {};
+  const title = `${card.title} · @${card.author.username} on Hypefy`;
+  const description = `A Showcase by ${card.author.name}.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, type: "article" },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
 
 /**
  * Playing a Showcase board.

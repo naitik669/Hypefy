@@ -1,6 +1,32 @@
 import { createClient } from "@/lib/supabase/server";
 import { ShowViewer } from "@/components/shows/ShowViewer";
 import { GoneScreen } from "@/components/empty/GoneScreen";
+import type { Metadata } from "next";
+import { createAnonClient } from "@/lib/supabase/anon";
+import { loadShowCard } from "@/lib/share/share-card";
+
+/**
+ * The words under the link preview. Read signed out, like the picture
+ * (./opengraph-image): a private or audience-limited Show gives nothing,
+ * and the page falls back to the site's own title.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ showId: string }>;
+}): Promise<Metadata> {
+  const { showId } = await params;
+  const card = await loadShowCard(createAnonClient(), showId, Date.now());
+  if (!card) return {};
+  const title = `${card.author.name}'s Show on Hypefy`;
+  const description = `@${card.author.username} · Shows disappear after a day.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, type: "article" },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
 
 export default async function ShowPage({
   params,
