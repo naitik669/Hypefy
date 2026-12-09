@@ -110,6 +110,10 @@ export type ChatMsg = {
    *  while it uploads and after, so the picture never reloads. */
   _localUrl?: string;
   _caption?: string;
+  /** Client-only: the React key of a message this device sent — the
+   *  stand-in's temp id, kept after the real row replaces it. See rowKey in
+   *  chat-settle. */
+  _key?: string;
 };
 
 export type MsgStatus = "pending" | "sent" | "seen" | "failed";

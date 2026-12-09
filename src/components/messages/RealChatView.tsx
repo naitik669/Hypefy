@@ -137,7 +137,7 @@ import {
   type ReactionRow,
   type Reader,
 } from "@/lib/chat-thread";
-import { settleEcho, settleSent } from "@/lib/chat-settle";
+import { rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -2361,7 +2361,7 @@ export function RealChatView({
 
               return (
                 <div
-                  key={m.id}
+                  key={rowKey(m)}
                   data-msg-id={m.id}
                   className={`relative ${isNew ? "animate-msg-in" : ""} ${
                     foundId === m.id ? "animate-found rounded-2xl" : ""

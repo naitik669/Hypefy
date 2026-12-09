@@ -12,12 +12,26 @@ import type { ChatMsg } from "@/lib/chat-thread";
  * stay one line and a test can drive the race in either order.
  */
 
+/**
+ * The React key for a message row.
+ *
+ * Not the id: settling changes the id from `temp-…` to the row's uuid, and
+ * a row keyed by id is then a different element to React — the stand-in is
+ * unmounted, a fresh bubble mounts and its entrance animation plays again.
+ * That second play was the "blinks twice" on every send (9 Dec 2026). The
+ * stand-in's id is carried across the swap as `_key`, so the bubble that
+ * appeared when you pressed send is the one that stays.
+ */
+export function rowKey(m: ChatMsg): string {
+  return m._key ?? m.id;
+}
+
 /** The send RPC came back with `real`, the row for stand-in `tempId`. */
 export function settleSent(prev: ChatMsg[], tempId: string, real: ChatMsg): ChatMsg[] {
   // If the realtime echo already added the real row, just drop the temp.
   return prev.some((m) => m.id === real.id)
     ? prev.filter((m) => m.id !== tempId)
-    : prev.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+    : prev.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined, _key: rowKey(m) } : m));
 }
 
 /**
@@ -37,7 +51,8 @@ export function settleEcho(prev: ChatMsg[], m: ChatMsg, currentUserId: string): 
     );
     if (tempIdx !== -1) {
       const copy = [...prev];
-      copy[tempIdx] = { ...m, post: null, _preview: prev[tempIdx]._preview, _localUrl: prev[tempIdx]._localUrl };
+      const was = prev[tempIdx];
+      copy[tempIdx] = { ...m, post: null, _preview: was._preview, _localUrl: was._localUrl, _key: rowKey(was) };
       return copy;
     }
   }
