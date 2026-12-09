@@ -148,7 +148,11 @@ export function ShowViewer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black" {...shieldProps}>
+    // data-desktop-frame: phone-shaped and centred on a desktop, the rest of
+    // the window dimmed (globals.css). lg:z-[61] lifts it over the rail
+    // (z-60) there, so the dimmed border covers the rail rather than the rail
+    // showing through it bright and clickable; still below every sheet (70+).
+    <div data-desktop-frame className="fixed inset-0 z-50 bg-black lg:z-[61]" {...shieldProps}>
       <ShowScreen
         key={show.id}
         show={show}

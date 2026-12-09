@@ -135,7 +135,11 @@ describe("a photo Show's editor is as it was", () => {
   const editor = code("src/components/shows/ShowEditor.tsx");
 
   it("the photo fills the editor, full screen, as before", () => {
-    expect(editor).toContain('className={clip ? "relative m-auto aspect-[9/16] w-[min(100vw,calc(100dvh*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}');
+    // The clip branch now sizes on --frame-w / --frame-h, which are unset on
+    // a phone (so 100vw / 100dvh, exactly as before) and set to the desktop
+    // frame from 9 Dec (tests/desktop-frame.test.ts). The photo half is the
+    // same string it was.
+    expect(editor).toContain('className={clip ? "relative m-auto aspect-[9/16] w-[min(var(--frame-w,100vw),calc(var(--frame-h,100dvh)*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}');
   });
 
   it("the photo is still an <img>, covering the frame", () => {

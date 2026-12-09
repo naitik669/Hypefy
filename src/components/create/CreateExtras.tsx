@@ -137,7 +137,7 @@ export function LeaveSheet({
   onStay: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[260] flex items-end justify-center bg-black/60" onClick={onStay}>
+    <div data-desktop-frame className="fixed inset-0 z-[260] flex items-end justify-center bg-black/60" onClick={onStay}>
       <div
         role="dialog"
         aria-modal="true"
@@ -197,7 +197,7 @@ export function PostLeaveSheet({
   onStay: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[260] flex items-end justify-center bg-black/60" onClick={onStay}>
+    <div data-desktop-frame className="fixed inset-0 z-[260] flex items-end justify-center bg-black/60" onClick={onStay}>
       <div
         role="dialog"
         aria-modal="true"

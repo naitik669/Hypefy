@@ -145,7 +145,7 @@ export function AlbumSheet({
   if (step === "post") {
     const busy = progress !== null;
     return (
-      <div className="fixed inset-0 z-[210] flex flex-col bg-background" data-album-post>
+      <div data-desktop-frame className="fixed inset-0 z-[210] flex flex-col bg-background" data-album-post>
         <div className="flex items-center gap-2 px-4 pt-[max(1rem,var(--sat))]">
           <button
             type="button"
@@ -228,7 +228,7 @@ export function AlbumSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-[210] flex flex-col bg-black/60" data-album-pick>
+    <div data-desktop-frame className="fixed inset-0 z-[210] flex flex-col bg-black/60" data-album-pick>
       <button type="button" aria-label="Close the album" onClick={onCancel} className="h-[120px] shrink-0" />
       <div className="flex min-h-0 flex-1 flex-col rounded-t-[26px] bg-surface">
         <span aria-hidden className="mx-auto mt-2 block h-1 w-10 rounded-full bg-border" />

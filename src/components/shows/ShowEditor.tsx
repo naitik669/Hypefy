@@ -551,10 +551,10 @@ export function ShowEditor({
   const full = layers.length >= MAX_LAYERS;
 
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black">
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black">
       <div
         ref={frameRef}
-        className={clip ? "relative m-auto aspect-[9/16] w-[min(100vw,calc(100dvh*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}
+        className={clip ? "relative m-auto aspect-[9/16] w-[min(var(--frame-w,100vw),calc(var(--frame-h,100dvh)*9/16))] overflow-hidden" : "relative flex-1 overflow-hidden"}
         onPointerDown={onFrameDown}
         // The browser's own gestures would take the finger first: a drag
         // of the photo is an image drag, a slide is a scroll, and either

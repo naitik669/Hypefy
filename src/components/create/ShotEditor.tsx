@@ -209,7 +209,7 @@ export function ShotEditor({
   }, [tool, coverTime, duration]);
 
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black">
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black">
       <div className="flex items-center justify-between px-4 pt-[max(0.75rem,var(--sat))]">
         <button
           type="button"

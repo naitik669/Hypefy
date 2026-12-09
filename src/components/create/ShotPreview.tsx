@@ -343,7 +343,7 @@ export function ShotPreview({
    */
   if (mode === "show") {
     return (
-      <div className="fixed inset-0 z-[200] flex flex-col bg-black px-2 pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]">
+      <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black px-2 pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]">
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-[26px] bg-neutral-900" data-show-preview>
           {isVideo ? (
             <video poster={BLANK_POSTER} src={url} className="absolute inset-0 h-full w-full object-cover" autoPlay loop muted playsInline />
@@ -449,7 +449,7 @@ export function ShotPreview({
    * being that player itself.
    */
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
       <div className="flex items-center gap-2 px-4 pb-2">
         <button
           type="button"
@@ -648,7 +648,7 @@ export function ShotPreview({
       />
 
       {moreOpen && (
-        <div className="fixed inset-0 z-[210] flex items-end bg-black/60" onClick={() => setMoreOpen(false)}>
+        <div data-desktop-frame className="fixed inset-0 z-[210] flex items-end bg-black/60" onClick={() => setMoreOpen(false)}>
           <div
             role="dialog"
             aria-label="More settings"
@@ -691,7 +691,7 @@ export function ShotPreview({
         sound; the sound button is a gesture, so it is allowed.
       */}
       {previewing && isVideo && (
-        <div className="fixed inset-0 z-[220] bg-black" data-shot-preview-player>
+        <div data-desktop-frame className="fixed inset-0 z-[220] bg-black" data-shot-preview-player>
           <video poster={BLANK_POSTER}
             ref={clipRef}
             src={url}
