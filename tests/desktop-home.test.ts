@@ -86,8 +86,14 @@ describe("Home's desktop shape", () => {
   });
 
   it("centres the feed at 520px with a line each side on the desktop, and leaves the phone column alone", () => {
-    const wrap = page.match(/<div data-home-feed className="([^"]+)"/)?.[1] ?? "";
-    expect(wrap.split(" ").sort()).toEqual(["lg:border-border/60", "lg:border-x", "lg:max-w-[520px]", "lg:mx-auto", "lg:w-full"]);
+    // Since the 9 Dec audit every page reads at Home's 520 with the lines,
+    // so the shell draws them (tests/desktop-reading-width.test.ts) and
+    // Home's wrapper carries no width of its own, or the lines would double.
+    expect(page).toMatch(/<div data-home-feed>/);
+    const shell = readFileSync("src/app/(app)/layout.tsx", "utf8");
+    const width = shell.match(/const pageWidth = [^;]+;/)?.[0] ?? "";
+    const cls = width.match(/: "([^"]+)";$/)?.[1] ?? "";
+    expect(cls.split(" ")).toEqual(expect.arrayContaining(["lg:border-border/60", "lg:border-x", "lg:max-w-[520px]", "lg:mx-auto", "lg:w-full"]));
   });
 
   it("draws a line under the Shows, on the desktop only", () => {
