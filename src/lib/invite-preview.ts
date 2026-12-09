@@ -28,7 +28,10 @@ export const invitePreview = cache(async (raw: string): Promise<InvitePreview | 
   const { data, error } = await supabase.rpc("invite_preview" as never, { p_code: code } as never);
   if (error) {
     console.error(`[invite] preview failed: ${(error as { message?: string }).message ?? "unknown"}`);
-    return null;
+    // Before 0236 runs there is no invite_preview, but 0234's links still
+    // open: say so without a name rather than calling them used up.
+    const { data: open, error: openError } = await supabase.rpc("invite_is_open" as never, { p_code: code } as never);
+    return openError ? null : unnamedPreview(code, open === true);
   }
   return toPreview(data);
 });
@@ -51,10 +54,15 @@ export function toPreview(data: unknown): InvitePreview | null {
   };
 }
 
+/** An invite known only to be open or not: no sender, no count. */
+export function unnamedPreview(code: string, open: boolean): InvitePreview {
+  return { code, open, kind: "member", name: null, username: null, avatarUrl: null, hue: 200, left: 1, max: 1 };
+}
+
 /** The headline, the same in the page, its title and the preview picture. */
 export function inviteHeadline(p: InvitePreview | null): string {
   if (!p) return "Hypefy is invite only";
   if (p.kind === "waitlist") return "You're off the waitlist";
-  const first = (p.name ?? "A friend").trim().split(/\s+/)[0];
+  const first = p.name?.trim().split(/\s+/)[0] || "A friend";
   return `${first} saved you a spot on Hypefy`;
 }

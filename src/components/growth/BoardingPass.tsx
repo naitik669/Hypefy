@@ -39,16 +39,16 @@ export function BoardingPass({
       <div className="min-w-0 p-4">
         <div className="mb-4 flex items-center gap-2.5">
           {kind === "member" ? (
-            <Avatar name={name ?? username ?? "?"} hue={hue} src={avatarUrl ?? undefined} size={36} />
+            <Avatar name={name ?? username ?? "A friend"} hue={hue} src={avatarUrl ?? undefined} size={36} />
           ) : (
             <span className="flex h-9 w-9 items-center justify-center rounded-[30%] bg-elevated text-sm font-extrabold">
               H<span className="text-accent">.</span>
             </span>
           )}
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{kind === "member" ? name ?? username : "Hypefy"}</p>
+            <p className="truncate text-sm font-semibold">{kind === "member" ? name ?? username ?? "A friend" : "Hypefy"}</p>
             <p className="truncate text-xs text-muted">
-              {kind === "member" ? `@${username} invites you` : "You're off the waitlist"}
+              {kind === "waitlist" ? "You're off the waitlist" : username ? `@${username} invites you` : "invites you to Hypefy"}
             </p>
           </div>
         </div>
