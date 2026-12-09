@@ -36,7 +36,7 @@ export async function generateMetadata({
   const username = prof?.username ?? null;
   const title = username ? `@${username}'s Shot on Hypefy` : "Shot on Hypefy";
   const description = (shot.caption as string | null) ?? "Watch this Shot on Hypefy.";
-  const image = shot.poster_url as string | null;
+  // The picture is ./opengraph-image (design A), drawn signed out and cached.
   return {
     title,
     description,
@@ -44,13 +44,11 @@ export async function generateMetadata({
       title,
       description,
       type: "video.other",
-      ...(image ? { images: [{ url: image }] } : {}),
     },
     twitter: {
-      card: image ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title,
       description,
-      ...(image ? { images: [image] } : {}),
     },
   };
 }
