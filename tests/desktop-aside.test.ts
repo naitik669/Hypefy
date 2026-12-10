@@ -15,6 +15,7 @@ import { asideShownOn, asideShowsSearch, asideSpaceKeptOn, peopleNotFollowed, po
 
 const pathname = vi.hoisted(() => ({ value: "/home" }));
 const rpcCalls = vi.hoisted(() => [] as string[]);
+const rpcArgs = vi.hoisted(() => ({} as Record<string, unknown>));
 const trending = vi.hoisted(() => ({ value: [] as { tag: string; recent: number; score: number }[] }));
 const suggested = vi.hoisted(() => ({
   value: [
@@ -38,8 +39,9 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    rpc: async (fn: string) => {
+    rpc: async (fn: string, args?: unknown) => {
       rpcCalls.push(fn);
+      rpcArgs[fn] = args;
       return {
         data: fn === "get_suggested_people" ? suggested.value : fn === "get_trending_tags" ? trending.value : null,
         error: null,
@@ -179,20 +181,41 @@ describe("DesktopAside", () => {
     ]);
   });
 
-  it("shows three tags at most, then See more to Discover's full list", async () => {
-    trending.value = ["a", "b", "c", "d", "e"].map((tag) => ({ tag, recent: 2, score: 1 }));
+  const tagHrefs = () =>
+    [...host.querySelectorAll('section[aria-labelledby="aside-trending"] a[href^="/tag/"]')].map((a) => a.getAttribute("href"));
+  const toggle = () =>
+    [...host.querySelectorAll('section[aria-labelledby="aside-trending"] button')].find((b) => /See more|Show less/.test(b.textContent ?? "")) as HTMLButtonElement | undefined;
+
+  it("shows three tags, and See more opens the card in place to ten at most, Show less folds it back", async () => {
+    const twelve = "abcdefghijkl".split("");
+    trending.value = twelve.map((tag) => ({ tag, recent: 2, score: 1 }));
     await render("/home");
-    const card = host.querySelector('section[aria-labelledby="aside-trending"]')!;
-    expect([...card.querySelectorAll('a[href^="/tag/"]')].map((a) => a.getAttribute("href"))).toEqual(["/tag/a", "/tag/b", "/tag/c"]);
-    const more = [...card.querySelectorAll("a")].find((a) => a.textContent === "See more");
-    expect(more?.getAttribute("href")).toBe("/discover");
+    expect(rpcArgs.get_trending_tags).toEqual({ p_limit: 10 });
+    expect(tagHrefs()).toEqual(["/tag/a", "/tag/b", "/tag/c"]);
+    expect(toggle()?.textContent).toBe("See more");
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle()!.click());
+    expect(tagHrefs()).toEqual(twelve.slice(0, 10).map((t) => `/tag/${t}`));
+    expect(toggle()?.textContent).toBe("Show less");
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle()!.click());
+    expect(tagHrefs()).toEqual(["/tag/a", "/tag/b", "/tag/c"]);
   });
 
-  it("on a quiet day too, three popular tags at most", async () => {
-    trending.value = [];
-    tables.rows.posts = [{ hashtags: ["a", "b", "c", "d", "e"] }];
+  it("offers no See more when three or fewer tags exist", async () => {
+    trending.value = ["a", "b", "c"].map((tag) => ({ tag, recent: 2, score: 1 }));
     await render("/home");
-    expect(host.querySelectorAll('a[href^="/tag/"]').length).toBe(3);
+    expect(tagHrefs().length).toBe(3);
+    expect(toggle()).toBeUndefined();
+  });
+
+  it("on a quiet day too, three popular tags, ten when opened", async () => {
+    trending.value = [];
+    tables.rows.posts = [{ hashtags: "abcdefghijkl".split("") }];
+    await render("/home");
+    expect(tagHrefs().length).toBe(3);
+    await act(async () => toggle()!.click());
+    expect(tagHrefs().length).toBe(10);
   });
 
   it("does not read posts when today has trending tags", async () => {
