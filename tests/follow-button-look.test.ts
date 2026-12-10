@@ -102,3 +102,47 @@ describe("the three words are unchanged", () => {
     expect(button).toContain("labelFor(state, followLabel)");
   });
 });
+
+describe("in the feed, Follow wears Following's colours with a white ring", () => {
+  /*
+   * Naitik, 1 Dec 2026: "follow button in feed dim but outline white". The
+   * feed card's Follow has no fill and grey words, like Following, and a
+   * ring that is plainly whiter than Following's hairline.
+   *
+   * Comments and imports stripped first, so a sentence quoting a class
+   * cannot satisfy these.
+   */
+  const strip = (s: string) =>
+    s
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+      .replace(/^import[\s\S]*?;$/gm, "");
+  const code = strip(button);
+  const card = strip(readFileSync("src/components/feed/FeedCard.tsx", "utf8").replace(/\r\n/g, "\n"));
+
+  it("the hollow Follow is chosen only when the button is asked for it", () => {
+    expect(code).toMatch(
+      /filled && hollow\s*\?\s*"border border-white\/\[0\.62\] bg-transparent text-muted hover:text-foreground"/,
+    );
+  });
+
+  it("same fill and words as Following, only the ring differs", () => {
+    const hollowLook = code.match(/filled && hollow\s*\?\s*"([^"]+)"/)![1].split(" ");
+    const followingLook = "border border-border bg-transparent text-muted hover:text-foreground".split(" ");
+    expect(code).toContain(`"${followingLook.join(" ")}"`);
+    const differ = hollowLook.filter((c) => !followingLook.includes(c));
+    expect(differ).toEqual(["border-white/[0.62]"]);
+  });
+
+  it("off by default, so the profile, inbox and lists keep the raised chip", () => {
+    expect(code).toMatch(/hollow = false,/);
+  });
+
+  it("and the feed card is the one that asks for it, on its one Follow", () => {
+    const tags = card.match(/<FollowButton[\s\S]*?\/>/g) ?? [];
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toMatch(/\bhollow\b/);
+    expect(tags[0]).toContain('variant="mini"');
+  });
+});

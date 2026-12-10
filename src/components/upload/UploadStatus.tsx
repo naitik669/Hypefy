@@ -22,13 +22,10 @@ import { uploadLabel } from "@/lib/upload-progress";
  * navbar in the gap the navbar already owns.
  */
 export function UploadStatus() {
-  const { progress, active, failed, retryUpload, dismissFailed, cancelUpload } = useUpload();
+  const { progress, active, failed, waiting, retryUpload, dismissFailed, cancelUpload } = useUpload();
 
-  const kind = failed?.kind ?? active;
-  if (!kind) return null;
-  if (progress == null && !failed) return null;
-
-  const showingFailure = progress == null && !!failed;
+  const running = progress != null && active != null;
+  if (!running && !failed) return null;
 
   return (
     /* --nav-h, not a second copy of 72: the bar's height and the things that
@@ -42,14 +39,17 @@ export function UploadStatus() {
       role="status"
       aria-live="polite"
     >
-      <div className="pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-border bg-elevated/95 px-4 py-3 shadow-lg backdrop-blur-xl">
-        {showingFailure ? (
-          <>
+      {/* A tray rather than one card: with uploads in line, one can be
+          running while an earlier one's failure is still waiting to be
+          seen, and both have to stay on screen. */}
+      <div className="pointer-events-auto flex w-full max-w-[420px] flex-col gap-3 rounded-2xl border border-border bg-elevated/95 px-4 py-3 shadow-lg backdrop-blur-xl">
+        {failed && (
+          <div className="flex items-center gap-3" data-upload-row="failed">
             {/* The reason, not a literal. This said "Couldn't share your
                 post." whatever had happened, so the one surface that stays
                 on screen was the one that never told you anything. */}
-            <p className="min-w-0 flex-1 text-sm font-semibold">{failed!.message}</p>
-            {failed!.canRetry && (
+            <p className="min-w-0 flex-1 text-sm font-semibold">{failed.message}</p>
+            {failed.canRetry && (
               <button
                 type="button"
                 onClick={retryUpload}
@@ -66,22 +66,28 @@ export function UploadStatus() {
             >
               <X size={16} />
             </button>
-          </>
-        ) : (
-          <>
+          </div>
+        )}
+        {running && (
+          <div className="flex items-center gap-3" data-upload-row="running">
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{uploadLabel(kind)}</span>
+              <span className="block text-sm font-semibold">{uploadLabel(active)}</span>
+              {waiting > 0 && (
+                <span className="mt-0.5 block text-xs text-muted">
+                  {waiting === 1 ? "1 more waiting" : `${waiting} more waiting`}
+                </span>
+              )}
               <span
                 className="mt-1.5 block h-1 w-full overflow-hidden rounded-pill bg-border/60"
                 role="progressbar"
-                aria-valuenow={Math.round(progress ?? 0)}
+                aria-valuenow={Math.round(progress)}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label={uploadLabel(kind)}
+                aria-label={uploadLabel(active)}
               >
                 <span
                   className="block h-full rounded-pill bg-accent transition-[width] duration-300 ease-out"
-                  style={{ width: `${Math.min(100, Math.max(0, progress ?? 0))}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
                 />
               </span>
             </span>
@@ -92,7 +98,7 @@ export function UploadStatus() {
             >
               Cancel
             </button>
-          </>
+          </div>
         )}
       </div>
     </div>

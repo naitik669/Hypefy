@@ -139,8 +139,24 @@ export const columns = {
   desktop: 680,
 } as const;
 
-/** The side rail's width at desktop. */
-export const sideNavWidth = 240;
+/**
+ * The side rail's width at desktop: icons only. It opens to sideNavOpenWidth
+ * on hover, over the page, so this is the only width the layout reserves.
+ */
+export const sideNavWidth = 72;
+export const sideNavOpenWidth = 232;
+
+/**
+ * The right-hand column on a wide desktop: search, people to follow, links.
+ *
+ * Web only, and only from Tailwind's `xl` (1280px), where the closed rail (72),
+ * the column (680) and this (320) fit side by side with room to breathe
+ * (1072px). Narrower laptops keep the two columns: the column matters more
+ * than the extras. The Expo client
+ * never has a desktop shape, so it never reads these.
+ */
+export const asideBreakpoint = 1280;
+export const asideWidth = 320;
 
 /** Which shape a viewport width gets. */
 export function shapeFor(width: number): "phone" | "tablet" | "desktop" {

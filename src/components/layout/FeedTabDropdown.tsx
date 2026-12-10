@@ -152,3 +152,74 @@ export function FeedTabDropdown() {
     </div>
   );
 }
+
+/**
+ * The same switch as a row of tabs, for the desktop.
+ *
+ * The phone switches feeds from the wordmark in Home's top bar. The desktop
+ * has no top bar — the rail is its navigation and carries the logo — so the
+ * three feeds sit as tabs at the top of the column instead (the 3a layout
+ * picked on 3 Dec). Same ?feed= param, same options, so a link or a reload
+ * lands on the same feed on either. A platform-forced difference from the
+ * Expo app, which only ever has the phone's top bar.
+ *
+ * Links, with aria-current, rather than the ARIA tab pattern: each loads a
+ * different feed by URL, and the tab pattern would promise arrow-key
+ * movement these do not implement.
+ *
+ * Two looks for the one switch: "tabs", underlined, at the top of the column
+ * between 1024 and 1280px; "pill", a squircle segmented control at the top of
+ * the right-hand column from 1280px, where that column exists (asked for on
+ * 3 Dec, from the 3a sketch). The pill holds For You and Following only
+ * ("only follow following should be there"); Hype buddies stays in the tabs
+ * and the phone's menu, and its ?feed=hypers link still works.
+ */
+export function FeedTabs({ variant = "tabs" }: { variant?: "tabs" | "pill" }) {
+  const pill = variant === "pill";
+  const router = useRouter();
+  const active = useFeedTab();
+  return (
+    <nav
+      aria-label="Feeds"
+      data-feed-switch={variant}
+      className={pill ? "flex rounded-[16px] border border-border/60 bg-surface p-1" : "flex gap-7 px-1"}
+    >
+      {(pill ? OPTIONS.filter((o) => o.value !== "hypers") : OPTIONS).map((o) => {
+        const on = active === o.value;
+        return (
+          <a
+            key={o.value}
+            href={o.value === "foryou" ? "/home" : `/home?feed=${o.value}`}
+            aria-current={on ? "page" : undefined}
+            data-feed-tab={o.value}
+            onClick={(e) => {
+              // A plain click switches in place, like the phone's menu; a
+              // middle- or modified click still opens a new tab from the href.
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              haptics.tap();
+              router.replace(o.value === "foryou" ? "/home" : `/home?feed=${o.value}`, { scroll: false });
+            }}
+            className={
+              pill
+                ? `flex-1 whitespace-nowrap rounded-[12px] py-2 text-center text-[13px] font-bold transition-colors ${
+                    on ? "bg-elevated text-foreground" : "text-faint hover:text-muted"
+                  }`
+                : `relative py-4 text-[15px] font-bold transition-colors ${
+                    on ? "text-foreground" : "text-faint hover:text-muted"
+                  }`
+            }
+          >
+            {o.label}
+            {!pill && (
+              <span
+                aria-hidden
+                className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${on ? "bg-accent" : "bg-transparent"}`}
+              />
+            )}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}

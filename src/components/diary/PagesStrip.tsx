@@ -19,9 +19,10 @@ const FACE = 64;
  */
 const CELL = 90;
 /**
- * The thought itself, narrower than the cell and pushed to its right edge.
+ * The thought itself, wider than the face and narrower than the cell.
  *
- * The margin that leaves is where the dots fall. At full width there was
+ * It starts where the face starts and runs past the face's right edge, and
+ * that overhang is where the dots fall. At the face's own width there was
  * nowhere for them to go: squeezed between the bubble and the face they
  * came out as two specks, and the thought stopped reading as a thought.
  */
@@ -122,13 +123,15 @@ export function PagesStrip({
     : null;
 
   return (
-    // Left padding is the page gutter MINUS the gap a cell leaves before
-    // its bubble, so the first bubble starts exactly where the search field
-    // above it does. A plain px-4 put the row a cell's worth of inset to
-    // the right of everything else on the screen.
+    // Padded by the page gutter and nothing else, because each cell starts
+    // with its face: your face, its bubble, and every chat's avatar below
+    // all share one left edge, the one the search field starts at. The
+    // faces used to sit at the right of their cells with the bubble poking
+    // out to the left, so the bubble lined up and the face sat 11px in
+    // from every avatar underneath it.
     <div
       className="no-scrollbar animate-strip-in flex gap-4 overflow-x-auto pb-1.5 pr-4 pt-3"
-      style={{ paddingLeft: GUTTER - (CELL - BUBBLE) }}
+      style={{ paddingLeft: GUTTER }}
     >
       {mine ? (
         <Cell page={mine} label="You" onPress={() => setComposing(true)} />
@@ -137,14 +140,14 @@ export function PagesStrip({
           type="button"
           onClick={() => setComposing(true)}
           aria-label="Write your UpDate"
-          className="group flex shrink-0 flex-col items-end transition-transform active:scale-95"
+          className="group flex shrink-0 flex-col items-start transition-transform active:scale-95"
           style={{ width: CELL }}
         >
           <Bubble faint>add yours…</Bubble>
           {/* Your own face, not an empty tile. A dashed square the size of a
               person said "something is missing here"; your face with a plus
               on its corner says the row is already yours to write in. */}
-          <span className="relative mr-[3px]">
+          <span className="relative">
             {me ? (
               <Avatar name={me.name} hue={me.hue} src={me.avatarUrl ?? undefined} size={FACE} />
             ) : (
@@ -158,7 +161,7 @@ export function PagesStrip({
             <span className="absolute -bottom-0.5 -right-0.5 flex h-[21px] w-[21px] items-center justify-center rounded-full bg-accent text-accent-ink ring-2 ring-background">
               <Plus size={14} strokeWidth={3.2} />
             </span>
-            <ThoughtDots faint />
+            <ThoughtDots faint side="right" />
           </span>
           <span className="mt-1.5 truncate text-center text-[11px] font-semibold text-muted" style={{ width: FACE }}>You</span>
         </button>
@@ -196,14 +199,14 @@ function Cell({
   const body = (
     <>
       <Bubble track={!!page.track}>{pageText(page.text)}</Bubble>
-      <span className="relative mr-[3px]">
+      <span className="relative">
         <Avatar name={page.name} hue={page.hue} src={page.avatarUrl ?? undefined} size={FACE} />
-        <ThoughtDots />
+        <ThoughtDots side="right" />
       </span>
       <span className="mt-1.5 truncate text-center text-[11px] font-semibold text-muted" style={{ width: FACE }}>{name}</span>
     </>
   );
-  const shell = "flex shrink-0 flex-col items-end transition-transform active:scale-95";
+  const shell = "flex shrink-0 flex-col items-start transition-transform active:scale-95";
   const label_ = `${label ? "Your UpDate" : `${page.name}'s UpDate`}: ${pageText(page.text)}`;
 
   return onPress ? (
@@ -242,7 +245,7 @@ function Bubble({
   return (
     <span
       // z-10 so it sits in front of the face, which follows it in the DOM.
-      className={`relative z-10 ml-auto rounded-[15px] pt-2 pl-2 text-center text-[11px] font-semibold leading-[1.25] ${
+      className={`relative z-10 rounded-[15px] pt-2 pl-2 text-center text-[11px] font-semibold leading-[1.25] ${
         track ? "pr-4" : "pr-2"
       } ${faint ? "bg-surface text-faint" : "bg-elevated text-foreground/90"}`}
       // The band that covers the picture is padding, never words.
@@ -264,50 +267,96 @@ function Bubble({
   );
 }
 
+/** The faces on the toggle: small enough that two and the chevron fit
+ *  beside All / Unread / Requests on a 360px phone. */
+const CHIP_FACE = 18;
+
 /**
- * The arrow that opens and shuts today's UpDates.
+ * The control that opens and shuts today's UpDates.
  *
  * It lived on the filter row once, was dropped when the strip became
  * always-on, and is back because always-on is a row of faces you cannot
  * put away. It sits where the filter used to be; the filter moved to the
  * search bar, where every other list in the app keeps one.
  *
- * The count is how many pages there are, not how many are unread. Unread
- * is read from this device's own storage inside the strip, and a second
- * read here is a second answer waiting to disagree with the first.
+ * A chip, the same height and corner as the tabs beside it, carrying the
+ * faces of the first two people who have posted and a chevron. It was a
+ * lime word, a lime count and a lime arrow with no edge around any of them,
+ * which read as stray text rather than something to press; and lime here is
+ * kept for ticks, the Add button and the new-pack dot. The faces say what it
+ * opens without a word, which also buys the room the word cost — on a 360px
+ * screen the old label was pushed off the edge.
+ *
+ * Open, it wears the grey every selected item in the app wears; shut, it is
+ * a plain surface like an unselected tab. With nobody posting it shows your
+ * own face, which is what the strip offers then: the slot to write yours.
+ *
+ * Which faces is the server's order, newest first, not who is unread.
+ * Unread is read from this device's own storage inside the strip, and a
+ * second read here is a second answer waiting to disagree with the first.
  */
 export function PagesTrigger({
   open,
-  count,
+  pages,
+  me,
   onToggle,
 }: {
   open: boolean;
-  count: number;
+  pages: DiaryEntry[];
+  me?: { name: string; hue: number; avatarUrl: string | null };
   onToggle: () => void;
 }) {
+  const count = pages.length;
+  const faces = triggerFaces(pages, me);
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      aria-label={`${count} ${count === 1 ? "update" : "updates"} today. ${open ? "Hide" : "Show"}`}
+      aria-label={`UpDates, ${count} today. ${open ? "Hide" : "Show"}`}
       data-pages-trigger
-      className="ml-auto flex shrink-0 items-center gap-1 self-center pl-2 pr-1 text-xs font-bold text-muted transition-colors active:text-accent"
+      data-open={open ? "" : undefined}
+      className={`ml-auto flex h-8 shrink-0 items-center gap-1 self-center rounded-[14px] pl-1.5 pr-1 transition-colors ${
+        open ? "bg-white/[0.10] text-foreground" : "bg-surface text-muted"
+      }`}
     >
-      <span className={open ? "text-accent" : ""}>UpDates</span>
-      {count > 0 && (
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-black text-accent-ink">
-          {count}
+      {faces.length > 0 && (
+        <span aria-hidden className="flex items-center">
+          {faces.map((f, i) => (
+            <span
+              key={f.key}
+              data-trigger-face
+              className={`rounded-[30%] ring-2 ${open ? "ring-[#232323]" : "ring-surface"} ${i > 0 ? "-ml-[8px]" : ""}`}
+            >
+              <Avatar name={f.name} hue={f.hue} src={f.avatarUrl ?? undefined} size={CHIP_FACE} />
+            </span>
+          ))}
         </span>
       )}
       <ChevronDown
-        size={15}
-        strokeWidth={3}
+        size={14}
+        strokeWidth={2.8}
         aria-hidden
-        className={`transition-transform duration-200 ${open ? "rotate-180 text-accent" : ""}`}
+        className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`}
       />
     </button>
   );
+}
+
+/**
+ * Up to two faces for the toggle: other people first, then your own page,
+ * then you — so there is always someone on it while there is a `me`.
+ */
+export function triggerFaces(
+  pages: DiaryEntry[],
+  me?: { name: string; hue: number; avatarUrl: string | null },
+): { key: string; name: string; hue: number; avatarUrl: string | null }[] {
+  const pick = (p: DiaryEntry) => ({ key: p.userId, name: p.name, hue: p.hue, avatarUrl: p.avatarUrl });
+  const others = pages.filter((p) => !p.isSelf).slice(0, 2).map(pick);
+  if (others.length > 0) return others;
+  const mine = pages.find((p) => p.isSelf);
+  if (mine) return [pick(mine)];
+  return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];
 }
 
 /** Whether UpDates were left open, on this device. A collapse that forgets

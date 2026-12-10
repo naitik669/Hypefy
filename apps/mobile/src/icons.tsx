@@ -1,6 +1,6 @@
 import { View, StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { Compass, Search, Library, ShoppingBag, Settings } from "lucide-react-native";
+import { Bell, Compass, Search, Library, ShoppingBag, Settings } from "lucide-react-native";
 import { specFor, type LucideIconName } from "@/icon-map";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX } from "@/phosphor-paths";
 import { palette } from "@/theme";
@@ -29,6 +29,7 @@ const LUCIDE: Record<LucideIconName, typeof Compass> = {
   Library,
   ShoppingBag,
   Settings,
+  Bell,
 };
 
 /** Matches the web's `strokeWidth={2.2}` on the top bar's compass. */

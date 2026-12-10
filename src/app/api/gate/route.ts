@@ -6,13 +6,17 @@ import {
   safeEqual,
 } from "@/lib/invite-gate";
 import { attemptAllowed } from "@/lib/api-guard";
+import { createClient } from "@/lib/supabase/server";
+import { INVITE_COOKIE, INVITE_COOKIE_MAX_AGE, gateAnswer } from "@/lib/invite-link";
 
 /** Tries at the code from one address, right or wrong, per window. */
 export const GATE_TRIES = 10;
 export const GATE_WINDOW_SECONDS = 15 * 60;
 
 /**
- * Exchanges a correct invite code for the gate cookie.
+ * Exchanges a correct invite code for the gate cookie: the shared beta code,
+ * or anyone's own invite code from their pass (0236), which is also
+ * remembered so the sign-up counts against it.
  *
  * Deliberately says nothing about *why* a code failed, and does not
  * distinguish "wrong code" from "gate disabled" in its timing beyond the
@@ -42,7 +46,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Bad request." }, { status: 400 });
   }
 
-  if (typeof submitted !== "string" || !safeEqual(submitted.trim(), configured)) {
+  const answer = await gateAnswer(submitted, {
+    isShared: (typed) => safeEqual(typed, configured),
+    isOpen: async (code) => {
+      const supabase = await createClient();
+      const { data, error } = await supabase.rpc("invite_is_open" as never, { p_code: code } as never);
+      return !error && data === true;
+    },
+  });
+  if (answer.kind === "wrong") {
     return NextResponse.json(
       { error: "That code is not valid." },
       { status: 401 },
@@ -50,6 +62,16 @@ export async function POST(request: Request) {
   }
 
   const res = NextResponse.json({ ok: true });
+  if (answer.kind === "invite") {
+    // Read by the page once an account exists, to count the sign-up.
+    res.cookies.set(INVITE_COOKIE, answer.code, {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: INVITE_COOKIE_MAX_AGE,
+    });
+  }
 
   res.cookies.set(GATE_COOKIE, await expectedToken(configured), {
     httpOnly: true,

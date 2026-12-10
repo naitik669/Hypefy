@@ -57,6 +57,9 @@ import { PollBlock, parsePoll } from "@/components/feed/PollBlock";
 import { useSaveMenus } from "@/components/saved/SaveMenus";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { LinkRow } from "@/components/feed/LinkRow";
+import { firstPreviewable } from "@/lib/link-preview";
+import { noteOwn } from "@/lib/feed-snapshot";
 
 /**
  * How far outside the viewport a card starts loading its rehype deck.
@@ -729,6 +732,7 @@ function FeedCardInner({
   const [zoomOpen, setZoomOpen] = useState(false);
   const [liveCaption, setLiveCaption] = useState(post.caption);
   const [liveBody, setLiveBody] = useState(post.body);
+  const captionLink = firstPreviewable(liveCaption) ?? firstPreviewable(liveBody);
   const [isHyper, setIsHyper] = useState(initialIsHyper ?? false);
   const [isMutualHyper, setIsMutualHyper] = useState(
     initialIsMutualHyper ?? false
@@ -740,6 +744,12 @@ function FeedCardInner({
   // page opened, so a first tap in the first 300ms of that would otherwise
   // read as the second half of a double-tap and hype the post.
   const lastTapRef = useRef({ at: -Infinity, x: 0, y: 0 });
+
+  // What Back puts on this post if the feed is resumed (lib/feed-snapshot):
+  // the feed's own copy still carries the state it was fetched with.
+  useEffect(() => {
+    noteOwn(post.id, { hyped, saved });
+  }, [post.id, hyped, saved]);
 
   // â”€â”€ Self-sync: resolve user + fetch hype/save/comment state â”€â”€
   useEffect(() => {
@@ -1100,6 +1110,7 @@ function FeedCardInner({
             initialFollowing={following}
             initialRequested={requested}
             variant="mini"
+            hollow
             className="-mr-0.5 shrink-0"
           />
         )}
@@ -1346,7 +1357,7 @@ function FeedCardInner({
             disabled={hypePending}
             aria-pressed={hyped}
             aria-label="Hype"
-            data-coach="hype"
+           
             className="flex items-center gap-1.5 text-sm font-semibold tabular-nums transition-transform duration-150 active:scale-90 disabled:opacity-70"
           >
             <span className="relative">
@@ -1418,7 +1429,7 @@ function FeedCardInner({
           <button
             type="button"
             ref={saveButton}
-            data-coach="save"
+           
             {...saveMenus.handlers}
             aria-label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"}
             aria-haspopup="menu"
@@ -1484,6 +1495,9 @@ function FeedCardInner({
           )}
         </ExpandableText>
       )}
+
+      {/* A link in the words: the slim row (design P1), first link only. */}
+      {captionLink && <LinkRow url={captionLink} />}
 
       {/* The song, under the words.
 

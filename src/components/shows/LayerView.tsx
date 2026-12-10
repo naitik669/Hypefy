@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { lookFor, type Look } from "@/lib/show-looks";
-import { ShowPoll, ShowQuestion, type PollState } from "@/components/shows/ShowPoll";
+import { PollFace, ShowPoll, ShowQuestion, type PollState } from "@/components/shows/ShowPoll";
 import { ShowAddYours, ShowCountdown, ShowQuiz, ShowSlider } from "@/components/shows/ShowStickers";
 import { StickerCallout, CALLOUT_FLIP_Y } from "@/components/shows/StickerCallout";
 import { HypeCardSticker } from "@/components/shows/HypeCard";
@@ -325,30 +325,15 @@ export function LayerBody({
       // vote while they placed it would be answering itself.
       if (editing || !showId) {
         return (
-          <span style={{ ...look.box, display: "flex", flexDirection: "column", gap: 7, width: 230 }}>
-            <span style={{ ...look.title, fontSize: 12.5 }}>{poll.question}</span>
-            {poll.options.map((option, i) => (
-              <span
-                key={i}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  height: 34,
-                  padding: "0 12px",
-                  borderRadius: 11,
-                  border: `1px solid ${look.ink}40`,
-                  ...look.title,
-                  fontSize: 12,
-                  fontWeight: 700,
-                }}
-              >
-                {option}
-              </span>
-            ))}
-            <span style={{ ...look.sub, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-              Poll
-            </span>
-          </span>
+          <PollFace
+            poll={poll}
+            look={look}
+            tally={poll.options.map(() => 0)}
+            mine={null}
+            revealed={false}
+            disabled
+            footer="Poll"
+          />
         );
       }
       return (

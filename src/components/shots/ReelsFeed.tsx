@@ -1,13 +1,18 @@
 "use client";
 
+import { shotSound } from "@hypefy/core/shot-playback";
+import { LinkChip } from "@/components/feed/LinkRow";
+import { firstPreviewable } from "@/lib/link-preview";
+import { setClipVolume } from "@/lib/clip-volume";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Share2, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
+import { Bookmark, Check, Volume2, VolumeX, Play, Pause, ChevronLeft, ChevronUp, ChevronDown, Trash2, BookmarkCheck, Loader2, Flag, Ban, Link2, Send, UserMinus, EyeOff, Pencil, Archive, MessageCircle, MessageCircleOff } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { setArchived, setCommentsOff } from "@/lib/post-controls";
 import { WATCH_MS, recordWatch } from "@/lib/watched";
+import { reelPageAfter, reelPageBefore, REEL_PAGE, type ShotsSource } from "@/lib/shot-queue";
 import {
   advanceWatch,
   completionOf,
@@ -49,6 +54,7 @@ import { noteAdShown } from "@/lib/ads";
 import { useAdFill, useAdSlots } from "@/components/feed/useAdSlots";
 import { ShotAdCard } from "@/components/shots/ShotAdCard";
 import { useSaveMenus } from "@/components/saved/SaveMenus";
+import { sendAndForget } from "@hypefy/core/send-and-forget";
 
 /**
  * How far down the screen the comments sheet’s top edge currently is.
@@ -69,8 +75,8 @@ import { useSaveMenus } from "@/components/saved/SaveMenus";
  * "freezes after a few interactions" rather than "slow from the start".
  *
  * Two either side keeps the next and previous swipe instant and caps
- * the page at five videos. The neighbour buffering below (`preload`)
- * is unchanged; it was never the problem — the unbounded mounting was.
+ * the page at five videos. How much of each is fetched is a separate
+ * question, answered by reelPreload in src/lib/reel-preload.ts.
  */
 const SLIDE_WINDOW = 2;
 
@@ -125,11 +131,18 @@ import { BLANK_POSTER } from "@/lib/blank-poster";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { claimPreview, originalTrackFor, parseTrack } from "@/lib/music";
 import { ShotSound } from "@/components/music/ShotSound";
-import { ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
+import { useWideShots } from "@/lib/wide-shots";
+import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
+import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
-import { chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
-import { hideContent, muteUser, QUIET_COPY } from "@/lib/feed-quiet";
+import { cardBefore, chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
+import { hideContent, muteUser, QUIET_COPY, unhideContent } from "@/lib/feed-quiet";
+import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { reelPreload } from "@/lib/reel-preload";
+import { rememberHere, resumeHere } from "@/lib/came-back";
+import { releaseMedia } from "@/lib/media-release-client";
+import { ShotLayers } from "@/components/shots/ShotLayers";
 
 type ReelProfile = {
   display_name: string | null;
@@ -159,6 +172,10 @@ export type Reel = {
   repost_count?: number;
   /** The song this Shot was made with, as saved by the composer. */
   track?: unknown;
+  /** Words and emoji over the clip (0228), read through shotLayers. */
+  layers?: unknown;
+  /** How loud the clip plays under its song (0228), read through shotSound. */
+  clip_volume?: unknown;
   profiles: ReelProfile;
   /** Set when a Shot reached the feed through someone's rehype: who, by id.
    *  Recorded as the link when you rehype it; the deck shows the faces. */
@@ -166,7 +183,7 @@ export type Reel = {
 };
 
 const MORE_SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 const noSubscribe = () => () => {};
 const noSeen = () => null;
@@ -232,6 +249,7 @@ export function ReelsFeed({
   adPersonalised = false,
   remember = false,
   watchedIds = null,
+  authorId = null,
 }: {
   reels: Reel[];
   currentUserId: string | null;
@@ -250,6 +268,11 @@ export function ReelsFeed({
    * when signed out or unreadable: the device's own list is used instead.
    */
   watchedIds?: readonly string[] | null;
+  /**
+   * Opened from this person's profile: every page after the first is their
+   * Shots too, or the reel would drift into everybody's after one page.
+   */
+  authorId?: string | null;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -283,7 +306,24 @@ export function ReelsFeed({
     resetKey: initialReels,
     opts: SHOT_AD_OPTS,
   });
-  const items = useMemo(() => spliceFeed(order.items, NO_SHOTS, ads), [order.items, ads]);
+  /**
+   * Shots taken off this visit's feed by Not interested, and the one to go
+   * back to after an Undo. See lib/shot-dismiss.
+   */
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  /*
+   * Also where Back lands: leaving for a creator's profile and coming back
+   * reopens the Shot you left, not the top of a reel the page has just
+   * rebuilt (see lib/came-back). Null on any other arrival.
+   */
+  const [refocus, setRefocus] = useState<string | null>(() => resumeHere());
+  const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
+  const items = useMemo(() => spliceFeed(shown, NO_SHOTS, ads), [shown, ads]);
+  /** Where "You're all caught up" goes, after Not interested; see cardBefore. */
+  const caughtUpBefore = useMemo(
+    () => cardBefore(order.items, shown, order.caughtUpBefore),
+    [order.items, shown, order.caughtUpBefore],
+  );
   /**
    * A sheet is up over the active reel.
    *
@@ -402,17 +442,10 @@ export function ReelsFeed({
       fetchingMore.current = false;
       return;
     }
-    supabase
-      .from("shots")
-      .select(
-        "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)"
-      )
-      .lt("created_at", oldest)
-      // Same as the first page on the server. Without it the second page
-      // onwards could serve an author their own removed Shots.
-      .is("removed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(10)
+    // Without removed_at (inside) the second page onwards could serve an
+    // author their own removed Shots; without authorId a profile's reel
+    // would turn into everybody's here.
+    reelPageBefore(supabase as unknown as ShotsSource, MORE_SHOT_COLS, oldest, authorId)
       .then(
         ({ data, error }) => {
           // A failed page is not the end of the reel. `error` was not read
@@ -433,7 +466,7 @@ export function ReelsFeed({
           // Against what came back, not against what survived the dedupe:
           // a short page means the table is exhausted, whereas a full page
           // of rows we already hold means keep going.
-          if ((data?.length ?? 0) < 10) setNoMore(true);
+          if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);
           if (fresh.length > 0) {
             setReels((prev) => [
               ...prev,
@@ -461,26 +494,57 @@ export function ReelsFeed({
     // A slide: a Shot or an ad, or one of the two cards.
     const out: ((typeof items)[number] | { kind: "caught-up" } | { kind: "end" })[] = [];
     for (const item of items) {
-      if (item.kind === "post" && item.post.id === order.caughtUpBefore) out.push({ kind: "caught-up" });
+      if (item.kind === "post" && item.post.id === caughtUpBefore) out.push({ kind: "caught-up" });
       out.push(item);
     }
     if (seen && noMore && items.length > 0) out.push({ kind: "end" });
     return out;
-  }, [items, order.caughtUpBefore, seen, noMore]);
+  }, [items, caughtUpBefore, seen, noMore]);
 
   /** What the card between the two stretches says and shows; see chapterBreak. */
   const chapter = useMemo(
-    () => chapterBreak(order.items, order.caughtUpBefore),
-    [order.items, order.caughtUpBefore],
+    () => chapterBreak(shown, caughtUpBefore),
+    [shown, caughtUpBefore],
   );
   /** And the same two bands for the card after the last Shot; see reelEnds. */
-  const ends = useMemo(() => reelEnds(order.items), [order.items]);
+  const ends = useMemo(() => reelEnds(shown), [shown]);
+
+  // Undo put a Shot back: go to it, wherever the feed has got to since.
+  // Adjusted during render, so the restored Shot is never drawn one frame
+  // in the wrong place.
+  if (refocus) {
+    const at = slideOf(slides, refocus);
+    setRefocus(null);
+    if (at >= 0 && at !== activeIdx) setActiveIdx(at);
+  }
+
+  /** Not interested: off the feed now. Only ever the Shot on screen. */
+  const dropShot = useCallback(
+    (id: string) => {
+      setDismissed((prev) => new Set(prev).add(id));
+      setActiveIdx((i) => activeAfterDrop(i, slides.length));
+    },
+    [slides.length],
+  );
+  /** Undo: back in the feed, and on screen. */
+  const restoreShot = useCallback((id: string) => {
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setRefocus(id);
+  }, []);
 
   // A Shot that has been on screen a moment has been watched.
   const activeShotId = (() => {
     const s = slides[activeIdx];
     return s?.kind === "post" ? s.post.id : null;
   })();
+  // And is where Back should bring you if you leave from it.
+  useEffect(() => {
+    if (activeShotId) rememberHere(activeShotId);
+  }, [activeShotId]);
   useEffect(() => {
     if (!remember || !activeShotId) return;
     const t = setTimeout(() => markShotSeen(activeShotId), SEEN_AFTER_MS);
@@ -500,12 +564,12 @@ export function ReelsFeed({
     if (check === "checking") return;
     setCheck("checking");
     const newest = reels.reduce((m, r) => (r.created_at > m ? r.created_at : m), "");
-    const { data } = await supabase
-      .from("shots")
-      .select(MORE_SHOT_COLS)
-      .gt("created_at", newest || new Date(0).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(10);
+    const { data } = await reelPageAfter(
+      supabase as unknown as ShotsSource,
+      MORE_SHOT_COLS,
+      newest || new Date(0).toISOString(),
+      authorId,
+    );
     const fresh = ((data ?? []) as Record<string, unknown>[])
       .map((s) => ({ ...s, profiles: Array.isArray(s.profiles) ? (s.profiles[0] ?? null) : s.profiles }) as unknown as Reel)
       .filter((f) => !reels.some((p) => p.id === f.id));
@@ -648,7 +712,11 @@ export function ReelsFeed({
   return (
     <div
       ref={stageRef}
-      className="fixed inset-x-0 top-0 bottom-[var(--nav-edge)] z-10 mx-auto app-column touch-none overflow-hidden bg-black"
+      // Desktop (lg): the page's own background, not a black box, and the
+      // sides are NOT clipped — the caption sits left of the clip and can
+      // reach past the column's edge (overflow-y still clips the slides
+      // above and below). See ReelCard's section for the rest of the shape.
+      className="fixed inset-x-0 top-0 bottom-[var(--nav-edge)] z-10 mx-auto app-column touch-none overflow-hidden bg-black lg:overflow-x-visible lg:overflow-y-clip lg:bg-background"
       onTouchStart={onSwipeTouchStart}
       onTouchMove={onSwipeTouchMove}
       onTouchEnd={onSwipeTouchEnd}
@@ -683,6 +751,28 @@ export function ReelsFeed({
           className="sr-only focus:not-sr-only focus:ml-2 focus:rounded-full focus:bg-black/85 focus:px-3 focus:py-1.5 focus:text-xs focus:font-bold focus:text-white focus:outline focus:outline-2 focus:outline-accent"
         >
           Next Shot
+        </button>
+      </div>
+
+      {/* Up and down for a mouse, on the desktop only: there is no swipe,
+          and the arrow keys above work only once the stage has focus. */}
+      <div data-shot-arrows className="absolute left-[calc(100%+16px)] top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
+        <button
+          type="button"
+          aria-label="Previous Shot"
+          onClick={() => step(-1)}
+          disabled={activeIdx === 0}
+          className="flex h-10 w-10 items-center justify-center rounded-[13px] text-muted transition-colors hover:bg-elevated hover:text-foreground disabled:opacity-30"
+        >
+          <ChevronUp size={24} />
+        </button>
+        <button
+          type="button"
+          aria-label="Next Shot"
+          onClick={() => step(1)}
+          className="flex h-10 w-10 items-center justify-center rounded-[13px] text-muted transition-colors hover:bg-elevated hover:text-foreground"
+        >
+          <ChevronDown size={24} />
         </button>
       </div>
 
@@ -756,10 +846,13 @@ export function ReelsFeed({
             // Only the Shot the card sits above: the one swiping up from it
             // lands on. On every watched Shot after it the badge would say
             // the same thing over and over, which is noise, not a signpost.
-            watchedBefore={item.post.id === order.caughtUpBefore}
-            // Buffer the current reel + its immediate neighbours so swiping to
-            // the next one is instant; keep the rest at metadata only.
-            preload={Math.abs(i - activeIdx) <= 1 ? "auto" : "metadata"}
+            watchedBefore={item.post.id === caughtUpBefore}
+            // Only the reel on screen loads in full and the next one gets its
+            // metadata; the rest fetch nothing. Every byte is Supabase egress
+            // and Safari re-downloads on every visit: see reel-preload.ts.
+            preload={reelPreload(i, activeIdx)}
+            onDrop={dropShot}
+            onRestore={restoreShot}
           />
           ) : null}
         </div>
@@ -781,6 +874,8 @@ function ReelCard({
   onSheetChange,
   preload = "metadata",
   watchedBefore = false,
+  onDrop,
+  onRestore,
 }: {
   reel: Reel;
   currentUserId: string | null;
@@ -799,6 +894,9 @@ function ReelCard({
    */
   watchedBefore?: boolean;
   preload?: "auto" | "metadata" | "none";
+  /** Not interested takes this Shot off the feed; Undo puts it back. */
+  onDrop: (id: string) => void;
+  onRestore: (id: string) => void;
 }) {
   const supabase = createClient();
   const showToast = useToast();
@@ -817,6 +915,9 @@ function ReelCard({
    */
   const track = useMemo(() => parseTrack(reel.track), [reel.track]);
   const trackId = track?.id;
+  /** Who is heard and how loud: the same rule the caption screen played. */
+  const mix = shotSound({ hasSong: !!track, muted, clipVolume: reel.clip_volume });
+  useEffect(() => setClipVolume(videoRef.current, mix.clipVolume), [mix.clipVolume]);
   /**
    * What the Shot sounds like, to show: the song if it has one, and its own
    * audio if it does not. Only a song is played from here (above); original
@@ -857,13 +958,13 @@ function ReelCard({
     const dur = watchWindow.current;
     watch.current = startWatch();
     if (!currentUserId || !worthRecording(s)) return;
-    void supabase.rpc("record_shot_watch", {
+    sendAndForget(supabase.rpc("record_shot_watch", {
       p_shot_id: reel.id,
       p_watched_ms: Math.round(s.watchedMs),
       p_duration_ms: Math.round(dur * 1000),
       p_completion: Math.round(completionOf(s, dur) * 100),
       p_replays: s.replays,
-    });
+    }));
   }, [currentUserId, reel.id, supabase]);
 
   useEffect(() => {
@@ -1036,6 +1137,10 @@ function ReelCard({
 
   const [commentCount, setCommentCount] = useState(reel.comment_count ?? 0);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // On the desktop the clip does not make room for the comments: they open
+  // beside it (useWideShots). Only on the phone does the stage shrink.
+  const wide = useWideShots();
+  const stageShrinks = commentsOpen && !wide;
   const [shareOpen, setShareOpen] = useState(false);
   const sheetOpen = commentsOpen || shareOpen;
   /**
@@ -1129,8 +1234,8 @@ function ReelCard({
   const [rehypeCount, setRehypeCount] = useState(reel.repost_count ?? 0);
   const [rehypePending, setRehypePending] = useState(false);
   const [rehypePulse, setRehypePulse] = useState(0);
-  // Who rehyped this Shot, loaded for the reel on screen and its neighbours.
-  const deck = useRehypeDeck("shot", reel.id, currentUserId, rehyped, preload === "auto");
+  // Who rehyped this Shot, loaded for the reel on screen and the next one.
+  const deck = useRehypeDeck("shot", reel.id, currentUserId, rehyped, preload !== "none");
   /**
    * The three faces this Shot shows: who passed it on, then who you follow
    * that hyped it. One row rather than two — see mergeDecks.
@@ -1158,8 +1263,13 @@ function ReelCard({
   // Owner controls
   const isOwner = !!currentUserId && currentUserId === reel.user_id;
   const cardRouter = useRouter();
-  const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
-  const [viewerMenuOpen, setViewerMenuOpen] = useState(false);
+  /** Counts turns of the sound card to its second page. An owner's comment
+   *  setting is asked for on each, so it is never shown stale. */
+  const [moreTurns, setMoreTurns] = useState(0);
+  /** The sound's bookmark in that card: see soundSaveState. */
+  const [soundSaved, setSoundSaved] = useState<boolean | undefined>(undefined);
+  const [soundSavePending, setSoundSavePending] = useState(false);
+  const [reportAccountOpen, setReportAccountOpen] = useState(false);
   /** The sound's card: what the disc at the foot of the rail opens. */
   const [soundMenuOpen, setSoundMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -1173,6 +1283,13 @@ function ReelCard({
    * origin, a WebView that has not granted it — that the failure has to say
    * so rather than look like nothing happened.
    */
+  /** A row on the sound card's second page that leaves the card: it goes
+   *  first, so whatever opens next is not behind it. */
+  const closeThen = (fn: () => void) => () => {
+    setSoundMenuOpen(false);
+    fn();
+  };
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/shots/${reel.id}`);
@@ -1183,14 +1300,30 @@ function ReelCard({
     }
   }
 
-  // Both redraw the reel from the server, which now leaves this out, the
-  // same way blocking its author does.
-  async function notInterested() {
-    if (await hideContent(supabase, "shot", reel.id)) {
-      showToast(QUIET_COPY.hidden);
-      cardRouter.refresh();
-    } else showToast(QUIET_COPY.hideFailed);
+  // Off the feed at once, with Undo; the hide is written when the undo
+  // window closes. See lib/shot-dismiss.
+  function notInterested() {
+    const id = reel.id;
+    dismissShot({
+      drop: () => onDrop(id),
+      restore: () => onRestore(id),
+      hide: () => hideContent(supabase, "shot", id),
+      unhide: () =>
+        currentUserId ? unhideContent(supabase, currentUserId, "shot", id) : Promise.resolve(false),
+      schedule: (commit) => scheduleUndoable(commit),
+      offerUndo: (undo) =>
+        showToast(QUIET_COPY.shotRemoved, "plain", {
+          label: "Undo",
+          detail: reel.caption?.trim() || (handle ? `@${handle}` : name),
+          thumb: { src: reel.poster_url ?? null, name: reel.caption ?? "Shot" },
+          onClick: undo,
+        }),
+      failed: () => showToast(QUIET_COPY.shotHideFailed),
+    });
   }
+
+  // Redraws the reel from the server, which now leaves their Shots out, the
+  // same way blocking them does.
 
   async function muteAuthor() {
     if (await muteUser(supabase, reel.user_id)) {
@@ -1481,7 +1614,7 @@ function ReelCard({
     // Deferred, not reversed. A Shot is a hard-deleted row plus two objects
     // in storage; once either is gone there is nothing to restore, so the
     // only honest undo is one that stops it happening.
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
     setDeleted(true);
 
     const cancel = scheduleUndoable(async () => {
@@ -1500,10 +1633,11 @@ function ReelCard({
         return;
       }
 
-      // Best-effort storage cleanup. The row is already gone, so a failure
-      // here orphans bytes rather than breaking anything the user sees —
-      // never block or roll back the delete on it.
-      void removeShotObjects();
+      // The clip and poster, through the server. Removing them from the
+      // browser has silently removed nothing since 23 Oct 2026 (0151 took
+      // away the read rule a browser delete needs), so deleted Shots stayed
+      // public. The row is already gone; this never blocks or undoes it.
+      void releaseMedia({ row: { media_url: reel.media_url, poster_url: reel.poster_url } });
       onBack();
     });
 
@@ -1518,31 +1652,16 @@ function ReelCard({
     });
   }
 
-  /**
-   * Delete the Shot's video and poster from shot-media.
-   *
-   * Paths are derived from the public URLs because that is all the reel
-   * carries. Deleting the row alone left both objects in the bucket forever.
-   */
-  async function removeShotObjects() {
-    const paths = [reel.media_url, reel.poster_url]
-      .filter((u): u is string => !!u)
-      .map((u) => u.split("/shot-media/")[1])
-      .filter((p): p is string => !!p)
-      .map((p) => decodeURIComponent(p.split("?")[0]));
-
-    if (paths.length) await supabase.storage.from("shot-media").remove(paths);
-  }
-
   /** A caption just rewritten here, so the change shows without a reload.
    *  Tied to the Shot it belongs to, so moving to the next one drops it. */
   const [rewritten, setRewritten] = useState<{ id: string; caption: string | null } | null>(null);
   const caption = rewritten?.id === reel.id ? rewritten.caption : (reel.caption ?? null);
+  const captionLink = firstPreviewable(caption);
 
   // Whether this Shot is taking comments. Asked for only by its author, when
   // they open their own menu.
   useEffect(() => {
-    if (!ownerMenuOpen || !isOwner) return;
+    if (!moreTurns || !isOwner) return;
     let alive = true;
     void supabase
       .from("shots")
@@ -1555,7 +1674,20 @@ function ReelCard({
     return () => {
       alive = false;
     };
-  }, [ownerMenuOpen, isOwner, reel.id, supabase]);
+  }, [moreTurns, isOwner, reel.id, supabase]);
+
+  // Whether the sound may be kept, and whether it is: asked each time the
+  // card opens, so a save made on the sound's own page shows here.
+  useEffect(() => {
+    if (!soundMenuOpen || !currentUserId) return;
+    let alive = true;
+    void soundSaveState(supabase, currentUserId, sound).then((state) => {
+      if (alive) setSoundSaved(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [soundMenuOpen, currentUserId, sound, supabase]);
 
   async function saveCaption() {
     if (editCaption === null) return;
@@ -1580,7 +1712,7 @@ function ReelCard({
       showToast(problem);
       return;
     }
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
     // Off every feed at once, this one included.
     setDeleted(true);
     showToast("Moved to your archive");
@@ -1596,8 +1728,8 @@ function ReelCard({
       showToast(problem);
       return;
     }
+    // The card stays open: this is a switch, and it has just moved.
     setShotCommentsOff(next);
-    setOwnerMenuOpen(false);
     showToast(next ? "Comments are off for this Shot" : "Comments are back on");
   }
 
@@ -1617,7 +1749,26 @@ function ReelCard({
     } else {
       setInShowcase(next);
     }
-    setOwnerMenuOpen(false);
+    setSoundMenuOpen(false);
+  }
+
+  /** The sound's bookmark in the card. Kept the way the sound page keeps it. */
+  async function toggleSoundSave() {
+    if (!currentUserId || soundSaved === undefined || soundSavePending) return;
+    const was = soundSaved;
+    setSoundSavePending(true);
+    setSoundSaved(!was);
+    haptics.select();
+    const ok = was
+      ? await unsaveSound(supabase, currentUserId, sound.id)
+      : await saveSound(supabase, currentUserId, sound);
+    setSoundSavePending(false);
+    if (!ok) {
+      setSoundSaved(was);
+      showToast("Couldn't update that. Try again.");
+      return;
+    }
+    showToast(was ? "Removed from your Library" : "Sound saved to your Library");
   }
 
   function togglePlay() {
@@ -1700,10 +1851,30 @@ function ReelCard({
     }
   }
 
+  // Who passed this Shot on: the rehype faces. On the phone they sit above
+  // the author in the words at the foot of the stage. On the desktop the
+  // words are moved out beside the clip, and the faces went with them,
+  // which put the reposts outside the Shot; asked for on 8 Dec, they stay
+  // on the clip instead (data-shot-reposts below).
+  const rehypeDeck = (
+    <RehypeDeck
+      seated={faces}
+      size={34}
+      markScale={0.5}
+      bounds={reelRef}
+      onPick={(person) => (person.mark === "hype" ? setHypedBySheet(true) : setReplyTo(person))}
+    />
+  );
+
   return (
     <section
       ref={reelRef}
-      className="relative h-full w-full"
+      // Desktop (lg): the Shot is a squircle clip, centred, 9:16, at most
+      // 608px tall (his pick 5B, 3 Dec). Everything inside — video, mute,
+      // progress — sits on the clip; the action rail and the caption are
+      // moved OUTSIDE it below. The phone is unchanged: the full stage.
+      data-shot-clip
+      className="relative h-full w-full lg:absolute lg:left-1/2 lg:top-1/2 lg:h-[min(608px,calc(100dvh-48px))] lg:w-[calc(min(608px,calc(100dvh-48px))*9/16)] lg:-translate-x-1/2 lg:-translate-y-1/2"
       onTouchStart={onReelTouchStart}
       onTouchMove={onReelTouchMove}
       onTouchEnd={onReelTouchEnd}
@@ -1713,8 +1884,8 @@ function ReelCard({
         ref={videoRef}
         src={reel.media_url}
         poster={reel.poster_url || BLANK_POSTER}
-        className={`absolute top-0 bg-black object-contain ${
-          commentsOpen ? "" : "inset-x-0 h-full w-full"
+        className={`absolute top-0 bg-black object-contain lg:rounded-[30px] ${
+          stageShrinks ? "" : "inset-x-0 h-full w-full"
         }`}
         style={{
           // A Shot is a vertical thing, so the stage stays vertical even
@@ -1733,7 +1904,7 @@ function ReelCard({
           // with black bands above and below instead of being cropped to
           // its middle. That is the clip as it was filmed, which is what
           // was asked for. A true 9:16 Shot looks identical either way.
-          ...shotStage(commentsOpen, pinchScale),
+          ...shotStage(stageShrinks, pinchScale),
           // Snap back under its own power once the fingers leave, but track
           // them exactly while they are down.
           transition: pinching ? "none" : "transform 220ms ease-out",
@@ -1742,7 +1913,7 @@ function ReelCard({
         // native loop would run to the end of the file, past the part its
         // author chose.
         loop={window0.end === null}
-        muted={muted || !!track}
+        muted={mix.clipMuted}
         playsInline
         preload={preload}
         onClick={handleTap}
@@ -1776,6 +1947,14 @@ function ReelCard({
           setBuffering(false);
           setFrameReady(true);
         }}
+      />
+
+      {/* The words and emoji placed on it, in the same box as the video
+          so they shrink with it when the comments open. */}
+      <ShotLayers
+        layers={reel.layers}
+        className={`absolute top-0 ${stageShrinks ? "" : "inset-x-0 h-full w-full"}`}
+        style={{ ...shotStage(stageShrinks, pinchScale), transition: pinching ? "none" : "transform 220ms ease-out" }}
       />
 
       {/* Placeholder for the gap before any frame exists. A tinted shimmer
@@ -1835,7 +2014,7 @@ function ReelCard({
           comments up there is no caption over the video, so it would only be
           darkening a video that is already small. */}
       {!commentsOpen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent lg:hidden" />
       )}
 
       {/* Back button — top-left */}
@@ -1843,7 +2022,7 @@ function ReelCard({
         type="button"
         onClick={onBack}
         aria-label="Go back"
-        className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm"
+        className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm lg:hidden"
       >
         <ChevronLeft size={22} />
       </button>
@@ -1889,7 +2068,8 @@ function ReelCard({
           enough to reach the last button in this rail and no further, which is
           why the bottom one was dead while every button above it worked. */}
       <div
-        className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2"
+        data-shot-actions
+        className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2 lg:bottom-0 lg:left-[calc(100%+22px)] lg:right-auto lg:gap-3"
         hidden={commentsOpen}
       >
         <RailButton
@@ -1984,11 +2164,25 @@ function ReelCard({
         />
       </div>
 
+      {/* Desktop only: the reposts on the clip itself, top left, level with
+          the mute button opposite (8 Dec: "Reposts on shots on desktop
+          should be inside the shot canvas"). Placed on the squircle like the
+          mute button and the progress bar, not on the picture inside it,
+          whose edges move with each clip's shape. The rest of the action
+          rail stays beside the clip, as picked in 5B. A platform-forced
+          difference: on the phone the faces stay in the words above. */}
+      {wide && (
+        <div data-shot-reposts className="absolute left-4 top-[calc(1rem+var(--sat))] z-20">
+          {rehypeDeck}
+        </div>
+      )}
+
       {/* Author and caption, which also stand down. Both describe the
           Shot, and with the comments up they would be sitting directly on
           top of a panel that describes it better. */}
       <div
-        className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16"
+        data-shot-words
+        className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16 lg:left-auto lg:right-[calc(100%+22px)] lg:w-[200px] lg:p-0 lg:pb-1"
         hidden={commentsOpen}
       >
         {/* Who passed this on. The faces carry the rehype mark themselves,
@@ -1997,13 +2191,7 @@ function ReelCard({
             the loudest thing on the video and the first thing reported
             about this corner; 34 is the size at which they read as people
             who reacted rather than as stickers on the picture. */}
-        <RehypeDeck
-          seated={faces}
-          size={34}
-          markScale={0.5}
-          bounds={reelRef}
-          onPick={(person) => (person.mark === "hype" ? setHypedBySheet(true) : setReplyTo(person))}
-        />
+        {!wide && rehypeDeck}
         <Link
           href={handle ? `/u/${handle}` : "#"}
           className="flex items-center gap-2.5"
@@ -2038,6 +2226,9 @@ function ReelCard({
             {reel.caption}
           </ExpandableText>
         )}
+        {/* A link in the caption: a chip naming the site (board 3, "On a
+            Shot"). No card over the clip. */}
+        {captionLink && !commentsOpen && <LinkChip url={captionLink} />}
         {/* No hype line under the caption. It named the same people the
             deck above it is already showing — "AMAN, MEHUL & 1 other hyped
             this" directly beneath their own two faces — so the bottom of
@@ -2062,9 +2253,9 @@ function ReelCard({
           Shot: the line is the handle, and the strip over it is the part a
           thumb can actually hit. */}
       <div
-        className="pointer-events-none absolute inset-x-0 z-30"
+        className="pointer-events-none absolute inset-x-0 z-30 lg:inset-x-7"
         style={
-          commentsOpen
+          stageShrinks
             ? { top: `calc(${VIDEO_H} - ${barH}px)`, height: barH }
             : { bottom: 0, height: barH }
         }
@@ -2120,145 +2311,87 @@ function ReelCard({
         </div>
       )}
 
-      {/* What the disc opens: the sound, and the actions that need no
-          confirming. Its ⋯ hands over to the sheets below. */}
+      {/* What the disc opens: the sound and the one-tap actions, and on its
+          second page everything else, named. */}
       <ShotSoundMenu
         track={sound}
         open={soundMenuOpen}
         onClose={() => setSoundMenuOpen(false)}
         isOwner={isOwner}
         who={handle ? `@${handle}` : name}
+        saved={currentUserId ? soundSaved : undefined}
+        onToggleSave={() => void toggleSoundSave()}
         onCopyLink={() => void copyLink()}
-        onNotInterested={() => void notInterested()}
+        onNotInterested={notInterested}
         onMute={() => void muteAuthor()}
         onReport={() => setReportOpen(true)}
-        onMore={() => (isOwner ? setOwnerMenuOpen(true) : setViewerMenuOpen(true))}
+        onMore={() => setMoreTurns((n) => n + 1)}
+        more={
+          isOwner ? (
+            <>
+              <MoreGroup title="Share">
+                <MoreRow icon={Send} label="Send in a chat" onClick={closeThen(() => setShareOpen(true))} />
+                <MoreRow icon={Link2} label="Copy link" onClick={closeThen(() => void copyLink())} />
+              </MoreGroup>
+              <MoreGroup title="Your Shot">
+                <MoreRow icon={Pencil} label="Edit caption" onClick={closeThen(() => setEditCaption(caption ?? ""))} />
+                <MoreRow
+                  icon={inShowcase ? BookmarkCheck : Bookmark}
+                  label={inShowcase ? "Remove from Showcase" : "Add to Showcase"}
+                  hint="Profile highlights"
+                  busy={ownerAction === "showcase"}
+                  disabled={ownerAction !== null}
+                  onClick={() => void toggleShotShowcase()}
+                />
+                <MoreSwitch
+                  icon={shotCommentsOff ? MessageCircleOff : MessageCircle}
+                  label="Comments"
+                  checked={!shotCommentsOff}
+                  disabled={ownerAction !== null}
+                  onChange={() => void toggleShotComments()}
+                />
+                <MoreRow
+                  icon={Archive}
+                  label="Archive"
+                  hint="Kept for you"
+                  busy={ownerAction === "archive"}
+                  disabled={ownerAction !== null}
+                  onClick={() => void archiveShot()}
+                />
+              </MoreGroup>
+              <MoreGroup danger>
+                <MoreRow
+                  icon={Trash2}
+                  label="Delete Shot"
+                  hint="5 seconds to undo"
+                  danger
+                  disabled={ownerAction !== null}
+                  onClick={deleteShot}
+                />
+              </MoreGroup>
+            </>
+          ) : (
+            <>
+              <MoreGroup title="This Shot">
+                <MoreRow icon={EyeOff} label="Not interested" onClick={closeThen(notInterested)} />
+                <MoreRow icon={Send} label="Send in a chat" onClick={closeThen(() => setShareOpen(true))} />
+                <MoreRow icon={Link2} label="Copy link" onClick={closeThen(() => void copyLink())} />
+                <MoreRow icon={Flag} label="Report Shot" danger onClick={closeThen(() => setReportOpen(true))} />
+              </MoreGroup>
+              <MoreGroup
+                title={handle ? `@${handle}` : name}
+                face={
+                  <Avatar name={name} hue={hue} size={18} src={reel.profiles?.avatar_url ?? undefined} />
+                }
+              >
+                <MoreRow icon={UserMinus} label="Mute" hint="They won't know" onClick={closeThen(() => void muteAuthor())} />
+                <MoreRow icon={Flag} label="Report account" onClick={closeThen(() => setReportAccountOpen(true))} />
+                <MoreRow icon={Ban} label="Block" danger onClick={closeThen(() => setConfirmBlock(true))} />
+              </MoreGroup>
+            </>
+          )
+        }
       />
-
-      {/* Viewer actions — report the Shot, or block its author. */}
-      {viewerMenuOpen && (
-        <>
-          <div
-            className="absolute inset-0 z-30"
-            onClick={() => setViewerMenuOpen(false)}
-          />
-          <div className="absolute inset-x-4 bottom-8 z-40 overflow-hidden rounded-2xl bg-elevated/95 ring-1 ring-border backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void copyLink();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Link2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Copy link</p>
-                <p className="text-xs text-muted">Send it anywhere</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setShareOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Share2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Share to…</p>
-                <p className="text-xs text-muted">Send it in a chat</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void notInterested();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <EyeOff size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Not interested</p>
-                <p className="text-xs text-muted">Take this Shot out of your feed</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                void muteAuthor();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <VolumeX size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Mute {handle ? `@${handle}` : name}</p>
-                <p className="text-xs text-muted">Stop seeing their posts, Shots and Shows. They won&rsquo;t be told</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setReportOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Flag size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Report Shot</p>
-                <p className="text-xs text-muted">
-                  Tell us what&rsquo;s wrong with this
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setViewerMenuOpen(false);
-                setConfirmBlock(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left text-danger transition-colors hover:bg-danger/10"
-            >
-              <Ban size={20} />
-              <div>
-                <p className="text-sm font-semibold">
-                  Block {handle ? `@${handle}` : name}
-                </p>
-                <p className="text-xs opacity-70">
-                  You stop seeing each other
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => setViewerMenuOpen(false)}
-              className="flex w-full items-center justify-center px-5 py-4 text-sm font-semibold text-muted transition-colors hover:bg-white/5"
-            >
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
 
       <ConfirmDialog
         open={confirmBlock}
@@ -2276,6 +2409,17 @@ function ReelCard({
           onClose={() => setReportOpen(false)}
           targetType="shot"
           targetId={reel.id}
+          currentUserId={currentUserId}
+          onReported={() => showToast("Thanks — we'll take a look.")}
+        />
+      )}
+
+      {currentUserId && reportAccountOpen && (
+        <ReportSheet
+          open
+          onClose={() => setReportAccountOpen(false)}
+          targetType="profile"
+          targetId={reel.user_id}
           currentUserId={currentUserId}
           onReported={() => showToast("Thanks — we'll take a look.")}
         />
@@ -2311,168 +2455,6 @@ function ReelCard({
         </BottomSheet>
       )}
 
-      {/* Owner actions menu — same pattern as ShowViewer */}
-      {ownerMenuOpen && (
-        <>
-          <div
-            className="absolute inset-0 z-30"
-            onClick={() => setOwnerMenuOpen(false)}
-          />
-          <div className="absolute inset-x-4 bottom-8 z-40 overflow-hidden rounded-2xl bg-elevated/95 ring-1 ring-border backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                void copyLink();
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Link2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Copy link</p>
-                <p className="text-xs text-muted">Send it anywhere</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                setShareOpen(true);
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Share2 size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Share to…</p>
-                <p className="text-xs text-muted">Send it in a chat</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={toggleShotShowcase}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "showcase" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : inShowcase ? (
-                <BookmarkCheck size={20} className="text-accent" />
-              ) : (
-                <Bookmark size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">
-                  {inShowcase ? "Remove from Showcase" : "Add to Showcase"}
-                </p>
-                <p className="text-xs text-muted">
-                  {inShowcase
-                    ? "Remove from your profile highlights"
-                    : "Pin to your profile highlights"}
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerMenuOpen(false);
-                setEditCaption(caption ?? "");
-              }}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5"
-            >
-              <Pencil size={20} className="text-foreground" />
-              <div>
-                <p className="text-sm font-semibold">Edit caption</p>
-                <p className="text-xs text-muted">Change the words under it</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={() => void toggleShotComments()}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "comments" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : shotCommentsOff ? (
-                <MessageCircleOff size={20} className="text-foreground" />
-              ) : (
-                <MessageCircle size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">
-                  {shotCommentsOff ? "Turn comments on" : "Turn comments off"}
-                </p>
-                <p className="text-xs text-muted">
-                  {shotCommentsOff ? "Let people reply again" : "What is already here stays"}
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={() => void archiveShot()}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
-            >
-              {ownerAction === "archive" ? (
-                <Loader2 size={20} className="animate-spin text-accent" />
-              ) : (
-                <Archive size={20} className="text-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-semibold">Archive</p>
-                <p className="text-xs text-muted">Off everything, kept for you</p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              disabled={ownerAction !== null}
-              onClick={deleteShot}
-              className="flex w-full items-center gap-3 px-5 py-4 text-left text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
-            >
-              {ownerAction === "delete" ? (
-                <Loader2 size={20} className="animate-spin" />
-              ) : (
-                <Trash2 size={20} />
-              )}
-              <div>
-                <p className="text-sm font-semibold">Delete Shot</p>
-                <p className="text-xs opacity-70">
-                  You get 5 seconds to undo
-                </p>
-              </div>
-            </button>
-
-            <div className="mx-4 h-px bg-border" />
-
-            <button
-              type="button"
-              onClick={() => setOwnerMenuOpen(false)}
-              className="flex w-full items-center justify-center px-5 py-4 text-sm font-semibold text-muted transition-colors hover:bg-white/5"
-            >
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
-
       {/* Sheets */}
       {currentUserId && (
         <>
@@ -2481,7 +2463,10 @@ function ReelCard({
             onClose={() => setCommentsOpen(false)}
             // Where its top edge is, every frame, so the video above can
             // follow it rather than snap between two sizes.
-            reportTop={SHEET_TOP}
+            // On the phone the video makes room above the sheet; on the
+            // desktop it keeps its place and the sheet opens beside it.
+            reportTop={wide ? undefined : SHEET_TOP}
+            beside={wide}
             // The video is up there being watched. Do not darken it.
             dim={false}
             targetType="shot"

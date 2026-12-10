@@ -43,12 +43,10 @@ const PINNED = new Set([
   // Loading placeholders, never scrolled and never interactive.
   "src/components/skeletons/Skeletons.tsx",
   "src/components/skeletons/TabSkeleton.tsx",
-  // The desktop side rail: a full-height column BESIDE the content, not a
-  // header over it. It is sticky so it stays while the column scrolls, which
-  // is the behaviour — and at >= lg it is the only navigation on screen,
-  // because the bottom bar is gone. Hiding it on scroll would leave a wide
-  // screen with no way to navigate at all.
-  "src/components/layout/SideNav.tsx",
+  // The desktop's right-hand column: a full-height column beside the
+  // content, not a header over it. (The rail was listed here too while it was
+  // sticky; since 3 Dec it is fixed to the window's edge, so it is not.)
+  "src/components/layout/DesktopAside.tsx",
 ]);
 
 describe("one set of rules", () => {
@@ -103,7 +101,13 @@ describe("the shared header covers most of the app", () => {
     // The composer was the case I expected to need pinning. Its header holds
     // a title and a back arrow and nothing else.
     expect(pageHeader).not.toContain("pinned");
-    expect(read("src/components/post/PostComposer.tsx")).not.toContain("right=");
+    // Since the desktop studio (U1) its header carries Post, but only there:
+    // the studio's panes scroll inside a fixed box, the window never scrolls,
+    // so the header never hides and Post can't slide away. On a phone the
+    // header is still a title and a back arrow.
+    const composer = read("src/components/post/PostComposer.tsx");
+    expect(composer.match(/right=/g)).toHaveLength(1);
+    expect(composer).toContain("right={wide ? ");
   });
 
   it("and it reaches the screens that were asked for by name", () => {

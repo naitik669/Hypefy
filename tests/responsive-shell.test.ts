@@ -3,11 +3,12 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   DESTINATIONS,
+  DESKTOP_ELSEWHERE,
   bottomBarDestinations,
   sideNavDestinations,
   destinationFor,
 } from "@hypefy/core/navigation";
-import { breakpoints, columns, sideNavWidth, shapeFor, columnWidth } from "@hypefy/tokens";
+import { breakpoints, columns, sideNavWidth, sideNavOpenWidth, shapeFor, columnWidth, asideBreakpoint, asideWidth } from "@hypefy/tokens";
 
 /**
  * The responsive shell: one navigation, two renderings.
@@ -80,22 +81,25 @@ describe("the phone's destinations all exist in the rail", () => {
     expect(bottomNavHrefs().length).toBeGreaterThanOrEqual(7);
   });
 
-  it("every one of them is a known destination, shown in the rail", () => {
+  it("every one of them is reachable on the desktop: in the rail, or linked from where DESKTOP_ELSEWHERE says", () => {
     const rail = new Set(sideNavDestinations().map((d) => d.href));
     for (const href of bottomNavHrefs()) {
-      expect(rail.has(href), `${href} is reachable on the phone but not in the rail`).toBe(true);
+      if (rail.has(href)) continue;
+      const where = DESKTOP_ELSEWHERE[href];
+      expect(where, `${href} is reachable on the phone but nowhere on the desktop`).toBeDefined();
+      expect(code(readFileSync(where, "utf8")), `${where} does not link to ${href}`).toMatch(
+        // A JSX attribute, or an href field in a list the file renders.
+        new RegExp(`href(?:=(?:\\{)?|:\\s*)["\`]${href.replace(/\//g, "\\/")}["\`]`),
+      );
     }
   });
 
-  it("the rail is a superset of the bar, not a copy of it", () => {
-    for (const d of bottomBarDestinations()) {
-      expect(d.sideNav, `${d.href} is in the bar but not the rail`).toBe(true);
-    }
-    // The whole point of the rail: the four long-press-only destinations and
-    // Discover get a real entry. If it ever equals the bar, it is a stretched
-    // bottom bar and the gesture-only destinations are still unreachable by
-    // mouse.
-    expect(sideNavDestinations().length).toBeGreaterThan(bottomBarDestinations().length);
+  it("and nothing is in both places: a rail entry is not also listed as reached elsewhere", () => {
+    for (const d of sideNavDestinations()) expect(DESKTOP_ELSEWHERE[d.href]).toBeUndefined();
+  });
+
+  it("the rail is the short one asked for on 3 Dec, in this order", () => {
+    expect(sideNavDestinations().map((d) => d.href)).toEqual(["/home", "/discover", "/shots", "/messages", "/notifications"]);
   });
 
   it("Discover has a rail entry, because a right-swipe is not a pointer gesture", () => {
@@ -522,3 +526,185 @@ describe("shapeFor", () => {
     expect(shapeFor(3840)).toBe("desktop");
   });
 });
+
+/**
+ * Fixed surfaces sit on the column, not on the window.
+ *
+ * At desktop the rail and the column are centred together, so the column's
+ * centre is half the rail to the right of the window's. Every `fixed` surface
+ * drawn as the column (Shots, an open chat, calls, save bars) centred itself
+ * on the window instead and sat 120px off, over the rail. The rule is CSS, so
+ * it is read as text — with comments stripped, because globals.css explains
+ * the rule in prose that names the same selectors.
+ */
+describe("fixed column surfaces make room for the rail", () => {
+  const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const floating = code(readFileSync("src/components/diary/FloatingPages.tsx", "utf8"));
+
+  it("moves a fixed column's left edge by twice the shift, which moves its centre by the shift", () => {
+    expect(cssCode).toMatch(/\.fixed\.app-column\s*\{\s*left:\s*calc\(var\(--col-shift\)\s*\*\s*2\);\s*\}/);
+  });
+
+  it("the shift is zero unless a rail is in the page", () => {
+    // Unconditional declaration: 0. Without it every var() falls back to
+    // nothing and the calc is invalid — which drops the left edge entirely.
+    expect(cssCode).toMatch(/:root\s*\{\s*--col-shift:\s*0px;\s*\}/);
+  });
+
+  it("and is half the rail, at the rail's own breakpoint, only when the rail exists", () => {
+    const m = cssCode.match(
+      /@media \(min-width:\s*(\d+)px\)\s*\{\s*:root:has\(\[data-sidenav-rail\]\)\s*\{\s*--col-shift:\s*calc\(var\(--sidenav-w\)\s*\/\s*2\);\s*\}\s*\}/,
+    );
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBe(breakpoints.desktop);
+  });
+
+  it("the rail carries the marker the shift keys on", () => {
+    expect(code(sideNav)).toMatch(/<div\s+data-sidenav-rail\b/);
+  });
+
+  it("the signed-out shell has no rail, so nothing there moves", () => {
+    const anon = appLayout.slice(0, appLayout.indexOf("const [profile"));
+    expect(anon.length).toBeGreaterThan(100);
+    expect(code(anon)).not.toContain("<SideNav");
+  });
+
+  it("the floating Pages card measures from the shifted column edge", () => {
+    expect(floating).toContain(
+      'right: "calc(max(0px, (100vw - var(--app-col)) / 2 - var(--col-shift)) + 14px)"',
+    );
+  });
+});
+
+/**
+ * The rail opens over the page on hover (his pick, 3 Dec: "opens over the
+ * page", not "pushes the page"). What is asserted is the property that
+ * choice was about: the layout only ever reserves the closed width, and the
+ * opening happens on a positioned panel that the layout does not see.
+ */
+describe("the rail opens over the page", () => {
+  const nav = code(sideNav);
+  const slotTag = nav.slice(nav.indexOf("<div"), nav.indexOf(">", nav.indexOf("<div")));
+  const navTag = nav.slice(nav.indexOf("<nav"), nav.indexOf(">", nav.indexOf("<nav")));
+
+  it("reserves only the closed width in the layout", () => {
+    // The rail is fixed to the window's left edge (3 Dec), so the shell keeps
+    // its room with padding of exactly the closed width — never the open one.
+    expect(slotTag).toContain("data-sidenav-rail");
+    expect(slotTag).toContain('width: "var(--sidenav-w)"');
+    expect(slotTag).not.toMatch(/hover:|focus-within:/);
+    const shell = code(appLayout);
+    const row = shell.slice(shell.lastIndexOf("<div", shell.indexOf("<SideNav")), shell.indexOf("<SideNav"));
+    expect(row).toContain("lg:pl-[var(--sidenav-w)]");
+    expect(row).not.toContain("sidenav-open-w");
+  });
+
+  it("sits on the window's left edge, not beside the centred column", () => {
+    const cls = slotTag.match(/className="([^"]+)"/)?.[1].split(" ") ?? [];
+    expect(cls).toEqual(expect.arrayContaining(["fixed", "left-0", "top-0"]));
+    expect(slotTag).not.toMatch(/\bsticky\b/);
+  });
+
+  it("opens a positioned panel, on hover and on keyboard focus alike", () => {
+    expect(navTag).toMatch(/\babsolute\b/);
+    expect(navTag).toContain("w-[var(--sidenav-w)]");
+    expect(navTag).toContain("hover:w-[var(--sidenav-open-w)]");
+    expect(navTag).toContain("focus-within:w-[var(--sidenav-open-w)]");
+  });
+
+  it("the open width in CSS is the token's figure, and wider than closed", () => {
+    expect(css).toMatch(new RegExp(`--sidenav-open-w:\\s*${sideNavOpenWidth}px`));
+    expect(sideNavOpenWidth).toBeGreaterThan(sideNavWidth);
+  });
+
+  it("sits above the column's own full-height surfaces and below every veil", () => {
+    // An open chat is z-50; the bottom sheet's veil is z-[200].
+    const z = Number(slotTag.match(/\bz-\[(\d+)\]/)?.[1]);
+    expect(z).toBeGreaterThan(50);
+    expect(z).toBeLessThan(70);
+  });
+
+  it("grows the logo from H. to Hypefy. between the H and the dot", () => {
+    const logo = nav.slice(nav.indexOf("data-rail-logo"), nav.indexOf("</Link>", nav.indexOf("data-rail-logo")));
+    const h = logo.indexOf(">\n          H\n");
+    const letters = logo.indexOf(">\n            ypefy\n");
+    const dot = logo.indexOf('text-accent">.<');
+    expect(h).toBeGreaterThan(-1);
+    expect(letters).toBeGreaterThan(h);
+    expect(dot).toBeGreaterThan(letters);
+    expect(logo).toContain("max-w-0");
+    expect(logo).toContain("group-hover/rail:max-w-[5ch]");
+    expect(logo).toContain("group-focus-within/rail:max-w-[5ch]");
+  });
+
+  it("marks where you are with a filled icon and a short lime line, as the phone bar does", () => {
+    expect(nav).toContain('weight={on ? "fill" : "regular"}');
+    expect(nav).toContain('on ? "w-4 bg-accent" : "w-1 bg-transparent"');
+    expect(nav).not.toMatch(/on \? "bg-accent/);
+  });
+
+  it("on a grey tile, his second pick", () => {
+    expect(nav).toMatch(/on \? "bg-elevated /);
+  });
+
+  it("slides the labels out with the panel, on hover and on focus", () => {
+    const label = sideNav.match(/const LABEL =\s*"([^"]+)"/)?.[1] ?? "";
+    expect(label).toContain("-translate-x-3");
+    expect(label).toContain("group-hover/rail:translate-x-0");
+    expect(label).toContain("group-focus-within/rail:translate-x-0");
+    expect(label).toMatch(/transition-\[[^\]]*translate/);
+  });
+
+  it("has a Create link to the composer", () => {
+    expect(nav).toMatch(/<Link\s+href="\/create"[^>]*data-sidenav-create/);
+  });
+
+  it("offers Activity, which the desktop has no top bar to hold", () => {
+    const activity = sideNavDestinations().find((d) => d.href === "/notifications");
+    expect(activity?.label).toBe("Activity");
+    expect(activity?.bottomBar).toBe(false);
+  });
+});
+
+/**
+ * The third column (DesktopAside). Which pages and what it renders are run in
+ * tests/desktop-aside.test.ts; what is CSS or JSX is read here.
+ */
+describe("the right-hand column fits and re-centres the column", () => {
+  const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const aside = code(readFileSync("src/components/layout/DesktopAside.tsx", "utf8"));
+
+  it("rail, column and aside fit side by side at the aside's breakpoint", () => {
+    expect(sideNavWidth + columns.desktop + asideWidth).toBeLessThanOrEqual(asideBreakpoint);
+  });
+
+  it("its width in CSS is the token's figure", () => {
+    expect(cssCode).toMatch(new RegExp(`--aside-w:\\s*${asideWidth}px;`));
+  });
+
+  it("shifts the column by half the difference of the sides, from the aside's breakpoint, only when both exist", () => {
+    const m = cssCode.match(
+      /@media \(min-width:\s*(\d+)px\)\s*\{\s*:root:has\(\[data-sidenav-rail\]\):has\(\[data-desktop-aside\]\)\s*\{\s*--col-shift:\s*calc\(\(var\(--sidenav-w\)\s*-\s*var\(--aside-w\)\)\s*\/\s*2\);/,
+    );
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBe(asideBreakpoint);
+  });
+
+  it("and that rule comes after the rail-only one, so it wins", () => {
+    expect(cssCode.indexOf(":has([data-desktop-aside])")).toBeGreaterThan(
+      cssCode.indexOf(":root:has([data-sidenav-rail]) {"),
+    );
+  });
+
+  it("the aside is hidden below xl, where Tailwind's xl is the token", () => {
+    expect(asideBreakpoint).toBe(1280);
+    expect(aside).toMatch(/<aside[^>]*\bhidden\b[^"]*\bxl:flex\b/);
+  });
+
+  it("the signed-in shell renders it and the signed-out one does not", () => {
+    const split = appLayout.indexOf("const [profile");
+    expect(code(appLayout.slice(split))).toContain("<DesktopAside");
+    expect(code(appLayout.slice(0, split))).not.toContain("<DesktopAside");
+  });
+});
+

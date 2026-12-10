@@ -2,6 +2,7 @@ import { getBlockedIds } from "@hypefy/core/blocked";
 import { discoverScore } from "@hypefy/core/discover-rank";
 import { diversify } from "@hypefy/core/feed-rank";
 import { jsonRecord } from "@hypefy/core/supabase/typed";
+import { isExcludedPerson, suggestedPeople } from "@hypefy/core/people-excluded";
 import { rows, row } from "../query";
 
 /**
@@ -26,6 +27,11 @@ import { rows, row } from "../query";
  *  - **The category rails** carved out of the same pool.
  *  - **The endless feed** that reads on past the pool from a cursor.
  *  - **Following a tag** from a chip (a write).
+ *  - **Quality signals** (hypes per person, watch to the end) from the
+ *    discover_quality RPC, which the web adds with `withQuality` since
+ *    8 Dec 2026. Not a platform reason: the Expo app is on hold ("make the
+ *    webapp good first", 26 Nov 2026), so its Discover still ranks on
+ *    engagement and recency alone. Owed when the app resumes.
  */
 
 /** The web's windows. Posts only, because Shots are not rendered yet. */
@@ -135,7 +141,7 @@ export function rankDiscover(
   },
 ): DiscoverPost[] {
   const scored = posts
-    .filter((p) => !ctx.blocked.has(p.user_id))
+    .filter((p) => !ctx.blocked.has(p.user_id) && !isExcludedPerson(p.user_id))
     .map((p) => ({ p, score: discoverScore(p, ctx) }));
   scored.sort((a, b) => b.score - a.score);
   return diversify(scored.map((s) => s.p));
@@ -161,7 +167,7 @@ export async function loadDiscover(
       supabase.rpc("get_affinity", { p_lookback_days: 60 }),
       supabase.from("hashtag_follows").select("tag").eq("user_id", userId),
       supabase.rpc("get_trending_tags", { p_limit: TAG_LIMIT }),
-      supabase.rpc("get_suggested_people", { p_limit: PEOPLE_LIMIT }),
+      suggestedPeople<DiscoverProfile>(supabase as never, PEOPLE_LIMIT),
       supabase
         .from("profiles")
         .select("id, display_name, username, avatar_hue, avatar_url, is_verified, created_at")
@@ -203,7 +209,7 @@ export async function loadDiscover(
       (p) => !blocked.has(p.id),
     ),
     newPeople: rows<DiscoverProfile>(newPeopleRes, "new people").filter(
-      (p) => !blocked.has(p.id),
+      (p) => !blocked.has(p.id) && !isExcludedPerson(p.id),
     ),
   };
 }

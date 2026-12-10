@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CLIP_UNDER_SONG } from "@hypefy/core/shot-playback";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -209,6 +210,16 @@ export function CreateScreen({
    * reason: stepping back to arrange again must not lose the layers.
    */
   const [arranged, setArranged] = useState<ShowLayer[] | null>(null);
+  /**
+   * Words and emoji placed over a Shot in the editor. Kept here rather than
+   * in the editor so stepping on to the caption and back keeps them. Not
+   * kept in a draft yet: a draft reopened comes back without them.
+   */
+  const [decor, setDecor] = useState<ShowLayer[]>([]);
+  /** The clip's level under its song, set on the caption screen. */
+  const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);
+  /** A tool the editor opens on: "Edit cover" on the caption screen asks for Cover. */
+  const [editorTool, setEditorTool] = useState<"trim" | "cover" | null>(null);
   /** The photo with what was drawn on it painted in, when anything was. */
   const [drawn, setDrawn] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
@@ -292,6 +303,8 @@ export function CreateScreen({
     setCaptured(null);
     setEdited(null);
     setCaptioning(false);
+    setDecor([]);
+    setClipVolume(DEFAULT_CLIP_UNDER_SONG);
     setCaption("");
     setDraftId(null);
     setLeaving(false);
@@ -488,8 +501,13 @@ export function CreateScreen({
           // viewer agreeing is the whole point of passing this.
           maxSecs={mode === "show" ? MAX_SHOW_SECS : MAX_SHOT_SECS}
           what={mode === "show" ? "Show" : "Shot"}
+          // Words and emoji are a Shot's: a video Show has no layer
+          // renderer that plays over a clip.
+          {...(mode === "shot" ? { layers: decor, onLayers: setDecor, clipVolume, onClipVolume: setClipVolume } : {})}
+          openTool={editorTool}
           onNext={(edit) => {
             setEdited(edit);
+            setEditorTool(null);
             setCaptioning(true);
           }}
         />
@@ -538,8 +556,13 @@ export function CreateScreen({
           onCaptionChange={setCaption}
           onBack={back}
           onDone={finish}
-          layers={arranged ?? []}
+          layers={mode === "shot" ? decor : (arranged ?? [])}
           collabId={collabId}
+          clipVolume={clipVolume}
+          onEditCover={() => {
+            setEditorTool("cover");
+            setCaptioning(false);
+          }}
         />
         {leaveSheet}
       </>
@@ -547,7 +570,7 @@ export function CreateScreen({
   }
 
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black">
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black">
       {/*
         Viewfinder, framed at the shape it will actually be recorded in.
 

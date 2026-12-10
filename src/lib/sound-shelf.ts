@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseTrack, type Track } from "@/lib/track";
+import { originalShotId, parseTrack, type Track } from "@/lib/track";
 
 /**
  * Sounds you kept, and sounds being used: what the song picker offers
@@ -75,4 +75,42 @@ export async function saveSound(supabase: Db, userId: string, track: Track): Pro
 export async function unsaveSound(supabase: Db, userId: string, trackId: string): Promise<boolean> {
   const { error } = await supabase.from("saved_sounds").delete().eq("user_id", userId).eq("track_id", trackId);
   return !error;
+}
+
+/**
+ * What a sound's bookmark should show, from somewhere that is not the
+ * sound's own page: true or false when it may be kept, and undefined when
+ * it may not, so the bookmark is not drawn at all.
+ *
+ * The sound page decides the same thing with `canUse` (see sound-lookup): a
+ * song may always be kept; original audio only while its Shot is still there
+ * and its author's account is public. A reel cannot know that from the row
+ * it already has, so this asks — and only for original audio, which is the
+ * only kind that can be refused.
+ */
+export async function soundSaveState(supabase: Db, userId: string, track: Track): Promise<boolean | undefined> {
+  const source = originalShotId(track.id);
+  if (source) {
+    const { data, error } = await supabase
+      .from("shots")
+      .select("profiles!shots_user_id_fkey(is_private)")
+      .eq("id", source)
+      .is("removed_at", null)
+      .maybeSingle();
+    if (error || !data) return undefined;
+    const p = (data as { profiles: { is_private?: boolean | null } | { is_private?: boolean | null }[] | null }).profiles;
+    const owner = Array.isArray(p) ? p[0] : p;
+    if (!owner || owner.is_private) return undefined;
+  }
+  // Not isSoundSaved: that reads a failed request as "not saved", and a
+  // bookmark drawn empty over a sound you did keep invites a second save.
+  // A failure here draws no bookmark instead.
+  const { data, error } = await supabase
+    .from("saved_sounds")
+    .select("track_id")
+    .eq("user_id", userId)
+    .eq("track_id", track.id)
+    .maybeSingle();
+  if (error) return undefined;
+  return !!data;
 }

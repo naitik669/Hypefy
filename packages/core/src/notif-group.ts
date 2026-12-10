@@ -108,6 +108,8 @@ export const NEVER_GROUP = new Set([
   "trial_reminder",
   // "Passed 100" and "passed 500" are two pieces of news.
   "milestone",
+  // Each report is its own item in the queue, with its own clock.
+  "report_received",
 ]);
 
 /**
@@ -203,5 +205,11 @@ export function actorSummary(g: {
 
 /** Nobody did these: they are about your account or your own work. */
 export function hasNoActor(type: string): boolean {
-  return type === "security_alert" || type === "trial_reminder" || type === "milestone";
+  return (
+    type === "security_alert" ||
+    type === "trial_reminder" ||
+    type === "milestone" ||
+    // The reporter is never named to anyone, staff included, on this row.
+    type === "report_received"
+  );
 }

@@ -90,6 +90,9 @@ export type ChatMsg = {
     edge?: string;
     w?: number;
     h?: number;
+    /* w and h are also a photo's, video's or GIF's shape (send_message,
+       0237), so its bubble holds its space before it loads. Untrusted like
+       the rest: readMediaSize checks them. */
   } | null;
   /** Client-only: set on optimistic messages before server confirms */
   _status?: "pending" | "failed";
@@ -110,6 +113,10 @@ export type ChatMsg = {
    *  while it uploads and after, so the picture never reloads. */
   _localUrl?: string;
   _caption?: string;
+  /** Client-only: the React key of a message this device sent — the
+   *  stand-in's temp id, kept after the real row replaces it. See rowKey in
+   *  chat-settle. */
+  _key?: string;
 };
 
 export type MsgStatus = "pending" | "sent" | "seen" | "failed";

@@ -56,13 +56,16 @@ describe("the rows use them", () => {
   const chat = strip(read("src/components/messages/RealChatView.tsx"));
 
   it("no row cancels the hold on every pointermove any more", () => {
+    // Through `live.` since the rows are memoised (MemoRow): a kept row
+    // must call the newest handler, not the one from its last draw.
+    expect(chat).not.toContain("onPointerMove={live.onPressEnd}");
     expect(chat).not.toContain("onPointerMove={onPressEnd}");
-    expect((chat.match(/onPointerMove=\{onPressMove\}/g) ?? []).length).toBeGreaterThan(10);
+    expect((chat.match(/onPointerMove=\{live\.onPressMove\}/g) ?? []).length).toBeGreaterThan(10);
   });
 
   it("no row opens the menu straight from contextmenu", () => {
     expect(chat).not.toContain("onContextMenu={(e) => { e.preventDefault(); setMenu(");
-    expect((chat.match(/onContextMenu=\{\(e\) => onHoldContextMenu\(m, e\)\}/g) ?? []).length).toBeGreaterThan(10);
+    expect((chat.match(/onContextMenu=\{\(e\) => live\.onHoldContextMenu\(m, e\)\}/g) ?? []).length).toBeGreaterThan(10);
   });
 
   it("the move handler cancels only past the slop", () => {

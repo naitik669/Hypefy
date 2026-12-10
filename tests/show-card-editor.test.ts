@@ -39,6 +39,13 @@ describe("writing a poll on the sticker", () => {
     expect(readLayers([done])).toHaveLength(1);
   });
 
+  it("Done keeps the style the poll was given", () => {
+    const styled = { ...poll(" Goa or Manali? ", ["Goa", "Manali "]), payload: { question: " Goa or Manali? ", options: ["Goa", "Manali "], style: "versus" } } as CardLayer;
+    const done = tidyCard(styled);
+    expect(done.payload).toEqual({ question: "Goa or Manali?", options: ["Goa", "Manali"], style: "versus" });
+    expect(readLayers([done])[0]?.payload).toEqual(done.payload);
+  });
+
   it("goes up to the six options a Show poll can be voted on", () => {
     expect(MAX_POLL_OPTIONS).toBe(6);
     const src = readSrc("src/components/shows/CardEditor.tsx");

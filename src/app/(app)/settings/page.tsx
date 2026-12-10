@@ -18,6 +18,9 @@ import {
   ShieldAlert,
   Sparkles,
   ShoppingBag,
+  Activity,
+  Mail,
+  Image as ImageIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -137,14 +140,8 @@ export default async function SettingsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [{ data: prof }, mine] = user
-    ? await Promise.all([
-        supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
-        // Admin and who joined with their invite: theirs alone to read.
-        getPrivateProfile(supabase),
-      ])
-    : [{ data: null }, null];
-  const username = (prof?.username as string | null) ?? null;
+  // Admin and who joined with their invite: theirs alone to read.
+  const mine = user ? await getPrivateProfile(supabase) : null;
   const isAdmin = mine?.isAdmin ?? false;
   const joined = mine?.referralCount ?? 0;
 
@@ -178,7 +175,7 @@ export default async function SettingsPage() {
           <p className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-faint">
             Friends
           </p>
-          <InviteRow username={username} joined={joined ?? 0} />
+          <InviteRow joined={joined ?? 0} />
         </section>
 
         <SettingsCard title="Support">
@@ -201,6 +198,35 @@ export default async function SettingsPage() {
               sub="Review reports, remove content, suspend accounts"
               icon={ShieldAlert}
               tone="warn"
+            />
+            {/* The people who asked on hypefy.chat to hear when Hypefy
+                opened (8 Dec 2026): nothing read the list before. */}
+            <SettingsRow
+              href="/admin/waitlist"
+              label="Waitlist"
+              sub="Copy an invite for each person who asked to join"
+              icon={Mail}
+            />
+            {/* Photos uploaded before the small-copy change (PR 129) are
+                still drawn at 1080px everywhere, the desktop rail included
+                (9 Dec 2026). One button makes their small copies. */}
+            <SettingsRow
+              href="/admin/avatars"
+              label="Profile photo sizes"
+              sub="Make small copies of photos uploaded before 1 Dec"
+              icon={ImageIcon}
+            />
+            {/* The deployment check: which keys and jobs are on, and the
+                report queue against the /grievance deadlines. It was built
+                and linked from nowhere (8 Dec 2026 audit). Admin-gated by
+                the route itself; this row is convenience. Raw JSON, so a
+                document link rather than an app page. */}
+            <SettingsRow
+              href="/api/readiness"
+              document
+              label="Readiness check"
+              sub="Which services and jobs are switched on, as raw data"
+              icon={Activity}
             />
           </SettingsCard>
         )}

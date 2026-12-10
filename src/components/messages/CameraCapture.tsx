@@ -192,6 +192,7 @@ export function CameraCapture({
 
   return createPortal(
     <div
+      data-desktop-frame
       className="fixed inset-0 z-[210] flex flex-col bg-black text-white"
       role="dialog"
       aria-label="Camera"

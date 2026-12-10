@@ -89,8 +89,10 @@ describe("on a Shot", () => {
   });
 });
 
-describe("the name unrolls out of the case", () => {
-  const chip = read("src/components/music/TrackChip.tsx");
+describe("a Shot's name unrolls out of the case", () => {
+  // A post's disc used to unroll too. It stays open now (Naitik, 1 Dec
+  // 2026), so it has no motion to guard — track-chip.test.ts mounts it and
+  // checks the name is always shown. Only the Shot's record still unrolls.
   const shot = read("src/components/music/ShotSound.tsx");
 
   it("on nothing but transform and opacity", () => {
@@ -101,7 +103,7 @@ describe("the name unrolls out of the case", () => {
     // Comments stripped first: both files explain why clip-path is gone,
     // and a comment that mentions it would fail this on its own.
     const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-    for (const [name, raw] of [["chip", chip], ["shot", shot]] as const) {
+    for (const [name, raw] of [["shot", shot]] as const) {
       const src = code(raw);
       expect(src, name).not.toContain("clip-path");
       expect(src, name).not.toContain("clipPath");
@@ -117,20 +119,11 @@ describe("the name unrolls out of the case", () => {
   it("the ground grows from the case, and the words follow a beat behind", () => {
     // Arriving together reads as a box appearing. The delay is the whole
     // difference between unrolling and popping.
-    for (const [name, src, origin] of [
-      ["chip", chip, '"0% 50%"'],
-      ["shot", shot, '"100% 50%"'],
-    ] as const) {
+    for (const [name, src, origin] of [["shot", shot, '"100% 50%"']] as const) {
       expect(src, name).toContain(`transformOrigin: ${origin}`);
       expect(src, name).toContain('transform: open ? "scaleX(1)" : "scaleX(0)"');
       expect(src, name).toContain('"70ms"');
     }
-  });
-
-  it("and the post's title cannot swallow a tap while it is hidden", () => {
-    // Invisible is not gone: at opacity 0 it still sits over the photo and
-    // would take taps meant for the picture.
-    expect(chip).toContain('pointerEvents: open ? "auto" : "none"');
   });
 });
 

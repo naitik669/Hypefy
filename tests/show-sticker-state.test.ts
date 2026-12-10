@@ -228,7 +228,10 @@ describe("wired into the thread", () => {
 
   it("a board asks for the layers it was leaving behind", () => {
     expect(board).toContain("track, layers)");
-    expect(board).toContain("layers: boardLayers(r.media_url as string | null, show)");
+    // 3 Dec 2026: rows are read through boardEntries now. An upload's own
+    // picture is the item's media_url, exactly as before, and a kept Show
+    // passes its own row so its stickers come with it.
+    expect(board).toContain('layers: boardLayers(e.kind === "upload" ? e.media : null, e.show)');
   });
 });
 

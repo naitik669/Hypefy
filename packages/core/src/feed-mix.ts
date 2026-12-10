@@ -16,6 +16,8 @@
 export type ShotCard = {
   /** The song this Shot was made with, as saved by the composer. */
   track?: unknown;
+  /** How loud the clip plays under that song (0228), read through shotSound. */
+  clip_volume?: unknown;
   id: string;
   user_id: string;
   media_url: string;

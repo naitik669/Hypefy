@@ -31,6 +31,7 @@ import {
   withTime,
   type Meridiem,
 } from "@/lib/schedule-send";
+import { rpcErrorText } from "@hypefy/core/rpc-error-text";
 
 /**
  * Pick when a typed message should go.
@@ -166,8 +167,9 @@ export function ScheduleSendSheet({
     });
     setBusy(false);
     if (error) {
-      // "blocked", "Not a member", "too many" all already read as sentences.
-      toast(error.message, "error");
+      // Our own refusals read as sentences and are shown; anything else
+      // (a dropped connection, a Postgres error) is not.
+      toast(rpcErrorText(error.message, "Couldn't schedule that. Try again."), "error");
       return;
     }
     haptics.tap();

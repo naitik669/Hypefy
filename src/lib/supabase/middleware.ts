@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { needsSecondFactor } from "@/lib/mfa-gate";
 import { RETURN_COOKIE, RETURN_MAX_AGE_S, safeReturnPath } from "@/lib/return-path";
+import { isSharedShowPath } from "@/lib/invite-gate";
 
 /**
  * Refreshes the Supabase auth session on every request and keeps cookies in
@@ -95,8 +96,11 @@ export async function updateSession(request: NextRequest) {
     "/stickers",
   ];
   const { pathname } = request.nextUrl;
+  // A single Show by id is shareable like /p and /shots/[id] (9 Dec 2026:
+  // link previews), so a chat app's signed-out fetch reaches its tags and
+  // picture. The rest of /shows (the tray, add, collab) stays signed-in.
   const isProtected =
-    protectedPrefixes.some((p) => pathname.startsWith(p)) ||
+    (protectedPrefixes.some((p) => pathname.startsWith(p)) && !isSharedShowPath(pathname)) ||
     pathname === "/shots";
 
   if (!user && isProtected) {

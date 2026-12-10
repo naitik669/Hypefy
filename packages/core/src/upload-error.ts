@@ -24,11 +24,10 @@ export type UploadKind = "post" | "Shot";
  * since a cancelled upload is not a failed one and must not leave a banner
  * offering to retry something the person just stopped.
  *
- * What this does NOT do is abort the request already in flight. The storage
- * client takes no AbortSignal on upload in this version — it has one for
- * download and not for this — so a chunk already on its way finishes, and
- * its object is removed immediately afterwards. The post never exists
- * either way, which is what cancelling means here.
+ * The web uploader also aborts the request in flight: uploads go through
+ * putObject (src/lib/storage-put.ts), an XMLHttpRequest that rejects with
+ * this when its signal fires. storage.upload() could not be stopped, so a
+ * Shot (one file) used to finish uploading before Cancel took effect.
  */
 export class UploadCancelled extends Error {
   constructor() {
@@ -39,6 +38,11 @@ export class UploadCancelled extends Error {
 
 export function isCancelled(err: unknown): boolean {
   return err instanceof UploadCancelled;
+}
+
+/** The text public.rate_limit raises, already lower-cased. */
+function isRateLimited(t: string): boolean {
+  return t.includes("rate limit exceeded");
 }
 
 /** Pull a message out of whatever was thrown. */
@@ -76,6 +80,16 @@ export function uploadFailureMessage(err: unknown, kind: UploadKind = "post"): s
     t.includes("entity too large")
   ) {
     return "That file is too large to upload. Try a smaller one.";
+  }
+
+  // The hourly ceiling on new rows (public.rate_limit: 20 Shots or 30 posts
+  // an hour). It raises with errcode check_violation, so PostgREST answers
+  // 400 / 23514 with this sentence. Said plainly, because the bare fallback
+  // sent a tester on 8 Dec 2026 through five Retries, each uploading the
+  // whole clip again into the same refusal.
+  if (isRateLimited(t)) {
+    const things = kind === "Shot" ? "Shots" : "posts";
+    return `You've shared too many ${things} in the last hour. Try again later.`;
   }
 
   // The connection, not the content. "Failed to fetch" is what a browser
@@ -133,6 +147,8 @@ export function worthRetrying(err: unknown): boolean {
     t.includes("maximum allowed size") ||
     t.includes("entity too large") ||
     t.includes("mime type") ||
-    t.includes("invalid_mime");
+    t.includes("invalid_mime") ||
+    // Retrying re-uploads the whole file, and the limit lasts the hour.
+    isRateLimited(t);
   return !hopeless;
 }

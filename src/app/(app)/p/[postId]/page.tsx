@@ -54,10 +54,9 @@ export async function generateMetadata({
     (raw.caption as string | null) ??
     (raw.body as string | null)?.slice(0, 160) ??
     "Where your personality lives.";
-  const image =
-    (raw.image_url as string | null) ??
-    (raw.image_urls as string[] | null)?.[0] ??
-    null;
+  // The picture is ./opengraph-image (design A), drawn signed out and
+  // cached; the raw photo used to go here, fetched full size from storage
+  // on every unfurl.
   return {
     title,
     description,
@@ -65,13 +64,11 @@ export async function generateMetadata({
       title,
       description,
       type: "article",
-      ...(image ? { images: [{ url: image }] } : {}),
     },
     twitter: {
-      card: image ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title,
       description,
-      ...(image ? { images: [image] } : {}),
     },
   };
 }

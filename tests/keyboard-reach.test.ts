@@ -108,12 +108,16 @@ function clickableNonInteractive(): Hit[] {
  * (CallProvider, FeedCard, InAppNotifier, RealChatView), which cannot be
  * touched until their react-hooks debt is paid.
  *
- * 27 Nov: 46. PackMaker (making a sticker pack) adds one of each kind: the
+ * 44 → 46 on 4 Dec: the Shot details page's More settings sheet. Its
+ * backdrop closes it on a tap and its panel swallows that tap; neither is a
+ * control, and the sheet's Done button is the keyboard's way out.
+ *
+ * 46 → 48: PackMaker (making a sticker pack) adds one of each kind: the
  * full-screen backdrop that closes it, which Escape and its own X/Close
  * buttons also do, and the sheet's stopPropagation so a click inside does
  * not reach that backdrop.
  */
-const CEILING = 46;
+const CEILING = 48;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {

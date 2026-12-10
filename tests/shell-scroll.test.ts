@@ -57,8 +57,10 @@ describe("the top bar gets out of the way", () => {
   });
 
   it("and the bar is inside it on Home", () => {
-    expect(home).toContain("<HideOnScroll>");
-    expect(home.indexOf("<HideOnScroll>")).toBeLessThan(home.indexOf("<TopBar />"));
+    // The wrapper carries lg:hidden now (no top bar on the desktop, 3 Dec),
+    // so it is matched with its className rather than bare; the bar must
+    // still be its direct child.
+    expect(home).toMatch(/<HideOnScroll className="lg:hidden">\s*<TopBar \/>/);
   });
 
   it("goes up on the way down and comes back on the way up", () => {

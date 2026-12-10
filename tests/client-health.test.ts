@@ -48,8 +48,11 @@ describe("a reel list no longer keeps every video alive", () => {
     expect(n).toBeLessThanOrEqual(2);
   });
 
-  it("and the neighbour buffering is untouched, because it was never the bug", () => {
-    expect(reels).toContain('preload={Math.abs(i - activeIdx) <= 1 ? "auto" : "metadata"}');
+  // Changed 1 Dec 2026: neighbour buffering was not the decoder bug, but it
+  // was the biggest line in Supabase egress (Safari re-downloads each clip
+  // on every visit). The policy itself is driven in tests/reel-preload.test.ts.
+  it("each slide's buffering comes from reelPreload", () => {
+    expect(reels).toContain("preload={reelPreload(i, activeIdx)}");
   });
 });
 

@@ -18,7 +18,12 @@ export const CUTOUT_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export type CutoutFailure = "bad_input" | "too_big" | "upstream" | "no_mask";
 
-export type CutoutAnswer = { ok: true; mask: ArrayBuffer } | { ok: false; reason: CutoutFailure; status?: number };
+export type CutoutAnswer =
+  | { ok: true; mask: ArrayBuffer }
+  | { ok: false; reason: CutoutFailure; status?: number; detail?: string };
+
+/** How much of fal's error body is kept for the log: enough to read the cause, never the photo. */
+export const DETAIL_MAX = 300;
 
 function toBase64(bytes: ArrayBuffer): string {
   return Buffer.from(bytes).toString("base64");
@@ -49,7 +54,10 @@ export async function falCutout(
       sync_mode: true,
     }),
   });
-  if (!res.ok) return { ok: false, reason: "upstream", status: res.status };
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, DETAIL_MAX);
+    return { ok: false, reason: "upstream", status: res.status, detail };
+  }
 
   const json = (await res.json().catch(() => null)) as { image?: { url?: string } } | null;
   const url = json?.image?.url;

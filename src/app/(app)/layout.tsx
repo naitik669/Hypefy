@@ -5,6 +5,7 @@ import { readSessionId, deviceLabel } from "@/lib/login-alert";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
 import { SideNav } from "@/components/layout/SideNav";
+import { DesktopAside } from "@/components/layout/DesktopAside";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { CallProvider } from "@/components/calls/CallProvider";
 import { GroupCallProvider } from "@/components/calls/GroupCallProvider";
@@ -119,6 +120,9 @@ export default async function AppLayout({
   const column = pathname.startsWith("/admin")
     ? "max-w-[1400px]"
     : "app-column";
+  const pageWidth = pathname.startsWith("/admin")
+    ? undefined
+    : "lg:mx-auto lg:min-h-dvh lg:w-full lg:max-w-[520px]";
 
   const suspendedNow =
     !!profile.suspendedAt &&
@@ -209,26 +213,47 @@ export default async function AppLayout({
             <EncryptionSetup userId={user!.id} />
             <InstallPrompt />
             {/*
-              The rail and the column, side by side.
+              The rail, then the column (and the aside) centred in the rest.
 
-              `lg:justify-center` rather than centring the column on its own:
-              the pair is centred as a unit, so the content does not sit
-              off-centre by half the rail's width on a wide screen.
+              The rail is fixed to the window's left edge (SideNav), and
+              `lg:pl-[var(--sidenav-w)]` keeps its 72px clear; the column and
+              aside are centred as a unit in what is left. So the column sits
+              half the rail's width right of the window's centre, the same
+              offset --col-shift already gives the fixed surfaces (globals.css).
 
               SideNav renders at every size and hides itself below lg. Chosen
               by breakpoint, never by measuring the window — the app is
               server-rendered, and a layout that needs to know the viewport
               width either guesses on the server or flashes the wrong one.
             */}
-            <div className="flex min-h-dvh w-full lg:justify-center">
-              <SideNav />
+            <div className="flex min-h-dvh w-full lg:justify-center lg:pl-[var(--sidenav-w)]">
+              <SideNav
+                currentUserId={user!.id}
+                username={profile.username}
+                avatarUrl={profile.avatarUrl}
+                avatarHue={profile.avatarHue ?? 200}
+                displayName={profile.displayName ?? "U"}
+              />
               <div className={`relative mx-auto flex min-h-dvh w-full flex-col bg-background lg:mx-0 ${column}`}>
                 <TabScrollTop />
                 {/* Wraps only the scrolling content, never the nav — the bar
                     has to stay put while the page slides under the finger.
                     --nav-space becomes 0 at lg, where there is no bar. */}
                 <div className="flex-1 pb-[var(--nav-space)]">
-                  <SwipeNav>{children}</SwipeNav>
+                  {/*
+                    The reading width on a desktop: every page sits in Home's
+                    520px (9 Dec audit: pages stretched
+                    to 680 made 3-across grids of 225x400 tiles and lines too
+                    long to read). The column itself stays 680 because the
+                    full-window surfaces (Shots, chats, calls) centre on it and
+                    the tokens keep desktop wider than tablet. Fixed surfaces
+                    are not in this box's flow, so they keep their own widths.
+                    The admin desk is a tool with tables and keeps its 1400.
+                    Web only: the Expo client has no desktop shape.
+                  */}
+                  <div data-desktop-page className={pageWidth}>
+                    <SwipeNav>{children}</SwipeNav>
+                  </div>
                 </div>
                 <BottomNav
                   avatarUrl={profile.avatarUrl}
@@ -239,6 +264,9 @@ export default async function AppLayout({
                   lockedUnread={toVaultOverview(vaultRows).unread}
                 />
               </div>
+              {/* The third column, from 1280px on reading pages. It decides
+                  for itself whether to render, from the pathname. */}
+              <DesktopAside currentUserId={user!.id} />
             </div>
           </MessageStreamProvider>
           </UploadProvider>

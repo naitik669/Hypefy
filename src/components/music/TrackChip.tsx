@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { soundHref } from "@/components/music/SoundPill";
 import { Music, Pause, X, ArrowUpRight } from "lucide-react";
@@ -35,21 +35,21 @@ const MIDDLE_BAND = "-38% 0px -38% 0px";
  * you had scrolled past the picture, which is not where the post begins.
  */
 /**
- * The disc in its case, for sitting inside the corner of a picture.
+ * The disc in its case, with the song's name beside it — always out.
  *
  * A CD in its sleeve: the disc stays round because it is a record, the case
- * around it is the app's squircle, and the title slides out from behind it
- * like the insert and tucks back.
+ * around it is the app's squircle, and the name sits on a glass strip that
+ * runs out from behind the case.
  *
- * The case is no longer the play/pause button. Tapping it shows what is
- * playing; the speaker in the other corner is what stops it. That trade is
- * deliberate — the old tap target sat on top of a photo and silenced the
- * post when someone only meant to read the song's name.
+ * The name used to unroll on a tap or when the song started, then tuck back
+ * a couple of seconds later. Naitik asked (1 Dec 2026) for it to stay open:
+ * the disc and its name are shown together for as long as the post is, so
+ * nothing on the card moves on its own and nobody has to tap to read what
+ * is playing.
  *
- * The title is an ordinary link and is in the page whether or not it is
- * shown. The reveal is a thing for cursors and thumbs; a keyboard or a
- * screen reader never triggers it, and the song's page has to be reachable
- * all the same.
+ * The case is not a play/pause button. The speaker on the photo is what
+ * stops the music; tapping the case, like tapping the name, goes to the
+ * song's page — what else was made with it, and a way to use it yourself.
  */
 function OverlayChip({
   track,
@@ -62,100 +62,19 @@ function OverlayChip({
   rootRef: React.RefObject<HTMLDivElement | null>;
   className: string;
 }) {
-  const [open, setOpen] = useState(false);
-  /** A cursor on it or focus in it: hold the title out, do not time it out. */
-  const held = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  const reveal = (autoHide: boolean) => {
-    clear();
-    setOpen(true);
-    if (autoHide && !held.current) timer.current = setTimeout(() => setOpen(false), TITLE_HOLD_MS);
-  };
-  const tuck = (delay = 0) => {
-    clear();
-    if (delay) timer.current = setTimeout(() => setOpen(false), delay);
-    else setOpen(false);
-  };
-
-  // Introduce the song once it actually starts, then tuck back. Tied to
-  // playback rather than to being on screen, and claimPreview only ever
-  // lets one post own the audio — so a feed of songs is one title sliding
-  // out at a time, not twenty.
-  useEffect(() => {
-    if (!playing) return;
-    const inAt = setTimeout(() => reveal(true), 400);
-    return () => {
-      clearTimeout(inAt);
-      clear();
-    };
-    // reveal and clear are stable for this component's lifetime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing]);
-
-  useEffect(() => clear, []);
-
-  /** Already out means the reader has read it; the next tap is the way in. */
-  function onCaseClick() {
-    if (open) rootRef.current?.querySelector("a")?.click();
-    else reveal(true);
-  }
-
   const glass =
     "bg-black/[0.46] backdrop-blur-md border border-white/[0.16]";
 
   return (
-    <div
-      ref={rootRef}
-      data-sound-stage=""
-      data-open={open ? "true" : "false"}
-      className={`relative h-9 ${className}`}
-      onMouseEnter={() => {
-        held.current = true;
-        reveal(false);
-      }}
-      onMouseLeave={() => {
-        held.current = false;
-        tuck(TITLE_LEAVE_MS);
-      }}
-    >
-      {/* The insert, unrolling out of the case.
-          This animated clip-path at first, which Android's WebView does not
-          composite: it repainted the whole pill every frame and stuttered on
-          the one device it had to look right on. Transform and opacity only
-          now — the ground scales out of the case and the words follow a beat
-          behind it, which is what makes it read as unrolling rather than as
-          a box appearing. */}
+    <div ref={rootRef} data-sound-stage="" className={`relative h-9 ${className}`}>
       <Link
         href={soundHref(track.id)}
         prefetch={false}
         onClick={(e) => e.stopPropagation()}
-        style={{ pointerEvents: open ? "auto" : "none" }}
         className="absolute left-1 top-0 flex h-9 max-w-[220px] items-center whitespace-nowrap pl-[38px] pr-3 text-[11px] text-white"
       >
-        <span
-          aria-hidden
-          className={`absolute inset-0 rounded-[13px] will-change-transform motion-reduce:transition-none ${glass}`}
-          style={{
-            transform: open ? "scaleX(1)" : "scaleX(0)",
-            transformOrigin: "0% 50%",
-            transition: `transform 320ms ${UNROLL_EASE}`,
-          }}
-        />
-        <span
-          className="relative truncate will-change-transform motion-reduce:transition-none"
-          style={{
-            opacity: open ? 1 : 0,
-            transform: open ? "none" : "translateX(-10px)",
-            transition: `opacity 160ms ease ${open ? "70ms" : "0ms"}, transform 300ms ${UNROLL_EASE} ${
-              open ? "70ms" : "0ms"
-            }`,
-          }}
-        >
+        <span aria-hidden className={`absolute inset-0 rounded-[13px] ${glass}`} />
+        <span className="relative truncate">
           <span className="font-semibold">{track.title}</span>
           {track.artist && <span className="text-white/70"> · {track.artist}</span>}
         </span>
@@ -166,17 +85,8 @@ function OverlayChip({
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();
-          onCaseClick();
+          rootRef.current?.querySelector("a")?.click();
         }}
-        onFocus={() => {
-          held.current = true;
-          reveal(false);
-        }}
-        onBlur={() => {
-          held.current = false;
-          tuck();
-        }}
-        aria-expanded={open}
         aria-label={`Sound: ${track.title}${track.artist ? ` by ${track.artist}` : ""}`}
         className={`absolute left-0 top-0 flex h-9 w-9 items-center justify-center rounded-[13px] ${glass}`}
       >
@@ -198,14 +108,6 @@ function OverlayChip({
     </div>
   );
 }
-
-/** The curve the insert unrolls on: quick out of the case, soft to a stop. */
-const UNROLL_EASE = "cubic-bezier(.22,1,.36,1)";
-
-/** How long the title stays out after a tap before tucking back. */
-const TITLE_HOLD_MS = 2600;
-/** And after the cursor leaves, which is shorter: the reader has moved on. */
-const TITLE_LEAVE_MS = 400;
 
 export function TrackChip({
   track,

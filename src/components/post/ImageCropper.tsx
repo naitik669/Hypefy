@@ -251,7 +251,7 @@ export function ImageCropper({
     flipH || flipV || quarter !== 0 || hue !== 0 || sat !== 100 || scale !== 1;
 
   return createPortal(
-    <div {...shieldProps} className="fixed inset-0 z-[200] flex flex-col bg-black">
+    <div {...shieldProps} data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black">
       {/* Header */}
       <div className="flex items-center justify-between px-4 pb-3 pt-12">
         <button

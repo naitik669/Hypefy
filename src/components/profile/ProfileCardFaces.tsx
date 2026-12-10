@@ -9,6 +9,7 @@ import { CardPlate, PlateFoot, Well } from "@/components/profile/CardPlate";
 import { pronounLabel } from "@/lib/profile";
 import { prettyUrl, safeHref, type ProfileLink } from "@/lib/profile-card";
 import type { ProfileCardData } from "@/components/profile/ProfileCard";
+import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 
 /** Whether the person looking follows the card's owner. Null on your own card, or signed out. */
 export type Follow = { following: boolean; requested: boolean } | null;
@@ -169,7 +170,9 @@ function Photo({ data, onPhoto }: { data: ProfileCardData; onPhoto: () => void }
   return (
     <button type="button" onClick={onPhoto} aria-label="View photo" className={`block ${shape}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={data.avatarUrl} alt="" className="h-full w-full object-cover" />
+      {/* The full crop: this square is up to 380px wide, bigger than the
+          small copy avatar_url points at. See @hypefy/core/avatar-variants. */}
+      <img src={avatarFullUrl(data.avatarUrl)} alt="" className="h-full w-full object-cover" />
     </button>
   );
 }

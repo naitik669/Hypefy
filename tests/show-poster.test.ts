@@ -78,7 +78,9 @@ describe("capturing it", () => {
     // else. Anchored on the call, not on its arguments.
     const captureAt = publish.indexOf("capturePoster(localUrl,");
     const checkAt = publish.indexOf('rpc("check_media"');
-    const uploadAt = publish.indexOf(".upload(path, d.file");
+    // `body`, not `d.file`: a photo Show is shrunk before it goes up
+    // (show-publish.test.ts), so the upload names what was shrunk.
+    const uploadAt = publish.indexOf(".upload(path, body,");
     expect(captureAt).toBeGreaterThan(-1);
     expect(captureAt).toBeLessThan(checkAt);
     expect(checkAt).toBeLessThan(uploadAt);

@@ -18,10 +18,11 @@ import {
   scheduleState,
 } from "@/lib/post-compose";
 import { PostLeaveSheet } from "@/components/create/CreateExtras";
-import { Image as ImageIcon, X, Crop, Plus, Music, FileText, BarChart2, Clock, CalendarClock, ChevronLeft, ChevronRight, MessageCircle, MessageCircleOff } from "lucide-react";
+import { Image as ImageIcon, Upload, X, Crop, Plus, Music, FileText, BarChart2, Clock, CalendarClock, ChevronLeft, ChevronRight, MessageCircle, MessageCircleOff } from "lucide-react";
 import { SendIcon } from "@/components/ui/ShareIcon";
 import Link from "next/link";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, captionTagsOk, tagCounter } from "@/lib/caption-tags";
 import { TopicSuggestions } from "@/components/post/TopicSuggestions";
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { useUpload } from "@/components/upload/UploadProvider";
@@ -36,6 +37,9 @@ import { PostPreview, type PreviewAuthor } from "@/components/post/PostPreview";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { haptics } from "@/lib/haptics";
+import { useWideShots } from "@/lib/wide-shots";
+import { moveSlot } from "@/lib/post-order";
+import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import type { Track } from "@/lib/music";
 
 // One number, shared with the bucket ceiling 0197 sets. These were two
@@ -125,7 +129,7 @@ function formatSchedule(v: string): string {
  *
  *  Labels are for assistive tech and the header title only — the visible
  *  indicator is bars, deliberately unlabelled. */
-const STEPS = [{ label: "New Post" }, { label: "Preview" }] as const;
+const STEPS = [{ label: "New Post" }, { label: "Details" }] as const;
 
 /**
  * The description field.
@@ -193,6 +197,27 @@ export function PostComposer({
   const queueRef = useRef<{ id: string; origSrc: string; file: File }[]>([]);
 
   const [imgs, setImgs] = useState<Img[]>([]);
+  /** 0: the pictures. 1: the words and extras. */
+  const [step, setStep] = useState(0);
+  /**
+   * Desktop "Studio" (U1): on a wide window with a mouse, both pages are on
+   * screen at once, the pictures large on the left and the words and extras
+   * on the right, with Post in the header. A platform-forced difference under
+   * the parity rule: a phone has no room for two panes, so the phone keeps
+   * the two-page flow, and so does the Expo app. Off on any touch screen,
+   * whatever its width, because useWideShots asks for a fine pointer.
+   */
+  const wide = useWideShots();
+  /** A file is being dragged over the studio (desktop only). */
+  const [dropping, setDropping] = useState(false);
+  /** Which picture the big frame is showing. */
+  const [shown, setShown] = useState(0);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const dragFrom = useRef<number | null>(null);
+  /** The full-size preview under the card on Details. */
+  const [fullPreview, setFullPreview] = useState(false);
+  /** "Add more" was tapped. The box also opens by itself when it has words. */
+  const [showMore, setShowMore] = useState(false);
   /** Which picture is being described, by id. Null when the sheet is shut. */
   const [describing, setDescribing] = useState<string | null>(null);
   const [crop, setCrop] = useState<{
@@ -207,6 +232,8 @@ export function PostComposer({
   const [autoRatio, setAutoRatio] = useState<number | null>(null);
   const [caption, setCaption] = useState("");
   const [body, setBody] = useState("");
+  /** A 7th hashtag was just refused. */
+  const [tagRefused, setTagRefused] = useState(false);
   const captionRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [captionCursor, setCaptionCursor] = useState(0);
@@ -259,6 +286,8 @@ export function PostComposer({
       // A poll is words too, and was the one part of them that did not come back.
       if (poll?.some((o) => o.trim())) setPollOptions(poll.length >= 2 ? poll : [...poll, ""]);
       setDraftRestored(true);
+      // The draft is words, so it opens where the words are.
+      setStep(1);
     } catch {
       /* corrupt draft — ignore */
     }
@@ -291,6 +320,25 @@ export function PostComposer({
     } catch {}
   }
 
+  /*
+   * Every edit to the caption or the body comes through these two, so a 7th
+   * hashtag is refused however it arrives: typed, pasted, picked from the
+   * suggestions or tapped as a topic. Caption and body count together, as
+   * they are stored together (extractHashtags of both, above).
+   */
+  function editCaption(next: string): boolean {
+    const r = acceptCaptionEdit(caption + " " + body, next + " " + body);
+    setTagRefused(r.refused);
+    if (!r.refused) setCaption(next);
+    return !r.refused;
+  }
+  function editBody(next: string): boolean {
+    const r = acceptCaptionEdit(caption + " " + body, caption + " " + next);
+    setTagRefused(r.refused);
+    if (!r.refused) setBody(next);
+    return !r.refused;
+  }
+
   function applyPickerSelection(
     s: Parameters<typeof applySuggestion>[2]
   ): void {
@@ -300,7 +348,7 @@ export function PostComposer({
         captionCursor,
         s
       );
-      setCaption(newValue.slice(0, 280));
+      if (!editCaption(newValue.slice(0, 280))) return;
       setCaptionCursor(newCursor);
       setTimeout(
         () => captionRef.current?.setSelectionRange(newCursor, newCursor),
@@ -308,7 +356,7 @@ export function PostComposer({
       );
     } else if (activeField === "body") {
       const { newValue, newCursor } = applySuggestion(body, bodyCursor, s);
-      setBody(newValue.slice(0, 1000));
+      if (!editBody(newValue.slice(0, 1000))) return;
       setBodyCursor(newCursor);
       setTimeout(
         () => bodyRef.current?.setSelectionRange(newCursor, newCursor),
@@ -320,7 +368,6 @@ export function PostComposer({
   const [fileError, setFileError] = useState<string | null>(null);
   /** Which pane of the flow is showing. Post stays reachable from all of
    *  them — the steps sequence the work, they do not gate publishing. */
-  const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   /** Asked before photos are left behind: the words are drafted, they are not. */
   const [leaving, setLeaving] = useState(false);
@@ -391,6 +438,18 @@ export function PostComposer({
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (fileRef.current) fileRef.current.value = "";
+    await addFiles(files);
+  }
+
+  /** Dropped files take the same road as picked ones: same type, size,
+   *  length and count checks, same cropper queue. */
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDropping(false);
+    void addFiles(Array.from(e.dataTransfer.files ?? []));
+  }
+
+  async function addFiles(files: File[]) {
     if (!files.length) return;
     setFileError(null);
 
@@ -572,6 +631,52 @@ export function PostComposer({
     });
   }
 
+  const moreOpen = showMore || body.length > 0;
+
+  /** The big frame follows a swipe. */
+  function onHeroScroll() {
+    const el = heroRef.current;
+    if (!el || el.clientWidth === 0) return;
+    setShown(Math.round(el.scrollLeft / el.clientWidth));
+  }
+
+  /** A tap on the strip jumps the big frame there. */
+  function showSlide(i: number, smooth = true) {
+    setShown(i);
+    const el = heroRef.current;
+    if (!el) return;
+    el.scrollTo?.({ left: i * el.clientWidth, behavior: smooth ? "smooth" : "auto" });
+  }
+
+  // ── Drag a thumbnail to reorder ──
+  function startDrag(e: React.PointerEvent, i: number) {
+    dragFrom.current = i;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function onDragMove(e: React.PointerEvent) {
+    const from = dragFrom.current;
+    if (from === null) return;
+    const under = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-thumb]");
+    const to = under ? Number(under.dataset.thumb) : NaN;
+    if (!Number.isFinite(to) || to === from) return;
+    reorder(from, to);
+    dragFrom.current = to;
+  }
+  function endDrag() {
+    dragFrom.current = null;
+  }
+  function reorder(from: number, to: number) {
+    const next = moveSlot(imgs, from, to);
+    setImgs(next);
+    // Under Auto the first picture sets the frame, so a new first one
+    // has to be measured, or the post keeps the shape of the old one.
+    if (isAuto && next[0] && next[0].id !== imgs[0]?.id) measureAuto(next[0].origSrc);
+    showSlide(to, false);
+    haptics.select();
+  }
+
   // Blank options are dropped; a poll only ships with 2+ real choices.
   const cleanPollOptions = (pollOptions ?? [])
     .map((o) => o.trim())
@@ -587,11 +692,15 @@ export function PostComposer({
 
   function handlePost() {
     if (submitted || !canPost) return;
+    // The boxes already refuse a 7th tag; this covers a draft from before.
+    if (!captionTagsOk(caption + " " + body)) {
+      setTagRefused(true);
+      return;
+    }
     // The time they picked has gone by. Posting now instead, under a chip
     // that still shows that time, is not what they asked for: say so.
     if (scheduleState(scheduleAt) === "passed") {
       setScheduleError("That time has passed. Pick a new time, or remove the schedule to post now.");
-      setStep(0);
       return;
     }
     setScheduleError(null);
@@ -625,13 +734,42 @@ export function PostComposer({
 
   return (
     <>
+      {/* Desktop studio: covers the page beside the rail (the rail stays, at
+        z-60, above it), so the two panes get the whole window rather than the
+        feed column. On a phone this wrapper is display:contents and the page
+        is exactly the two-step flow it always was. */}
+      <div
+        data-post-studio={wide ? "" : undefined}
+        className={
+          wide
+            ? "fixed inset-y-0 left-[var(--sidenav-w)] right-0 z-50 flex flex-col overflow-hidden bg-background"
+            : "contents"
+        }
+        onDragEnter={wide ? (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } } : undefined}
+        onDragOver={wide ? (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); } : undefined}
+        onDragLeave={wide ? (e) => { if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); } : undefined}
+        onDrop={wide ? onDrop : undefined}
+      >
       {/* One back arrow for the whole flow: on Preview it returns to the
         composer, on the composer it leaves the screen. */}
       <PageHeader
-        title={STEPS[step].label}
+        title={wide ? "New post" : STEPS[step].label}
         showBack
         onBack={back}
+        right={wide ? <div className="pr-2">{postButton("px-6")}</div> : undefined}
       />
+      {wide && dropping && (
+        <div
+          data-drop-overlay
+          className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-accent bg-black/70 text-center"
+        >
+          <Upload size={34} className="text-accent" />
+          <p className="text-base font-bold">Drop to add</p>
+          <p className="text-xs text-muted">
+            Up to {MAX_IMAGES} photos, or a clip up to {MAX_POST_VIDEO_SECS}s
+          </p>
+        </div>
+      )}
       {leaving && (
         <PostLeaveSheet
           photos={imgs.length}
@@ -639,7 +777,19 @@ export function PostComposer({
           onStay={() => setLeaving(false)}
         />
       )}
-      <div className="flex flex-col gap-4 px-4 pb-8 pt-2">
+      <div
+        className={
+          wide
+            ? "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-8 px-8"
+            : "flex flex-col gap-4 px-4 pb-8 pt-2"
+        }
+      >
+        {/* Left pane: the pictures. */}
+        <div
+          data-studio-media={wide ? "" : undefined}
+          className={wide ? "no-scrollbar flex min-w-0 flex-col gap-4 overflow-y-auto py-6" : "contents"}
+        >
+        {!wide && (<>
         {/* ── Roadmap ─────────────────────────────────────────────
           Bars only. Naming the steps put a label on each pane that repeated
           what the pane already showed, and the labels had to be vague enough
@@ -670,6 +820,7 @@ export function PostComposer({
             />
           ))}
         </nav>
+        </>)}
 
         {/* Draft restored notice */}
         {draftRestored && (
@@ -688,112 +839,168 @@ export function PostComposer({
           </div>
         )}
 
-        {/* ═══ Page 1 · Compose ═══════════════════════════════════ */}
-        {step === 0 && (
+        {/* ═══ Page 1 · Photos ════════════════════════════════════
+          The pictures are the screen: as big as the frame allows, swiped
+          through one at a time, with shape and order underneath. Words come
+          on the next page, the same order a Shot already uses. */}
+        {(step === 0 || wide) && (
           <>
-            {/* ── Image area ────────────────────────────────────────── */}
             {imgs.length === 0 ? (
-              <div
-                className={`cursor-pointer ${frameClass} w-full flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-center transition-colors hover:border-accent/50`}
-                style={frameStyle}
-                onClick={openPicker}
-              >
-                <ImageIcon size={32} className="text-faint" />
-                <p className="text-sm text-muted">Tap to add photos</p>
-                <p className="text-xs text-faint">
-                  Up to {MAX_IMAGES} · photos or a clip up to {MAX_POST_VIDEO_SECS}s · max {MAX_SIZE_MB}MB
-                  each
+              <>
+                <div
+                  className={`cursor-pointer ${frameClass} mx-auto w-full flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface text-center transition-colors hover:border-accent/50`}
+                  style={wide ? { ...frameStyle, maxWidth: `calc(72dvh * ${postAspect})` } : frameStyle}
+                  onClick={openPicker}
+                >
+                  <ImageIcon size={32} className="text-faint" />
+                  <p className="text-sm text-muted">
+                    {wide ? "Drop photos here, or click to choose" : "Tap to add photos"}
+                  </p>
+                  <p className="text-xs text-faint">
+                    Up to {MAX_IMAGES} · photos or a clip up to {MAX_POST_VIDEO_SECS}s · max {MAX_SIZE_MB}MB
+                    each
+                  </p>
+                </div>
+                <p className="text-center text-xs text-faint">
+                  {wide ? "Only words? Write them on the right." : "Only words? Tap Next."}
                 </p>
-              </div>
+              </>
             ) : (
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                {imgs.map((img, i) => (
-                  <div
-                    key={img.id}
-                    className={`relative shrink-0 overflow-hidden rounded-2xl bg-surface ${frameClass}`}
-                    style={{ ...frameStyle, width: frameWidth }}
-                  >
-                    {img.kind === "video" ? (
-                      /* A clip in an img tag is a broken image icon. The
-                         strip rendered every pick as one, which was fine
-                         while only photos could be picked.
+              <>
+                {/* A native swipe, one picture per snap. Capped by the
+                  screen's height as well as its width, so a tall photo
+                  leaves the shape picker and the strip in view. */}
+                <div
+                  ref={heroRef}
+                  onScroll={onHeroScroll}
+                  data-hero
+                  className="no-scrollbar mx-auto flex w-full snap-x snap-mandatory overflow-x-auto rounded-2xl"
+                  style={{ maxWidth: `calc(${wide ? 72 : 56}dvh * ${postAspect})` }}
+                >
+                  {imgs.map((img, i) => (
+                    <div
+                      key={img.id}
+                      className={`relative w-full shrink-0 snap-center overflow-hidden bg-surface ${frameClass}`}
+                      style={frameStyle}
+                    >
+                      {img.kind === "video" ? (
+                        /* No real poster exists yet: it is captured at upload
+                           time from the file itself, so BLANK_POSTER stands in,
+                           which is what the rest of the app uses to stop a
+                           player flashing the browser default while it decodes. */
+                        <video
+                          src={img.url}
+                          poster={BLANK_POSTER}
+                          className="h-full w-full bg-black object-contain"
+                          muted
+                          loop
+                          playsInline
+                          autoPlay
+                          preload="metadata"
+                        />
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={img.url}
+                          alt={img.alt ?? `Photo ${i + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                      {/* Photos only: a clip has no crop step and must not be fed to one. */}
+                      {img.kind === "image" && (
+                        <button
+                          type="button"
+                          onClick={() => recrop(img)}
+                          aria-label="Re-crop"
+                          className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
+                        >
+                          <Crop size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeImg(img.id)}
+                        aria-label="Remove image"
+                        className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
+                      >
+                        <X size={15} />
+                      </button>
+                      <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+                        {i + 1}/{imgs.length}
+                      </span>
+                      {/* Lit when something has been written, so it shows at
+                        a glance which pictures still have none. */}
+                      <button
+                        type="button"
+                        onClick={() => setDescribing(img.id)}
+                        aria-label={
+                          img.alt
+                            ? `Edit description for ${img.kind === "video" ? "video" : "photo"} ${i + 1}`
+                            : `Describe ${img.kind === "video" ? "video" : "photo"} ${i + 1}`
+                        }
+                        className={`absolute bottom-2 right-2 rounded-full px-2.5 py-1 text-[11px] font-black tracking-wide backdrop-blur-sm transition-colors ${
+                          img.alt ? "bg-accent text-accent-ink" : "bg-black/55 text-white"
+                        }`}
+                      >
+                        ALT
+                      </button>
+                    </div>
+                  ))}
+                </div>
 
-                         No real poster exists yet — it is captured at upload
-                         time from the file itself — so BLANK_POSTER stands
-                         in, which is what the rest of the app uses to stop a
-                         player flashing the browser default while it
-                         decodes. Kept out of the tag: a comment inside one
-                         that mentions a bracket ends the tag as far as the
-                         poster sweep in video-poster.test is concerned. */
-                      <video
-                        src={img.url}
-                        poster={BLANK_POSTER}
-                        className="h-full w-full bg-black object-contain"
-                        muted
-                        loop
-                        playsInline
-                        autoPlay
-                        preload="metadata"
-                      />
-                    ) : (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={img.url}
-                        alt={img.alt ?? `Photo ${i + 1}`}
-                        className="h-full w-full object-cover"
-                      />
-                    )}
+                {/* The strip: tap to jump, drag to reorder, + to add more.
+                  Wraps rather than scrolls, so a drag never fights a
+                  sideways scroll for the same finger. touch-none on the
+                  thumbnails for the same reason. */}
+                <div
+                  className="flex flex-wrap gap-2"
+                  onPointerMove={onDragMove}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                >
+                  {imgs.map((img, i) => (
                     <button
+                      key={img.id}
                       type="button"
-                      onClick={() => recrop(img)}
-                      aria-label="Re-crop"
-                      className="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
-                    >
-                      <Crop size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeImg(img.id)}
-                      aria-label="Remove image"
-                      className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm"
-                    >
-                      <X size={14} />
-                    </button>
-                    <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                      {i + 1}/{imgs.length}
-                    </span>
-                    {/* Lit when something has been written, so the strip
-                        shows at a glance which pictures still have none —
-                        the whole reason the badge sits on the thumbnail
-                        rather than behind a menu. */}
-                    <button
-                      type="button"
-                      onClick={() => setDescribing(img.id)}
-                      aria-label={
-                        img.alt
-                          ? `Edit description for ${img.kind === "video" ? "video" : "photo"} ${i + 1}`
-                          : `Describe ${img.kind === "video" ? "video" : "photo"} ${i + 1}`
-                      }
-                      className={`absolute bottom-1.5 right-1.5 rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide backdrop-blur-sm transition-colors ${
-                        img.alt ? "bg-accent text-accent-ink" : "bg-black/55 text-white"
+                      data-thumb={i}
+                      onPointerDown={(e) => startDrag(e, i)}
+                      onClick={() => showSlide(i)}
+                      aria-label={`Show ${img.kind === "video" ? "video" : "photo"} ${i + 1}`}
+                      aria-current={i === shown ? "true" : undefined}
+                      className={`relative h-14 w-14 shrink-0 touch-none select-none overflow-hidden rounded-xl bg-surface transition-shadow ${
+                        i === shown ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""
                       }`}
                     >
-                      ALT
+                      {img.kind === "video" ? (
+                        <video
+                          src={img.url}
+                          poster={BLANK_POSTER}
+                          className="pointer-events-none h-full w-full bg-black object-cover"
+                          muted
+                          playsInline
+                          preload="metadata"
+                        />
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={img.url} alt="" draggable={false} className="pointer-events-none h-full w-full object-cover" />
+                      )}
                     </button>
-                  </div>
-                ))}
-                {imgs.length < MAX_IMAGES && (
-                  <button
-                    type="button"
-                    onClick={openPicker}
-                    className={`flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-border bg-surface text-faint transition-colors hover:border-accent/50 ${frameClass}`}
-                    style={{ ...frameStyle, width: frameWidth }}
-                  >
-                    <Plus size={26} />
-                    <span className="text-xs">Add</span>
-                  </button>
+                  ))}
+                  {imgs.length < MAX_IMAGES && (
+                    <button
+                      type="button"
+                      onClick={openPicker}
+                      aria-label="Add photos"
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-border bg-surface text-faint transition-colors hover:border-accent/50"
+                    >
+                      <Plus size={22} />
+                    </button>
+                  )}
+                </div>
+                {imgs.length > 1 && (
+                  <p className="text-[11px] text-faint">Drag a thumbnail to change the order.</p>
                 )}
-              </div>
+              </>
             )}
             {/* ── Photo shape ─────────────────────────────────────────
           Only once there are photos to shape. Asking for a frame first meant
@@ -847,6 +1054,92 @@ export function PostComposer({
             )}
 
             {fileError && <p className="text-xs text-danger">{fileError}</p>}
+          </>
+        )}
+
+        {/* Mounted outside both pages: the picker is opened programmatically,
+          and a cropper unmounted mid-crop would drop the image it is
+          cropping. */}
+        <input
+          ref={fileRef}
+          type="file"
+          accept={[...POST_IMAGE_TYPES, ...ALLOWED_VIDEO_MIME].join(",")}
+          multiple
+          className="hidden"
+          onChange={onFileChange}
+        />
+
+        {crop && (
+          <ImageCropper
+            src={crop.origSrc}
+            aspect={currentRatio.value ?? 1}
+            label={`Crop · ${currentRatio.label}`}
+            onCancel={onCropCancel}
+            onDone={onCropDone}
+          />
+        )}
+        </div>
+
+        {/* Right pane: the words and extras, scrolling on their own. */}
+        <div
+          data-studio-details={wide ? "" : undefined}
+          className={wide ? "no-scrollbar flex min-w-0 flex-col gap-4 overflow-y-auto border-l border-border/60 py-6 pl-8" : "contents"}
+        >
+
+        {/* ═══ Page 2 · Details ═══════════════════════════════════
+          What the post says and what it carries. The card on top is what
+          the feed will show, kept up to date as you type, so there is no
+          separate Preview page; tap it for the full-size version. */}
+        {(step === 1 || wide) && (
+          <>
+            <button
+              type="button"
+              onClick={() => setFullPreview((v) => !v)}
+              aria-expanded={fullPreview}
+              data-preview-card
+              className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-white/20"
+            >
+              {imgs[0] ? (
+                imgs[0].kind === "video" ? (
+                  <video
+                    src={imgs[0].url}
+                    poster={BLANK_POSTER}
+                    className="h-14 w-14 shrink-0 rounded-xl bg-black object-cover"
+                    muted
+                    playsInline
+                    preload="metadata"
+                  />
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={imgs[0].url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                )
+              ) : (
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-elevated text-faint">
+                  <FileText size={18} />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] text-faint">
+                  {author.name} · now
+                  {imgs.length > 0 ? ` · ${imgs.length} ${imgs.length === 1 ? "picture" : "pictures"}` : ""}
+                </span>
+                <span className="line-clamp-2 block text-[13px] leading-snug text-foreground">
+                  {caption.trim() || body.trim() || <span className="text-faint">Your caption shows here</span>}
+                </span>
+              </span>
+              <span className="shrink-0 text-[11px] font-bold text-muted">{fullPreview ? "Hide" : "Preview"}</span>
+            </button>
+            {fullPreview && (
+              <PostPreview
+                author={author}
+                imageUrls={imgs.map((i) => i.url)}
+                aspect={postAspect}
+                caption={caption}
+                body={body}
+                track={track}
+                pollOptions={pollOptions}
+              />
+            )}
 
             {/* Caption — the line that sits beside your @name in the feed.
           Labelled explicitly: two boxes differing only by placeholder text
@@ -869,7 +1162,7 @@ export function PostComposer({
                 ref={captionRef}
                 value={caption}
                 onChange={(e) => {
-                  setCaption(e.target.value.slice(0, 280));
+                  editCaption(e.target.value.slice(0, 280));
                   setCaptionCursor(e.target.selectionStart ?? 0);
                   setActiveField("caption");
                 }}
@@ -893,68 +1186,87 @@ export function PostComposer({
               {/* No echo box under the field. It restated the text you were looking
             at while you typed it, and the Preview page now shows the styled
             version properly, in place. */}
-              <p className="mt-0.5 text-right text-xs text-faint">
-                {caption.length}/280
+              <p className="mt-0.5 flex justify-between gap-2 text-xs text-faint">
+                <span data-tag-counter>{tagCounter(caption + " " + body)}</span>
+                <span>{caption.length}/280</span>
               </p>
+              {(tagRefused || !captionTagsOk(caption + " " + body)) && (
+                <p role="status" className="mt-0.5 text-xs font-semibold text-danger" data-tag-limit>
+                  {TAG_LIMIT_MESSAGE}
+                </p>
+              )}
 
               {/* Appends rather than replaces, and respects the 280 cap so a full
             caption cannot be silently truncated by tapping a chip. */}
               <TopicSuggestions
                 caption={caption}
                 onPick={(tag) => {
-                  setCaption((prev) => {
-                    const next =
-                      prev.trimEnd() + (prev.trim() ? " " : "") + "#" + tag;
-                    return next.length > 280 ? prev : next;
-                  });
+                  const next =
+                    caption.trimEnd() + (caption.trim() ? " " : "") + "#" + tag;
+                  if (next.length <= 280) editCaption(next);
                 }}
               />
             </div>
 
-            {/* Body — the paragraph under the caption. Marked optional because it
-          is: a post is postable with only a photo, or only a caption. */}
-            <div className="relative">
-              <label
-                htmlFor="post-body"
-                className="mb-1.5 flex items-baseline gap-2"
-              >
-                <span className="text-xs font-bold text-foreground">
-                  Say more
-                </span>
-                <span className="text-[11px] text-faint">
-                  Optional · appears below the caption
-                </span>
-              </label>
-              <textarea
-                id="post-body"
-                ref={bodyRef}
-                value={body}
-                onChange={(e) => {
-                  setBody(e.target.value.slice(0, 1000));
-                  setBodyCursor(e.target.selectionStart ?? 0);
-                  setActiveField("body");
-                }}
-                onSelect={(e) =>
-                  setBodyCursor(
-                    (e.target as HTMLTextAreaElement).selectionStart ?? 0
-                  )
-                }
-                onFocus={() => setActiveField("body")}
-                onBlur={() => setTimeout(resetPicker, 150)}
-                rows={3}
-                placeholder="Add context, a story, your take…"
-                className="input resize-none"
-              />
-              {activeField === "body" && (
-                <SuggestionDropdown
-                  suggestions={pickerSuggestions}
-                  onSelect={applyPickerSelection}
+            {/* Body — the paragraph under the caption, behind "Add more".
+              Most posts only need the caption, and two boxes side by side
+              made every post look like it was missing something. Open by
+              itself when there is already something in it (a draft). */}
+            {moreOpen ? (
+              <div className="relative">
+                <label
+                  htmlFor="post-body"
+                  className="mb-1.5 flex items-baseline gap-2"
+                >
+                  <span className="text-xs font-bold text-foreground">
+                    Say more
+                  </span>
+                  <span className="text-[11px] text-faint">
+                    Optional · appears below the caption
+                  </span>
+                </label>
+                <textarea
+                  id="post-body"
+                  ref={bodyRef}
+                  value={body}
+                  onChange={(e) => {
+                    editBody(e.target.value.slice(0, 1000));
+                    setBodyCursor(e.target.selectionStart ?? 0);
+                    setActiveField("body");
+                  }}
+                  onSelect={(e) =>
+                    setBodyCursor(
+                      (e.target as HTMLTextAreaElement).selectionStart ?? 0
+                    )
+                  }
+                  onFocus={() => setActiveField("body")}
+                  onBlur={() => setTimeout(resetPicker, 150)}
+                  rows={3}
+                  placeholder="Add context, a story, your take…"
+                  className="input resize-none"
                 />
-              )}
-              <p className="mt-0.5 text-right text-xs text-faint">
-                {body.length}/1000
-              </p>
-            </div>
+                {activeField === "body" && (
+                  <SuggestionDropdown
+                    suggestions={pickerSuggestions}
+                    onSelect={applyPickerSelection}
+                  />
+                )}
+                <p className="mt-0.5 text-right text-xs text-faint">
+                  {body.length}/1000
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMore(true);
+                  setTimeout(() => bodyRef.current?.focus(), 0);
+                }}
+                className="self-start text-xs font-semibold text-muted transition-colors hover:text-foreground"
+              >
+                + Add more
+              </button>
+            )}
 
             {/* Parsed tags preview */}
             {(hashtags.length > 0 || mentions.length > 0) && (
@@ -984,41 +1296,6 @@ export function PostComposer({
           </>
         )}
 
-        {/* Mounted outside both pages: the picker is opened programmatically,
-          and a cropper unmounted mid-crop would drop the image it is
-          cropping. */}
-        <input
-          ref={fileRef}
-          type="file"
-          accept={[...POST_IMAGE_TYPES, ...ALLOWED_VIDEO_MIME].join(",")}
-          multiple
-          className="hidden"
-          onChange={onFileChange}
-        />
-
-        {crop && (
-          <ImageCropper
-            src={crop.origSrc}
-            aspect={currentRatio.value ?? 1}
-            label={`Crop · ${currentRatio.label}`}
-            onCancel={onCropCancel}
-            onDone={onCropDone}
-          />
-        )}
-
-        {/* ═══ Page 2 · Preview + extras ════════════════════════ */}
-        {step === 1 && (
-          <PostPreview
-            author={author}
-            imageUrls={imgs.map((i) => i.url)}
-            aspect={postAspect}
-            caption={caption}
-            body={body}
-            track={track}
-            pollOptions={pollOptions}
-          />
-        )}
-
         {/* ── Attachments ─────────────────────────────────────────
           On the compose page, because they are things you add to the post,
           not things you check on the way out.
@@ -1027,7 +1304,7 @@ export function PostComposer({
           and three of them wrapped into an untidy row; as full-width rows
           they read as a menu of what a post can carry, and each one has
           somewhere to show what you picked. */}
-        {step === 0 && (
+        {(step === 1 || wide) && (
           <>
             <div className="overflow-hidden rounded-2xl border border-border bg-surface">
               {track ? (
@@ -1120,7 +1397,9 @@ export function PostComposer({
 
               <button
                 type="button"
-                aria-pressed={closeComments}
+                role="switch"
+                aria-checked={!closeComments}
+                aria-label="Comments"
                 data-close-comments={closeComments ? "on" : "off"}
                 onClick={() => {
                   haptics.select();
@@ -1129,12 +1408,13 @@ export function PostComposer({
                 className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.03]"
               >
                 {closeComments ? (
-                  <MessageCircleOff size={16} className="shrink-0 text-accent" />
+                  <MessageCircleOff size={16} className="shrink-0 text-muted" />
                 ) : (
                   <MessageCircle size={16} className="shrink-0 text-muted" />
                 )}
                 <span className="flex-1 text-sm font-semibold">Comments</span>
-                <span className="text-xs text-faint">{closeComments ? "Off" : "On"}</span>
+                {/* A switch, asked for 3 Dec: on is lime, as in Settings. */}
+                <SwitchTrack on={!closeComments} />
               </button>
 
               {scheduleAt === null ? (
@@ -1212,32 +1492,23 @@ export function PostComposer({
 
         {/* ── Step navigation ─────────────────────────────────────
           One button per page. Going back is the header arrow's job, so
-          nothing down here competes with it. */}
-        {step === 0 ? (
-          <div className="flex items-center gap-2">
-            {/* Preview is a step; Post is the commit. They differ by fill, not
-              only by wording — two accent buttons side by side would give
-              navigating and publishing the same visual weight, which is the
-              wrong signal on the one action that cannot be undone. */}
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              disabled={!canPost}
-              className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface text-sm font-bold text-foreground transition-colors hover:border-white/25 disabled:opacity-40"
-            >
-              Preview <ChevronRight size={17} />
-            </button>
-            {postButton("flex-1")}
-          </div>
+          nothing down here competes with it. Next is never locked: a post
+          can be words alone, and this is how you get to them. */}
+        {wide ? null : step === 0 ? (
+          <button
+            type="button"
+            onClick={() => setStep(1)}
+            className="flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-sm font-bold text-accent-ink transition-transform active:scale-[0.99]"
+          >
+            Next <ChevronRight size={17} />
+          </button>
         ) : (
           <div className="flex items-center gap-2">
-            {/* Second way back, next to the thing you are deciding about. The
-              header arrow is easy to miss when your attention is on the
-              preview and the Post button at the other end of the screen. */}
+            {/* Second way back, next to the thing you are deciding about. */}
             <button
               type="button"
               onClick={() => setStep(0)}
-              aria-label="Back to editing"
+              aria-label="Back to photos"
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition-colors hover:border-white/25 hover:text-foreground"
             >
               <ChevronLeft size={18} />
@@ -1245,6 +1516,8 @@ export function PostComposer({
             {postButton("flex-1")}
           </div>
         )}
+        </div>
+      </div>
       </div>
 
       {/*

@@ -11,6 +11,12 @@
 import type { Photo } from "./engine";
 import type { Progress } from "./model-loader";
 
+/** The model behind each path, recorded with every saved sticker. */
+export const CUT_MODELS = {
+  server: "fal-ai/birefnet/v2 General Use (Light)",
+  device: "isnet-general-use-q8",
+} as const;
+
 export type DeviceCutter = {
   prepare(onProgress?: (p: Progress) => void): Promise<number>;
   cut(photo: Photo): Promise<Uint8ClampedArray>;

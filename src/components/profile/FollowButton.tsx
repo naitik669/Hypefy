@@ -21,6 +21,7 @@ export function FollowButton({
   variant = "block",
   className = "",
   followLabel = "Follow",
+  hollow = false,
 }: {
   currentUserId?: string;
   targetUserId: string;
@@ -33,12 +34,30 @@ export function FollowButton({
   className?: string;
   /** What the button says before you follow, e.g. "Follow maya". */
   followLabel?: string;
+  /**
+   * Follow drawn in Following's colours — no fill, grey words — but ringed
+   * in white, so it is still the one that asks to be pressed. The feed card
+   * asks for this (Naitik, 1 Dec 2026): the raised chip was still the
+   * brightest thing above every post, twenty times down one scroll.
+   */
+  hollow?: boolean;
 }) {
   const supabase = createClient();
   const toast = useToast();
-  const [state, setState] = useState<FollowState>(
-    initialFollowing ? "following" : initialRequested ? "requested" : "none"
-  );
+  const given: FollowState = initialFollowing ? "following" : initialRequested ? "requested" : "none";
+  const [state, setState] = useState<FollowState>(given);
+  /*
+   * A parent that learns the answer after drawing — Activity, PeopleList —
+   * hands it over as a new prop. This read the prop once and never again,
+   * so a late "you follow them" was dropped and the button said Follow to
+   * somebody already followed (Naitik, 2 Dec 2026). Adopt a new answer when
+   * the prop changes; a tap in between still wins until it changes again.
+   */
+  const [lastGiven, setLastGiven] = useState<FollowState>(given);
+  if (lastGiven !== given) {
+    setLastGiven(given);
+    setState(given);
+  }
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -108,11 +127,14 @@ export function FollowButton({
   return (
     <button
       type="button"
+      data-follow-button
       onClick={toggle}
       disabled={pending}
       className={`flex items-center justify-center font-bold transition-colors disabled:opacity-60 ${
         variant === "inline"
-          ? "h-8 shrink-0 rounded-pill px-4 text-xs"
+          ? // The house rounded square, not a pill: every other copy of
+            // this button and the Remove beside it in PeopleList are one.
+            "h-8 shrink-0 rounded-[10px] px-4 text-xs"
           : variant === "mini"
           ? "rounded-[10px] px-3 py-1.5 text-[11.5px] font-extrabold active:scale-95"
           : variant === "cta"
@@ -132,7 +154,9 @@ export function FollowButton({
          * Follow is a thing to do and Following is a state you are already
          * in, so the one that still wants pressing is the one with a fill.
          */
-        filled
+        filled && hollow
+          ? "border border-white/[0.62] bg-transparent text-muted hover:text-foreground"
+          : filled
           ? "border border-white/[0.14] bg-elevated text-foreground hover:bg-border"
           : "border border-border bg-transparent text-muted hover:text-foreground"
       } ${className}`}

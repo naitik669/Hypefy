@@ -12,6 +12,7 @@ import { capturePoster } from "@/lib/video-poster";
 import { trimToStore, type Trim } from "@/lib/shot-trim";
 import { uploadContentType } from "@/lib/video-mime";
 import { postImageUpload } from "@/lib/post-compose";
+import { uploadPostPhoto, thumbInCanvas } from "@/lib/post-photo-upload";
 import {
   UploadCancelled,
   isCancelled,
@@ -21,9 +22,21 @@ import {
 import { coverOf, imageUrlsOf, type PostSlot } from "@/lib/post-media";
 import type { PostPick } from "@/lib/post-compose";
 import type { ShowAudience } from "@/lib/show-audience";
+import { shotAudienceRow } from "@/lib/shot-audience-row";
+import { shotSettingsRow, type ShotSettings } from "@/lib/shot-settings";
+import { tagsToStore } from "@/lib/caption-tags";
 import { setCommentsOff } from "@/lib/post-controls";
-import { clearPending, keepPending, readPending } from "@/lib/pending-upload";
-import { START_PCT, creepCeiling, storedPercent } from "@/lib/upload-progress";
+import { clearPending, keepPending, readPending, type PendingPost } from "@/lib/pending-upload";
+import { START_PCT, creepCeiling, inFlightPercent, storedPercent } from "@/lib/upload-progress";
+import { progressBucket, type PutDeps, type XhrLike } from "@/lib/storage-put";
+import { createUploadLine } from "@/lib/upload-line";
+import { releaseMedia } from "@/lib/media-release-client";
+import { RELEASE_BUCKETS, type StoredFile } from "@hypefy/core/media-release";
+import { afterFailure, heldFiles, resumeFrom, type Landed } from "@/lib/post-resume";
+import { clipVolumeToStore } from "@hypefy/core/shot-playback";
+import type { ShowLayer } from "@/lib/show-layers";
+import { shotLayers } from "@hypefy/core/shot-layers";
+import type { Json } from "@/lib/supabase/database.types";
 
 type PostUpload = {
   userId: string;
@@ -48,6 +61,8 @@ type PostUpload = {
   commentsOff?: boolean;
   /** ISO timestamp to publish later — routes the post to scheduled_posts. */
   scheduledAt?: string | null;
+  /** The files already up from a try that failed, so Retry starts after them. */
+  done?: Landed[];
 };
 
 type ShotUpload = {
@@ -68,6 +83,12 @@ type ShotUpload = {
   trim: Trim;
   /** Comments closed from the moment it exists. See 0215.  */
   commentsOff?: boolean;
+  /** Words and emoji over the clip, in the Show layer shape. See 0228. */
+  layers?: ShowLayer[];
+  /** How loud the clip plays under its song, 0 to 1 (0228). Ignored without a song. */
+  clipVolume?: number | null;
+  /** More settings (0231): hidden counts, rehypes. Only changes are written. */
+  settings?: Partial<ShotSettings> | null;
 };
 
 /**
@@ -93,6 +114,8 @@ type Ctx = {
   active: "post" | "shot" | null;
   /** The last upload that failed — kept so the user can retry it. */
   failed: Failed | null;
+  /** Uploads waiting their turn behind the one in flight. */
+  waiting: number;
   uploadPost: (a: PostUpload) => void;
   uploadShot: (a: ShotUpload) => void;
   retryUpload: () => void;
@@ -104,6 +127,7 @@ const UploadCtx = createContext<Ctx>({
   progress: null,
   active: null,
   failed: null,
+  waiting: 0,
   uploadPost: () => {},
   uploadShot: () => {},
   retryUpload: () => {},
@@ -160,22 +184,22 @@ async function recordFingerprints(
  * error with a confusing one.
  */
 async function discardUploaded(
-  supabase: ReturnType<typeof createClient>,
+  // Unused now that the server does the removing; kept so every caller
+  // reads the same as before.
+  _supabase: ReturnType<typeof createClient>,
   stored: { bucket: string; path: string }[],
 ): Promise<void> {
-  const byBucket = new Map<string, string[]>();
-  for (const { bucket, path } of stored) {
-    byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), path]);
+  // Through the server: a browser remove in these buckets has silently
+  // removed nothing since 23 Oct 2026, which is how 20 retried Shot videos
+  // were stranded. The server removes only the caller's own files that
+  // nothing uses, which a file that never got its row is.
+  const files = stored.filter((f): f is StoredFile => (RELEASE_BUCKETS as readonly string[]).includes(f.bucket));
+  if (files.length === 0) return;
+  try {
+    await releaseMedia({ files });
+  } catch {
+    /* an orphan is a wasted megabyte; a throw here loses the real error */
   }
-  await Promise.all(
-    [...byBucket.entries()].map(async ([bucket, paths]) => {
-      try {
-        await supabase.storage.from(bucket).remove(paths);
-      } catch {
-        /* an orphan is a wasted megabyte; a throw here loses the real error */
-      }
-    }),
-  );
 }
 
 export function UploadProvider({
@@ -201,12 +225,60 @@ export function UploadProvider({
    * however many times the component re-rendered.
    */
   const cancelled = useRef(false);
+  /**
+   * Stops the request in flight, which `cancelled` alone cannot: it is read
+   * between files, and a Shot is one file. A fresh one per upload, since an
+   * aborted controller stays aborted.
+   */
+  const abort = useRef<AbortController | null>(null);
+  /**
+   * The row is written: the bar goes now, in the same render as the toast
+   * that says so.
+   *
+   * It used to sit at 100% for another 700ms on a timer. Measured in a
+   * browser on 9 Dec 2026, that put "Post shared" on top of a tray still
+   * reading "Sharing your post…" with a live Cancel, for something already
+   * public. The toast is the confirmation; the bar has nothing left to say.
+   */
+  const finishBar = () => {
+    stopTrickle();
+    setProgress(null);
+  };
   /** Read by the restore effect, which must not interrupt a live upload. */
   const progressRef = useRef<number | null>(null);
 
   const cancelUpload = useCallback(() => {
     cancelled.current = true;
+    abort.current?.abort();
   }, []);
+
+  /*
+   * Uploads go through putObject rather than storage.upload(), for the two
+   * things fetch cannot do: report bytes while the body is in flight, and
+   * stop mid-file. Same request, same bucket rules. See lib/storage-put.
+   */
+  const putDeps: PutDeps = {
+    baseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
+    makeXhr: () => new XMLHttpRequest() as unknown as XhrLike,
+  };
+  /**
+   * A bucket for one upload. With `meter`, the bar follows its real bytes:
+   * `index` is the file in flight, `expected` its size, and the first byte
+   * stops the creep that was filling in for the preparation before it.
+   */
+  const bucketFor = (name: string, meter?: { sizes: number[]; index: number; expected: number }) =>
+    progressBucket(putDeps, name, (path) => supabase.storage.from(name).getPublicUrl(path).data.publicUrl, {
+      signal: abort.current?.signal,
+      onBytes: meter
+        ? (sent) => {
+            stopTrickle();
+            const fraction = meter.expected > 0 ? sent / meter.expected : 0;
+            setProgress(inFlightPercent(meter.sizes, meter.index, fraction));
+          }
+        : undefined,
+    });
 
   /** Throw out of the upload if the person asked it to stop. */
   const bailIfCancelled = () => {
@@ -242,11 +314,11 @@ export function UploadProvider({
     }, 220);
   };
 
-  const uploadPost = useCallback(async (a: PostUpload) => {
+  const runPost = useCallback(async (a: PostUpload): Promise<void> => {
     setActive("post");
     setProgress(START_PCT);
-    setFailed(null);
     cancelled.current = false;
+    abort.current = new AbortController();
     // What the bar is weighted by. Taken once, before anything is sent:
       // four photos of 200KB, 200KB, 200KB and 9MB used to report three
     // quarters done with nine tenths of the bytes still to go.
@@ -257,7 +329,7 @@ export function UploadProvider({
      * not lose the work. Not awaited: the upload should not wait on a
      * disk, and an upload that cannot be remembered is still an upload.
      */
-    void keepPending({
+    const pending: PendingPost = {
       kind: "post",
       userId: a.userId,
       files: a.files,
@@ -270,11 +342,21 @@ export function UploadProvider({
       aspectRatio: a.aspectRatio ?? null,
       scheduledAt: a.scheduledAt ?? null,
       commentsOff: !!a.commentsOff,
-    });
+      done: a.done ?? [],
+    };
+    void keepPending({ ...pending });
+    // The whole files that made it up, in order, so a failure worth retrying
+    // can keep them and Retry can start after them. See post-resume.
+    const landed: Landed[] = [];
     // What has actually landed in the bucket, so a failure part-way through
     // can take it back out again. Outside the try so the catch can see it.
     const stored: { bucket: string; path: string }[] = [];
     try {
+      // A Retry carries on from the first file that did not finish.
+      const resume = resumeFrom(a.files.length, a.done);
+      stored.push(...resume.stored);
+      landed.push(...(a.done ?? []).slice(0, resume.start));
+      if (resume.start > 0) setProgress(storedPercent(sizes, resume.start));
       // Hashed before anything is uploaded, so a picture that has already
       // been taken down is refused in a second rather than after a minute on
       // a phone uplink. A file that will not decode hashes to null, which
@@ -301,12 +383,15 @@ export function UploadProvider({
 
       // Slot by slot, in the order they were picked — the order is the
       // post, so [photo, clip, photo] has to survive the upload.
-      const slots: PostSlot[] = [];
-      for (let i = 0; i < a.files.length; i++) {
-        // Between slots, not mid-file: the request in flight cannot be
-        // aborted, so this is the first moment stopping is possible.
+      const slots: PostSlot[] = [...resume.slots];
+      for (let i = resume.start; i < a.files.length; i++) {
+        // Between slots. A request in flight is stopped by the abort signal
+        // its bucket carries; this catches a Cancel pressed while nothing
+        // was being sent (hashing, a poster, shrinking a photo).
         bailIfCancelled();
         const pick = a.files[i];
+        // Where this file's own objects start in `stored`.
+        const before = stored.length;
         // Re-aimed at this file's own boundary, so a small file's creep
         // covers a little and a large one's covers a lot.
         startTrickle(creepCeiling(sizes, i));
@@ -335,8 +420,7 @@ export function UploadProvider({
                 }
               }
               const pPath = `${a.userId}/${Date.now()}-${i}-poster.jpg`;
-              const { error: pErr } = await supabase.storage
-                .from("post-videos")
+              const { error: pErr } = await bucketFor("post-videos")
                 .upload(pPath, poster, { contentType: "image/jpeg", upsert: false });
               if (!pErr) {
                 stored.push({ bucket: "post-videos", path: pPath });
@@ -346,21 +430,22 @@ export function UploadProvider({
 
             const ext = pick.file.name.split(".").pop() || "mp4";
             const vPath = `${a.userId}/${Date.now()}-${i}.${ext}`;
-            const { error: vErr } = await supabase.storage
-              .from("post-videos")
+            const { error: vErr } = await bucketFor("post-videos", { sizes, index: i, expected: pick.file.size })
               .upload(vPath, pick.file, {
                 contentType: uploadContentType(pick.file, "video/mp4"),
                 upsert: false,
               });
             if (vErr) throw vErr;
             stored.push({ bucket: "post-videos", path: vPath });
-            slots.push({
+            const slot: PostSlot = {
               kind: "video",
               url: supabase.storage.from("post-videos").getPublicUrl(vPath).data.publicUrl,
               poster: posterUrl,
               duration: pick.duration,
               alt: pick.alt,
-            });
+            };
+            slots.push(slot);
+            landed.push({ slot, files: stored.slice(before) });
           } finally {
             URL.revokeObjectURL(localUrl);
           }
@@ -371,20 +456,33 @@ export function UploadProvider({
         // Named and served as what it is: a photo posted in Auto is sent
         // as picked, and may be a PNG or WebP rather than a JPEG.
         const kind = postImageUpload(pick.file);
-        const path = `${a.userId}/${Date.now()}-${i}.${kind.ext}`;
-        const { error } = await supabase.storage
-          .from("post-images")
-          // Shrunk first. Auto mode hands over whatever the camera made, which
-          // is routinely 3-6MB; fitting it inside UPLOAD_MAX_EDGE keeps the
-          // whole frame and makes the usual upload about a megabyte.
-          .upload(path, await shrinkForUpload(pick.file), { contentType: kind.contentType, upsert: false });
-        if (error) throw error;
-        stored.push({ bucket: "post-images", path });
-        slots.push({
-          kind: "image",
-          url: supabase.storage.from("post-images").getPublicUrl(path).data.publicUrl,
-          alt: pick.alt,
+        // Shrunk first. Auto mode hands over whatever the camera made, which
+        // is routinely 3-6MB; fitting it inside UPLOAD_MAX_EDGE keeps the
+        // whole frame and makes the usual upload about a megabyte. Shrunk
+        // before the bucket is made so the bar is measured against the bytes
+        // that actually go, not the picked file's.
+        const shrunk = await shrinkForUpload(pick.file);
+        const photo = await uploadPostPhoto({
+          bucket: bucketFor("post-images", { sizes, index: i, expected: shrunk.size }),
+          userId: a.userId,
+          stamp: Date.now(),
+          index: i,
+          body: shrunk,
+          ext: kind.ext,
+          contentType: kind.contentType,
+          // And a small copy beside it for grids and tiles, which are most
+          // of the places a post photo is drawn. See @hypefy/core/post-thumbs.
+          makeThumb: thumbInCanvas,
         });
+        for (const path of photo.paths) stored.push({ bucket: "post-images", path });
+        if (!photo.ok) throw photo.error;
+        const slot: PostSlot = {
+          kind: "image",
+          url: photo.url,
+          alt: pick.alt,
+        };
+        slots.push(slot);
+        landed.push({ slot, files: stored.slice(before) });
         setProgress(storedPercent(sizes, i + 1));
       }
 
@@ -406,7 +504,7 @@ export function UploadProvider({
         // The truth about what this post carries, in order. Null for a
         // text-only post rather than an empty array: nothing to describe.
         media: slots.length ? slots : null,
-        hashtags: a.hashtags,
+        hashtags: tagsToStore(a.hashtags),
         mentions: a.mentions,
         track: a.track ?? null,
         poll: a.poll ?? null,
@@ -450,17 +548,19 @@ export function UploadProvider({
       // the window the header of pending-upload describes: the row is
       // written and this has not run yet. Milliseconds, against minutes.
       void clearPending();
-      stopTrickle();
-      setProgress(100);
+      finishBar();
       toast(a.scheduledAt ? "Post scheduled" : "Post shared", "success");
       router.refresh();
-      setTimeout(() => setProgress(null), 700);
     } catch (err) {
       stopTrickle();
       setProgress(null);
       // Nothing references these: the row they were for was never written,
       // or was written and failed. Leaving them is a bucket that only grows.
-      await discardUploaded(supabase, stored);
+      // Except the whole files that landed, when Retry can still use them:
+      // those wait for Retry, and go when the banner is dismissed instead.
+      const retryable = !isCancelled(err) && worthRetrying(err);
+      const split = afterFailure(stored, landed, retryable);
+      await discardUploaded(supabase, split.discard);
       // A cancelled upload is not a failed one. No banner, and nothing
       // offering to retry the thing somebody just stopped.
       if (isCancelled(err)) {
@@ -469,12 +569,16 @@ export function UploadProvider({
         toast("Upload cancelled", "success");
         return;
       }
+      const again: PostUpload = { ...a, done: split.keep };
+      // Written down too, so a banner that comes back after the app closed
+      // can still finish the post with them, or take them out.
+      if (split.keep.length) void keepPending({ ...pending, done: split.keep });
       // Stash the payload (Files still valid) so the user can one-tap retry.
       setFailed({
         kind: "post",
-        post: a,
+        post: again,
         message: uploadFailureMessage(err, "post"),
-        canRetry: worthRetrying(err),
+        canRetry: retryable,
       });
       toast(uploadFailureMessage(err, "post"), "error");
     }
@@ -489,11 +593,11 @@ export function UploadProvider({
    * you to the feed at once and keeps the File, so a failure is a banner with
    * a Retry rather than lost work.
    */
-  const uploadShot = useCallback(async (a: ShotUpload) => {
+  const runShot = useCallback(async (a: ShotUpload): Promise<void> => {
     setActive("shot");
     setProgress(START_PCT);
-    setFailed(null);
     cancelled.current = false;
+    abort.current = new AbortController();
     // One file, so one boundary: the clip itself. Its poster is a fraction
     // of its size and is uploaded after, inside the same span.
     const sizes = [a.file.size];
@@ -512,6 +616,8 @@ export function UploadProvider({
       audience: a.audience,
       scheduledAt: a.scheduledAt ?? null,
       commentsOff: !!a.commentsOff,
+      clipVolume: a.clipVolume ?? null,
+      settings: a.settings ?? null,
     });
     // Its own object URL: the composer that made one has already unmounted
     // and revoked it by the time the poster is captured.
@@ -560,8 +666,7 @@ export function UploadProvider({
       bailIfCancelled();
       const ext = a.file.name.split(".").pop() || "webm";
       const path = `${a.userId}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("shot-media")
+      const { error: upErr } = await bucketFor("shot-media", { sizes, index: 0, expected: a.file.size })
         .upload(path, a.file, { contentType: uploadContentType(a.file), upsert: false });
       if (upErr) throw upErr;
       stored.push({ bucket: "shot-media", path });
@@ -573,8 +678,7 @@ export function UploadProvider({
       let posterUrl: string | null = null;
       if (poster) {
         const posterPath = `${a.userId}/${Date.now()}-poster.jpg`;
-        const { error: pErr } = await supabase.storage
-          .from("shot-media")
+        const { error: pErr } = await bucketFor("shot-media")
           .upload(posterPath, poster, { contentType: "image/jpeg" });
         if (!pErr) {
           stored.push({ bucket: "shot-media", path: posterPath });
@@ -602,7 +706,7 @@ export function UploadProvider({
           media_url: mediaUrl,
           poster_url: posterUrl,
           caption: a.caption,
-          hashtags: a.hashtags,
+          hashtags: tagsToStore(a.hashtags),
           mentions: a.mentions,
           track: a.track ?? null,
           duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
@@ -610,14 +714,15 @@ export function UploadProvider({
           scheduled_at: a.scheduledAt,
           comments_off: !!a.commentsOff,
           ...trimToStore(a.trim, a.duration),
+          ...decorOf(a),
+          ...mixOf(a),
+          ...shotSettingsRow(a.settings),
         });
         if (schErr) throw schErr;
         void clearPending();
-        stopTrickle();
-        setProgress(100);
+        finishBar();
         toast("Shot scheduled", "success");
         router.refresh();
-        setTimeout(() => setProgress(null), 700);
         return;
       }
 
@@ -627,11 +732,14 @@ export function UploadProvider({
         caption: a.caption,
         poster_url: posterUrl,
         track: a.track ?? null,
-        hashtags: a.hashtags,
+        hashtags: tagsToStore(a.hashtags),
         mentions: a.mentions,
         duration_secs: a.duration > 0 ? Number(a.duration.toFixed(3)) : null,
-        audience: a.audience,
+        ...shotAudienceRow(a.audience),
         ...trimToStore(a.trim, a.duration),
+        ...decorOf(a),
+        ...mixOf(a),
+        ...shotSettingsRow(a.settings),
       }).select("id").single();
       if (insErr) throw insErr;
 
@@ -646,11 +754,9 @@ export function UploadProvider({
       }
 
       void clearPending();
-      stopTrickle();
-      setProgress(100);
+      finishBar();
       toast("Shot posted", "success");
       router.refresh();
-      setTimeout(() => setProgress(null), 700);
     } catch (err) {
       stopTrickle();
       setProgress(null);
@@ -676,8 +782,36 @@ export function UploadProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, router, toast]);
 
+  /*
+   * One upload at a time, the rest in line.
+   *
+   * There was nothing stopping a second upload while one was running, and
+   * the two shared one bar, one Cancel switch and one resume record: the
+   * second reset the first's Cancel, whichever finished first hid the
+   * other's bar, and the second's record replaced the first's. Running them
+   * in turn keeps each one's state its own.
+   *
+   * Only the running upload is written down for resuming. One still waiting
+   * when the app closes is not offered back: its record would replace the
+   * running one's, which is the defect this fixes.
+   */
+  type Job = { kind: "post"; post: PostUpload } | { kind: "shot"; shot: ShotUpload };
+  const [waiting, setWaiting] = useState(0);
+  // Made once: it holds the uploads waiting, so it must outlive renders.
+  // The effect points it at this render's runPost and runShot.
+  const [line] = useState(() => createUploadLine<Job>(async () => {}, setWaiting));
+  useEffect(() => {
+    line.setRun((j) => (j.kind === "post" ? runPost(j.post) : runShot(j.shot)));
+  });
+  const enqueue = line.add;
+  const uploadPost = useCallback((a: PostUpload) => enqueue({ kind: "post", post: a }), [enqueue]);
+  const uploadShot = useCallback((a: ShotUpload) => enqueue({ kind: "shot", shot: a }), [enqueue]);
+
   const retryUpload = useCallback(() => {
     if (!failed) return;
+    // Cleared here rather than when an upload starts: with a queue, the
+    // next upload starting is no reason to hide a failure you haven't seen.
+    setFailed(null);
     if (failed.kind === "post") uploadPost(failed.post);
     else uploadShot(failed.shot);
   }, [failed, uploadPost, uploadShot]);
@@ -721,16 +855,42 @@ export function UploadProvider({
 
   const dismissFailed = useCallback(() => {
     // Dismissing is a decision, not a postponement: it must not come back
-    // on the next launch.
-    void clearPending();
+    // on the next launch. Unless another upload is running: the one record
+    // is that upload's now, and clearing it would lose that one instead.
+    if (!line.busy) void clearPending();
+    // Files a failed post kept for Retry are nobody's once Retry is off.
+    if (failed?.kind === "post") void discardUploaded(supabase, heldFiles(failed.post.done));
     setFailed(null);
-  }, []);
+  }, [line, failed, supabase]);
 
   return (
     <UploadCtx.Provider
-      value={{ progress, active, failed, uploadPost, uploadShot, retryUpload, dismissFailed, cancelUpload }}
+      value={{ progress, active, failed, waiting, uploadPost, uploadShot, retryUpload, dismissFailed, cancelUpload }}
     >
       {children}
     </UploadCtx.Provider>
   );
+}
+
+/**
+ * A Shot's words and emoji for its row, or nothing at all.
+ *
+ * Only written when there are some, so a Shot made without the Text tool
+ * sends exactly the insert it always did. Read through shotLayers on the
+ * way out too: the editor's list is what the database's shape check sees.
+ */
+function decorOf(a: { layers?: ShowLayer[] }): { layers?: Json } {
+  const kept = shotLayers(a.layers ?? []);
+  return kept.length ? { layers: kept as unknown as Json } : {};
+}
+
+/**
+ * A Shot's sound mix for its row, or nothing at all.
+ *
+ * Only a Shot with a song has one (clipVolumeToStore), so a Shot without
+ * sends exactly the insert it always did.
+ */
+function mixOf(a: { track?: Track | null; clipVolume?: number | null }): { clip_volume?: number } {
+  const v = clipVolumeToStore(!!a.track, a.clipVolume);
+  return v === null ? {} : { clip_volume: v };
 }

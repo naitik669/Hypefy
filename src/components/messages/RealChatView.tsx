@@ -1,5 +1,6 @@
 "use client";
 
+import { ownReadPositions, type ReadMarksResult } from "@/lib/read-marks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,7 +35,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { CaptureGuard } from "@/components/native/CaptureGuard";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useToast } from "@/components/ui/ToastProvider";
-import { scheduleUndoable } from "@/lib/undoable";
+import { unsendEach, unsendPrompt, unsendable } from "@hypefy/core/chat-unsend";
 import { removeChat } from "@/lib/chat-removal";
 import { presenceLabel, presenceTopic } from "@/lib/presence";
 import { ScheduleSendSheet } from "@/components/messages/ScheduleSendSheet";
@@ -54,6 +55,7 @@ import { isMissingFunction } from "@hypefy/core/chat-sticker-answers";
 import { readPoll } from "@/lib/chat-poll";
 import { firstPreviewable } from "@/lib/link-preview";
 import { ForwardSheet } from "@/components/messages/ForwardSheet";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { canPin, foldsOnScroll, PIN_BANNER_MS } from "@/lib/chat-pins";
 import { randomObjectName } from "@/lib/object-name";
 import { PinPane, usePinPane } from "@/components/messages/PinPane";
@@ -112,7 +114,6 @@ import { HypeIcon } from "@/components/ui/HypeIcon";
 import {
   DOC_ACCEPT,
   DOC_MIMES,
-  MEDIA_W,
   MSG_PAGE,
   MSG_SELECT,
   QUICK,
@@ -135,6 +136,9 @@ import {
   type ReactionRow,
   type Reader,
 } from "@/lib/chat-thread";
+import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
+import { MemoRow, useLiveFns } from "@/components/messages/MemoRow";
+import { measureFile, mediaBoxStyle, readMediaSize, sizeMeta, type MediaSize } from "@/lib/chat-media-size";
 
 // Re-exported because callers and tests already import these from here.
 // Keeping their import sites untouched is what makes the unchanged suite
@@ -349,6 +353,13 @@ export function RealChatView({
   /** The run being forwarded, held while the sheet is open. */
   const [forwardMany, setForwardMany] = useState<ChatMsg[]>([]);
   const selecting = picked !== null;
+  /**
+   * Waiting on Unsend or Cancel. Only your own, plus how many were left
+   * out. Closing flips `open` rather than clearing it, so the dialog's
+   * words don't change to the single-message ones while it animates out.
+   */
+  const [confirmUnsend, setConfirmUnsend] = useState<{ msgs: ChatMsg[]; skipped: number; open: boolean } | null>(null);
+  const closeUnsend = () => setConfirmUnsend((c) => (c ? { ...c, open: false } : c));
 
   // Prefill the composer when arriving from a Note reply ("?prefill=…"), so the
   // indirect-confession payoff lands as a quoted draft. Clears the param after.
@@ -756,10 +767,13 @@ export function RealChatView({
       // end — never auto-scroll; the layout effect restores the position.
       if (justPrepended.current) {
         justPrepended.current = false;
-        prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+        prevLastIdRef.current = lastRowKey(messages);
         return;
       }
-      const lastId = messages[messages.length - 1]?.id ?? null;
+      // By row, not id: a message I sent changes id when the server's row
+      // replaces its stand-in, and that is the same message settling, not
+      // a new one — following it down again restarted the smooth scroll.
+      const lastId = lastRowKey(messages);
       if (lastId !== prevLastIdRef.current) {
         const last = messages[messages.length - 1];
         prevLastIdRef.current = lastId;
@@ -780,7 +794,7 @@ export function RealChatView({
       divider.scrollIntoView({ behavior: "auto", block: "center" });
     }
     initialScrollDone.current = true;
-    prevLastIdRef.current = messages[messages.length - 1]?.id ?? null;
+    prevLastIdRef.current = lastRowKey(messages);
   }, [messages, firstUnreadIndex]);
 
   // Close the long-press menu on Escape.
@@ -797,13 +811,24 @@ export function RealChatView({
       // Re-fetch my own read position fresh — don't trust the server-rendered
       // prop alone, since Next's client router cache can serve a stale RSC
       // snapshot from before a previous visit already marked this read.
-      const { data } = await supabase
-        .from("conversation_members")
-        .select("last_read_at")
-        .eq("conversation_id", conversationId)
-        .eq("user_id", currentUserId)
-        .maybeSingle();
-      const lastReadAt = (data as any)?.last_read_at ?? null;
+      //
+      // Mine, through my_read_marks: last_read_at is what others may see, and
+      // is null while I hide read receipts (0235). Both reads go together so
+      // the answer is right before and after that migration runs.
+      const [marks, own] = await Promise.all([
+        supabase.rpc("my_read_marks" as never, { p_conversation_ids: [conversationId] } as never),
+        supabase
+          .from("conversation_members")
+          .select("conversation_id, last_read_at")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", currentUserId)
+          .maybeSingle(),
+      ]);
+      const lastReadAt =
+        ownReadPositions(
+          marks as unknown as ReadMarksResult,
+          own.data ? [own.data as { conversation_id: string; last_read_at: string | null }] : [],
+        ).get(conversationId) ?? null;
       const idx = initialMessages.findIndex(
         (m) => m.sender_id !== currentUserId && (!lastReadAt || m.created_at > lastReadAt),
       );
@@ -1018,25 +1043,7 @@ export function RealChatView({
         { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
         (payload) => {
           const m = payload.new as ChatMsg;
-          setMessages((prev) => {
-            if (prev.some((x) => x.id === m.id)) return prev; // already have the real row
-            // Reconcile my own optimistic temp if the realtime echo wins the
-            // race against the send RPC's return — replace it instead of
-            // appending a duplicate.
-            if (m.sender_id === currentUserId) {
-              // An encrypted message's optimistic copy holds the plaintext,
-              // so compare against the envelope we actually sent.
-              const tempIdx = prev.findIndex(
-                (x) => x.id.startsWith("temp-") && x.kind === m.kind && (x.body === m.body || (!!x._cipher && x._cipher === m.body)),
-              );
-              if (tempIdx !== -1) {
-                const copy = [...prev];
-                copy[tempIdx] = { ...m, post: null, _preview: prev[tempIdx]._preview, _localUrl: prev[tempIdx]._localUrl };
-                return copy;
-              }
-            }
-            return [...prev, { ...m, post: null }];
-          });
+          setMessages((prev) => settleEcho(prev, m, currentUserId));
           if (m.kind === "post" && m.post_id) hydratePost(m.id, m.post_id);
           if (m.kind === "shot" && m.shot_id) hydrateShot(m.id, m.shot_id);
           if (m.sender_id !== currentUserId) supabase.rpc("mark_conversation_read", { p_conversation_id: conversationId }).then(() => {});
@@ -1344,12 +1351,7 @@ export function RealChatView({
     }
     const real = data as ChatMsg;
     dropOutbox(currentUserId, tempId);
-    // If the realtime echo already added the real row, just drop the temp.
-    setMessages((p) =>
-      p.some((m) => m.id === real.id)
-        ? p.filter((m) => m.id !== tempId)
-        : p.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined } : m)),
-    );
+    setMessages((p) => settleSent(p, tempId, real));
     setSending(false);
     return true;
   }
@@ -1445,11 +1447,7 @@ export function RealChatView({
         return;
       }
       const real = sent.value as ChatMsg;
-      setMessages((p) =>
-        p.some((m) => m.id === real.id)
-          ? p.filter((m) => m.id !== failed.id)
-          : p.map((m) => (m.id === failed.id ? { ...m, ...real, _status: undefined } : m)),
-      );
+      setMessages((p) => settleSent(p, failed.id, real));
       return;
     }
     // A OneShot has no body by design — the image is private.
@@ -1475,11 +1473,7 @@ export function RealChatView({
     } else {
       const real = data as ChatMsg;
       dropOutbox(currentUserId, failed.id);
-      setMessages((p) =>
-        p.some((m) => m.id === real.id)
-          ? p.filter((m) => m.id !== failed.id)
-          : p.map((m) => (m.id === failed.id ? { ...m, ...real, _status: undefined } : m)),
-      );
+      setMessages((p) => settleSent(p, failed.id, real));
     }
   }
 
@@ -1580,15 +1574,11 @@ export function RealChatView({
       return;
     }
     const real = data as ChatMsg;
-    setMessages((p) =>
-      p.some((m) => m.id === real.id)
-        ? p.filter((m) => m.id !== tempId)
-        : p.map((m) => (m.id === tempId ? { ...m, ...real, _status: undefined } : m)),
-    );
+    setMessages((p) => settleSent(p, tempId, real));
   }
 
   /** Send a GIF (selected from the picker) as a message. */
-  async function sendGif(gifUrl: string) {
+  async function sendGif(gifUrl: string, size?: MediaSize | null) {
     setDrawerOpen(false);
     if (sending) return;
     setSending(true);
@@ -1600,19 +1590,22 @@ export function RealChatView({
       id: tempId, body: gifUrl, sender_id: currentUserId, kind: "gif",
       post_id: null, reply_to_id: replyId, is_unsent: false,
       created_at: new Date().toISOString(), _status: "pending",
+      metadata: { ...sizeMeta(size) },
     };
     setMessages((p) => [...p, optimistic]);
 
     const { data, error } = await supabase.rpc("send_message", {
       p_conversation_id: conversationId, p_body: gifUrl, p_kind: "gif",
       p_post_id: undefined, p_reply_to_id: replyId ?? undefined,
+      // Its shape, so every bubble of it holds its space before it loads.
+      p_metadata: sizeMeta(size),
     });
     if (error || !data) {
       keepFailed(optimistic);
       showToast("Couldn't send GIF.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1642,7 +1635,7 @@ export function RealChatView({
       showToast("Couldn't send sticker.");
     } else {
       const real = sent.value as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1674,7 +1667,7 @@ export function RealChatView({
       showToast("Couldn't send that song.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setSending(false);
   }
@@ -1797,7 +1790,12 @@ export function RealChatView({
       setMessages((p) => p.map((m) => (m.id === tempId ? { ...m, ...patch } : m)));
     mark({ _status: "pending" });
 
+    // A single photo or video is measured while it uploads, so its bubble
+    // — here and on the other phone — holds its shape before it loads.
+    const one = files.length === 1 ? files[0] : null;
+    const measuring = one?.file ? measureFile(one.file, one.type) : Promise.resolve(null);
     const uploads = await uploadAlbumFiles(files, supabase.storage.from("chat-media"), currentUserId);
+    const size = await measuring;
     if (!uploads) {
       mark({ _status: "failed" });
       showToast(files.length > 1 ? "Photos didn't upload. Tap Retry." : "Didn't upload. Tap Retry.");
@@ -1809,12 +1807,13 @@ export function RealChatView({
     // The real body goes on before the send, so the realtime echo can find
     // this message by it; the picture keeps drawing from the device.
     const body = single ? uploads[0].url : encodeAlbum({ caption, items: uploads });
-    mark({ body });
+    mark(single && size ? { body, metadata: { ...sizeMeta(size) } } : { body });
     albumFiles.current.delete(tempId);
 
     const { data, error } = await supabase.rpc("send_message", {
       p_conversation_id: conversationId, p_body: body, p_kind: kind,
       p_post_id: undefined, p_reply_to_id: replyId ?? undefined,
+      ...(single ? { p_metadata: sizeMeta(size) } : {}),
     });
     if (error || !data) {
       mark({ _status: "failed" });
@@ -1822,7 +1821,7 @@ export function RealChatView({
       return;
     }
     const real = data as ChatMsg;
-    setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+    setMessages((p) => settleSent(p, tempId, real));
 
     if (single && caption.trim()) {
       const { data: note } = await supabase.rpc("send_message", {
@@ -1914,39 +1913,44 @@ export function RealChatView({
       showToast("Couldn't send. Try again.");
     } else {
       const real = data as ChatMsg;
-      setMessages((p) => p.some((m) => m.id === real.id) ? p.filter((m) => m.id !== tempId) : p.map((m) => m.id === tempId ? { ...m, ...real, _status: undefined } : m));
+      setMessages((p) => settleSent(p, tempId, real));
     }
     setUploading(false);
   }
 
-  function unsend(m: ChatMsg) {
-    // Deferred rather than reversed, and here that is not a preference:
-    // unsend_message overwrites the body with null. After it runs the text
-    // is gone from the server, and the only copy left is the one in this
-    // browser — which is exactly what the undo puts back.
-    setMessages((p) =>
-      p.map((x) => (x.id === m.id ? { ...x, is_unsent: true, body: null } : x))
+  /**
+   * Ask first, for one message or a selection. Replaces unsend-then-Undo:
+   * the toast put the decision after the fact, and a selection of five got
+   * five toasts, each with its own Undo. Messages that aren't yours are
+   * counted so the dialog can say they stay.
+   */
+  function askUnsend(chosen: ChatMsg[]) {
+    const mine = unsendable(chosen, currentUserId);
+    if (mine.length === 0) return;
+    setConfirmUnsend({ msgs: mine, skipped: chosen.length - mine.length, open: true });
+    setMenu(null);
+  }
+
+  /**
+   * Runs only from the confirmation, so it runs for real: no deferral, no
+   * Undo. unsend_message overwrites the body with null, and each row is
+   * marked as the server answers rather than before, so a refusal never
+   * shows as an unsent message.
+   */
+  async function unsendConfirmed(targets: ChatMsg[]) {
+    const { done, failed } = await unsendEach(
+      targets.map((m) => m.id),
+      (id) => supabase.rpc("unsend_message", { p_message_id: id }),
     );
-
-    const cancel = scheduleUndoable(async () => {
-      const { error } = await supabase.rpc("unsend_message", {
-        p_message_id: m.id,
-      });
-      if (error) {
-        showToast("Couldn't unsend");
-        setMessages((p) => p.map((x) => (x.id === m.id ? m : x)));
-      }
-    });
-
-    showToast("Unsent", "plain", {
-      label: "Undo",
-      detail: m.body?.trim() || "Your message",
-      onClick: () => {
-        cancel();
-        // Restores the original row wholesale — body, metadata and all.
-        setMessages((p) => p.map((x) => (x.id === m.id ? m : x)));
-      },
-    });
+    const gone = new Set(done);
+    setMessages((p) =>
+      p.map((x) => (gone.has(x.id) ? { ...x, is_unsent: true, body: null } : x))
+    );
+    if (failed.length > 0) {
+      showToast(failed.length === 1 ? "Couldn't unsend" : `Couldn't unsend ${failed.length} messages`);
+    }
+    closeUnsend();
+    setPicked(null);
   }
 
   function startEdit(m: ChatMsg) {
@@ -2179,6 +2183,54 @@ export function RealChatView({
     setMenu({ msg: m, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() });
   }
 
+
+  /**
+   * Every handler a message row calls, as stable functions that always run
+   * the newest version. A row MemoRow keeps from an earlier render keeps
+   * that render's closures; these are what make that safe. See MemoRow.
+   */
+  const live = useLiveFns({
+    doSwipe, onHoldContextMenu, onPressEnd, onPressMove, onPressStart,
+    openMenu, openPhoto, retrySend, openEncryptionSetup, showToast,
+  });
+
+  /**
+   * Everything one message row shows that can change, as flat values.
+   *
+   * The contract MemoRow redraws by: a value the row reads that is not in
+   * here leaves the row stale. Per-row where it can be (this message's
+   * reactions, receipt, sender's bubble style), so a change to one message
+   * redraws that message and its neighbours, not the thread. The helpers
+   * the row calls while drawing — senderName, withForwarded, getMsgStatus —
+   * are covered through what they read. tests/chat-row-memo.test.ts checks
+   * this list against the row's source.
+   */
+  function rowDeps(m: ChatMsg, i: number): unknown[] {
+    const reacts = reactionsByMsg.get(m.id);
+    const commentId = m.metadata?.comment_id;
+    return [
+      // The message, its neighbours (grouping, day breaks, time, faces) and
+      // the one it replies to.
+      m, messages[i - 1], messages[i + 1],
+      m.reply_to_id ? byId.get(m.reply_to_id) : null,
+      // Shared by every row.
+      currentUserId, isGroup, other, members, nicknames, theme, frameCatalog,
+      reader.self, peerName, group?.memberCount,
+      // This row's own slice of thread-wide state.
+      bubbleStyles[m.sender_id],
+      commentId ? fwdComments[commentId] : undefined,
+      reacts ? reacts.map((r) => `${r.emoji}:${r.count}:${r.mine ? 1 : 0}`).join(",") : "",
+      markers.get(m.id)?.join(",") ?? "",
+      myLast?.id === m.id && myReceipt ? `${myReceipt.kind}:${myReceipt.kind === "seen" ? myReceipt.label : ""}` : null,
+      m.sender_id === currentUserId ? getMsgStatus(m) : null,
+      i === firstUnreadIndex, i === firstEncryptedIndex,
+      !seenAtLoadRef.current.has(m.id),
+      foundId === m.id, picked?.has(m.id) ?? false, picked !== null,
+      editing?.id === m.id ? captionPreview : null,
+      starBurstId === m.id,
+      oneshotView[m.id],
+    ];
+  }
   return (
     <div data-chat-view className="fixed inset-0 z-50 mx-auto flex app-column flex-col overflow-hidden bg-background">
       {/* Header */}
@@ -2337,7 +2389,8 @@ export function RealChatView({
           />
         ) : (
           <div className="flex flex-col gap-1.5">
-            {messages.map((m, i) => {
+            {messages.map((m, i) => (
+              <MemoRow key={rowKey(m)} deps={rowDeps(m, i)} render={() => {
               const mine = m.sender_id === currentUserId;
               const prev = messages[i - 1];
               const next = messages[i + 1];
@@ -2370,7 +2423,6 @@ export function RealChatView({
 
               return (
                 <div
-                  key={m.id}
                   data-msg-id={m.id}
                   className={`relative ${isNew ? "animate-msg-in" : ""} ${
                     foundId === m.id ? "animate-found rounded-2xl" : ""
@@ -2387,7 +2439,7 @@ export function RealChatView({
                       type="button"
                       onClick={(e) => {
                         const row = e.currentTarget.parentElement;
-                        if (row) openMenu(m, row);
+                        if (row) live.openMenu(m, row);
                       }}
                       className="sr-only focus:not-sr-only focus:absolute focus:right-1 focus:top-1 focus:z-10 focus:rounded-full focus:bg-elevated focus:px-2.5 focus:py-1 focus:text-[11px] focus:font-bold focus:text-foreground focus:outline focus:outline-2 focus:outline-accent"
                     >
@@ -2433,10 +2485,10 @@ export function RealChatView({
                   ) : (
                   <SwipeRow
                     actionFor={(direction) => swipeAction(m, currentUserId, direction, Date.now())}
-                    onAction={(action) => doSwipe(m, action)}
+                    onAction={(action) => live.doSwipe(m, action)}
                     // A claimed swipe is not also a long-press: the menu
                     // would open under the moving bubble.
-                    onClaim={onPressEnd}
+                    onClaim={live.onPressEnd}
                   >
                   <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
                     {!mine && (
@@ -2535,7 +2587,7 @@ export function RealChatView({
                         <button
                           type="button"
                           disabled={reader.self !== "device-locked"}
-                          onClick={openEncryptionSetup}
+                          onClick={live.openEncryptionSetup}
                           className={`relative flex min-w-[80px] items-center gap-1.5 rounded-2xl border border-border px-3.5 pt-2 pb-5 text-left text-sm italic text-faint enabled:active:opacity-70 ${mine ? "rounded-br-md" : "rounded-bl-md"}`}
                         >
                           <Lock size={12} className="shrink-0" />
@@ -2560,12 +2612,12 @@ export function RealChatView({
                           slide={m.metadata?.slide}
                           showCaption={!m.metadata?.comment_id}
                           onMore={(rect) => setMenu({ msg: m, rect })}
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         />)
                       ) : m.kind === "shot" && m.shot ? (
                         withForwarded(m, "shot",
@@ -2573,20 +2625,20 @@ export function RealChatView({
                           shot={m.shot}
                           author={m.shotProfile ?? null}
                           onMore={(rect) => setMenu({ msg: m, rect })}
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         />)
                       ) : m.kind === "page_reply" && pageSnapshot(m.metadata) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative select-none"
                         >
                           <PageReplyEmbed
@@ -2609,12 +2661,12 @@ export function RealChatView({
                         // run after the hold had already started playback.
                         <div
                           className="w-[230px] max-w-full"
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
                           onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                         >
                           <TrackChip track={unpackTrack(m.body)!} />
                         </div>
@@ -2654,12 +2706,12 @@ export function RealChatView({
                             url={docUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            onPointerDown={(e) => onPressStart(m, e)}
-                            onPointerUp={onPressEnd}
-                            onPointerMove={onPressMove}
-                            onPointerLeave={onPressEnd}
+                            onPointerDown={(e) => live.onPressStart(m, e)}
+                            onPointerUp={live.onPressEnd}
+                            onPointerMove={live.onPressMove}
+                            onPointerLeave={live.onPressEnd}
                             onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}
-                            onContextMenu={(e) => onHoldContextMenu(m, e)}
+                            onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                             className={`relative flex items-center gap-2.5 rounded-2xl px-3 py-2.5 ${
                               mine ? "rounded-br-md bg-accent text-accent-ink" : "rounded-bl-md bg-surface text-foreground"
                             }`}
@@ -2682,11 +2734,11 @@ export function RealChatView({
                            shadow, turned by a hash of its id so it never
                            jitters. Time and tick sit under it. */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className={`relative flex py-1.5 ${mine ? "justify-end" : "justify-start"}`}
                           data-sticker
                         >
@@ -2700,21 +2752,21 @@ export function RealChatView({
                       ) : (m.kind === "gif" || m.kind === "image") && m.body ? (
                         /* GIF / image — media bubble with time+status pill overlay */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           // A single photo opens full-screen, as a photo in a
                           // folder always has. It had no tap at all. Not a
                           // GIF: that already plays where it is.
-                          onClick={m.kind === "image" ? () => openPhoto(m) : undefined}
+                          onClick={m.kind === "image" ? () => live.openPhoto(m) : undefined}
                           role={m.kind === "image" ? "button" : undefined}
                           aria-label={m.kind === "image" ? "Open photo" : undefined}
                           className={`relative overflow-hidden rounded-2xl ${m.kind === "image" ? "cursor-zoom-in" : ""}`}
-                          style={{ width: m.kind === "image" ? MEDIA_W : undefined, maxWidth: MEDIA_W }}
+                          style={mediaBoxStyle(m.kind, readMediaSize(m.metadata))}
                         >
-                          <ChatImg url={m._localUrl ?? m.body} alt={m.kind === "gif" ? "GIF" : ""} className="w-full rounded-2xl object-cover" />
+                          <ChatImg url={m._localUrl ?? m.body} alt={m.kind === "gif" ? "GIF" : ""} className={`w-full rounded-2xl object-cover ${readMediaSize(m.metadata) ? "h-full" : ""}`} />
                           {/* GIF badge */}
                           {m.kind === "gif" && (
                             <span className="absolute left-2 top-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-sm">
@@ -2735,11 +2787,11 @@ export function RealChatView({
                       ) : m.kind === "album" && albumOf(m) ? (
                         /* Several photos and videos sent together — the folder */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <MediaFolder
@@ -2757,15 +2809,15 @@ export function RealChatView({
                       ) : m.kind === "video" && m.body ? (
                         /* Video bubble — player with time+status overlay */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative overflow-hidden rounded-2xl bg-black"
-                          style={{ width: MEDIA_W, maxWidth: "100%" }}
+                          style={mediaBoxStyle(m.kind, readMediaSize(m.metadata))}
                         >
-                          <ChatVideo url={m._localUrl ?? m.body} className="w-full rounded-2xl" controls playsInline preload="metadata" />
+                          <ChatVideo url={m._localUrl ?? m.body} className={`w-full rounded-2xl ${readMediaSize(m.metadata) ? "h-full" : ""}`} controls playsInline preload="metadata" />
                           <span className="absolute bottom-1.5 right-2 flex items-center gap-[3px] rounded-full bg-black/60 px-1.5 py-[3px] backdrop-blur-sm">
                             <span className="text-[9px] font-medium leading-none text-white/85">{timeLabel(m.created_at)}</span>
                             {mine && <MsgStatusTick status={getMsgStatus(m)} />}
@@ -2791,11 +2843,11 @@ export function RealChatView({
                         } catch {}
                         return (
                           <div
-                            onPointerDown={(e) => onPressStart(m, e)}
-                            onPointerUp={onPressEnd}
-                            onPointerMove={onPressMove}
-                            onPointerLeave={onPressEnd}
-                            onContextMenu={(e) => onHoldContextMenu(m, e)}
+                            onPointerDown={(e) => live.onPressStart(m, e)}
+                            onPointerUp={live.onPressEnd}
+                            onPointerMove={live.onPressMove}
+                            onPointerLeave={live.onPressEnd}
+                            onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                             className="relative"
                           >
                             <VoiceMessage url={voiceUrl} storedDuration={voiceDuration} peaks={voicePeaks} mine={mine} />
@@ -2808,11 +2860,11 @@ export function RealChatView({
                         );
                       })() : readPoll(m) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <PollBubble
@@ -2822,16 +2874,16 @@ export function RealChatView({
                             mine={mine}
                             askerName={isGroup ? senderName(m.sender_id) : peerName}
                             memberCount={isGroup ? group!.memberCount : 2}
-                            onError={(msg) => showToast(msg)}
+                            onError={(msg) => live.showToast(msg)}
                           />
                         </div>
                       ) : readChatSticker(m) ? (
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className="relative"
                         >
                           <ChatStickerCard
@@ -2841,17 +2893,17 @@ export function RealChatView({
                             mine={mine}
                             askerName={isGroup ? senderName(m.sender_id) : peerName}
                             memberCount={isGroup ? group!.memberCount : 2}
-                            onError={(msg) => showToast(msg)}
+                            onError={(msg) => live.showToast(msg)}
                           />
                         </div>
                       ) : (
                         /* Plain text — time + status tick live inside bubble, bottom-right */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className={`relative min-w-[80px] max-w-full cursor-default select-none rounded-2xl px-3.5 pt-2 pb-5 text-sm ${
                             mine ? "rounded-br-md" : "rounded-bl-md"
                           } ${
@@ -2953,7 +3005,7 @@ export function RealChatView({
                       {mine && m._status === "failed" && (
                         <button
                           type="button"
-                          onClick={() => retrySend(m)}
+                          onClick={() => live.retrySend(m)}
                           className="flex items-center justify-end gap-1 self-end px-1 py-1 text-[11px] font-semibold text-danger"
                         >
                           <AlertCircle size={13} strokeWidth={2.4} aria-hidden />
@@ -2996,7 +3048,8 @@ export function RealChatView({
                   )}
                 </div>
               );
-            })}
+              }} />
+            ))}
 
             {/* Someone is recording or typing: a bubble where their message
                 will land, beside their face. Recording takes priority — it
@@ -3179,13 +3232,8 @@ export function RealChatView({
               type="button"
               // Only your own. The server refuses anybody else's, and a
               // button that is going to be refused should not be offered.
-              disabled={pickedMessages().every((m) => m.sender_id !== currentUserId)}
-              onClick={() => {
-                for (const m of pickedMessages()) {
-                  if (m.sender_id === currentUserId && !m.is_unsent) unsend(m);
-                }
-                setPicked(null);
-              }}
+              disabled={unsendable(pickedMessages(), currentUserId).length === 0}
+              onClick={() => askUnsend(pickedMessages())}
               className="shrink-0 rounded-xl bg-surface px-3 py-2 text-xs font-bold text-danger transition active:scale-95 disabled:opacity-40"
             >
               Unsend
@@ -3559,7 +3607,7 @@ export function RealChatView({
                     <CtxItem icon={<Pencil size={17} />} label="Edit caption" onClick={() => { startEdit(menu.msg); setMenu(null); }} />
                   )}
                   {mine ? (
-                    <CtxItem danger icon={<Trash2 size={17} />} label="Unsend" onClick={() => { unsend(menu.msg); setMenu(null); }} />
+                    <CtxItem danger icon={<Trash2 size={17} />} label="Unsend" onClick={() => askUnsend([menu.msg])} />
                   ) : (
                     <CtxItem danger icon={<Flag size={17} />} label="Report" onClick={() => { setReportMsg(menu.msg); setMenu(null); }} />
                   )}
@@ -3632,6 +3680,17 @@ export function RealChatView({
           setPicked(null);
         }}
         msgs={forwardMany}
+      />
+
+      {/* Unsend, asked before rather than undone after. */}
+      <ConfirmDialog
+        open={confirmUnsend?.open ?? false}
+        onClose={closeUnsend}
+        onConfirm={() => (confirmUnsend ? unsendConfirmed(confirmUnsend.msgs) : undefined)}
+        icon={Trash2}
+        title={unsendPrompt(confirmUnsend?.msgs.length ?? 1, confirmUnsend?.skipped ?? 0).title}
+        body={unsendPrompt(confirmUnsend?.msgs.length ?? 1, confirmUnsend?.skipped ?? 0).body}
+        confirmLabel="Unsend"
       />
 
       {/* Report reason sheet */}

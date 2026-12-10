@@ -139,7 +139,8 @@ describe("forwarding writes nothing into the words", () => {
   });
 
   it("and the fact is sent alongside it", () => {
-    expect(sheet).toContain("p_metadata: { forwarded: true },");
+    // A photo, video or GIF also keeps its shape alongside it (0237).
+    expect(sheet).toContain("p_metadata: { forwarded: true, ...sizeMeta(");
   });
 });
 

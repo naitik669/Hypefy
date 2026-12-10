@@ -8,6 +8,9 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ProfileBanner } from "@/components/profile/ProfileBanner";
 import { BannerPicker } from "@/components/profile/BannerPicker";
 import { ImageCropper } from "@/components/post/ImageCropper";
+import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
+import { avatarFilesOf } from "@hypefy/core/avatar-variants";
+import { compressGifBanner } from "@/lib/banner-compress-client";
 import { PROFILE_TAGS, PRONOUNS, DEFAULT_BANNER_ID } from "@/lib/profile";
 import { InterestPills } from "@/components/profile/InterestPills";
 import { AccentPicker } from "@/components/profile/AccentPicker";
@@ -64,6 +67,8 @@ export function EditProfileForm({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerRef = useRef<HTMLInputElement>(null);
+  // Files replaced during this edit, removed after a successful Save only.
+  const replacedRef = useRef<{ bucket: string; paths: string[] }[]>([]);
   // Crop step: holds the picked image's object URL + which target it's for.
   const [cropper, setCropper] = useState<{
     src: string;
@@ -163,33 +168,62 @@ export function EditProfileForm({
     const bucket = kind === "banner" ? "banners" : "avatars";
     // The one being replaced, captured before the new URL overwrites it.
     const previous = ownedPath(kind === "banner" ? bannerUrl : avatarUrl, bucket);
-    const path = `${userId}/${kind}-${Date.now()}.${ext}`;
     kind === "banner" ? setBannerUploading(true) : setUploading(true);
-    const { error: upErr } = await supabase.storage
-      .from(bucket)
-      .upload(path, blob, {
-        // Not upsert: the path carries Date.now(), so it is new every time and
-        // there is nothing to overwrite. Asking for an upsert made storage read
-        // the row back, and this bucket has no select policy, so the insert came
-        // back as "new row violates row-level security policy" — an error about
-        // the write, caused by the read.
-        upsert: false,
-        cacheControl: "3600",
-        contentType,
+
+    // An avatar goes up as two files, the full crop and a small copy that
+    // every screen draws; avatar_url points at the small one. See
+    // @hypefy/core/avatar-variants.
+    let stored: { url: string; paths: string[] } | null = null;
+    if (kind === "avatar") {
+      const res = await uploadAvatar({
+        bucket: supabase.storage.from(bucket),
+        userId,
+        blob,
+        shrink: shrinkInCanvas,
       });
-    if (upErr) {
-      setError(upErr.message);
+      if (res.ok) stored = { url: res.url, paths: res.paths };
+      else setError(res.message);
     } else {
-      const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-      if (kind === "banner") setBannerUrl(data.publicUrl);
-      else setAvatarUrl(data.publicUrl);
+      const path = `${userId}/${kind}-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from(bucket)
+        .upload(path, blob, {
+          // Not upsert: the path carries Date.now(), so it is new every time and
+          // there is nothing to overwrite. Asking for an upsert made storage read
+          // the row back, and this bucket has no select policy, so the insert came
+          // back as "new row violates row-level security policy" — an error about
+          // the write, caused by the read.
+          upsert: false,
+          cacheControl: "3600",
+          contentType,
+        });
+      if (upErr) setError(upErr.message);
+      else stored = { url: supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl, paths: [path] };
+
+      // An animated banner is re-encoded as animated WebP on the server, ~5x
+      // smaller for the same frames (src/lib/banner-compress.ts). Any failure
+      // keeps the GIF just uploaded, which works exactly as it always did.
+      if (stored && ext === "gif") {
+        const smaller = await compressGifBanner(path);
+        if (smaller) stored = { url: smaller.url, paths: [path, smaller.path] };
+      }
+    }
+
+    if (stored) {
+      if (kind === "banner") setBannerUrl(stored.url);
+      else setAvatarUrl(stored.url);
 
       // Every crop uploaded to a new timestamped path and nothing ever removed
       // the old one, so changing an avatar three times left three files in the
-      // bucket for good. Only after the replacement is safely up, and only for
-      // a file we put there ourselves.
-      if (previous && previous !== path) {
-        await supabase.storage.from(bucket).remove([previous]);
+      // bucket for good. The replaced file is noted here and removed only once
+      // Save has succeeded: removing it now (as this did until 1 Dec 2026)
+      // meant uploading a new one and leaving without saving blanked the
+      // profile, which still points at the old file. An avatar is two files.
+      if (previous) {
+        replacedRef.current.push({
+          bucket,
+          paths: kind === "avatar" ? avatarFilesOf(previous) : [previous],
+        });
       }
     }
     kind === "banner" ? setBannerUploading(false) : setUploading(false);
@@ -234,6 +268,19 @@ export function EditProfileForm({
       if ("error" in res) {
         setError(res.error);
         return;
+      }
+      // Saved, so the replaced files are no longer anyone's. Never one the
+      // profile now points at: nothing in this form leads there today, so no
+      // test reaches this filter; it is a guard, not a proven behaviour.
+      const inUse = [
+        ...avatarFilesOf(ownedPath(avatarUrl, "avatars") ?? ""),
+        ...[ownedPath(bannerUrl, "banners") ?? ""],
+      ];
+      for (const bucket of ["avatars", "banners"]) {
+        const gone = [
+          ...new Set(replacedRef.current.filter((r) => r.bucket === bucket).flatMap((r) => r.paths)),
+        ].filter((p) => !inUse.includes(p));
+        if (gone.length > 0) await supabase.storage.from(bucket).remove(gone);
       }
       setSaved(true);
       router.push("/profile");

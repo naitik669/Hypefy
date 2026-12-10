@@ -16,6 +16,20 @@ import { canOptimize } from "@/lib/image-hosts";
  * with load state, and turning every avatar into a client island
  * would trade one cost for another. This stays a Server Component —
  * next/image works in one, and a 40px square has no use for blur-up.
+ *
+ * Two things changed on 1 Dec 2026, and both matter when reading this.
+ *
+ * Since `images.unoptimized` went on in next.config.ts, next/image no longer
+ * resizes anything: the browser gets the stored file, usually the 1080px
+ * upload, and the width/sizes below only set the box. Shrinking has to happen
+ * at upload now.
+ *
+ * And a failed load is not caught here. OptimizedImage swaps a failed picture
+ * for a "Couldn't load" tile, but that needs onError and state, which a
+ * Server Component cannot have. A broken avatar therefore shows the
+ * browser's own broken-image box with the name as alt text — visible, not
+ * blank, but not the initials fallback either. AvatarImg is the client
+ * version that does fall back to initials, used where that matters.
  */
 export function Avatar({
   name,

@@ -138,7 +138,8 @@ describe("choosing the room, on the screen where it is posted", () => {
     expect(show).toContain("<ShowAudienceBar");
     expect(show).toContain('onClick={() => { setAudience("hypers"); void publish("hypers"); }}');
     expect(show).toContain('label={busy && audience === "hypers" ? "Posting…" : "Hype buddies"}');
-    const shotStart = preview.indexOf('  return (\n    <div className="fixed inset-0 z-[200] flex flex-col bg-black">');
+    // The Shot's details page (layout A since 4 Dec).
+    const shotStart = preview.indexOf("data-shot-details");
     expect(shotStart).toBeGreaterThan(0);
     const shot = preview.slice(shotStart, preview.indexOf("function ShareButton"));
     expect(shot).not.toContain("<ShowAudienceBar");
@@ -234,7 +235,11 @@ describe("the archive, and is_showcase stepping down", () => {
   });
 
   it("and it says whose it is and how long it has", () => {
-    expect(grid).toContain("Only you can see these. They go for good after {SHOW_ARCHIVE_DAYS} days.");
+    // 3 Dec 2026: the line now also says a Showcase keeps a Show, because
+    // every archive tile shows its own countdown and "In a Showcase".
+    expect(grid).toContain(
+      "Only you can see these. They go for good {SHOW_ARCHIVE_DAYS} days after they end, unless a Showcase holds them.",
+    );
   });
 
   it("every flagged Show is moved onto a board before anything stops reading the flag", () => {

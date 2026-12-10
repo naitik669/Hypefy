@@ -1034,7 +1034,7 @@ export function MessagesInbox({
             and the "add yours…" slot, the only way to write one from
             Messages, was unreachable until somebody else posted. */}
         {level === "normal" && (
-          <PagesTrigger open={pagesOpen} count={pages.length} onToggle={togglePages} />
+          <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />
         )}
       </div>
 

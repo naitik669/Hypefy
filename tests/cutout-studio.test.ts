@@ -256,12 +256,20 @@ describe("CutoutStudio", () => {
     await click(button("Send"));
     expect(onSend).toHaveBeenCalledOnce();
     expect(engine.exported.at(-1)![0]).toBe(0);
+    expect(onSend.mock.calls[0][0].cutVia).toBe("server");
   });
 
   it("falls back to the device model when the server can't cut", async () => {
     await open();
     expect(engine.devicesMade).toBe(1);
     expect(button("Edit the cut")).not.toBeNull();
+  });
+
+  it("says the device cut it when the server couldn't", async () => {
+    const { onSave } = await open();
+    await click(button("Save to my stickers"));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0].cutVia).toBe("device");
   });
 
   it("layout E puts the tools on the picture as soon as the cut lands", async () => {

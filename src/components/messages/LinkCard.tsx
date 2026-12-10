@@ -16,7 +16,7 @@ import type { LinkPreview } from "@/lib/link-preview";
 const answers = new Map<string, LinkPreview | null>();
 const asking = new Map<string, Promise<LinkPreview | null>>();
 
-async function unfurl(url: string): Promise<LinkPreview | null> {
+export async function unfurl(url: string): Promise<LinkPreview | null> {
   // Deduplicated by URL rather than by component, so three messages
   // carrying the same link make one request between them.
   const already = asking.get(url);
@@ -107,4 +107,9 @@ export function LinkCard({ url, mine }: { url: string; mine: boolean }) {
       </div>
     </a>
   );
+}
+
+/** What is already known about a link: a card, null for none, undefined if not asked yet. */
+export function knownPreview(url: string): LinkPreview | null | undefined {
+  return answers.has(url) ? answers.get(url) : undefined;
 }

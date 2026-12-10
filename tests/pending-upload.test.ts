@@ -61,21 +61,29 @@ describe("remembered before, forgotten after", () => {
     // Both paths, before their first upload call.
     // The live form, not the bare name: `void 0 && keepPending(...)` still
     // contains "keepPending(" and still sits before the upload.
-    const post = up.slice(up.indexOf("const uploadPost = useCallback"));
+    // The upload bodies are runPost/runShot since uploads queue (lib/upload-line);
+    // uploadPost/uploadShot only add to the line now.
+    const post = up.slice(up.indexOf("const runPost = useCallback"));
     const postKeep = post.indexOf("void keepPending({");
     expect(postKeep).toBeGreaterThan(-1);
-    expect(postKeep).toBeLessThan(post.indexOf('.from("post-images")'));
+    // bucketFor( is the first upload call on both paths now that uploads go
+    // through putObject; a poster may be the first thing sent, so it is
+    // compared against the first bucket made, whichever one that is.
+    expect(post.indexOf("bucketFor(")).toBeGreaterThan(-1);
+    expect(postKeep).toBeLessThan(post.indexOf("bucketFor("));
 
-    const shot = up.slice(up.indexOf("const uploadShot = useCallback"));
+    const shot = up.slice(up.indexOf("const runShot = useCallback"));
     const shotKeep = shot.indexOf("void keepPending({");
     expect(shotKeep).toBeGreaterThan(-1);
-    expect(shotKeep).toBeLessThan(shot.indexOf('.from("shot-media")'));
+    expect(shot.indexOf("bucketFor(")).toBeGreaterThan(-1);
+    expect(shotKeep).toBeLessThan(shot.indexOf("bucketFor("));
   });
 
   it("not awaited, because an upload should not wait on a disk", () => {
     // Counted, one per path. A toContain passed while the post call had
-    // been gutted, because the Shot one still matched.
-    expect((up.match(/void keepPending\(\{/g) ?? [])).toHaveLength(2);
+    // been gutted, because the Shot one still matched. Three since Retry
+    // resumes: a failed post writes down the files it kept (post-resume).
+    expect((up.match(/void keepPending\(\{/g) ?? [])).toHaveLength(3);
   });
 
   it("and cleared on every way an upload can end", () => {

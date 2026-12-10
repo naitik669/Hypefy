@@ -7,7 +7,6 @@ import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { toDiaryEntries } from "@/lib/diary";
 import { loadInboxRows } from "@/app/(app)/messages/load-rows";
 import { toVaultOverview } from "@/lib/chat-vault";
-import { SpotlightPointer } from "@/components/diary/SpotlightPointer";
 
 /** When this inbox was drawn, so the page can tell a fresh one from one kept in memory. */
 const renderStamp = () => Date.now();
@@ -56,7 +55,9 @@ export default async function MessagesPage() {
     // Holds still under a chat as it slides in over the inbox (globals.css),
     // instead of vanishing the moment the chat's route takes over.
     <ViewTransition exit="dm-under" default="none">
-      <div>
+      {/* data-inbox-page: hidden on a desktop, where the messages layout's
+          pane draws this list on the left (DesktopInboxPane, globals.css). */}
+      <div data-inbox-page>
       <MessagesHeader
         currentUserId={user.id}
         name={mine.name}
@@ -67,10 +68,6 @@ export default async function MessagesPage() {
       {/* Pulled down and held, Messages opens the Vault. Only for someone
           who has hidden a chat: for everyone else a pull is just a pull. */}
       <PullToRefresh holdTo={vault.hidden > 0 ? "/messages/vault" : undefined}>
-        {/* Spotlight has no label anywhere: a small deck of cards in the
-            corner, and nothing to say what it is. A note points at it for
-            people who have not posted there lately, a few times at most. */}
-        <SpotlightPointer ownPageAt={pages.find((p) => p.isSelf)?.createdAt ?? null} />
         <MessagesInbox
           rows={rows}
           currentUserId={user.id}

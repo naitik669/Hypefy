@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { ImageOff } from "lucide-react";
 import { canOptimize } from "@/lib/image-hosts";
 
 
@@ -29,7 +30,34 @@ export function OptimizedImage({
   priority?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const loadCls = loaded ? "animate-img-in" : "opacity-0";
+
+  /*
+   * A failure has to show. The <img> waits at opacity 0 for onLoad, and on
+   * an error onLoad never comes — so before this, a 404 or the optimiser's
+   * 402 (1 Dec 2026) left an invisible picture over a grey placeholder with
+   * nothing logged. Now the tile says it failed and the console says which
+   * URL. tests/failed-image-visible.test.ts fires a real error event at it.
+   */
+  function fail() {
+    console.warn(`[OptimizedImage] failed to load ${src}`);
+    setFailed(true);
+  }
+
+  if (failed) {
+    return (
+      <span
+        role="img"
+        aria-label={`${alt} (couldn't load)`}
+        data-image-state="failed"
+        className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-surface text-xs text-muted"
+      >
+        <ImageOff aria-hidden className="h-5 w-5" />
+        <span aria-hidden>Couldn&apos;t load</span>
+      </span>
+    );
+  }
 
   return (
     <>
@@ -45,6 +73,7 @@ export function OptimizedImage({
           draggable={draggable}
           priority={priority}
           onLoad={() => setLoaded(true)}
+          onError={fail}
         />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
@@ -60,6 +89,7 @@ export function OptimizedImage({
           fetchPriority={priority ? "high" : undefined}
           decoding="async"
           onLoad={() => setLoaded(true)}
+          onError={fail}
         />
       )}
     </>

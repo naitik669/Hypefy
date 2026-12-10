@@ -10,8 +10,8 @@ import { readFileSync } from "node:fs";
  * The rail used to carry a three-dots button with the sound's disc directly
  * under it. They are one button now, and this is what it opens: the sound,
  * and the actions that need no confirming. The rest — block, and everything
- * an owner can do to their own Shot — stays in the sheets the card's ⋯ hands
- * over to, with their full names and their confirmations.
+ * an owner can do to their own Shot — is on the card's second page, which
+ * its ⋯ turns to, with their full names and their confirmations.
  *
  * Driven rather than read: every dependency arrives as a prop, so a test can
  * press the buttons and see what was called.
@@ -34,7 +34,11 @@ const spies = () => ({
   onMute: vi.fn(),
   onReport: vi.fn(),
   onMore: vi.fn(),
+  onToggleSave: vi.fn(),
 });
+
+/** What the reel puts on the second page; the card only shows it. */
+const MORE = createElement("div", { "data-more-body": "" }, "Block Delete Archive");
 
 let root: Root;
 let host: HTMLDivElement;
@@ -48,6 +52,7 @@ async function mount(props: Record<string, unknown>) {
         open: true,
         isOwner: false,
         who: "@maya",
+        more: MORE,
         ...spies(),
         ...props,
       } as never),
@@ -113,11 +118,51 @@ describe("the card the disc opens", () => {
   it("and takes itself away first, so the Shot is not left behind a card", async () => {
     const s = spies();
     await mount(s);
-    for (const name of ["Copy link", "Mute @maya", "Report Shot", "More options"]) {
+    for (const name of ["Copy link", "Not interested", "Mute @maya", "Report Shot"]) {
       s.onClose.mockClear();
       await act(async () => item(name)!.click());
       expect(s.onClose, name).toHaveBeenCalled();
     }
+  });
+
+  it("says Not interested in words that mean it, not Hide", async () => {
+    await mount({});
+    const b = item("Not interested")!;
+    expect(b.textContent).toBe("Not for me");
+    expect(card()!.textContent).not.toContain("Hide");
+  });
+
+  it("draws Mute as a person, not a speaker: in a card about a sound the speaker read as muting the sound", async () => {
+    await mount({});
+    const svg = item("Mute @maya")!.querySelector("svg")!;
+    expect(svg.getAttribute("class")).toContain("lucide-user-minus");
+    expect(svg.getAttribute("class")).not.toContain("volume");
+  });
+
+  it("puts Open sound in a grey squircle, not a lime pill", async () => {
+    await mount({});
+    const open = host.querySelector<HTMLElement>("[data-open-sound]")!;
+    expect(open.className).toContain("rounded-[11px]");
+    expect(open.className).toContain("bg-white/12");
+    expect(open.className).not.toContain("rounded-full");
+    expect(open.className).not.toContain("bg-accent");
+  });
+
+  it("draws no sound bookmark until it is known the sound may be kept", async () => {
+    await mount({ saved: undefined });
+    expect(host.querySelector("[data-save-sound]")).toBeNull();
+  });
+
+  it("and with one, says whether it is kept and keeps or drops it without closing", async () => {
+    const s = spies();
+    await mount({ ...s, saved: false });
+    const b = host.querySelector<HTMLElement>("[data-save-sound]")!;
+    expect(b.getAttribute("aria-checked")).toBe("false");
+    await act(async () => b.click());
+    expect(s.onToggleSave).toHaveBeenCalledTimes(1);
+    expect(s.onClose).not.toHaveBeenCalled();
+    await mount({ ...s, saved: true });
+    expect(host.querySelector("[data-save-sound]")!.getAttribute("aria-checked")).toBe("true");
   });
 
   it("closes on a tap beside it", async () => {
@@ -134,6 +179,45 @@ describe("the card the disc opens", () => {
       expect(item(name), name).toBeNull();
     expect(item("Copy link")).toBeTruthy();
     expect(item("More options")).toBeTruthy();
+  });
+
+  it("turns to its second page on ⋯, in the same card, instead of closing", async () => {
+    const s = spies();
+    await mount(s);
+    expect(host.querySelector("[data-more-body]")).toBeNull();
+    await act(async () => item("More options")!.click());
+    expect(s.onClose).not.toHaveBeenCalled();
+    expect(s.onMore).toHaveBeenCalledTimes(1);
+    expect(card()!.getAttribute("data-page")).toBe("more");
+    expect(host.querySelector("[data-more-body]")).toBeTruthy();
+    // The cross stays where the disc was on both pages.
+    const cross = [...host.querySelectorAll<HTMLElement>('[aria-label="Close"]')].at(-1)!;
+    expect(cross.parentElement).toBe(card());
+  });
+
+  it("and Back turns it back", async () => {
+    await mount({});
+    await act(async () => item("More options")!.click());
+    const back = [...host.querySelectorAll("button")].find((b) => b.textContent === "Back")!;
+    await act(async () => back.click());
+    expect(card()!.getAttribute("data-page")).toBe("main");
+    expect(host.querySelector("[data-more-body]")).toBeNull();
+  });
+
+  it("and opens on its first page every time, wherever it was left", async () => {
+    vi.useFakeTimers();
+    try {
+      await mount({});
+      await act(async () => item("More options")!.click());
+      await mount({ open: false });
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+      await mount({ open: true });
+      expect(card()!.getAttribute("data-page")).toBe("main");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("holds nothing that cannot be taken back", async () => {
@@ -166,16 +250,35 @@ describe("where the reel wires it up", () => {
     expect(rail).toContain("<ShotSound");
   });
 
-  it("the disc opens the card, and the card's ⋯ opens the sheet that was there before", () => {
+  /** The JSX the card's second page is given, owner's half and viewer's. */
+  const more = code.slice(code.indexOf("more={"), code.indexOf("<ConfirmDialog"));
+  const [owner, viewer] = more.split(") : (");
+
+  it("the disc opens the card, and there are no separate sheets for ⋯ any more", () => {
     expect(code).toContain("onActivate={() => setSoundMenuOpen(true)}");
-    expect(code).toContain(
-      "onMore={() => (isOwner ? setOwnerMenuOpen(true) : setViewerMenuOpen(true))}",
-    );
+    expect(code).not.toContain("setViewerMenuOpen");
+    expect(code).not.toContain("setOwnerMenuOpen");
+    expect(owner.length).toBeGreaterThan(200);
+    expect(viewer.length).toBeGreaterThan(200);
   });
 
-  it("and the sheets themselves are untouched: a viewer can still block, an owner can still delete", () => {
-    expect(code).toContain("setConfirmBlock(true)");
-    expect(code).toContain("void archiveShot()");
+  it("a viewer can still block, through its confirmation, and can report the account as well as the Shot", () => {
+    expect(viewer).toContain("closeThen(() => setConfirmBlock(true))");
+    expect(viewer).toContain("closeThen(() => setReportAccountOpen(true))");
+    expect(code).toMatch(/reportAccountOpen && \(\s*<ReportSheet[\s\S]{0,80}targetType="profile"\s*targetId=\{reel\.user_id\}/);
+  });
+
+  it("an owner can still archive and delete, and Comments is a switch", () => {
+    expect(owner).toContain("onClick={() => void archiveShot()}");
+    expect(owner).toContain("onClick={deleteShot}");
+    expect(owner).toMatch(/<MoreSwitch[\s\S]*?checked=\{!shotCommentsOff\}[\s\S]*?onChange=\{\(\) => void toggleShotComments\(\)\}/);
+    expect(owner).not.toContain("setConfirmBlock");
+  });
+
+  it("flipping comments leaves the card open, since the switch has just moved", () => {
+    const body = code.slice(code.indexOf("async function toggleShotComments"), code.indexOf("async function toggleShotShowcase"));
+    expect(body).toContain("setShotCommentsOff(next)");
+    expect(body).not.toContain("setSoundMenuOpen(false)");
   });
 });
 
@@ -301,5 +404,37 @@ describe("the card grows out of the disc, and goes back into it", () => {
     expect(css.slice(css.lastIndexOf("@media", at), css.indexOf("}", css.indexOf("animation: none", at))))
       .toContain("prefers-reduced-motion: reduce");
     expect(css).toContain(".animate-sound-card-out {\n  animation: sound-card-out 0.16s");
+  });
+});
+
+describe("the second page's switch", () => {
+  async function sw(props: Record<string, unknown>) {
+    const { MoreSwitch } = await import("@/components/shots/ShotSoundMenu");
+    const { MessageCircle } = await import("lucide-react");
+    await act(async () =>
+      root.render(createElement(MoreSwitch, { icon: MessageCircle, label: "Comments", onChange: () => {}, ...props } as never)),
+    );
+    return host.querySelector<HTMLElement>('[role="menuitemcheckbox"]')!;
+  }
+
+  it("says whether it is on, the way a switch does", async () => {
+    expect((await sw({ checked: true })).getAttribute("aria-checked")).toBe("true");
+    expect((await sw({ checked: false })).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("is drawn as a switch whose knob moves, in grey rather than lime", async () => {
+    const on = (await sw({ checked: true })).querySelector<HTMLElement>("[data-switch]")!;
+    expect(on.className).not.toContain("accent");
+    const knobOn = on.firstElementChild!.className;
+    const knobOff = (await sw({ checked: false })).querySelector("[data-switch]")!.firstElementChild!.className;
+    expect(knobOn).toContain("left-[18px]");
+    expect(knobOff).toContain("left-0.5");
+  });
+
+  it("flips on a tap", async () => {
+    const onChange = vi.fn();
+    const b = await sw({ checked: true, onChange });
+    await act(async () => b.click());
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

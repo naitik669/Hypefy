@@ -7,6 +7,7 @@ import { formatCount } from "@/lib/format";
 import type { FeedPost } from "@/components/feed/FeedCard";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 function firstImage(p: FeedPost): string | null {
   return p.image_urls?.[0] ?? p.image_url ?? null;
@@ -76,7 +77,7 @@ export function PostResultsGrid({
               {img ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={img}
+                  src={postThumbUrl(img)}
                   alt={p.caption ?? "Post"}
                   loading="lazy"
                   decoding="async"

@@ -296,7 +296,11 @@ describe("thumbnails in scrolling lists are deferred", () => {
     const lazy = walk("src")
       .flatMap((f: string) => read(f).match(/<img[\s\S]*?\/>/g) ?? [])
       .filter((tag: string) => tag.includes('loading="lazy"'));
-    expect(lazy).toHaveLength(39);
+    // 41 since 3 Dec 2026: a Showcase's hold strip (ShowViewer) and its grid
+    // page tiles (ShowcaseGrid) both scroll, so both can be off-screen.
+    // 42 since 9 Dec 2026: the thumbnail of a link's slim row under a post
+    // (LinkRow) sits in the scrolling feed, so it can be off-screen.
+    expect(lazy).toHaveLength(42);
     expect(deferred.reduce((n, [, , c]) => n + c, 0)).toBe(18);
   });
 

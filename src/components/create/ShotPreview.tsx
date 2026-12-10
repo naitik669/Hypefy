@@ -1,31 +1,38 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, Clock, Globe, MessageCircle, MessageCircleOff, Music, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Globe, ImageIcon, Music, Play, Users, Volume2, VolumeX, X } from "lucide-react";
 import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { scheduleState } from "@/lib/post-compose";
-import { SendIcon } from "@/components/ui/ShareIcon";
+import { SwitchTrack } from "@/components/ui/SwitchTrack";
+import { TopicSuggestions } from "@/components/post/TopicSuggestions";
+import { DEFAULT_SHOT_SETTINGS, hasCustomSettings, shotSettingsReady, type ShotSettings } from "@/lib/shot-settings";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, captionTagsOk, tagCounter } from "@/lib/caption-tags";
 import { MAX_SHOT_MB, MAX_SHOW_MB } from "@/lib/video-poster";
 import {
   SuggestionDropdown,
   applySuggestion,
   useMentionHashtag,
 } from "@/components/ui/MentionHashtagPicker";
-import type { Track } from "@/lib/music";
-import type { Trim } from "@/lib/shot-trim";
+import { claimPreview, type Track } from "@/lib/music";
+import { playbackWindow, trimToStore, type Trim } from "@/lib/shot-trim";
+import { DEFAULT_CLIP_UNDER_SONG, shotSound, windowSeek } from "@hypefy/core/shot-playback";
+import { playOrSilence, setClipVolume } from "@/lib/clip-volume";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { useObjectUrl } from "@/lib/object-url";
 import { isAllowedVideo, isVideoFile } from "@/lib/video-mime";
 import { useUpload } from "@/components/upload/UploadProvider";
 import { DESIGN_WIDTH, type ShowLayer } from "@/lib/show-layers";
+import { ShotLayers } from "@/components/shots/ShotLayers";
 import { LayerStack } from "@/components/shows/LayerView";
 import { publishFailureMessage, publishShow } from "@/lib/show-publish";
 import { ShowAudienceBar } from "@/components/shows/ShowAudienceBar";
 import { SHOW_LIFETIMES, type ShowAudience, type ShowLifetime } from "@/lib/show-audience";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { useWideShots } from "@/lib/wide-shots";
 
 /**
  * Preview and publish step for the camera-first creator.
@@ -46,6 +53,8 @@ export function ShotPreview({
   onDone,
   layers = [],
   collabId,
+  clipVolume,
+  onEditCover,
 }: {
   file: File;
   mode: "shot" | "show";
@@ -72,20 +81,54 @@ export function ShotPreview({
   layers?: ShowLayer[];
   /** The shared Show this one is being added to, if any. */
   collabId?: string;
+  /** A Shot's own sound under its song, 0 to 1. Set in the editor's Sound row. */
+  clipVolume?: number;
+  /** Back to the editor with Cover open. */
+  onEditCover?: () => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const toast = useToast();
   const { uploadShot } = useUpload();
   const [caption, setCaptionState] = useState(initialCaption);
+  /** Set when a 7th hashtag was just refused; cleared by the next edit that goes in. */
+  const [tagRefused, setTagRefused] = useState(false);
+  /** Every edit to the caption, typed, picked or pasted, comes through here. */
   function setCaption(next: string) {
-    setCaptionState(next);
-    onCaptionChange?.(next);
+    const { text, refused } = acceptCaptionEdit(caption, next);
+    setTagRefused(refused);
+    if (refused) return;
+    setCaptionState(text);
+    onCaptionChange?.(text);
   }
   const [cursor, setCursor] = useState(0);
   /** The caption screen was hard-muted, so you wrote the caption against a
    *  silent clip. Starts true only because autoplay demands it; the sound
    *  button is a gesture, which is what lets it be turned on. */
   const [previewMuted, setPreviewMuted] = useState(true);
+  /*
+   * What the Shots feed will play, played here first.
+   *
+   * The feed loops only the trimmed window and, with a song, plays the song
+   * with the clip silent. This screen looped the whole file with the clip's
+   * own sound and never played the song, so the person posting heard
+   * something nobody else would. Same rules as the feed now, from
+   * @hypefy/core/shot-playback; the sound button still silences both.
+   */
+  const playWindow = edit
+    ? playbackWindow(trimToStore(edit.trim, edit.duration))
+    : { start: 0, end: null };
+  /** The level this screen plays and the level that is posted: one value. */
+  const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
+  const sound = shotSound({ hasSong: !!track, muted: previewMuted, clipVolume: mixLevel });
+  const clipRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => setClipVolume(clipRef.current, sound.clipVolume), [sound.clipVolume]);
+  const trackId = track?.id;
+  useEffect(() => {
+    if (mode !== "shot" || !track || !sound.songAudible) return;
+    return claimPreview(track, { loop: true, audible: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, trackId, sound.songAudible]);
   /**
    * Comments closed from the moment it exists (0215).
    *
@@ -105,6 +148,22 @@ export function ShotPreview({
   const [schedulePicker, setSchedulePicker] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [hiddenFrom, setHiddenFrom] = useState<string[]>([]);
+  /** The Shot playing full screen, opened from the cover's Preview. */
+  const [previewing, setPreviewing] = useState(false);
+  /** More settings (0231). Shown only once the database has the columns. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [settings, setSettings] = useState<ShotSettings>(DEFAULT_SHOT_SETTINGS);
+  const [settingsReady, setSettingsReady] = useState(false);
+  useEffect(() => {
+    if (mode !== "shot") return;
+    let live = true;
+    void shotSettingsReady(supabase).then((ok) => {
+      if (live) setSettingsReady(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, [mode, supabase]);
   /** The cover frame, in seconds, as the edit stage left it. It was asked
    *  for again on this screen, a second time for the same Shot. */
   const coverTime = edit?.coverTime ?? null;
@@ -149,6 +208,12 @@ export function ShotPreview({
 
   async function publish(room: ShowAudience = audience) {
     if (busy) return;
+    // The box already refuses a 7th tag; this covers a caption that
+    // arrived over the limit (a draft carried in from before it).
+    if (!captionTagsOk(caption)) {
+      setTagRefused(true);
+      return;
+    }
 
     if (tooBig) {
       toast(`That clip is over ${maxMb}MB. Try a shorter one.`);
@@ -189,6 +254,11 @@ export function ShotPreview({
         audience: room,
         scheduledAt: scheduleAt,
         commentsOff: closeComments,
+        layers,
+        clipVolume: mixLevel,
+        // Only once the columns exist; before that the switches are hidden
+        // and these are the defaults, which write nothing.
+        settings: settingsReady ? settings : null,
       });
       onDone();
       return;
@@ -222,13 +292,16 @@ export function ShotPreview({
     onDone();
   }
 
+  /** Desktop studio (U1): see the wide branch of the details page below. */
+  const wide = useWideShots();
+
   const captionField = (
-    <div className="relative">
-      {/* Suggestions open downward here: the field sits at the bottom of
-          a fullscreen overlay, so the usual upward dropdown would run
-          off the top of the caption area. */}
+    <div className={mode === "shot" ? "relative flex-1" : "relative"}>
+      {/* On a Show the field sits at the bottom of the picture, so the
+          suggestions open above it; on a Shot it is at the top of the
+          page, so they open below. */}
       {suggestions.length > 0 && (
-        <div className="absolute bottom-full left-0 right-0 mb-2">
+        <div className={`absolute left-0 right-0 z-20 ${mode === "shot" ? "top-full mt-2" : "bottom-full mb-2"}`}>
           <SuggestionDropdown
             suggestions={suggestions}
             onSelect={(s) => {
@@ -255,9 +328,13 @@ export function ShotPreview({
         onClick={(e) => setCursor(e.currentTarget.selectionStart ?? 0)}
         rows={2}
         maxLength={280}
-        placeholder="Say something… use #hashtags"
+        placeholder={mode === "shot" ? "Say something… #hashtags @mentions" : "Say something… use #hashtags"}
         aria-label="Caption"
-        className="w-full resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none backdrop-blur-sm transition placeholder:text-white/45 focus:border-white/35"
+        className={
+          mode === "shot"
+            ? "h-full min-h-[150px] w-full resize-none rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/40 focus:border-white/30"
+            : "w-full resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none backdrop-blur-sm transition placeholder:text-white/45 focus:border-white/35"
+        }
       />
     </div>
   );
@@ -270,7 +347,7 @@ export function ShotPreview({
    */
   if (mode === "show") {
     return (
-      <div className="fixed inset-0 z-[200] flex flex-col bg-black px-2 pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]">
+      <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col bg-black px-2 pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]">
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-[26px] bg-neutral-900" data-show-preview>
           {isVideo ? (
             <video poster={BLANK_POSTER} src={url} className="absolute inset-0 h-full w-full object-cover" autoPlay loop muted playsInline />
@@ -306,6 +383,11 @@ export function ShotPreview({
                 {tooBig
                   ? `That photo is ${(file.size / 1024 / 1024).toFixed(0)}MB — the limit is ${maxMb}MB.`
                   : "That video format isn't supported."}
+              </p>
+            )}
+            {(tagRefused || !captionTagsOk(caption)) && (
+              <p role="status" className="mb-2 rounded-lg bg-black/60 px-3 py-2 text-xs font-semibold text-danger" data-tag-limit>
+                {TAG_LIMIT_MESSAGE} {tagCounter(caption)}
               </p>
             )}
             {captionField}
@@ -360,67 +442,173 @@ export function ShotPreview({
     );
   }
 
-  return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black">
-      {isVideo ? (
-        <video poster={BLANK_POSTER}
-          src={url}
-          className="absolute inset-0 h-full w-full object-contain"
-          autoPlay
-          loop
-          // Starts silent because a browser refuses to autoplay a clip with
-          // sound, and a refused play leaves a still frame rather than a
-          // muted one. The control above turns it on, which is a gesture, so
-          // it is allowed. Before this the caption screen was muted with no
-          // way out of it: you wrote the caption to a silent clip.
-          muted={previewMuted}
-          playsInline
-        />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="absolute inset-0 h-full w-full object-contain" />
-      )}
-
-      {/* Scrims so the controls stay readable over any footage. */}
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/70 to-transparent"
-      />
-      <div
-        aria-hidden
-        className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-black/85 to-transparent"
-      />
-
-      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(1rem,var(--sat))]">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to camera"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="flex items-center gap-2">
-          {track && (
-            <span className="flex items-center gap-1.5 rounded-pill bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
-              <Music size={13} />
-              <span className="max-w-[160px] truncate">{track.title}</span>
-            </span>
+  /*
+   * The Shot's details page, layout A (picked 4 Dec): the cover in portrait
+   * on the left with Preview at its top right and Edit cover at its bottom
+   * left, the caption beside it, and the settings in a card below, the same
+   * rows and switch as a post's Details page.
+   *
+   * Preview opens the Shot full screen, played by the feed's rules (trim,
+   * song, clip under the song) — the guarantee this screen used to give by
+   * being that player itself.
+   */
+  /* The details page's parts, named so the phone page and the desktop
+     studio draw the same pieces, one arrangement each. */
+  const cover = (
+        <div className={`relative aspect-[9/16] ${wide ? "h-full max-h-[820px] ring-1 ring-white/10" : "w-[120px]"} shrink-0 overflow-hidden rounded-2xl bg-neutral-900`} data-cover>
+          {isVideo ? (
+            <video
+              src={url}
+              poster={BLANK_POSTER}
+              muted
+              playsInline
+              preload="metadata"
+              className="absolute inset-0 h-full w-full object-cover"
+              // The cover, not a player: held on the chosen frame.
+              onLoadedMetadata={(e) => {
+                e.currentTarget.currentTime = coverTime ?? playWindow.start;
+              }}
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />
           )}
+          {mode === "shot" && <ShotLayers layers={layers} />}
           {isVideo && (
             <button
               type="button"
-              onClick={() => setPreviewMuted((m) => !m)}
-              aria-label={previewMuted ? "Turn sound on" : "Turn sound off"}
-              aria-pressed={!previewMuted}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
+              // Opening Preview is a tap, which lets a browser play sound, so
+              // it opens heard (8 Dec: it opened silent, with the speaker
+              // the only way to hear it). Refused anyway, it falls back below.
+              onClick={() => {
+                setPreviewMuted(false);
+                setPreviewing(true);
+              }}
+              className="absolute right-1.5 top-1.5 flex h-7 items-center gap-1 rounded-pill bg-black/60 pl-2 pr-2.5 text-[11px] font-bold text-white backdrop-blur-sm active:scale-95"
             >
-              {previewMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              <Play size={11} className="fill-current" />
+              Preview
+            </button>
+          )}
+          {isVideo && onEditCover && (
+            <button
+              type="button"
+              onClick={onEditCover}
+              className="absolute bottom-1.5 left-1.5 flex h-7 items-center gap-1 rounded-pill bg-white/90 pl-2 pr-2.5 text-[11px] font-bold text-black active:scale-95"
+            >
+              <ImageIcon size={11} />
+              Edit cover
             </button>
           )}
         </div>
+  );
+  const captionColumn = (
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="text-xs font-bold text-white/70">Caption</span>
+          {captionField}
+          <span className="flex justify-between gap-2 text-[11px] text-white/45">
+            <span data-tag-counter>{tagCounter(caption)}</span>
+            <span>{caption.length}/280</span>
+          </span>
+          {(tagRefused || !captionTagsOk(caption)) && (
+            <span role="status" className="text-[11px] font-semibold text-danger" data-tag-limit>
+              {TAG_LIMIT_MESSAGE}
+            </span>
+          )}
+        </div>
+  );
+  const settingsBlock = (
+    <>
+      <div className="px-4 pt-3">
+        <TopicSuggestions
+          caption={caption}
+          onPick={(tag) => {
+            const next = caption.trimEnd() + (caption.trim() ? " " : "") + "#" + tag;
+            if (next.length <= 280) setCaption(next);
+          }}
+        />
       </div>
 
+      {(tooBig || badType) && (
+        <p className="mx-4 mt-3 rounded-lg bg-danger/15 px-3 py-2 text-xs text-danger">
+          {tooBig
+            ? `That clip is ${(file.size / 1024 / 1024).toFixed(0)}MB — the limit is ${maxMb}MB.`
+            : "That video format isn't supported."}
+        </p>
+      )}
+
+      <div className="mx-4 mt-3 flex flex-col rounded-2xl border border-white/10 bg-white/[0.03]" data-settings-card>
+        {/*
+          Who it goes to. The rule itself is in the shots select policy
+          (0210), not here. This only decides what gets written.
+        */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3.5 py-2.5">
+          <span className="text-sm font-semibold text-white">Who can watch</span>
+          <div className="flex rounded-pill bg-white/[0.08] p-[3px]" role="group" aria-label="Who can see this Shot">
+            <RoomButton label="Everyone" active={audience === "everyone"} onClick={() => setAudience("everyone")}>
+              <Globe size={12} />
+            </RoomButton>
+            <RoomButton label="Hype buddies" active={audience === "hypers"} onClick={() => setAudience("hypers")}>
+              <Users size={12} />
+            </RoomButton>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!closeComments}
+          aria-label="Comments"
+          onClick={() => setCloseComments((v) => !v)}
+          className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-3 text-left"
+        >
+          <span className="text-sm font-semibold text-white">Comments</span>
+          <SwitchTrack on={!closeComments} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setSchedulePicker(true)}
+          className={`flex items-center justify-between px-3.5 py-3 text-left ${settingsReady ? "border-b border-white/[0.07]" : ""}`}
+        >
+          <span className="text-sm font-semibold text-white">Schedule</span>
+          <span className="flex items-center gap-1 text-xs text-white/50">
+            {scheduleAt ? "Scheduled" : "Post now"}
+            <ChevronRight size={14} />
+          </span>
+        </button>
+        {settingsReady && (
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="flex items-center justify-between px-3.5 py-3 text-left"
+            data-more-settings
+          >
+            <span className="text-sm font-semibold text-white">More settings</span>
+            <span className="flex items-center gap-1 text-xs text-white/50">
+              {hasCustomSettings(settings) ? "Changed" : "Hype count, shares, rehypes"}
+              <ChevronRight size={14} />
+            </span>
+          </button>
+        )}
+      </div>
+      {scheduleAt && (
+        <button
+          type="button"
+          onClick={() => {
+            setScheduleAt(null);
+            setScheduleError(null);
+          }}
+          className="mx-4 mt-2 self-end text-xs font-semibold text-white/50"
+        >
+          Post now instead
+        </button>
+      )}
+      {scheduleError && (
+        <p className="mx-4 mt-2 rounded-lg bg-danger/15 px-3 py-2 text-xs text-danger">{scheduleError}</p>
+      )}
+    </>
+  );
+  const overlays = (
+    <>
       <SchedulePicker
         open={schedulePicker}
         value={scheduleAt}
@@ -432,105 +620,222 @@ export function ShotPreview({
         }}
       />
 
-      <div className="relative z-10 mt-auto flex flex-col gap-3 px-4 pb-[max(1rem,var(--sab))]">
-        {(tooBig || badType) && (
-          <p className="rounded-lg bg-danger/15 px-3 py-2 text-xs text-danger">
-            {tooBig
-              ? `That clip is ${(file.size / 1024 / 1024).toFixed(0)}MB — the limit is ${maxMb}MB.`
-              : "That video format isn't supported."}
-          </p>
-        )}
+      {moreOpen && (
+        <div data-desktop-frame className="fixed inset-0 z-[210] flex items-end bg-black/60" onClick={() => setMoreOpen(false)}>
+          <div
+            role="dialog"
+            aria-label="More settings"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-3xl bg-elevated px-4 pb-[max(1rem,var(--sab))] pt-3"
+          >
+            <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
+            <h2 className="mb-1 text-base font-extrabold text-white">More settings</h2>
+            <p className="mb-3 text-xs text-white/50">You still see your own counts.</p>
+            <SettingRow
+              label="Hide hype count"
+              on={settings.hideHypeCount}
+              onToggle={() => setSettings((s) => ({ ...s, hideHypeCount: !s.hideHypeCount }))}
+            />
+            <SettingRow
+              label="Hide share count"
+              on={settings.hideShareCount}
+              onToggle={() => setSettings((s) => ({ ...s, hideShareCount: !s.hideShareCount }))}
+            />
+            <SettingRow
+              label="Allow rehypes"
+              on={settings.allowRehype}
+              onToggle={() => setSettings((s) => ({ ...s, allowRehype: !s.allowRehype }))}
+            />
+            <button
+              type="button"
+              onClick={() => setMoreOpen(false)}
+              className="mt-3 h-12 w-full rounded-2xl bg-white/[0.08] text-sm font-bold text-white"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
 
-        {captionField}
-
-        {/*
-          Who it goes to.
-        
-          Shows have had this since they existed and a Shot never did —
-          every one was public to whoever could already see you, with no
-          say in it. Two buttons rather than a menu: there are two rooms,
-          and a menu to choose between two things is a menu too many.
-        
-          The rule itself is in the shots select policy (0210), not here.
-          This only decides what gets written.
-        */}
-        <div className="flex items-center gap-2" role="group" aria-label="Who can see this Shot">
-          <RoomButton
-            label="Everyone"
-            active={audience === "everyone"}
-            onClick={() => setAudience("everyone")}
-          >
-            <Globe size={13} />
-          </RoomButton>
-          <RoomButton
-            label="Hype buddies"
-            active={audience === "hypers"}
-            onClick={() => setAudience("hypers")}
-          >
-            <Users size={13} />
-          </RoomButton>
-          <span className="flex-1" />
-          {/* Posts have had this since 0017 and Shots never did, which is
-              the wrong way round if anything: a Shot is the thing people
-              film in the evening and want out when somebody is awake. */}
-          <RoomButton
-            label={scheduleAt ? "Scheduled" : "Later"}
-            active={!!scheduleAt}
-            onClick={() => setSchedulePicker(true)}
-          >
-            <Clock size={13} />
-          </RoomButton>
-          {scheduleAt && (
+      {/*
+        The Shot as the feed will play it: the trimmed window on a loop, and
+        with a song, the song with the clip under it at the chosen level
+        (shotSound). Starts silent because a browser refuses to autoplay with
+        sound; the sound button is a gesture, so it is allowed.
+      */}
+      {previewing && isVideo && (
+        <div data-desktop-frame className="fixed inset-0 z-[220] bg-black" data-shot-preview-player>
+          <video poster={BLANK_POSTER}
+            ref={clipRef}
+            src={url}
+            className="absolute inset-0 h-full w-full object-contain"
+            autoPlay
+            // Native loop runs to the end of the file, past the trim, so a
+            // trimmed clip loops in onTimeUpdate instead, as the feed's does.
+            loop={playWindow.end === null}
+            muted={sound.clipMuted}
+            playsInline
+            onLoadedMetadata={(e) => {
+              setClipVolume(e.currentTarget, sound.clipVolume);
+              if (playWindow.start > 0) e.currentTarget.currentTime = playWindow.start;
+              if (!sound.clipMuted) void playOrSilence(e.currentTarget, () => setPreviewMuted(true));
+            }}
+            onTimeUpdate={(e) => {
+              const to = windowSeek(e.currentTarget.currentTime, playWindow);
+              if (to !== null) e.currentTarget.currentTime = to;
+            }}
+          />
+          <ShotLayers layers={layers} />
+          <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(1rem,var(--sat))]">
             <button
               type="button"
               onClick={() => {
-                setScheduleAt(null);
-                setScheduleError(null);
+                setPreviewing(false);
+                setPreviewMuted(true);
               }}
-              aria-label="Post now instead"
-              className="text-white/50 transition-colors hover:text-white"
+              aria-label="Close preview"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
             >
-              <X size={14} />
+              <X size={20} />
             </button>
-          )}
+            <div className="flex items-center gap-2">
+              {track && (
+                <span className="flex items-center gap-1.5 rounded-pill bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
+                  <Music size={13} />
+                  <span className="max-w-[160px] truncate">{track.title}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setPreviewMuted((m) => !m)}
+                aria-label={previewMuted ? "Turn sound on" : "Turn sound off"}
+                aria-pressed={!previewMuted}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
+              >
+                {previewMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              </button>
+            </div>
+          </div>
         </div>
+      )}
+    </>
+  );
+  const postLabel = busy ? (scheduleAt ? "Scheduling…" : "Posting…") : scheduleAt ? "Schedule" : "Post Shot";
 
-        {/* Its own line. The row above already holds four controls and a
-            fifth overflows a 375px screen. */}
-        <div className="flex items-center gap-2">
-          <RoomButton
-            label={closeComments ? "Comments off" : "Comments on"}
-            active={closeComments}
-            onClick={() => setCloseComments((v) => !v)}
+  /*
+   * Desktop studio (U1, picked 9 Dec): the cover big on the left, the caption
+   * and settings on the right, Post Shot in the header. A platform-forced
+   * difference under the parity rule: a phone has no room for two panes, so
+   * phones (and the Expo app) keep layout A below. Only with a mouse on a
+   * window 1024px or wider (useWideShots). Covers the rail, as the editor
+   * before it does, so the flow can't be left half-way by a stray click.
+   */
+  if (wide) {
+    return (
+      <div className="fixed inset-0 z-[200] flex flex-col bg-background" data-shot-details data-shot-studio>
+        <div className="flex h-16 shrink-0 items-center gap-2 border-b border-border/60 px-4">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to edit"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/5"
           >
-            {closeComments ? <MessageCircleOff size={13} /> : <MessageCircle size={13} />}
-          </RoomButton>
-        </div>
-
-        {scheduleError && (
-          <p className="rounded-lg bg-danger/15 px-3 py-2 text-xs text-danger">{scheduleError}</p>
-        )}
-
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] text-white/50">
-            {caption.length}/280
-          </span>
+            <ChevronLeft size={24} strokeWidth={2.4} />
+          </button>
+          <h1 className="flex-1 text-lg font-extrabold text-white">Details</h1>
           <button
             type="button"
             onClick={() => publish()}
             disabled={busy || tooBig || badType}
-            className="flex items-center gap-2 rounded-pill bg-accent px-6 py-3 text-sm font-bold text-accent-ink transition active:scale-95 disabled:opacity-50"
+            className="h-11 rounded-2xl bg-white/[0.14] px-7 text-sm font-extrabold text-white transition hover:bg-white/[0.2] disabled:opacity-50"
+            data-post-shot
           >
-            {busy ? (scheduleAt ? "Scheduling…" : "Posting…") : scheduleAt ? "Schedule" : "Post Shot"}
-            {!busy && <SendIcon size={15} weight="fill" />}
+            {postLabel}
           </button>
         </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_420px]">
+          <div className="flex min-h-0 items-center justify-center p-8" data-studio-media>
+            {cover}
+          </div>
+          <div className="no-scrollbar flex min-h-0 flex-col overflow-y-auto border-l border-border/60 py-6" data-studio-details>
+            <div className="flex min-h-[180px] px-4">{captionColumn}</div>
+            {settingsBlock}
+          </div>
+        </div>
+        {overlays}
       </div>
+    );
+  }
+
+  return (
+    <div data-desktop-frame className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-background pb-[max(0.75rem,var(--sab))] pt-[max(0.5rem,var(--sat))]" data-shot-details>
+      <div className="flex items-center gap-2 px-4 pb-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to edit"
+          className="-ml-2 flex h-11 w-11 items-center justify-center text-white active:scale-95"
+        >
+          <ChevronLeft size={24} strokeWidth={2.4} />
+        </button>
+        <h1 className="text-lg font-extrabold text-white">Details</h1>
+      </div>
+      <div aria-hidden className="flex gap-1.5 px-4 pb-4">
+        <span className="h-[3px] flex-1 rounded-full bg-accent/40" />
+        <span className="h-[3px] flex-1 rounded-full bg-accent" />
+      </div>
+
+      <div className="flex gap-3 px-4">
+{cover}
+{captionColumn}
+      </div>
+
+{settingsBlock}
+
+      <div className="mt-auto flex gap-2.5 px-4 pt-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to edit"
+          className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white active:scale-95"
+        >
+          <ChevronLeft size={20} />
+        </button>
+        {/* Grey with no arrow, asked for 4 Dec. */}
+        <button
+          type="button"
+          onClick={() => publish()}
+          disabled={busy || tooBig || badType}
+          className="h-[52px] flex-1 rounded-2xl bg-white/[0.14] text-base font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50"
+          data-post-shot
+        >
+          {postLabel}
+        </button>
+      </div>
+
+{overlays}
     </div>
   );
 }
 
-/** Which room a Shot goes to. Lit when chosen; outlined when not. */
+/** One row of More settings: the words, then a switch. */
+function SettingRow({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between border-b border-white/[0.07] py-3.5 text-left last:border-b-0"
+    >
+      <span className="text-sm font-semibold text-white">{label}</span>
+      <SwitchTrack on={on} />
+    </button>
+  );
+}
+
+/** Which room a Shot goes to: one half of a two-way switch, lit when chosen. */
 function RoomButton({
   label,
   active,
@@ -547,10 +852,8 @@ function RoomButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex h-9 items-center gap-1.5 rounded-pill px-3 text-xs font-bold transition active:scale-95 ${
-        active
-          ? "bg-white text-black"
-          : "border border-white/25 text-white/70"
+      className={`flex h-8 items-center gap-1 rounded-pill px-2.5 text-xs font-bold transition active:scale-95 ${
+        active ? "bg-white text-black" : "text-white/70"
       }`}
     >
       {children}

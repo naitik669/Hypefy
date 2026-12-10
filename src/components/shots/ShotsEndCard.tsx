@@ -48,7 +48,11 @@ export function ShotsEndCard({
   onCheck: () => void;
   /** caught-up only: on into the Shots already watched. */
   onContinue?: () => void;
-  /** caught-up only: how many new Shots were just watched, and how many watched ones follow. */
+  /**
+   * caught-up only: how many new Shots were just watched, and how many
+   * watched ones follow. 0 new is a reel of nothing but rewatched Shots,
+   * which the card opens.
+   */
   newCount?: number;
   watchedCount?: number;
   /**
@@ -90,7 +94,8 @@ export function ShotsEndCard({
         >
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/35 to-transparent" />
           <span className="absolute left-3.5 top-3 text-[11px] font-extrabold uppercase tracking-wider text-white/70">
-            Last new Shot
+            {/* Nothing new at all: the card opens the reel, with no Shot above it. */}
+            {newCount === 0 ? "Nothing new" : "Last new Shot"}
           </span>
         </div>
 
@@ -104,7 +109,11 @@ export function ShotsEndCard({
           </div>
           <h2 className="mt-[18px] text-2xl font-extrabold tracking-tight">You&rsquo;re all caught up</h2>
           <p className="mt-2 max-w-[28ch] text-sm leading-relaxed text-white/60">
-            {newCount === 1 ? "That new Shot watched." : `All ${newCount} new Shots watched.`}
+            {newCount === 0
+              ? "No new Shots since you last looked."
+              : newCount === 1
+                ? "That new Shot watched."
+                : `All ${newCount} new Shots watched.`}
             {watchedCount > 0
               ? ` Below ${watchedCount === 1 ? "is 1 Shot" : `are ${watchedCount} Shots`} from before.`
               : ""}

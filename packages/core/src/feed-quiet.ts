@@ -56,6 +56,22 @@ export async function hideContent(supabase: Db, kind: "post" | "shot", id: strin
   return !error;
 }
 
+/**
+ * Take a hide back. Row security (0125, "hidden_content: own delete") lets a
+ * person delete only their own rows. Asked for the rows back, since a delete
+ * that matches nothing succeeds with no error.
+ */
+export async function unhideContent(supabase: Db, me: string, kind: "post" | "shot", id: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("hidden_content")
+    .delete()
+    .eq("user_id", me)
+    .eq("kind", kind)
+    .eq("content_id", id)
+    .select("content_id");
+  return !error && Array.isArray(data) && data.length > 0;
+}
+
 export async function muteUser(supabase: Db, userId: string): Promise<boolean> {
   const { error } = await supabase.rpc("mute_user", { p_target: userId });
   return !error;
@@ -85,6 +101,10 @@ export async function removeFollower(supabase: Db, followerId: string): Promise<
 export const QUIET_COPY = {
   hidden: "Hidden. You won't see this again.",
   hideFailed: "Couldn't hide that. Try again.",
+  /** A Shot taken off the feed by Not interested, with Undo beside it. */
+  shotRemoved: "Removed from your feed",
+  /** The hide behind that could not be saved; the Shot stays off this visit. */
+  shotHideFailed: "Couldn't save that. This Shot may show up again.",
   muted: (who: string) => `Muted ${who}. They won't be told.`,
   unmuted: (who: string) => `Unmuted ${who}`,
   muteFailed: "Couldn't mute. Try again.",

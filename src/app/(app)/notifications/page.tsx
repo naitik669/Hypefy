@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isVideoUrl } from "@/lib/video-mime";
-import { CheckCheck, Loader2, Trash2, UserPlus, ShieldAlert, Sparkles, SlidersHorizontal, Trophy, BellOff } from "lucide-react";
+import { CheckCheck, Flag, Loader2, Trash2, UserPlus, ShieldAlert, Sparkles, SlidersHorizontal, Trophy, BellOff } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -13,6 +13,8 @@ import { EmptyScene, ctaClass } from "@/components/empty/EmptyScene";
 import { HelloArt } from "@/components/empty/scenes";
 import { Avatar } from "@/components/ui/Avatar";
 import { FollowButton } from "@/components/profile/FollowButton";
+import { followRowActors, lookupFollowStates, mergeFollowStates, type FollowStates } from "@/lib/activity-follow";
+import type { FollowState } from "@/lib/follow";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/ToastProvider";
 import { scheduleUndoable } from "@/lib/undoable";
@@ -29,6 +31,7 @@ import {
   type NotifGroup,
 } from "@hypefy/core/notif-group";
 import { notifTarget, webHref } from "@hypefy/core/notif-target";
+import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
 export type Notif = {
   id: string;
@@ -166,9 +169,10 @@ export default function NotificationsPage() {
   const [tuneOpen, setTuneOpen] = useState(false);
   /** Answered the Spotlight question on this visit: keeps the card, with Undo. */
   const [answered, setAnswered] = useState<"yes" | "no" | null>(null);
-  /** Actors I already follow — decides whether a follow row offers "Follow
-   *  back" or just says who followed me. */
-  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  /** Where I stand with each follow row's actor, as looked up NOW. Missing
+   *  means not known yet, and the row draws no button rather than a guess —
+   *  a "Follow" to somebody I already follow reads as an unfollow. */
+  const [followStates, setFollowStates] = useState<FollowStates>({});
   const sentinelRef = useRef<HTMLDivElement>(null);
   const PAGE = 50;
 
@@ -192,7 +196,7 @@ export default function NotificationsPage() {
       commentIds.length ? supabase.from("comments").select("id, post_id, shot_id").in("id", commentIds) : Promise.resolve({ data: [] as any[] }),
     ]);
 
-    const postMap = new Map((postsRes.data ?? []).map((p: any) => [p.id, p.image_urls?.[0] ?? p.image_url ?? null]));
+    const postMap = new Map((postsRes.data ?? []).map((p: any) => [p.id, postThumbUrl(p.image_urls?.[0] ?? p.image_url ?? null)]));
     const shotMap = new Map((shotsRes.data ?? []).map((s: any) => [s.id, mediaThumb(s)]));
     const showMap = new Map((showsRes.data ?? []).map((s: any) => [s.id, mediaThumb(s)]));
     const parentMap = new Map<string, { kind: "post" | "shot"; id: string }>(
@@ -224,25 +228,18 @@ export default function NotificationsPage() {
     });
   }
 
-  /** One query for the whole page rather than one per row. */
+  /**
+   * One lookup per batch of rows rather than one per row — and for every
+   * batch: the first page, older pages, and realtime arrivals. Only the
+   * first page used to be looked up, so every older follow row said Follow.
+   */
   const loadFollowState = useCallback(async (list: Notif[], myId: string) => {
-    const ids = [...new Set(
-      list.filter((n) => n.type === "follow" || n.type === "follow_accepted")
-          .map((n) => n.actor_id)
-          .filter(Boolean) as string[],
-    )];
+    const ids = followRowActors(list);
     if (ids.length === 0) return;
-    const { data } = await supabase
-      .from("follows")
-      .select("following_id")
-      .eq("follower_id", myId)
-      .in("following_id", ids);
-    setFollowingIds((prev) => {
-      const next = new Set(prev);
-      (data ?? []).forEach((f) => next.add(f.following_id));
-      return next;
-    });
+    const found = await lookupFollowStates(supabase, myId, ids);
+    setFollowStates((prev) => mergeFollowStates(prev, found));
   }, [supabase]);
+
 
   // `silent` skips the skeleton — used by pull-to-refresh so the list just
   // swaps in place instead of flashing empty.
@@ -320,6 +317,7 @@ export default function NotificationsPage() {
             }
             const [withThumb] = await withThumbs([{ ...n, actor } as Notif]);
             setNotifs((prev) => [withThumb, ...prev]);
+            void loadFollowState([withThumb], user.id);
           },
         )
         .subscribe();
@@ -355,6 +353,7 @@ export default function NotificationsPage() {
       setNotifs((prev) => [...prev, ...withT]);
       setHasMore(mapped.length === PAGE);
       setLoadingMore(false);
+      void loadFollowState(withT, user.id);
     }, { threshold: 0.1 });
     obs.observe(el);
     return () => obs.disconnect();
@@ -556,7 +555,7 @@ export default function NotificationsPage() {
                     group={g}
                     index={i}
                     surface
-                    following={!!g.actorId && followingIds.has(g.actorId)}
+                    followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
                   />
@@ -574,6 +573,7 @@ export default function NotificationsPage() {
                   <InterestCard
                     actor={askWith.actor}
                     href={notifHref(askWith)}
+                    ago={timeAgo(askWith.created_at)}
                     answered={answered}
                     onAnswer={(yes) => answerSpotlight(yes)}
                     onUndo={() => answerSpotlight(null)}
@@ -584,7 +584,7 @@ export default function NotificationsPage() {
                     key={g.key}
                     group={g}
                     index={needs.length + i}
-                    following={!!g.actorId && followingIds.has(g.actorId)}
+                    followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onMute={g.actorId && g.actors.length === 1 && !MUTE_EXEMPT.has(g.type) ? () => muteActor(g) : undefined}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
@@ -643,7 +643,7 @@ export function settleTo(x: number, reveal: number, commitAt: number): "clear" |
 function NotifRow({
   group: g,
   index = 0,
-  following = false,
+  followState,
   surface = false,
   onClear,
   onMute,
@@ -651,7 +651,8 @@ function NotifRow({
 }: {
   group: Group;
   index?: number;
-  following?: boolean;
+  /** Where I stand with this row's actor now; undefined while unknown. */
+  followState?: FollowState;
   /** Sits on a card rather than on the page. */
   surface?: boolean;
   onClear: () => void;
@@ -735,9 +736,40 @@ function NotifRow({
 
   return (
     <div
-      className="animate-row-in relative overflow-hidden"
+      className="group/row animate-row-in relative overflow-hidden"
       style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
     >
+      {/* Mute and clear for a mouse, which cannot swipe the row (desktop
+          audit, 9 Dec). They appear on hover or keyboard focus, over the
+          row's right end, and do exactly what the swiped-open buttons do.
+          Only where the pointer is fine: on a touch screen the swipe is the
+          way, and a hover state would stick after a tap. */}
+      <div
+        data-row-hover-actions
+        className="absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 pointer-fine:flex"
+        hidden={dragX !== 0 || leaving}
+      >
+        {onMute && (
+          <button
+            type="button"
+            aria-label="Mute notifications from this person"
+            title="Mute"
+            onClick={() => { setLeaving(true); setDragX(-400); setTimeout(onMute, 200); }}
+            className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-elevated text-muted hover:text-foreground"
+          >
+            <BellOff size={15} />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="Clear notification"
+          title="Clear"
+          onClick={() => { setLeaving(true); setDragX(-400); setTimeout(onClear, 200); }}
+          className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-elevated text-muted hover:text-danger"
+        >
+          <Trash2 size={15} />
+        </button>
+      </div>
       {/* Mute and clear, revealed behind the row */}
       {onMute && (
         <button
@@ -783,6 +815,11 @@ function NotifRow({
           ) : g.type === "milestone" ? (
             <span className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-accent/15 text-accent">
               <Trophy size={21} />
+            </span>
+          ) : g.type === "report_received" ? (
+            // No actor on purpose: the reporter is not named on this row.
+            <span className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-accent/15 text-accent">
+              <Flag size={21} />
             </span>
           ) : g.type === "security_alert" ? (
             // No actor: nobody did this to you, it happened to your account.
@@ -833,9 +870,14 @@ function NotifRow({
         </p>
         {/* Follow back, without leaving the list. Only where there is nothing
             else to open — a thumbnail means the row already has a destination. */}
-        {isFollowType && g.actorId && !g.thumb && (
+        {isFollowType && g.actorId && !g.thumb && followState && (
           <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-            <FollowButton targetUserId={g.actorId} initialFollowing={following} variant="inline" />
+            <FollowButton
+              targetUserId={g.actorId}
+              initialFollowing={followState === "following"}
+              initialRequested={followState === "requested"}
+              variant="inline"
+            />
           </span>
         )}
         {g.thumb && (

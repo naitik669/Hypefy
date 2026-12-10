@@ -9,6 +9,7 @@ import {
   LOOKS,
   MAX_LAYERS,
   MAX_LAYER_TEXT,
+  POLL_STYLES,
   layerBox,
   nextLook,
   readLayers,
@@ -177,6 +178,21 @@ describe("each type checks its own payload", () => {
     // tidyOptions drops the duplicate, which takes it below two.
     expect(readLayers([layer({ type: "poll", payload: { question: "q", options: ["a", "a"] } })])).toEqual([]);
     expect(readLayers([layer({ type: "poll", payload: { question: "", options: ["a", "b"] } })])).toEqual([]);
+  });
+
+  it("a poll keeps the style it was made in, and only a style that exists", () => {
+    const base = { question: "q", options: ["a", "b"] };
+    // Versus is stored, so every viewer sees the poll the creator picked.
+    expect(one({ type: "poll", payload: { ...base, style: "versus" } })?.payload).toEqual({ ...base, style: "versus" });
+    // Rows is the default and is never written down, so a poll from before
+    // styles and a Rows poll are the same row in the column.
+    expect(one({ type: "poll", payload: { ...base, style: "rows" } })?.payload).toEqual(base);
+    // A style from a later version, or nonsense, reads as the default
+    // rather than dropping the poll: the votes still point at it.
+    for (const bad of ["columns-v9", "", 3, null, { x: 1 }]) {
+      expect(one({ type: "poll", payload: { ...base, style: bad } })?.payload, String(bad)).toEqual(base);
+    }
+    expect(POLL_STYLES[0]).toBe("rows");
   });
 
   it("a post or Shot embed is an id and nothing else", () => {

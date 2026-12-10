@@ -29,6 +29,7 @@ import type { Track } from "@/lib/music";
 import type { Trim } from "@/lib/shot-trim";
 import type { ShowAudience } from "@/lib/show-audience";
 import type { PostPick } from "@/lib/post-compose";
+import type { Landed } from "@/lib/post-resume";
 
 const DB = "hypefy-drafts";
 const DB_VERSION = 2;
@@ -48,6 +49,12 @@ export type PendingPost = {
   aspectRatio: number | null;
   scheduledAt: string | null;
   commentsOff: boolean;
+  /**
+   * Files a failed try already put up, so Retry starts after them and
+   * Dismiss can take them out. Optional: a record written before this
+   * existed has none, and starts from the first file as it always did.
+   */
+  done?: Landed[];
 };
 
 /** Enough of a Shot to send it again. Mirrors ShotUpload. */
@@ -65,6 +72,10 @@ export type PendingShot = {
   audience: ShowAudience;
   scheduledAt: string | null;
   commentsOff: boolean;
+  /** The clip's level under its song. Optional: older records have none. */
+  clipVolume?: number | null;
+  /** More settings (0231), only what was changed. */
+  settings?: { hideHypeCount?: boolean; hideShareCount?: boolean; allowRehype?: boolean } | null;
 };
 
 export type PendingUpload = (PendingPost | PendingShot) & {

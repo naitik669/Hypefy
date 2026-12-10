@@ -4,10 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { must, tolerate } from "@hypefy/core/query";
 import { TopBar } from "@/components/layout/TopBar";
 import { HideOnScroll } from "@/components/layout/HideOnScroll";
+import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { isRestricted } from "@/lib/show-audience";
 import { ShowsRow } from "@/components/home/ShowsRow";
 import { FeedList } from "@/components/feed/FeedList";
-import { HintPointer } from "@/components/ui/CoachMarks";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import {
   feedScore,
@@ -198,7 +198,7 @@ export default async function HomePage() {
     supabase
       .from("shots")
       .select(
-        "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, share_count, repost_count, track, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, name_font, name_glow, avatar_decoration)"
+        "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, share_count, repost_count, track, clip_volume, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, name_font, name_glow, avatar_decoration)"
       )
       .order("created_at", { ascending: false })
       .limit(30),
@@ -627,28 +627,31 @@ export default async function HomePage() {
 
   return (
     <>
-      <HideOnScroll>
+      {/* The phone's top bar — wordmark feed switch, compass, bell. Not on
+          the desktop, where the rail carries the logo, Discover and Activity;
+          there the feeds are tabs at the top of the column instead. Web
+          only: the Expo app never has the desktop shape. From xl, where the
+          right-hand column is shown, the feed switch moves to the top of it
+          (DesktopAside, "make for you, following appear on the right", 3 Dec);
+          between lg and xl there is no right column, so the tabs stay here. */}
+      <HideOnScroll className="lg:hidden">
         <TopBar />
       </HideOnScroll>
+      {/* Centred in the column at 520px on the desktop (his pick, 3 Dec: size
+          6B "compact"), with no lines round it since his pick K2 on 10 Dec,
+          which replaced "add line ... at boundary of feed". Below lg it is
+          the column itself, so the phone layout does not move. */}
+      <div data-home-feed>
+      <HideOnScroll className="hidden bg-background lg:block xl:hidden">
+        <FeedTabs />
+      </HideOnScroll>
       <PullToRefresh>
-        <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
-
-        {/* Shows are the least-understood thing in the app — 6 views against
-            168 hypes. The row itself never says what it is or that it
-            expires, so the first question it raises goes unanswered. */}
-        {/* Hints, sparingly: the first on a first visit, then one now and
-            then, each once. The later ones are the things nothing on screen
-            gives away. See lib/hint-schedule. */}
-        <HintPointer
-          screen="home"
-          hints={[
-            { id: "shows", target: "shows", text: "Shows vanish after 24 hours. Tap a ring to watch." },
-            { id: "hype", target: "hype", text: "Double-tap a photo to hype it, too." },
-            { id: "save", target: "save", text: "Hold the bookmark to drop this straight into a playlist." },
-            { id: "create", target: "create", text: "Hold + to pick what to make: a post, a Shot, a Show." },
-          ]}
-        />
-
+        {/* No line under the Shows on the desktop: space alone parts them
+            from the feed (his pick K2, 10 Dec). The strip's width is in
+            globals.css. */}
+        <div data-home-shows>
+          <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
+        </div>
 
         {/* Always the feed — FeedList renders the warm-up prompt at the END
             when there's nothing (more) to scroll, so it never opens on a
@@ -672,6 +675,7 @@ export default async function HomePage() {
           adPersonalised={adPersonalised}
         />
       </PullToRefresh>
+      </div>
     </>
   );
 }

@@ -443,7 +443,6 @@ export function RehypeDeck({
  * and url(#…) resolves across the document rather than within one element.
  */
 const HYPE_GRAD = "hypeStarGrad";
-const REHYPE_GRAD = "rehypeLoopGrad";
 
 function HypeGradientDefs() {
   return (
@@ -456,13 +455,6 @@ function HypeGradientDefs() {
           <stop offset="0" stopColor="var(--color-hype-pale)" />
           <stop offset="0.55" stopColor="var(--color-hype)" />
           <stop offset="1" stopColor="var(--color-hype-deep)" />
-        </linearGradient>
-        {/* The lime turns towards green instead of falling towards olive.
-            At 17px a gradient has about five pixels to travel, so the ends
-            have to differ in hue to read as a gradient at all. */}
-        <linearGradient id={REHYPE_GRAD} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--color-accent-lit)" />
-          <stop offset="1" stopColor="var(--color-accent-turn)" />
         </linearGradient>
       </defs>
     </svg>
@@ -496,9 +488,10 @@ function DeckMark({ size, scale, mark }: { size: number; scale: number; mark: "r
   return (
     <span
       // No plate. It was a lime square — the only square in a deck of
-      // squircles, the biggest thing in the row, and a white loop on it
-      // at 1.5:1. The loop is drawn in the lime itself now, and the
-      // shadow is what holds it off whatever the video is doing.
+      // squircles, the biggest thing in the row — and then a lime-to-green
+      // gradient line. Plain white now (Naitik, 1 Dec 2026: simplify the
+      // colour of the rehype pop-up, to white), and the shadow is what
+      // holds it off whatever the photo or video is doing.
       className="absolute -bottom-1.5 -right-1.5 flex drop-shadow-[0_1px_2.5px_rgba(0,0,0,0.95)]"
       aria-hidden
     >
@@ -507,7 +500,7 @@ function DeckMark({ size, scale, mark }: { size: number; scale: number; mark: "r
       <RehypeIcon
         size={Math.round(size * scale)}
         strokeWidth={3}
-        stroke={`url(#${REHYPE_GRAD})`}
+        stroke="white"
       />
     </span>
   );

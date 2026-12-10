@@ -43,6 +43,9 @@ vi.mock("@/lib/supabase/client", () => ({
         }),
       }),
     }),
+    // The Shot details page (4 Dec) shows topic suggestions, which ask
+    // who is signed in; nobody is, so it shows only the starters.
+    auth: { getUser: async () => ({ data: { user: null } }) },
   }),
 }));
 vi.mock("@/lib/useCamera", () => ({

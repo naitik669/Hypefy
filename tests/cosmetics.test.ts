@@ -63,6 +63,9 @@ describe("who gets styled", () => {
   it("shows a GIF banner only while its owner has Premium", () => {
     expect(isGifBanner("https://x/banners/u/banner-1.gif")).toBe(true);
     expect(isGifBanner("https://x/banners/u/banner-1.GIF?v=2")).toBe(true);
+    // The animated WebP a GIF banner becomes on upload is still Premium-only.
+    expect(isGifBanner("https://x/banners/u/banner-1.gif.webp")).toBe(true);
+    expect(isGifBanner("https://x/banners/u/banner-1.webp")).toBe(false);
     expect(isGifBanner("https://x/banners/u/banner-1.jpg")).toBe(false);
     expect(isGifBanner(null)).toBe(false);
   });

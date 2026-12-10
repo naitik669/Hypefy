@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { haptics } from "@/lib/haptics";
+import { suggestedPeople, withoutExcludedPeople } from "@/lib/people-excluded";
 
 type Person = {
   id: string;
@@ -43,9 +44,7 @@ export function PeopleToFollow({
     let active = true;
     (async () => {
       // Prefer the suggestion RPC; fall back to recent completed profiles.
-      const { data: suggested } = await supabase.rpc("get_suggested_people", {
-        p_limit: 12,
-      });
+      const { data: suggested } = await suggestedPeople<Person>(supabase as never, 12);
       let list = (suggested ?? []) as Person[];
       if (list.length === 0) {
         const { data } = await supabase
@@ -55,7 +54,7 @@ export function PeopleToFollow({
           .neq("id", currentUserId)
           .order("created_at", { ascending: false })
           .limit(12);
-        list = (data ?? []) as Person[];
+        list = withoutExcludedPeople((data ?? []) as Person[], (p) => p.id);
       }
       const exclude = new Set([currentUserId, ...followingIds]);
       if (active) setPeople(list.filter((p) => !exclude.has(p.id)));

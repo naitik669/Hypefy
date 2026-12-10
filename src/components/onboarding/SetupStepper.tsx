@@ -20,6 +20,7 @@ import { usernameFromName } from "@/lib/username-seed";
 // The same editor Settings uses, so a photo is framed identically whether
 // it is set during setup or changed later.
 import { ImageCropper } from "@/components/post/ImageCropper";
+import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
 
 const HUES = [280, 200, 150, 30, 330, 95, 250, 10, 180, 45];
 const MAX_TAGS = 3;
@@ -145,26 +146,20 @@ export function SetupStepper({
     setCropSrc(null);
     setUploading(true);
     setError(null);
-    const path = `${userId}/avatar-${Date.now()}.jpg`;
-    const { error: upErr } = await supabase.storage
-      .from("avatars")
-      .upload(path, blob, {
-        // Not upsert: the path carries Date.now(), so it is new every time and
-        // there is nothing to overwrite. Asking for an upsert made storage read
-        // the row back, and this bucket has no select policy, so the insert came
-        // back as "new row violates row-level security policy" — an error about
-        // the write, caused by the read.
-        upsert: false,
-        cacheControl: "3600",
-        contentType: "image/jpeg",
-      });
-    if (upErr) {
-      setError(upErr.message);
+    // Two files, the full crop and a small copy every screen draws; the
+    // URL saved is the small one. See @hypefy/core/avatar-variants.
+    const res = await uploadAvatar({
+      bucket: supabase.storage.from("avatars"),
+      userId,
+      blob,
+      shrink: shrinkInCanvas,
+    });
+    if (!res.ok) {
+      setError(res.message);
       setUploading(false);
       return;
     }
-    const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-    set("avatarUrl", data.publicUrl);
+    set("avatarUrl", res.url);
     setUploading(false);
   }
 

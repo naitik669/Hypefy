@@ -1,13 +1,10 @@
-// @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createElement, act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { maintenanceAnswer, maintenanceOn } from "@/lib/maintenance";
 
 /**
- * "Back soon" when Hypefy is down on purpose, and the one-at-a-time tips a
- * new person sees.
+ * "Back soon" when Hypefy is down on purpose. (The first-run tips this file
+ * also covered were removed on 1 Dec 2026: see tests/no-coach-marks.test.ts.)
  */
 
 describe("maintenance mode", () => {
@@ -52,65 +49,5 @@ describe("maintenance mode", () => {
     const page = readFileSync("src/app/maintenance/page.tsx", "utf8");
     expect(page).not.toMatch(/supabase|createClient|cookies\(\)/);
     expect(page).toContain("Back soon");
-  });
-});
-
-describe("first-run tips", () => {
-  let root: Root;
-  let host: HTMLDivElement;
-  const HINTS = [
-    { id: "one", title: "First", text: "a" },
-    { id: "two", title: "Second", text: "b" },
-  ];
-
-  async function mount() {
-    const { FeatureHints } = await import("@/components/ui/FeatureHint");
-    await act(async () => root.render(createElement(FeatureHints, { hints: HINTS })));
-    await act(async () => void vi.advanceTimersByTime(5));
-  }
-  const dismiss = () => act(async () => (host.querySelector('[aria-label="Got it"]') as HTMLButtonElement).click());
-
-  beforeEach(() => {
-    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    vi.useFakeTimers();
-    localStorage.clear();
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
-  });
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    host.remove();
-    vi.useRealTimers();
-  });
-
-  it("shows one tip, the first", async () => {
-    await mount();
-    expect(host.textContent).toContain("First");
-    expect(host.textContent).not.toContain("Second");
-  });
-
-  it("does not bring on the next tip the moment one is closed", async () => {
-    await mount();
-    await dismiss();
-    expect(host.textContent).toBe("");
-    expect(localStorage.getItem("hypefy_hint_one")).toBe("1");
-  });
-
-  it("shows the next one on the next visit, and nothing once all are read", async () => {
-    localStorage.setItem("hypefy_hint_one", "1");
-    await mount();
-    expect(host.textContent).toContain("Second");
-    await dismiss();
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await mount();
-    expect(host.textContent).toBe("");
-  });
-
-  it("Home and Messages each explain what nothing else does", () => {
-    const home = readFileSync("src/app/(app)/home/page.tsx", "utf8");
-    for (const id of ['id: "shows"', 'id: "hype"', 'id: "save"']) expect(home).toContain(id);
-    expect(readFileSync("src/app/(app)/messages/(inbox)/page.tsx", "utf8")).toContain("<SpotlightPointer");
   });
 });

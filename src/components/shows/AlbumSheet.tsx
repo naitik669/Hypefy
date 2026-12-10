@@ -19,6 +19,7 @@ import {
   selectedPicks,
   toggleSelected,
 } from "@/lib/show-album";
+import { TAG_LIMIT_MESSAGE, acceptCaptionEdit, tagCounter } from "@/lib/caption-tags";
 
 let seq = 0;
 const nextId = () => `pick-${Date.now()}-${seq++}`;
@@ -69,6 +70,8 @@ export function AlbumSheet({
   });
   const [step, setStep] = useState<"pick" | "post">("pick");
   const [caption, setCaption] = useState("");
+  /** A 7th hashtag was just refused. */
+  const [tagRefused, setTagRefused] = useState(false);
   const [audience, setAudience] = useState<ShowAudience>("everyone");
   const [hiddenFrom, setHiddenFrom] = useState<string[]>([]);
   /** Picks already up, so a retry carries on from where it stopped. */
@@ -142,7 +145,7 @@ export function AlbumSheet({
   if (step === "post") {
     const busy = progress !== null;
     return (
-      <div className="fixed inset-0 z-[210] flex flex-col bg-background" data-album-post>
+      <div data-desktop-frame className="fixed inset-0 z-[210] flex flex-col bg-background" data-album-post>
         <div className="flex items-center gap-2 px-4 pt-[max(1rem,var(--sat))]">
           <button
             type="button"
@@ -174,13 +177,25 @@ export function AlbumSheet({
             <span className="text-xs font-semibold text-muted">Caption · shown on the first one</span>
             <textarea
               value={caption}
-              onChange={(e) => setCaption(e.target.value)}
+              onChange={(e) => {
+                const { text, refused } = acceptCaptionEdit(caption, e.target.value);
+                setTagRefused(refused);
+                setCaption(text);
+              }}
               rows={2}
               maxLength={280}
               disabled={posted.length > 0}
               placeholder="Say something… use #hashtags"
               className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3 text-sm outline-none placeholder:text-faint focus:border-white/30"
             />
+            <span className="flex justify-between text-[11px] text-faint">
+              <span data-tag-counter>{tagCounter(caption)}</span>
+              {tagRefused && (
+                <span role="status" className="font-semibold text-danger" data-tag-limit>
+                  {TAG_LIMIT_MESSAGE}
+                </span>
+              )}
+            </span>
           </label>
           <ShowAudienceBar
             userId={userId}
@@ -213,7 +228,7 @@ export function AlbumSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-[210] flex flex-col bg-black/60" data-album-pick>
+    <div data-desktop-frame className="fixed inset-0 z-[210] flex flex-col bg-black/60" data-album-pick>
       <button type="button" aria-label="Close the album" onClick={onCancel} className="h-[120px] shrink-0" />
       <div className="flex min-h-0 flex-1 flex-col rounded-t-[26px] bg-surface">
         <span aria-hidden className="mx-auto mt-2 block h-1 w-10 rounded-full bg-border" />

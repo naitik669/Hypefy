@@ -73,6 +73,33 @@ describe("saying what went wrong", () => {
     expect(worthRetrying(new Error("Failed to fetch"))).toBe(true);
     expect(worthRetrying(new Error("who knows"))).toBe(true);
   });
+
+  /*
+   * 8 Dec 2026: a tester's 21st Shot in an hour was refused six times in a
+   * row. public.rate_limit raises with errcode check_violation, so PostgREST
+   * answered 400 / 23514 with this exact PostgrestError, the banner said
+   * only "Couldn't share your Shot", and Retry uploaded the whole clip again
+   * into the same refusal. The object below is the shape supabase-js hands
+   * the catch block, not a paraphrase of it.
+   */
+  const rateLimited = {
+    code: "23514",
+    message: "Rate limit exceeded for shot, please slow down.",
+    details: null,
+    hint: null,
+  };
+
+  it("says when the hourly limit was hit, rather than a bare failure", () => {
+    const m = uploadFailureMessage(rateLimited, "Shot");
+    expect(m).not.toBe("Couldn't share your Shot");
+    expect(m).toMatch(/too many/i);
+    expect(m).toMatch(/hour/i);
+    expect(uploadFailureMessage(rateLimited, "post")).toMatch(/too many posts/i);
+  });
+
+  it("does not offer a retry that would re-upload into the same limit", () => {
+    expect(worthRetrying(rateLimited)).toBe(false);
+  });
 });
 
 describe("a failed upload takes its files back out", () => {
@@ -81,8 +108,11 @@ describe("a failed upload takes its files back out", () => {
     // Three sites now, not two: both catch blocks, plus the early return
     // when a post's clip is refused by the blocklist — that one has
     // already stored a poster by the time it turns back.
+    // The post catch now takes out only what Retry cannot use (post-resume),
+    // so it is counted by its own form.
     const calls = up.match(/await discardUploaded\(supabase, stored\)/g) ?? [];
-    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(up).toContain("await discardUploaded(supabase, split.discard);");
   });
 
   it("including the branch that turns back rather than throwing", () => {
