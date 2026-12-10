@@ -637,17 +637,19 @@ export default async function HomePage() {
       <HideOnScroll className="lg:hidden">
         <TopBar />
       </HideOnScroll>
-      {/* Centred in the column at 520px on the desktop, with a line down
-          each side (his picks, 3 Dec: size 6B "compact", "add line ... at
-          boundary of feed"). Below lg it is the column itself, so the phone
-          layout does not move. */}
+      {/* Centred in the column at 520px on the desktop (his pick, 3 Dec: size
+          6B "compact"), with no lines round it since his pick K2 on 10 Dec,
+          which replaced "add line ... at boundary of feed". Below lg it is
+          the column itself, so the phone layout does not move. */}
       <div data-home-feed>
-      <HideOnScroll className="hidden border-b border-border/60 bg-background lg:block xl:hidden">
+      <HideOnScroll className="hidden bg-background lg:block xl:hidden">
         <FeedTabs />
       </HideOnScroll>
       <PullToRefresh>
-        {/* A line between the Shows and the feed on the desktop (3 Dec). */}
-        <div data-home-shows className="lg:border-b lg:border-border/60">
+        {/* No line under the Shows on the desktop: space alone parts them
+            from the feed (his pick K2, 10 Dec). The strip's width is in
+            globals.css. */}
+        <div data-home-shows>
           <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
         </div>
 

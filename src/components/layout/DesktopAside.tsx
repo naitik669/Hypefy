@@ -117,13 +117,15 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
     );
   }
 
+  // No line down its left edge: space alone parts it from the feed (his
+  // pick K2, 10 Dec).
   return (
     <aside
       aria-label="More"
       data-desktop-aside
       // No visible scrollbar (asked for on 3 Dec); it still scrolls by wheel,
       // trackpad and keyboard when the cards are taller than the window.
-      className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto border-l border-border/60 px-5 py-4 [scrollbar-width:none] xl:flex [&::-webkit-scrollbar]:hidden"
+      className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-4 overflow-y-auto px-5 py-4 [scrollbar-width:none] xl:flex [&::-webkit-scrollbar]:hidden"
       style={{ width: "var(--aside-w)" }}
     >
       {/* The feed switch, on Home only, at the top of this column (3a). Its

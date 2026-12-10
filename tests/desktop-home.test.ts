@@ -85,7 +85,7 @@ describe("Home's desktop shape", () => {
     expect(cls.split(" ")).toEqual(expect.arrayContaining(["hidden", "lg:block", "xl:hidden"]));
   });
 
-  it("centres the feed at 520px with a line each side on the desktop, and leaves the phone column alone", () => {
+  it("centres the feed at 520px on the desktop with no lines round it, and leaves the phone column alone", () => {
     // Since the 9 Dec audit every page reads at Home's 520 with the lines,
     // so the shell draws them (tests/desktop-reading-width.test.ts) and
     // Home's wrapper carries no width of its own, or the lines would double.
@@ -93,16 +93,24 @@ describe("Home's desktop shape", () => {
     const shell = readFileSync("src/app/(app)/layout.tsx", "utf8");
     const width = shell.match(/const pageWidth = [^;]+;/)?.[0] ?? "";
     const cls = width.match(/: "([^"]+)";$/)?.[1] ?? "";
-    expect(cls.split(" ")).toEqual(expect.arrayContaining(["lg:border-border/60", "lg:border-x", "lg:max-w-[520px]", "lg:mx-auto", "lg:w-full"]));
+    expect(cls.split(" ").sort()).toEqual(["lg:max-w-[520px]", "lg:min-h-dvh", "lg:mx-auto", "lg:w-full"]);
   });
 
-  it("draws a line under the Shows, on the desktop only", () => {
-    const m = page.match(/<div data-home-shows className="([^"]+)">\s*<ShowsRow /);
-    expect(m?.[1].split(" ").sort()).toEqual(["lg:border-b", "lg:border-border/60"]);
+  it("draws no line under the Shows or the desktop tabs (K2, 10 Dec)", () => {
+    expect(page).toMatch(/<div data-home-shows>\s*<ShowsRow /);
+    const tabs = page.match(/<HideOnScroll className="([^"]+)">\s*<FeedTabs \/>/)?.[1] ?? "";
+    expect(tabs).not.toMatch(/border/);
+  });
+
+  it("draws no line down the right-hand column's edge (K2, 10 Dec)", () => {
+    const aside = code(readFileSync("src/components/layout/DesktopAside.tsx", "utf8"));
+    const cls = aside.match(/<aside[\s\S]*?className="([^"]+)"/)?.[1] ?? "";
+    expect(cls).toMatch(/sticky/);
+    expect(cls.split(" ").filter((c) => c.startsWith("border"))).toEqual([]);
   });
 
   it("keeps the Shows row inside the wrapper, where the wide-strip rule finds it", () => {
-    expect(page).toMatch(/<div data-home-feed>[\s\S]*<div data-home-shows /);
+    expect(page).toMatch(/<div data-home-feed>[\s\S]*<div data-home-shows>/);
   });
 
   it("puts the tabs and the feed inside that wrapper", () => {
@@ -114,10 +122,11 @@ describe("Home's desktop shape", () => {
 });
 
 /**
- * The Shows strip runs wider than the feed on a desktop (his pick A, 10 Dec).
- * The rule is CSS, so it is read; its margins are then worked out for real
- * window widths, the way the browser would, and the strip's edges checked
- * against where the rail, the 520 box and the right-hand column are.
+ * The Shows strip runs wider than the feed on a desktop (his pick A, 10 Dec)
+ * with its Shows centred over the feed (K2, 10 Dec). The rule is CSS, so it
+ * is read; its margins are then worked out for real window widths, the way
+ * the browser would, and the strip's edges checked against where the rail,
+ * the 520 box and the right-hand column are.
  */
 describe("The wide Shows strip", () => {
   const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -127,11 +136,12 @@ describe("The wide Shows strip", () => {
     const at = css.indexOf(`@media ${media} {`);
     expect(at, media).toBeGreaterThan(-1);
     const body = css.slice(at, css.indexOf("\n}", at));
-    const rule = body.slice(body.indexOf(`${selector} {`));
-    expect(rule.length, selector).toBeGreaterThan(0);
+    const start = body.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThan(-1);
+    const rule = body.slice(start + selector.length);
     return rule.slice(0, rule.indexOf("}"));
   }
-  const prop = (rule: string, name: string) => rule.match(new RegExp(`(?:^|\\s)${name}:\\s*([^;]+);`))?.[1] ?? "";
+  const prop = (rule: string, name: string) => rule.match(new RegExp(`(?:^|\\s|\\{)${name}:\\s*([^;]+);`))?.[1] ?? "";
 
   /** Evaluates one calc() for a window `w` wide, with the shift the shell uses. */
   function px(expr: string, w: number, shift: number) {
@@ -144,35 +154,33 @@ describe("The wide Shows strip", () => {
     return Function(`return (${body});`)() as number;
   }
 
-  const lg = block("(min-width: 1024px) and (pointer: fine)", ":root:has([data-sidenav-rail]) [data-home-shows]");
-  const xl = block("(min-width: 1280px) and (pointer: fine)", ":root:has([data-sidenav-rail]):has([data-desktop-aside]) [data-home-shows]");
+  const LG = "(min-width: 1024px) and (pointer: fine)";
+  const XL = "(min-width: 1280px) and (pointer: fine)";
+  const lg = block(LG, ":root:has([data-sidenav-rail]) [data-home-shows]");
+  const xl = block(XL, ":root:has([data-sidenav-rail]):has([data-desktop-aside]) [data-home-shows]");
 
-  it("reaches the rail on the left, at every desktop width", () => {
-    for (const [w, shift] of [[1024, RAIL / 2], [1100, RAIL / 2], [1280, (RAIL - ASIDE) / 2], [1440, (RAIL - ASIDE) / 2], [1920, (RAIL - ASIDE) / 2]]) {
-      const boxLeft = w / 2 + shift - BOX / 2;
-      const left = boxLeft + px(prop(lg, "margin-left"), w, shift);
-      // Under the rail by a scrollbar's width at most, never short of it.
-      expect(left, `${w}`).toBeLessThanOrEqual(RAIL);
-      expect(left, `${w}`).toBeGreaterThanOrEqual(RAIL - 16);
-    }
-  });
-
-  it("reaches the window's edge below 1280, less room for a scrollbar", () => {
-    for (const w of [1024, 1100, 1279]) {
+  it("below 1280 reaches from the rail to the window's edge, the same distance out each side", () => {
+    // Layout width w plus a classic scrollbar of 0 or 15px, which 50vw counts.
+    for (const w of [1024, 1100, 1279]) for (const sb of [0, 15]) {
       const shift = RAIL / 2;
-      const right = w / 2 + shift + BOX / 2 - px(prop(lg, "margin-right"), w, shift);
-      expect(right, `${w}`).toBeGreaterThan(w - 24);
-      expect(right, `${w}`).toBeLessThanOrEqual(w);
+      const boxLeft = w / 2 + shift - BOX / 2;
+      const outL = -px(prop(lg, "margin-left"), w + sb, shift);
+      const outR = -px(prop(lg, "margin-right"), w + sb, shift);
+      expect(outL, `${w}+${sb}`).toBe(outR);
+      expect(boxLeft - outL, `${w}+${sb}`).toBeGreaterThanOrEqual(RAIL - 8);
+      expect(boxLeft - outL, `${w}+${sb}`).toBeLessThanOrEqual(RAIL + 8);
+      expect(boxLeft + BOX + outR, `${w}+${sb}`).toBeLessThanOrEqual(w);
     }
   });
 
-  it("stops at the right-hand column where there is one", () => {
-    // The box sits centred in the 680 column, whose right edge is the aside's left.
+  it("from 1280, beside the right-hand column, spans the 680 column, centred on the feed", () => {
+    expect(px(prop(xl, "margin-left"), 1440, 0)).toBe(-(COLUMN - BOX) / 2);
     expect(px(prop(xl, "margin-right"), 1440, 0)).toBe(-(COLUMN - BOX) / 2);
   });
 
-  it("is opaque, so the box's side lines do not run through it", () => {
-    expect(prop(lg, "background-color")).toBe("var(--color-background)");
-    expect(prop(lg, "position")).toBe("relative");
+  it("centres the Shows with auto margins on the first and last, so an overflowing row still scrolls to its start", () => {
+    expect(prop(block(LG, ":root:has([data-sidenav-rail]) [data-home-shows] > div > :first-child"), "margin-left")).toBe("auto");
+    expect(prop(block(LG, ":root:has([data-sidenav-rail]) [data-home-shows] > div > :last-child"), "margin-right")).toBe("auto");
+    expect(css).not.toMatch(/\[data-home-shows\][^{]*\{[^}]*justify-content/);
   });
 });

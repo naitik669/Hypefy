@@ -122,7 +122,7 @@ export default async function AppLayout({
     : "app-column";
   const pageWidth = pathname.startsWith("/admin")
     ? undefined
-    : "lg:mx-auto lg:min-h-dvh lg:w-full lg:max-w-[520px] lg:border-x lg:border-border/60";
+    : "lg:mx-auto lg:min-h-dvh lg:w-full lg:max-w-[520px]";
 
   const suspendedNow =
     !!profile.suspendedAt &&
@@ -242,7 +242,7 @@ export default async function AppLayout({
                 <div className="flex-1 pb-[var(--nav-space)]">
                   {/*
                     The reading width on a desktop: every page sits in Home's
-                    520px with a line each side (9 Dec audit: pages stretched
+                    520px (9 Dec audit: pages stretched
                     to 680 made 3-across grids of 225x400 tiles and lines too
                     long to read). The column itself stays 680 because the
                     full-window surfaces (Shots, chats, calls) centre on it and

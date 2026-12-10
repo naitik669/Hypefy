@@ -12,12 +12,12 @@ const strip = (src: string) =>
 const shell = strip(readFileSync("src/app/(app)/layout.tsx", "utf8"));
 
 describe("the desktop reading width", () => {
-  it("wraps every page in a 520px box with a line each side, from lg only", () => {
+  it("wraps every page in a 520px box with no lines round it (K2, 10 Dec), from lg only", () => {
     const decl = shell.match(/const pageWidth = pathname\.startsWith\("\/admin"\)\s*\? undefined\s*: "([^"]+)";/);
     expect(decl).not.toBeNull();
     const cls = decl![1].split(" ");
     expect(cls.sort()).toEqual(
-      ["lg:border-border/60", "lg:border-x", "lg:max-w-[520px]", "lg:min-h-dvh", "lg:mx-auto", "lg:w-full"],
+      ["lg:max-w-[520px]", "lg:min-h-dvh", "lg:mx-auto", "lg:w-full"],
     );
     // Every class waits for lg, so a phone and a tablet are untouched.
     for (const c of cls) expect(c.startsWith("lg:")).toBe(true);
