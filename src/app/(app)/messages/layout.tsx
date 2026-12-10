@@ -5,6 +5,7 @@ import { MessagesInbox } from "@/components/messages/MessagesInbox";
 import { DesktopInboxPane } from "@/components/messages/DesktopInboxPane";
 import { loadInboxRows } from "@/app/(app)/messages/load-rows";
 import { toVaultOverview } from "@/lib/chat-vault";
+import { toDiaryEntries } from "@/lib/diary";
 import { tolerate } from "@hypefy/core/query";
 
 /** A phone or tablet browser, from its user agent. */
@@ -29,14 +30,19 @@ export default async function MessagesLayout({ children }: { children: React.Rea
   } = await supabase.auth.getUser();
   if (!user) return <>{children}</>;
 
-  const [meRes, rows, overviewRes] = await Promise.all([
+  const [meRes, rows, overviewRes, notesRes] = await Promise.all([
     supabase.from("profiles").select("display_name, username, avatar_hue, avatar_url").eq("id", user.id).maybeSingle(),
     loadInboxRows(supabase, user.id, "normal"),
     supabase.rpc("vault_overview"),
+    // Today's UpDates, for the strip under the tabs: without them the arrow
+    // opened an empty strip on the desktop (10 Dec, "the UpDates aren't
+    // visible"). The same read as the phone's inbox page.
+    supabase.rpc("get_notes"),
   ]);
-  // Both optional: without them the pane shows "You" and no Vault row.
+  // All optional: without them the pane shows "You", no Vault row and no UpDates.
   const me = tolerate(meRes, "messages pane profile");
   const overviewRows = tolerate(overviewRes, "messages pane vault overview");
+  const pages = toDiaryEntries((tolerate(notesRes, "messages pane updates") ?? []) as never);
   const profile = me as {
     display_name: string | null;
     username: string | null;
@@ -54,7 +60,18 @@ export default async function MessagesLayout({ children }: { children: React.Rea
           avatarUrl={profile?.avatar_url ?? null}
           hue={profile?.avatar_hue ?? 280}
         />
-        <MessagesInbox rows={rows} currentUserId={user.id} vault={toVaultOverview(overviewRows)} />
+        <MessagesInbox
+          rows={rows}
+          currentUserId={user.id}
+          vault={toVaultOverview(overviewRows)}
+          pages={pages}
+          me={{
+            name: profile?.display_name ?? profile?.username ?? "You",
+            hue: profile?.avatar_hue ?? 280,
+            avatarUrl: profile?.avatar_url ?? null,
+          }}
+          floatingPages={false}
+        />
       </DesktopInboxPane>
       {children}
     </>

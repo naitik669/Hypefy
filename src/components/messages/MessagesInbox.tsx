@@ -236,6 +236,7 @@ export function MessagesInbox({
   renderedAt,
   level = "normal",
   vault = NO_VAULT,
+  floatingPages = true,
 }: {
   rows: InboxRow[];
   currentUserId: string;
@@ -250,6 +251,12 @@ export function MessagesInbox({
   level?: ChatLevel;
   /** How many chats are behind the PIN, and whether any is unread. Never who. */
   vault?: VaultOverview;
+  /**
+   * The Spotlight card floating at the bottom right. Off in the desktop pane
+   * (DesktopInboxPane): it is placed against the phone column, which on a
+   * desktop is the open chat, so it would float over someone's messages.
+   */
+  floatingPages?: boolean;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -703,7 +710,7 @@ export function MessagesInbox({
       <>
         {/* Spotlight floats here even with no conversations, so a new account
             whose mutuals have written a page can still read it. */}
-        <FloatingPages pages={pages} />
+        {floatingPages && <FloatingPages pages={pages} />}
         <EmptyInbox currentUserId={currentUserId} />
       </>
     );
@@ -1052,7 +1059,7 @@ export function MessagesInbox({
 
       {/* Spotlight: a small deck of today's pages floating at the bottom
           right, shuffling itself; tap to open Spotlight on the one showing. */}
-      <FloatingPages pages={pages} />
+      {floatingPages && <FloatingPages pages={pages} />}
 
       {/* List */}
       {filtered.length === 0 ? (

@@ -28,6 +28,12 @@ export function inboxPaneShownOn(pathname: string): "inbox" | "chat" | null {
   return "chat";
 }
 
+/*
+ * Its scrollbar is thin and faint on a clear track (10 Dec: "the scrollbar is
+ * a bit too off"): Windows drew a wide light-grey bar down the seam between
+ * the list and the chat. The gutter is kept so rows do not shift when it
+ * appears.
+ */
 export function DesktopInboxPane({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const shown = inboxPaneShownOn(pathname);
@@ -37,7 +43,7 @@ export function DesktopInboxPane({ children }: { children: React.ReactNode }) {
         data-inbox-pane
         hidden={shown === null}
         aria-label="Chats"
-        className="fixed inset-y-0 left-[var(--sidenav-w)] z-40 w-[360px] flex-col overflow-y-auto overscroll-contain border-r border-border/60 bg-background"
+        className="fixed inset-y-0 left-[var(--sidenav-w)] z-40 w-[360px] flex-col overflow-y-auto overscroll-contain border-r border-border/60 bg-background pb-4 [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]"
       >
         {children}
       </aside>

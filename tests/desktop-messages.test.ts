@@ -57,4 +57,25 @@ describe("the two panes", () => {
     expect(skip).toBeLessThan(layout.indexOf("loadInboxRows(supabase"));
     expect(layout).toContain("const HANDHELD = /Mobi|Android|iPhone|iPad|iPod/i;");
   });
+  it("give the list today's UpDates, as the phone's inbox has, but not the floating Spotlight card", () => {
+    const layout = read("src/app/(app)/messages/layout.tsx");
+    expect(layout).toMatch(/supabase\.rpc\("get_notes"\)/);
+    const inbox = layout.slice(layout.indexOf("<MessagesInbox"), layout.indexOf("/>", layout.indexOf("<MessagesInbox")));
+    expect(inbox).toMatch(/\bpages=\{pages\}/);
+    expect(inbox).toMatch(/\bme=\{\{/);
+    expect(inbox).toMatch(/\bfloatingPages=\{false\}/);
+    expect(layout).toMatch(/const pages = toDiaryEntries\(\(tolerate\(notesRes,/);
+    // The inbox draws the card only when asked, and by default still does.
+    const list = read("src/components/messages/MessagesInbox.tsx");
+    // Every place it is drawn (the empty inbox too) asks first.
+    const all = list.match(/<FloatingPages\b/g)?.length ?? 0;
+    expect(all).toBeGreaterThan(0);
+    expect(list.split("{floatingPages && <FloatingPages pages={pages} />}").length - 1).toBe(all);
+    expect(list).toMatch(/floatingPages = true,/);
+  });
+  it("scroll the list with a thin, faint bar rather than the system's wide one", () => {
+    const pane = read("src/components/messages/DesktopInboxPane.tsx");
+    const cls = pane.match(/data-inbox-pane[\s\S]*?className="([^"]+)"/)?.[1].split(" ") ?? [];
+    expect(cls).toEqual(expect.arrayContaining(["overflow-y-auto", "[scrollbar-width:thin]", "[scrollbar-color:rgba(255,255,255,0.14)_transparent]"]));
+  });
 });
