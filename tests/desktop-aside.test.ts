@@ -179,6 +179,22 @@ describe("DesktopAside", () => {
     ]);
   });
 
+  it("shows three tags at most, then See more to Discover's full list", async () => {
+    trending.value = ["a", "b", "c", "d", "e"].map((tag) => ({ tag, recent: 2, score: 1 }));
+    await render("/home");
+    const card = host.querySelector('section[aria-labelledby="aside-trending"]')!;
+    expect([...card.querySelectorAll('a[href^="/tag/"]')].map((a) => a.getAttribute("href"))).toEqual(["/tag/a", "/tag/b", "/tag/c"]);
+    const more = [...card.querySelectorAll("a")].find((a) => a.textContent === "See more");
+    expect(more?.getAttribute("href")).toBe("/discover");
+  });
+
+  it("on a quiet day too, three popular tags at most", async () => {
+    trending.value = [];
+    tables.rows.posts = [{ hashtags: ["a", "b", "c", "d", "e"] }];
+    await render("/home");
+    expect(host.querySelectorAll('a[href^="/tag/"]').length).toBe(3);
+  });
+
   it("does not read posts when today has trending tags", async () => {
     trending.value = [{ tag: "nameplates", recent: 4, score: 3 }];
     await render("/home");
