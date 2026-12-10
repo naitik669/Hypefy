@@ -178,9 +178,20 @@ describe("The wide Shows strip", () => {
     expect(px(prop(xl, "margin-right"), 1440, 0)).toBe(-(COLUMN - BOX) / 2);
   });
 
-  it("centres the Shows with auto margins on the first and last, so an overflowing row still scrolls to its start", () => {
-    expect(prop(block(LG, ":root:has([data-sidenav-rail]) [data-home-shows] > div > :first-child"), "margin-left")).toBe("auto");
-    expect(prop(block(LG, ":root:has([data-sidenav-rail]) [data-home-shows] > div > :last-child"), "margin-right")).toBe("auto");
-    expect(css).not.toMatch(/\[data-home-shows\][^{]*\{[^}]*justify-content/);
+  it("starts the first Show 16px inside the feed, in line with the post cards, at every desktop width", () => {
+    const padL = (w: number, sb: number, shift: number, rule: string) => px(prop(rule, "padding-left"), w + sb, shift);
+    const inner = block(LG, ":root:has([data-sidenav-rail]) [data-home-shows] > div");
+    for (const w of [1024, 1100, 1279]) for (const sb of [0, 15]) {
+      const shift = RAIL / 2;
+      const boxLeft = w / 2 + shift - BOX / 2;
+      const stripLeft = boxLeft + px(prop(lg, "margin-left"), w + sb, shift);
+      expect(stripLeft + padL(w, sb, shift, inner), `${w}+${sb}`).toBe(boxLeft + 16);
+    }
+    const innerXl = block(XL, ":root:has([data-sidenav-rail]):has([data-desktop-aside]) [data-home-shows] > div");
+    expect(px(prop(xl, "margin-left"), 1440, 0) + px(prop(innerXl, "padding-left"), 1440, 0)).toBe(16);
+  });
+
+  it("does not centre the Shows (10 Dec: shift them left)", () => {
+    expect(css).not.toMatch(/\[data-home-shows\][^{]*\{[^}]*(justify-content|margin-left:\s*auto)/);
   });
 });

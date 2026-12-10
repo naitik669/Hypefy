@@ -13,6 +13,12 @@ import { tolerate } from "@hypefy/core/query";
 import { asideShownOn, asideShowsSearch, asideSpaceKeptOn, peopleNotFollowed, popularTags } from "@/lib/desktop-aside";
 
 type Trend = { tag: string; recent: number };
+/**
+ * Three tags at most, then See more to Discover's full list ("keep 3 tags at
+ * max and add see more option", 10 Dec).
+ */
+export const ASIDE_TAGS = 3;
+
 /** "today" from get_trending_tags; "popular" from recent posts on a quiet day. */
 type Trends = { kind: "today" | "popular"; items: { tag: string; count: number }[] };
 
@@ -81,8 +87,10 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
     // posts instead, titled as what they are, so the card is never empty
     // while anything has ever been tagged.
     void (async () => {
-      const res = await supabase.rpc("get_trending_tags", { p_limit: 5 });
-      const today = (tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending") ?? []).filter((t) => t.tag);
+      const res = await supabase.rpc("get_trending_tags", { p_limit: ASIDE_TAGS });
+      const today = (tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending") ?? [])
+        .filter((t) => t.tag)
+        .slice(0, ASIDE_TAGS);
       if (today.length > 0) {
         if (active) setTrends({ kind: "today", items: today.map((t) => ({ tag: t.tag, count: t.recent })) });
         return;
@@ -94,7 +102,7 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
         .order("created_at", { ascending: false })
         .limit(300);
       const rows = tolerate(posts as { data: { hashtags: string[] | null }[] | null; error: unknown }, "aside popular tags") ?? [];
-      if (active) setTrends({ kind: "popular", items: popularTags(rows, 5) });
+      if (active) setTrends({ kind: "popular", items: popularTags(rows, ASIDE_TAGS) });
     })();
     return () => {
       active = false;
@@ -168,6 +176,9 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
               </li>
             ))}
           </ul>
+          <Link href="/discover" className="mt-3 block text-sm font-bold text-muted hover:text-foreground">
+            See more
+          </Link>
         </section>
       )}
 

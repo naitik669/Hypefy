@@ -243,18 +243,17 @@
 
 /*
   The Shows strip on desktop Home is wider than the feed (his pick A, 10 Dec:
-  "the shows line should be extended from the post strip horizontally") and
-  its Shows sit in the middle, over the feed ("K2 but shows should be aligned
-  to center", 10 Dec). The strip reaches the same distance out on both sides,
-  so its middle is the feed's middle: out to the rail, and so to the window's
-  edge, below 1280px; out to the column's 680 where the right-hand column
-  starts. The feed's 520 box has its left edge at 50vw + shift - 260px; 50vw
-  counts a classic scrollbar the layout does not, so the reach is 8px short of
-  the rail, or the right side would run under the scrollbar. The first and
-  last Show take auto margins rather than justify-content: centre, because a
-  centred row that overflows cannot be scrolled to its first Show. Only on a
-  desktop with a mouse; phones and tablets keep the strip inside the column.
-  Web only: the Expo client has no desktop shape.
+  "the shows line should be extended from the post strip horizontally"). It
+  reaches the same distance out on both sides of the feed: out to the rail,
+  and so to the window's edge, below 1280px; out to the column's 680 from
+  1280. The first Show lines up with the post cards' left edge, 16px inside
+  the feed, not at the rail and not centred ("the shows gotta shift to more
+  left", 10 Dec), and the row scrolls on to the right. The feed's 520 box has
+  its left edge at 50vw + shift - 260px; 50vw counts a classic scrollbar the
+  layout does not, so the reach is 8px short of the rail, or the right side
+  would run under the scrollbar. Only on a desktop with a mouse; phones and
+  tablets keep the strip inside the column. Web only: the Expo client has no
+  desktop shape.
 */
 @media (min-width: 1024px) and (pointer: fine) {
   :root:has([data-sidenav-rail]) [data-home-shows] {
@@ -262,20 +261,17 @@
     margin-right: calc(var(--sidenav-w) + 268px - 50vw - var(--col-shift));
   }
   :root:has([data-sidenav-rail]) [data-home-shows] > div {
-    padding-left: 24px;
+    padding-left: calc(50vw + var(--col-shift) - var(--sidenav-w) - 252px);
     padding-right: 24px;
-  }
-  :root:has([data-sidenav-rail]) [data-home-shows] > div > :first-child {
-    margin-left: auto;
-  }
-  :root:has([data-sidenav-rail]) [data-home-shows] > div > :last-child {
-    margin-right: auto;
   }
 }
 @media (min-width: 1280px) and (pointer: fine) {
   :root:has([data-sidenav-rail]):has([data-desktop-aside]) [data-home-shows] {
     margin-left: -80px;
     margin-right: -80px;
+  }
+  :root:has([data-sidenav-rail]):has([data-desktop-aside]) [data-home-shows] > div {
+    padding-left: 96px;
   }
 }
 
