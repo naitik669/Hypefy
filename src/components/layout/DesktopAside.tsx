@@ -14,10 +14,12 @@ import { asideShownOn, asideShowsSearch, asideSpaceKeptOn, peopleNotFollowed, po
 
 type Trend = { tag: string; recent: number };
 /**
- * Three tags at most, then See more to Discover's full list ("keep 3 tags at
- * max and add see more option", 10 Dec).
+ * Three tags at first ("keep 3 tags at max and add see more option", 10 Dec),
+ * and See more opens the card in place to ten at most ("see more ... should
+ * expand and show 6-10 tags at max", 10 Dec). Show less folds it back.
  */
 export const ASIDE_TAGS = 3;
+export const ASIDE_TAGS_OPEN = 10;
 
 /** "today" from get_trending_tags; "popular" from recent posts on a quiet day. */
 type Trends = { kind: "today" | "popular"; items: { tag: string; count: number }[] };
@@ -50,6 +52,7 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
   const shown = asideShownOn(pathname);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [trends, setTrends] = useState<Trends | null>(null);
+  const [tagsOpen, setTagsOpen] = useState(false);
 
   useEffect(() => {
     // Asked for once per visit, and only once the aside has been shown, so a
@@ -87,10 +90,8 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
     // posts instead, titled as what they are, so the card is never empty
     // while anything has ever been tagged.
     void (async () => {
-      const res = await supabase.rpc("get_trending_tags", { p_limit: ASIDE_TAGS });
-      const today = (tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending") ?? [])
-        .filter((t) => t.tag)
-        .slice(0, ASIDE_TAGS);
+      const res = await supabase.rpc("get_trending_tags", { p_limit: ASIDE_TAGS_OPEN });
+      const today = (tolerate(res as { data: Trend[] | null; error: unknown }, "aside trending") ?? []).filter((t) => t.tag);
       if (today.length > 0) {
         if (active) setTrends({ kind: "today", items: today.map((t) => ({ tag: t.tag, count: t.recent })) });
         return;
@@ -102,7 +103,7 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
         .order("created_at", { ascending: false })
         .limit(300);
       const rows = tolerate(posts as { data: { hashtags: string[] | null }[] | null; error: unknown }, "aside popular tags") ?? [];
-      if (active) setTrends({ kind: "popular", items: popularTags(rows, ASIDE_TAGS) });
+      if (active) setTrends({ kind: "popular", items: popularTags(rows, ASIDE_TAGS_OPEN) });
     })();
     return () => {
       active = false;
@@ -161,7 +162,7 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
             {trends.kind === "today" ? "Trending" : "Popular tags"}
           </h2>
           <ul className="flex flex-col gap-1">
-            {trends.items.map((t) => (
+            {trends.items.slice(0, tagsOpen ? ASIDE_TAGS_OPEN : ASIDE_TAGS).map((t) => (
               <li key={t.tag}>
                 <Link
                   href={`/tag/${encodeURIComponent(t.tag)}`}
@@ -176,9 +177,17 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
               </li>
             ))}
           </ul>
-          <Link href="/discover" className="mt-3 block text-sm font-bold text-muted hover:text-foreground">
-            See more
-          </Link>
+          {/* Only when there is more to show; opens in place, no page change. */}
+          {trends.items.length > ASIDE_TAGS && (
+            <button
+              type="button"
+              aria-expanded={tagsOpen}
+              onClick={() => setTagsOpen((o) => !o)}
+              className="mt-3 block text-sm font-bold text-muted hover:text-foreground"
+            >
+              {tagsOpen ? "Show less" : "See more"}
+            </button>
+          )}
         </section>
       )}
 
