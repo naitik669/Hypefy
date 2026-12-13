@@ -12,6 +12,7 @@
  * so stays with the component.
  */
 
+import { readGiphySticker } from "@hypefy/core/giphy-sticker";
 import { albumSnippet, parseAlbum, type Album } from "@/lib/chat-album";
 import { forwardedBody } from "@/lib/chat-forward";
 import { isEncrypted } from "@/lib/e2ee/chat";
@@ -66,6 +67,8 @@ export type ChatMsg = {
      *  message: it used to be written into the body, where it could not be
      *  styled and followed the words everywhere they went. */
     forwarded?: boolean;
+    /** A GIPHY sticker riding as a GIF (@hypefy/core/giphy-sticker). */
+    giphy_sticker?: boolean;
     /** A forwarded comment on that post or Shot (send_message, 0134). Only
      *  the id: the words are read live, so an edit follows it and a deleted
      *  one says so, rather than the chat keeping a copy for ever. */
@@ -160,13 +163,13 @@ export function albumOf(m: ChatMsg): Album | null {
 }
 
 /** Short human snippet for quoting a message — never a raw URL. */
-export function msgSnippet(m: { is_unsent?: boolean; kind: string; body: string | null }): string {
+export function msgSnippet(m: { is_unsent?: boolean; kind: string; body: string | null; metadata?: unknown }): string {
   if (m.is_unsent) return "Unsent message";
   // A body still in its envelope is one this device could not open. Quoting
   // the JSON would be worse than saying nothing.
   if (isEncrypted(m.body)) return "Encrypted message";
   switch (m.kind) {
-    case "gif": return "GIF";
+    case "gif": return readGiphySticker(m) ? "Sticker" : "GIF";
     case "sticker": return "Sticker";
     case "sticker_pack": return "Sticker pack";
     case "image": return "Photo";

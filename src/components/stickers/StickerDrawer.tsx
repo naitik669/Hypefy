@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clock, MoreHorizontal, Plus, Star, User } from "lucide-react";
+import { Clock, MoreHorizontal, Plus, Star, Sticker as StickerIcon, User } from "lucide-react";
 import type { Sticker } from "@hypefy/core/stickers";
 import {
   FIRST_SHELF,
@@ -32,6 +32,7 @@ import {
   unsavePack,
 } from "@/lib/sticker-pack-store";
 import { GifPicker } from "@/components/messages/GifPicker";
+import { GiphyStickers } from "@/components/stickers/GiphyStickers";
 import { StickerImage } from "@/components/stickers/StickerImage";
 import { PackMaker } from "@/components/stickers/PackMaker";
 import { PackShareSheet } from "@/components/stickers/PackShareSheet";
@@ -75,7 +76,17 @@ type Dialog = { kind: "rename"; pack: StickerPack } | { kind: "delete"; pack: St
  *
  * Holding a tile (or right-clicking it) opens its menu: favourites, adding
  * it to one of your packs, and — in your own pack — moving it or taking it
- * out. Taking a sticker out of a pack never deletes it.
+ * out. Taking a sticker out of a pack never deletes it. *
+ * GIPHY stickers (13 Dec 2026) are a shelf straight after Yours: a live
+ * search of GIPHY's animated cut-outs, sent into the chat and drawn as a
+ * sticker. Shown only when the caller can send one (onGiphySticker).
+ *
+ * Parity: the Expo app has no sticker drawer at all yet, so neither the
+ * shelf nor GIPHY stickers in a thread exist there; an Expo thread names a
+ * GIPHY sticker by the kind it travels as ("gif"), as it does every GIF,
+ * because it draws no media yet. Web first, by Naitik's 26 Nov
+ * call to make the web app good first; this is the gap to close when the
+ * phone app's stickers are built.
  */
 export function StickerDrawer({
   currentUserId,
@@ -83,6 +94,7 @@ export function StickerDrawer({
   startTab = "stickers",
   onSticker,
   onGif,
+  onGiphySticker,
 }: {
   currentUserId: string;
   /** Where Create's finished sticker is sent. */
@@ -93,6 +105,8 @@ export function StickerDrawer({
   onSticker: (s: Sticker) => void;
   /** Send this GIF. */
   onGif: (url: string, size: { w: number; h: number } | null) => void;
+  /** Send this GIPHY sticker. Without it the rail has no GIPHY shelf. */
+  onGiphySticker?: (url: string, size: { w: number; h: number } | null) => void;
 }) {
   const supabase = createClient();
   const [tab, setTab] = useState<Tab>(startTab);
@@ -154,7 +168,7 @@ export function StickerDrawer({
     : current.kind === "yours" ? mine
     : packs === null ? null
     : pack?.stickers ?? [];
-  const items = railItems(allPacks.map((p) => ({ id: p.id, name: p.name })), true);
+  const items = railItems(allPacks.map((p) => ({ id: p.id, name: p.name })), true, !!onGiphySticker);
   const isFavourite = (id: string) => !!favourites?.some((f) => f.id === id);
 
   function pick(s: Shelf) {
@@ -235,7 +249,7 @@ export function StickerDrawer({
     dropPack(p.id);
   }
 
-  const label = current.kind === "pack" ? "" : SHELF_LABEL[current.kind];
+  const label = current.kind === "pack" || current.kind === "giphy" ? "" : SHELF_LABEL[current.kind];
   const lead = current.kind !== "pack" ? "create" : pack?.mine ? "add" : null;
 
   const rail = (vertical: boolean) => (
@@ -285,6 +299,12 @@ export function StickerDrawer({
             {/* Phone: the same icons, in a row where the chips were. */}
             <div className="sm:hidden">{rail(false)}</div>
 
+            {current.kind === "giphy" && onGiphySticker ? (
+              <div className="flex min-h-0 flex-1 flex-col pt-1 sm:pt-3">
+                <GiphyStickers onPick={onGiphySticker} />
+              </div>
+            ) : (
+            <>
             {pack ? (
               <div className="flex shrink-0 items-center gap-2.5 px-4 pb-2.5 pt-1 sm:pt-3.5" data-pack-header>
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -357,6 +377,8 @@ export function StickerDrawer({
                 <p className="px-2 pt-4 text-center text-xs text-faint">{emptyShelfText(current)}</p>
               )}
             </div>
+            </>
+            )}
           </>
         )}
       </div>
@@ -656,14 +678,15 @@ function Rail({
             </button>
           );
         }
-        const target: Shelf = it.kind === "shelf" ? { kind: it.shelf } : { kind: "pack", packId: it.packId };
+        const target: Shelf =
+          it.kind === "shelf" ? { kind: it.shelf } : it.kind === "giphy" ? { kind: "giphy" } : { kind: "pack", packId: it.packId };
         const on = sameShelf(shelf, target);
         const p = it.kind === "pack" ? packs.find((x) => x.id === it.packId) : undefined;
         const front = p ? packCover(p.stickers, p.coverStickerId, 1)[0] : undefined;
-        const Icon = it.kind === "shelf" ? SHELF_ICON[it.shelf] : null;
+        const Icon = it.kind === "shelf" ? SHELF_ICON[it.shelf] : it.kind === "giphy" ? StickerIcon : null;
         return (
           <button
-            key={it.kind === "shelf" ? it.shelf : it.packId}
+            key={it.kind === "shelf" ? it.shelf : it.kind === "giphy" ? "giphy" : it.packId}
             type="button"
             aria-label={it.label}
             aria-pressed={on}
