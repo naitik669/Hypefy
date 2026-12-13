@@ -11,7 +11,12 @@ import {
   unblockUser,
   type SafetyClient,
 } from "../packages/core/src/safety";
-import { safetyRows, type SafetyTarget } from "../apps/mobile/src/safety/menu";
+import {
+  canReportMessage,
+  safetyRows,
+  sendSafetyReport,
+  type SafetyTarget,
+} from "../apps/mobile/src/safety/menu";
 
 /**
  * Report and block on the phone.
@@ -290,7 +295,10 @@ describe("every surface the phone shows content on has the menu, wired", () => {
 
   it("the sheet sends the report, the block and the unblock through core", () => {
     const src = body(menu);
-    expect(src).toMatch(/await submitReport\(supabase as never, \{[\s\S]*?targetType: target\.type,[\s\S]*?targetId: target\.id,/);
+    // Through sendSafetyReport, which picks report_message for a chat message
+    // and the reports table for everything else (driven in "reporting a DM").
+    expect(src).toMatch(/await sendSafetyReport\(supabase as never, \{\s*target,\s*viewerId,\s*reason,\s*details,\s*\}\)/);
+    expect(src, "the sheet is writing reports itself again").not.toMatch(/submitReport\(/);
     expect(src).toMatch(/await blockUser\(supabase as never, viewerId, target\.authorId\)/);
     expect(src).toMatch(/await unblockUser\(supabase as never, viewerId, target\.authorId\)/);
     // The block only reaches the screen once it is written.
@@ -327,5 +335,88 @@ describe("every surface the phone shows content on has the menu, wired", () => {
     expect(comments).toMatch(/onLongPress=\{\(\) => onHold\(node\)\}/);
     expect(comments).toMatch(/onHold=\{hold\}/);
     expect(comments).toMatch(/type: "comment",\s*id: held\.id,\s*authorId: held\.user_id,/);
+  });
+});
+
+/**
+ * Reporting a DM on the phone (13 Dec 2026).
+ *
+ * /child-safety says a chat can be reported, and Play requires it; the phone
+ * could not. A chat message is reported through report_message, which writes
+ * message_reports, NOT the reports table, so the test drives the dispatch
+ * with a fake client rather than reading it.
+ */
+describe("reporting a DM", () => {
+  const msg: SafetyTarget = { type: "message", id: "m1", authorId: THEM, username: "ana" };
+
+  it("a message goes through report_message, and nothing is inserted into reports", async () => {
+    const { client, calls } = fake({ error: null });
+    const out = await sendSafetyReport(client, {
+      target: msg,
+      viewerId: ME,
+      reason: "Spam",
+      details: "ignored",
+    });
+    expect(out).toEqual({ ok: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      op: "rpc",
+      fn: "report_message",
+      args: { p_message_id: "m1", p_reason: "Spam" },
+    });
+  });
+
+  it("a refused message report is said, not shown as sent", async () => {
+    const { client } = fake({ error: { message: "Cannot report" } });
+    const out = await sendSafetyReport(client, { target: msg, viewerId: ME, reason: "Spam" });
+    expect(out.ok).toBe(false);
+  });
+
+  it("anything else still goes to the reports table, as the reporter", async () => {
+    const { client, calls } = fake({ error: null });
+    await sendSafetyReport(client, {
+      target: { type: "post", id: "p1", authorId: THEM },
+      viewerId: ME,
+      reason: "Spam",
+      details: "x",
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      op: "insert",
+      table: "reports",
+      args: { reporter_id: ME, target_type: "post", target_id: "p1", reason: "Spam" },
+    });
+  });
+
+  it("the menu on a message is Report only, worded as the web's sheet", () => {
+    const rows = safetyRows(msg, ME);
+    expect(rows.map((r) => r.key)).toEqual(["report"]);
+    expect(rows[0].label).toBe("Report message");
+  });
+
+  it("only someone else's message, and only while it is still there", () => {
+    const m = { id: "m1", sender_id: THEM, is_unsent: false, removed_at: null };
+    expect(canReportMessage(m, ME)).toBe(true);
+    expect(canReportMessage({ ...m, sender_id: ME }, ME)).toBe(false);
+    expect(canReportMessage({ ...m, is_unsent: true }, ME)).toBe(false);
+    expect(canReportMessage({ ...m, removed_at: "2026-12-13T00:00:00Z" }, ME)).toBe(false);
+    expect(canReportMessage(m, null)).toBe(false);
+  });
+
+  it("the thread opens the sheet on a long press, for a reportable message only", () => {
+    const src = body("apps/mobile/app/messages/[id].tsx");
+    // The gate and the target, in the renderItem that draws each bubble.
+    expect(src).toMatch(
+      /onReport=\{\s*canReportMessage\(item, me\)\s*\?\s*\(\)\s*=>\s*setReporting\(\{\s*type: "message",\s*id: item\.id,\s*authorId: item\.sender_id,/,
+    );
+    // The bubble hands the long press to it.
+    expect(src).toMatch(/onLongPress=\{onReport\}/);
+    // And the sheet is drawn for that target.
+    expect(src).toMatch(/<SafetyMenu\s+open\s+onClose=\{\(\) => setReporting\(null\)\}\s+target=\{reporting\}\s+viewerId=\{me\}/);
+  });
+
+  it("the sheet asks for no details on a message", () => {
+    const src = body("apps/mobile/src/safety/SafetyMenu.tsx");
+    expect(src).toMatch(/\{target\.type !== "message" && \(\s*<TextInput\s+accessibilityLabel="Add details \(optional\)"/);
   });
 });

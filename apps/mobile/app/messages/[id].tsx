@@ -22,6 +22,8 @@ import {
   type ChatMessage,
   type ChatProfile,
 } from "@/messages/load";
+import { SafetyMenu } from "@/safety/SafetyMenu";
+import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
 import { VerifiedStar } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
@@ -40,6 +42,14 @@ import { base, palette, type, family, radius } from "@/theme";
  * never opens at the top and jumps. It also means a new message
  * arriving extends the list in the direction the eye is already looking.
  *
+ * **Reporting a message** is a long press on someone else's bubble, as on
+ * the web, where the long press opens the message menu and Report is its
+ * last row. The phone's menu is the same sheet the feed uses, with Report
+ * as its only row until the web's other message actions are ported. It
+ * goes through report_message, not the reports table — see
+ * sendSafetyReport. /child-safety tells people they can do this, and Play
+ * requires that a chat can be reported from inside the app.
+ *
  * **What a chat on the web does and this does not:** photos, voice
  * notes, replies, reactions, editing, unsending, forwarding, polls,
  * read receipts, typing indicators, and E2EE — which is off and parked
@@ -56,6 +66,7 @@ export default function Thread() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<SafetyTarget | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -208,7 +219,23 @@ export default function Thread() {
         <FlatList
           data={rows}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <Bubble message={item} mine={item.sender_id === me} />}
+          renderItem={({ item }) => (
+            <Bubble
+              message={item}
+              mine={item.sender_id === me}
+              onReport={
+                canReportMessage(item, me)
+                  ? () =>
+                      setReporting({
+                        type: "message",
+                        id: item.id,
+                        authorId: item.sender_id,
+                        username: header?.other?.username ?? null,
+                      })
+                  : undefined
+              }
+            />
+          )}
           // Newest at the bottom with no scroll call, and new messages
           // extend the list where the eye already is.
           inverted
@@ -251,11 +278,28 @@ export default function Thread() {
           </Pressable>
         </View>
       </View>
+      {reporting && (
+        <SafetyMenu
+          open
+          onClose={() => setReporting(null)}
+          target={reporting}
+          viewerId={me}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
-function Bubble({ message, mine }: { message: ChatMessage; mine: boolean }) {
+function Bubble({
+  message,
+  mine,
+  onReport,
+}: {
+  message: ChatMessage;
+  mine: boolean;
+  /** Absent for your own, and for a message that has gone. */
+  onReport?: () => void;
+}) {
   /*
    * An unsent or removed message leaves its row behind. Saying what
    * happened is the point — a blank bubble reads as a message that failed
@@ -267,7 +311,16 @@ function Bubble({ message, mine }: { message: ChatMessage; mine: boolean }) {
 
   return (
     <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
-      <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+      <Pressable
+        disabled={!onReport}
+        onLongPress={onReport}
+        accessibilityHint={onReport ? "Long press to report this message" : undefined}
+        accessibilityActions={onReport ? [{ name: "report", label: "Report message" }] : undefined}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "report") onReport?.();
+        }}
+        style={[styles.bubble, mine ? styles.mine : styles.theirs]}
+      >
         <Text style={[styles.body, (gone || unsupported) && styles.quiet]}>
           {gone
             ? message.is_unsent
@@ -278,7 +331,7 @@ function Bubble({ message, mine }: { message: ChatMessage; mine: boolean }) {
               : (message.body ?? "")}
         </Text>
         <Text style={styles.when}>{timeAgoShort(message.created_at)}</Text>
-      </View>
+      </Pressable>
     </View>
   );
 }
