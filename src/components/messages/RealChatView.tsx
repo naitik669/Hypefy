@@ -2229,6 +2229,7 @@ export function RealChatView({
   const live = useLiveFns({
     doSwipe, onHoldContextMenu, onPressEnd, onPressMove, onPressStart,
     openMenu, openPhoto, retrySend, openEncryptionSetup, showToast,
+    addPackFromCard,
   });
 
   /**
@@ -2266,6 +2267,11 @@ export function RealChatView({
       editing?.id === m.id ? captionPreview : null,
       starBurstId === m.id,
       oneshotView[m.id],
+      // A pack card's button is worked out from my rail, and its own
+      // adding/error state. Only pack cards read these.
+      m.kind === "sticker_pack" ? packRail : null,
+      packAdding === m.id,
+      packErrors[m.id],
     ];
   }
   return (
@@ -2790,11 +2796,11 @@ export function RealChatView({
                         /* A pack card (board g4): the card itself is the
                            message. Its button is about whoever is reading. */
                         <div
-                          onPointerDown={(e) => onPressStart(m, e)}
-                          onPointerUp={onPressEnd}
-                          onPointerMove={onPressMove}
-                          onPointerLeave={onPressEnd}
-                          onContextMenu={(e) => onHoldContextMenu(m, e)}
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
                           className={`flex py-0.5 ${mine ? "justify-end" : "justify-start"}`}
                         >
                           {(() => {
@@ -2807,7 +2813,7 @@ export function RealChatView({
                                 mine={mine}
                                 busy={packAdding === m.id}
                                 error={packErrors[m.id] ?? null}
-                                onAdd={() => void addPackFromCard(m.id, card.code)}
+                                onAdd={() => void live.addPackFromCard(m.id, card.code)}
                               />
                             );
                           })()}
