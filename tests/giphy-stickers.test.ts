@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { giphyEndpoint, readGiphyKind, shapeGiphy } from "@/lib/giphy";
-import { isGiphyMediaUrl, readGiphySticker } from "@hypefy/core/giphy-sticker";
+import { giphyKeyFromUrl, giphyPathUrl, isGiphyMediaUrl, readGiphySticker } from "@hypefy/core/giphy-sticker";
+import { readStickerRow, stickerUrl } from "@hypefy/core/stickers";
 import { railItems } from "@hypefy/core/sticker-rail";
 import { msgSnippet } from "@/lib/chat-thread";
 
@@ -100,12 +101,21 @@ describe("the rail", () => {
 
 vi.mock("@/lib/api-guard", () => ({ guardApi: async () => null }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
-vi.mock("@/lib/sticker-store", async (orig) => ({
-  ...(await orig<typeof import("@/lib/sticker-store")>()),
+const kept = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as unknown, fake: false }));
+vi.mock("@/lib/sticker-store", async (orig) => {
+  const real = await orig<typeof import("@/lib/sticker-store")>();
+  return {
+  ...real,
+  keepGiphySticker: (...a: Parameters<typeof real.keepGiphySticker>) => {
+    if (!kept.fake) return real.keepGiphySticker(...a);
+    kept.calls.push(a.slice(1));
+    return Promise.resolve(kept.answer);
+  },
   listMyStickers: async () => ({ ok: true, value: [] }),
   listRecentStickers: async () => ({ ok: true, value: [] }),
   listFavouriteStickers: async () => ({ ok: true, value: [] }),
-}));
+  };
+});
 vi.mock("@/lib/sticker-pack-store", async (orig) => ({
   ...(await orig<typeof import("@/lib/sticker-pack-store")>()),
   listMyPacks: async () => ({ ok: true, value: [] }),
@@ -203,5 +213,80 @@ describe("the thread wires it up (JSX can't be run here, so read with comments s
     const gif = src.indexOf(') : (m.kind === "gif" || m.kind === "image") && m.body ? (');
     expect(sticker).toBeGreaterThan(0);
     expect(gif).toBeGreaterThan(sticker);
+  });
+});
+
+describe("keeping a GIPHY sticker (0238)", () => {
+  const row = { id: "0b6c7a1e-0000-4000-8000-000000000001", path: "giphy/3o7TKSjRrfIPjeiVyM/200w.webp", edge: "clean", width: 200, height: 150 };
+
+  it("reads which sticker and file a GIPHY URL is, in either URL shape", () => {
+    expect(giphyKeyFromUrl("https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.webp?cid=abc&rid=200w.webp")).toEqual({ id: "3o7TKSjRrfIPjeiVyM", file: "200w.webp" });
+    expect(giphyKeyFromUrl("https://media4.giphy.com/media/v1.Y2lkPTc5/3o7TKSjRrfIPjeiVyM/200w.webp")).toEqual({ id: "3o7TKSjRrfIPjeiVyM", file: "200w.webp" });
+    for (const u of ["https://media.giphy.com/3o7TKSjRrfIPjeiVyM/200w.webp", "https://media.giphy.com/media/x/200w.svg", "https://media.giphy.com/media/a-b/200w.webp", "https://evil.example/media/a/200w.webp"]) {
+      expect(giphyKeyFromUrl(u), u).toBeNull();
+    }
+  });
+
+  it("a kept one reads as a sticker, drawn from GIPHY's CDN", () => {
+    expect(readStickerRow(row)).toEqual(row);
+    expect(stickerUrl("https://x.supabase.co", row.path)).toBe("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.webp");
+    expect(giphyPathUrl("giphy/a/../x.webp")).toBeNull();
+    for (const path of ["giphy/a/b/c.webp", "giphy/a/200w.svg", "giphy//200w.webp", "xgiphy/a/200w.webp"]) {
+      expect(readStickerRow({ ...row, path }), path).toBeNull();
+    }
+    // an owned sticker still comes from storage
+    const own = "00000000-0000-0000-0000-00000000000a/11111111-1111-1111-1111-111111111111.webp";
+    expect(stickerUrl("https://x.supabase.co/", own)).toBe(`https://x.supabase.co/storage/v1/object/public/stickers/${own}`);
+  });
+
+  it("asks keep_giphy_sticker with the id, the file and the size, and reads the row back", async () => {
+    const real = await vi.importActual<typeof import("@/lib/sticker-store")>("@/lib/sticker-store");
+    const rpc = vi.fn(async () => ({ data: row, error: null }));
+    const res = await real.keepGiphySticker({ rpc } as never, "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.webp?cid=1", { w: 200, h: 150 });
+    expect(rpc).toHaveBeenCalledWith("keep_giphy_sticker", { p_giphy_id: "3o7TKSjRrfIPjeiVyM", p_file: "200w.webp", p_width: 200, p_height: 150 });
+    expect(res).toEqual({ ok: true, value: row });
+  });
+
+  it("a refusal is said, and a URL that isn't GIPHY's never reaches the server", async () => {
+    const real = await vi.importActual<typeof import("@/lib/sticker-store")>("@/lib/sticker-store");
+    const rpc = vi.fn(async () => ({ data: null, error: { message: "Rate limit" } }));
+    expect(await real.keepGiphySticker({ rpc } as never, "https://media.giphy.com/media/abc/200w.webp", null)).toEqual({ ok: false, error: "Rate limit" });
+    rpc.mockClear();
+    expect((await real.keepGiphySticker({ rpc } as never, "https://evil.example/media/abc/200w.webp", null)).ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("holding a GIPHY sticker keeps it and opens the sticker menu; a refusal is shown", async () => {
+    vi.resetModules();
+    const { StickerDrawer } = await import("@/components/stickers/StickerDrawer");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ gifs: shapeGiphy({ data: [sticker("h1")] }, "stickers") }), { status: 200 })));
+    kept.fake = true;
+    kept.calls = [];
+    kept.answer = { ok: true, value: row };
+    try {
+      await act(async () => root.render(createElement(StickerDrawer, { currentUserId: "u", conversationId: "c", onSticker: vi.fn(), onGif: vi.fn(), onGiphySticker: vi.fn() })));
+      await settle();
+      await act(async () => (host.querySelector('nav [aria-label="GIPHY stickers"]') as HTMLElement).click());
+      await settle();
+      const tile = host.querySelector("[data-giphy-grid] button") as HTMLElement;
+      await act(async () => { tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+      await settle();
+      expect(kept.calls[0]).toEqual(["https://media.giphy.com/media/h1/200w.webp", { w: 200, h: 150 }]);
+      expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain("Add to favourites");
+
+      await act(async () => (host.querySelector('[aria-label="Close menu"]') as HTMLElement).click());
+      kept.answer = { ok: false, error: "Slow down a little." };
+      // A right-click again, as a mouse makes one: pointerdown, then contextmenu.
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "mouse" });
+      await act(async () => { tile.dispatchEvent(down); });
+      await act(async () => { tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+      await settle();
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe("Slow down a little.");
+      expect(host.querySelector('[role="menu"]')).toBeNull();
+    } finally {
+      kept.fake = false;
+      vi.unstubAllGlobals();
+    }
   });
 });

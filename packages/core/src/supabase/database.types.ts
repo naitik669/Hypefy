@@ -3730,7 +3730,7 @@ export type Database = {
           edge: string
           height: number
           id: string
-          owner_id: string
+          owner_id: string | null
           path: string
           width: number
         }
@@ -3740,7 +3740,7 @@ export type Database = {
           edge?: string
           height: number
           id?: string
-          owner_id: string
+          owner_id?: string | null
           path: string
           width: number
         }
@@ -3750,7 +3750,7 @@ export type Database = {
           edge?: string
           height?: number
           id?: string
-          owner_id?: string
+          owner_id?: string | null
           path?: string
           width?: number
         }
@@ -4878,6 +4878,10 @@ export type Database = {
       set_sticker_favourite: {
         Args: { p_on: boolean; p_sticker_id: string }
         Returns: boolean
+      }
+      keep_giphy_sticker: {
+        Args: { p_file: string; p_giphy_id: string; p_height: number; p_width: number }
+        Returns: Json
       }
       my_favourite_stickers: {
         Args: never

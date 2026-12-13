@@ -19,6 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   listFavouriteStickers,
   listMyStickers,
+  keepGiphySticker,
   listRecentStickers,
   setStickerFavourite,
 } from "@/lib/sticker-store";
@@ -116,6 +117,7 @@ export function StickerDrawer({
   const [failed, setFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
   const [maker, setMaker] = useState<{ addTo?: StickerPack } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [sharing, setSharing] = useState<StickerPack | null>(null);
@@ -201,6 +203,14 @@ export function StickerDrawer({
       x: Math.min(Math.max(8, r.left - box.left), Math.max(8, box.width - 228)),
       y: Math.min(r.bottom - box.top + 6, Math.max(8, box.height - 200)),
     };
+  }
+
+  /** Hold a GIPHY sticker: keep it (0238), then its menu is any sticker's. */
+  async function holdGiphy(url: string, size: { w: number; h: number } | null, target: HTMLElement) {
+    setHoldError(null);
+    const kept = await keepGiphySticker(supabase, url, size);
+    if (!kept.ok) return setHoldError(kept.error);
+    openMenu(kept.value, target);
   }
 
   function openMenu(sticker: Sticker, target: HTMLElement) {
@@ -299,7 +309,8 @@ export function StickerDrawer({
 
             {current.kind === "giphy" && onGiphySticker ? (
               <div className="flex min-h-0 flex-1 flex-col pt-1 sm:pt-3">
-                <GiphyStickers onPick={onGiphySticker} />
+                {holdError && <p role="alert" className="px-4 pb-2 text-[11.5px] text-danger">{holdError}</p>}
+                <GiphyStickers onPick={onGiphySticker} onHold={(url, size, el) => void holdGiphy(url, size, el)} />
               </div>
             ) : (
             <>

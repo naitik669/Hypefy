@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import type { GiphyResult } from "@/lib/giphy";
+import { useHold } from "@/components/stickers/use-hold";
 
 /** What one search answered: results, or why there are none. */
 export type GiphyAnswer =
@@ -32,16 +33,20 @@ const cache = new Map<string, GiphyResult[]>();
  * stickers, trending when the box is empty (Naitik's screenshot, 13 Dec).
  *
  * A tap sends the sticker straight into the chat, as a sticker — no bubble
- * — drawn from GIPHY's CDN. "Powered by GIPHY" stays at the foot, as
+ * — drawn from GIPHY's CDN. Holding one (or right-clicking) opens the same
+ * menu as any sticker: favourites and your own packs (0238 keeps it). "Powered by GIPHY" stays at the foot, as
  * GIPHY's terms require wherever its results are shown.
  *
  * Expo has no sticker drawer yet (parity gap, recorded in StickerDrawer).
  */
 export function GiphyStickers({
   onPick,
+  onHold,
   get = fetch,
 }: {
   onPick: (url: string, size: { w: number; h: number } | null) => void;
+  /** Hold a sticker: the drawer keeps it and opens its menu. */
+  onHold?: (url: string, size: { w: number; h: number } | null, el: HTMLElement) => void;
   get?: typeof fetch;
 }) {
   const [query, setQuery] = useState("");
@@ -105,23 +110,39 @@ export function GiphyStickers({
             style={{ opacity: loading ? 0.45 : 1 }}
             data-giphy-grid
           >
-            {stickers.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={s.title ? `Send sticker: ${s.title}` : "Send sticker"}
-                onClick={() => onPick(s.gifUrl, s.sentWidth && s.sentHeight ? { w: s.sentWidth, h: s.sentHeight } : null)}
-                className="flex aspect-square items-center justify-center rounded-[14px] p-1 transition hover:bg-white/[0.04] active:scale-95"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- GIPHY's own CDN file; next/image would re-host it and spend our quota */}
-                <img src={s.previewUrl} alt="" loading="lazy" decoding="async" draggable={false} className="max-h-full max-w-full object-contain" />
-              </button>
-            ))}
+            {stickers.map((s) => {
+              const size = s.sentWidth && s.sentHeight ? { w: s.sentWidth, h: s.sentHeight } : null;
+              return (
+                <GiphyTile
+                  key={s.id}
+                  sticker={s}
+                  onTap={() => onPick(s.gifUrl, size)}
+                  onHold={onHold ? (el) => onHold(s.gifUrl, size, el) : undefined}
+                />
+              );
+            })}
           </div>
         )}
       </div>
 
       <p className="shrink-0 px-3 pb-2 text-right text-[9px] font-bold uppercase tracking-widest text-faint/60">Powered by GIPHY</p>
     </div>
+  );
+}
+
+function GiphyTile({ sticker, onTap, onHold }: { sticker: GiphyResult; onTap: () => void; onHold?: (el: HTMLElement) => void }) {
+  const press = useHold(onHold ?? (() => onTap()), onTap);
+  const handlers = onHold ? press : { onClick: onTap };
+  return (
+    <button
+      type="button"
+      aria-label={sticker.title ? `Send sticker: ${sticker.title}` : "Send sticker"}
+      aria-haspopup={onHold ? "menu" : undefined}
+      {...handlers}
+      className="flex aspect-square select-none items-center justify-center rounded-[14px] p-1 transition [-webkit-touch-callout:none] hover:bg-white/[0.04] active:scale-95"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- GIPHY's own CDN file; next/image would re-host it and spend our quota */}
+      <img src={sticker.previewUrl} alt="" loading="lazy" decoding="async" draggable={false} className="max-h-full max-w-full object-contain" />
+    </button>
   );
 }
