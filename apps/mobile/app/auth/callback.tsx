@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@/supabase";
+import { routeAfterSignIn } from "@/auth/entry";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -76,7 +77,9 @@ export default function AuthCallback() {
             message: "Signed in, but no session came back. Try again.",
           };
         }
-        return { kind: "done" as const };
+        // Google gives an aal1 session like a password does, so a
+        // two-factor account still owes its code.
+        return { kind: "done" as const, to: routeAfterSignIn(stored.session) };
       } catch (e) {
         return {
           kind: "failed" as const,
@@ -88,7 +91,7 @@ export default function AuthCallback() {
     void finish().then((next) => {
       if (cancelled) return;
       setState(next);
-      if (next.kind === "done") router.replace("/home");
+      if (next.kind === "done") router.replace(next.to);
     });
 
     return () => {
