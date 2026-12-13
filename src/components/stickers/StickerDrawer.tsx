@@ -380,30 +380,12 @@ export function StickerDrawer({
         )}
         <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6">
           {s.kind === "recent" && (
-            /* Create: always first, dark grey with a plus — once, at the top of the scroll. */
-            <button
-              type="button"
-              onClick={() => openStickerStudio(conversationId)}
-              aria-label="Create a sticker"
-              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border border-[#2f2f2f] bg-[#242424] text-[11.5px] font-extrabold text-[#d8d8d8] transition hover:bg-[#2a2a2a] active:scale-95"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#333] text-[#eaeaea]">
-                <Plus size={16} />
-              </span>
-              Create
-            </button>
+            /* Create: always first — once, at the top of the scroll. */
+            <LeadTile label="Create" aria="Create a sticker" onClick={() => openStickerStudio(conversationId)} />
           )}
           {pack?.mine && (
             /* Add: your own pack only. The same picker, minus what is in it. */
-            <button
-              type="button"
-              onClick={() => setMaker({ addTo: pack })}
-              aria-label="Add stickers to this pack"
-              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-[#3a3a3a] text-[10.5px] font-extrabold text-[#a3e635] transition hover:bg-white/[0.03] active:scale-95"
-            >
-              <Plus size={18} />
-              Add
-            </button>
+            <LeadTile label="Add" aria="Add stickers to this pack" onClick={() => setMaker({ addTo: pack })} />
           )}
           {list === null
             ? skeleton
@@ -457,7 +439,7 @@ export function StickerDrawer({
             {holdError && <p role="alert" className="px-4 pb-1 pt-2 text-[11.5px] text-danger">{holdError}</p>}
 
             {/* One scroll through every section (design A, 13 Dec). `relative` so each section's offsetTop is measured from here. */}
-            <div ref={scrollRef} onScroll={onScroll} data-sticker-scroll className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+            <div ref={scrollRef} onScroll={onScroll} data-sticker-scroll className="thin-scrollbar relative min-h-0 flex-1 overflow-y-auto px-3 pb-3">
               {failed ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                   <p className="text-sm text-muted">Couldn&apos;t load your stickers.</p>
@@ -671,6 +653,28 @@ function PackDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The tile before the stickers: Create at the top of the scroll, Add in your
+ * own pack. One look for both — dark grey with a plus in a round chip, never
+ * lime (Create, 27 Nov; Add made to match it, Naitik 13 Dec: "the add option
+ * in pack should be like as we add stickers, grey and icon").
+ */
+function LeadTile({ label, aria, onClick }: { label: string; aria: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={aria}
+      className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border border-[#2f2f2f] bg-[#242424] text-[11.5px] font-extrabold text-[#d8d8d8] transition hover:bg-[#2a2a2a] active:scale-95"
+    >
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#333] text-[#eaeaea]">
+        <Plus size={16} />
+      </span>
+      {label}
+    </button>
   );
 }
 
