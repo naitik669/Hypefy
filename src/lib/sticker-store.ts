@@ -6,6 +6,7 @@
  * every one of them hands its error back. "You have no stickers" and "the
  * read was refused" must never look the same (the Shots outage, 26 Nov).
  */
+import { giphyKeyFromUrl } from "@hypefy/core/giphy-sticker";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import {
@@ -158,4 +159,27 @@ export async function setStickerFavourite(
   const { data, error } = await supabase.rpc("set_sticker_favourite", { p_sticker_id: stickerId, p_on: on });
   if (error) return { ok: false, error: error.message };
   return { ok: true, value: data === true };
+}
+
+/**
+ * Keep a GIPHY sticker (0238), so it can be a favourite or go in a pack.
+ * The first person to keep one makes its row; everybody after gets the
+ * same one. Answers the sticker as every other read does.
+ */
+export async function keepGiphySticker(
+  supabase: Client,
+  url: string,
+  size: { w: number; h: number } | null,
+): Promise<StickerResult<Sticker>> {
+  const key = giphyKeyFromUrl(url);
+  if (!key) return { ok: false, error: "That sticker can't be kept." };
+  const { data, error } = await supabase.rpc("keep_giphy_sticker", {
+    p_giphy_id: key.id,
+    p_file: key.file,
+    p_width: size?.w ?? 200,
+    p_height: size?.h ?? 200,
+  });
+  if (error) return { ok: false, error: error.message };
+  const sticker = readStickerRow(data);
+  return sticker ? { ok: true, value: sticker } : { ok: false, error: "That sticker can't be kept." };
 }

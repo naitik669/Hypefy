@@ -19,6 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   listFavouriteStickers,
   listMyStickers,
+  keepGiphySticker,
   listRecentStickers,
   setStickerFavourite,
 } from "@/lib/sticker-store";
@@ -39,14 +40,12 @@ import { PackShareSheet } from "@/components/stickers/PackShareSheet";
 import { PackFinder } from "@/components/stickers/PackFinder";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import { openStickerStudio } from "@/lib/cutout/studio-href";
+import { useHold } from "@/components/stickers/use-hold";
 
 type Tab = "stickers" | "gifs";
 
 /** The selected rail button: light grey behind it, never lime (Naitik, 27 Nov). */
 export const RAIL_ON = "bg-white/[0.10] text-[#e4e4e4]";
-
-/** How long a finger has to stay on a tile before it counts as a hold. */
-const HOLD_MS = 450;
 
 const SHELF_ICON: Record<FixedShelf, typeof Clock> = { recent: Clock, favourites: Star, yours: User };
 
@@ -118,6 +117,7 @@ export function StickerDrawer({
   const [failed, setFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
   const [maker, setMaker] = useState<{ addTo?: StickerPack } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [sharing, setSharing] = useState<StickerPack | null>(null);
@@ -203,6 +203,14 @@ export function StickerDrawer({
       x: Math.min(Math.max(8, r.left - box.left), Math.max(8, box.width - 228)),
       y: Math.min(r.bottom - box.top + 6, Math.max(8, box.height - 200)),
     };
+  }
+
+  /** Hold a GIPHY sticker: keep it (0238), then its menu is any sticker's. */
+  async function holdGiphy(url: string, size: { w: number; h: number } | null, target: HTMLElement) {
+    setHoldError(null);
+    const kept = await keepGiphySticker(supabase, url, size);
+    if (!kept.ok) return setHoldError(kept.error);
+    openMenu(kept.value, target);
   }
 
   function openMenu(sticker: Sticker, target: HTMLElement) {
@@ -301,7 +309,8 @@ export function StickerDrawer({
 
             {current.kind === "giphy" && onGiphySticker ? (
               <div className="flex min-h-0 flex-1 flex-col pt-1 sm:pt-3">
-                <GiphyStickers onPick={onGiphySticker} />
+                {holdError && <p role="alert" className="px-4 pb-2 text-[11.5px] text-danger">{holdError}</p>}
+                <GiphyStickers onPick={onGiphySticker} onHold={(url, size, el) => void holdGiphy(url, size, el)} />
               </div>
             ) : (
             <>
@@ -585,42 +594,13 @@ function PackDialog({
 
 /** One sticker in the grid: tap sends it, hold or right-click opens its menu. */
 function StickerTile({ sticker, onSend, onHold }: { sticker: Sticker; onSend: () => void; onHold: (el: HTMLElement) => void }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  const ref = useRef<HTMLButtonElement>(null);
-
-  function cancel() {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  }
-  function hold() {
-    cancel();
-    held.current = true;
-    if (ref.current) onHold(ref.current);
-  }
-
+  const press = useHold(onHold, onSend);
   return (
     <button
-      ref={ref}
       type="button"
       aria-label="Send sticker"
       aria-haspopup="menu"
-      onPointerDown={(e) => {
-        held.current = false;
-        if (e.pointerType === "mouse") return; // a mouse holds with the right button instead
-        cancel();
-        timer.current = setTimeout(hold, HOLD_MS);
-      }}
-      onPointerUp={cancel}
-      onPointerLeave={cancel}
-      onPointerCancel={cancel}
-      // Android also fires contextmenu on a long press; whichever comes
-      // first opens the menu and the other finds it already open.
-      onContextMenu={(e) => { e.preventDefault(); if (!held.current) hold(); }}
-      onClick={() => {
-        if (held.current) { held.current = false; return; }
-        onSend();
-      }}
+      {...press}
       className="flex aspect-square select-none items-center justify-center rounded-[14px] bg-white/[0.03] p-1.5 transition [-webkit-touch-callout:none] hover:bg-white/[0.06] active:scale-95"
     >
       <StickerImage sticker={sticker} box={{ width: 72, height: 72 }} />

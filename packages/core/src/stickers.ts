@@ -9,6 +9,8 @@
  * a database or a browser.
  */
 
+import { giphyPathUrl, isGiphyPath } from "./giphy-sticker";
+
 /** The storage bucket the files live in. Public, unguessable names (0220). */
 export const STICKER_BUCKET = "stickers";
 
@@ -39,8 +41,10 @@ export type Sticker = {
   height: number;
 };
 
-/** The storage path shape 0220's check constraint enforces. */
+/** The storage path shape 0220's check constraint enforces, or a kept
+ *  GIPHY sticker's, which 0238 allows for the rows with no owner. */
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|webp)$/;
+const isStickerPath = (p: string) => PATH.test(p) || isGiphyPath(p);
 
 function positiveInt(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 1 ? Math.round(v) : null;
@@ -52,7 +56,7 @@ export function readStickerRow(row: unknown): Sticker | null {
   const r = row as Record<string, unknown>;
   const width = positiveInt(r.width);
   const height = positiveInt(r.height);
-  if (typeof r.id !== "string" || typeof r.path !== "string" || !PATH.test(r.path)) return null;
+  if (typeof r.id !== "string" || typeof r.path !== "string" || !isStickerPath(r.path)) return null;
   if (!width || !height) return null;
   return {
     id: r.id,
@@ -88,8 +92,15 @@ export function readSticker(m: {
   });
 }
 
-/** The public URL of a sticker's file, from the project's Supabase URL. */
+/**
+ * The public URL of a sticker's file, from the project's Supabase URL.
+ *
+ * A kept GIPHY sticker is not in our storage: its file is GIPHY's, on
+ * GIPHY's CDN (giphy-sticker.ts).
+ */
 export function stickerUrl(supabaseUrl: string, path: string): string {
+  const giphy = giphyPathUrl(path);
+  if (giphy) return giphy;
   const base = supabaseUrl.replace(/\/+$/, "");
   return `${base}/storage/v1/object/public/${STICKER_BUCKET}/${path
     .split("/")
