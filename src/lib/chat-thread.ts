@@ -168,6 +168,7 @@ export function msgSnippet(m: { is_unsent?: boolean; kind: string; body: string 
   switch (m.kind) {
     case "gif": return "GIF";
     case "sticker": return "Sticker";
+    case "sticker_pack": return "Sticker pack";
     case "image": return "Photo";
     case "video": return "Video";
     case "voice": return "Voice note";

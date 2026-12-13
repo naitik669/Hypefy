@@ -116,8 +116,13 @@ function clickableNonInteractive(): Hit[] {
  * full-screen backdrop that closes it, which Escape and its own X/Close
  * buttons also do, and the sheet's stopPropagation so a click inside does
  * not reach that backdrop.
+ *
+ * 48 → 52: sharing a pack and adding one by its code (PackShareSheet,
+ * PackFinder) add the same pair each: the full-screen backdrop that closes
+ * the sheet, which Escape and its own Close button also do, and the
+ * sheet's stopPropagation.
  */
-const CEILING = 48;
+const CEILING = 52;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {

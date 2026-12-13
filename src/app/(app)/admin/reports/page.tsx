@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ReportsQueue, type ReportRow } from "@/components/admin/ReportsQueue";
 import { one } from "@/lib/supabase/typed";
+import { tolerate } from "@hypefy/core/query";
 
 /** Owner-only moderation queue. Everyone else gets a 404, not a hint. */
 export const dynamic = "force-dynamic";
@@ -100,6 +101,26 @@ export default async function AdminReportsPage() {
     }),
   );
 
+  // Sticker packs (0224) are granted to nobody, so they are looked up through
+  // the admin-only admin_sticker_packs (0225): the code for View target, the
+  // name for the row, and the maker, who is who a suspension applies to.
+  const packIds = [
+    ...new Set(
+      ((content ?? []) as { target_type: string; target_id: string }[])
+        .filter((r) => r.target_type === "sticker_pack")
+        .map((r) => r.target_id),
+    ),
+  ];
+  const packById = new Map<string, { code: string; name: string }>();
+  if (packIds.length > 0) {
+    const data = tolerate(await supabase.rpc("admin_sticker_packs", { p_ids: packIds }), "reported sticker packs");
+    for (const p of data ?? []) {
+      packById.set(p.id, { code: p.code, name: p.name });
+      if (p.owner_id) authorById.set(p.id, p.owner_id);
+      if (p.deleted_at) removedIds.add(p.id);
+    }
+  }
+
   // A profile report's "author" is the reported account itself.
   for (const r of (content ?? []) as any[]) {
     if (r.target_type === "profile") authorById.set(r.target_id, r.target_id);
@@ -144,6 +165,8 @@ export default async function AdminReportsPage() {
       targetId: r.target_id as string,
       targetUsername: r.target_type === "profile" ? usernameById.get(r.target_id) ?? null : null,
       commentPostId: r.target_type === "comment" ? commentParent.get(r.target_id) ?? null : null,
+      packCode: r.target_type === "sticker_pack" ? packById.get(r.target_id)?.code ?? null : null,
+      packName: r.target_type === "sticker_pack" ? packById.get(r.target_id)?.name ?? null : null,
       reason: r.reason,
       details: r.details,
       status: r.status,

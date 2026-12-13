@@ -92,8 +92,9 @@ export async function updateSession(request: NextRequest) {
     "/premium",
     "/marketplace",
     // The cutout sticker studio (src/app/stickers/new), outside the (app)
-    // shell, so nothing else guards it.
-    "/stickers",
+    // shell, so nothing else guards it. Only the studio: a pack's page,
+    // /stickers/p/<code>, is a shared link and opens signed out.
+    "/stickers/new",
   ];
   const { pathname } = request.nextUrl;
   // A single Show by id is shareable like /p and /shots/[id] (9 Dec 2026:

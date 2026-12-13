@@ -14,6 +14,9 @@ export type ReportRow = {
   targetId: string;
   targetUsername?: string | null;
   conversationId?: string;
+  /** For sticker pack reports: the pack's code and name, from admin_sticker_packs (0225). */
+  packCode?: string | null;
+  packName?: string | null;
   /** For comment reports: the post the comment lives on, resolved server-side. */
   commentPostId?: string | null;
   /** The author of the reported thing — who a suspension would apply to. */
@@ -31,7 +34,7 @@ export type ReportRow = {
 };
 
 /** Target types admin_remove_content knows how to take down. */
-const REMOVABLE = new Set(["post", "shot", "show", "comment", "message"]);
+const REMOVABLE = new Set(["post", "shot", "show", "comment", "message", "sticker_pack"]);
 
 function targetHref(r: ReportRow): string | null {
   switch (r.targetType) {
@@ -46,6 +49,9 @@ function targetHref(r: ReportRow): string | null {
     case "profile": return r.targetUsername ? `/u/${r.targetUsername}` : null;
     case "message":
     case "conversation": return r.conversationId ? `/messages/${r.conversationId}` : null;
+    // Opens for a link pack. A people-only pack reads as "can't be opened"
+    // there even for an admin; its name and maker are on the row instead.
+    case "sticker_pack": return r.packCode ? `/stickers/p/${r.packCode}` : null;
     default: return null;
   }
 }
@@ -167,14 +173,22 @@ export function ReportsQueue({ rows, sla = null }: { rows: ReportRow[]; sla?: Re
   async function removeContent(r: ReportRow) {
     if (busy) return;
     setBusy(r.id);
-    const { error } = await supabase.rpc("admin_remove_content", {
-      p_target_type: r.targetType,
-      p_target_id: r.targetId,
-      // The generated types mark arguments without a default as non-null;
-      // both of these are nullable in SQL.
-      p_reason: r.reason as string,
-      p_report_id: (r.table === "reports" ? r.id : null) as string,
-    });
+    // A pack is not a row admin_remove_content knows: it has its own
+    // takedown (0225), which deletes the pack and keeps its stickers.
+    const { error } = r.targetType === "sticker_pack"
+      ? await supabase.rpc("admin_remove_sticker_pack", {
+          p_pack_id: r.targetId,
+          p_reason: r.reason as string,
+          p_report_id: (r.table === "reports" ? r.id : null) as string,
+        })
+      : await supabase.rpc("admin_remove_content", {
+          p_target_type: r.targetType,
+          p_target_id: r.targetId,
+          // The generated types mark arguments without a default as non-null;
+          // both of these are nullable in SQL.
+          p_reason: r.reason as string,
+          p_report_id: (r.table === "reports" ? r.id : null) as string,
+        });
     setBusy(null);
     if (error) {
       toast(error.message, "error");
@@ -276,6 +290,9 @@ export function ReportsQueue({ rows, sla = null }: { rows: ReportRow[]; sla?: Re
 
         <p className="text-sm font-semibold">{r.reason ?? "No reason given"}</p>
         {r.details && <p className="text-xs leading-snug text-muted">{r.details}</p>}
+        {r.targetType === "sticker_pack" && (r.packName || r.packCode) && (
+          <p className="text-xs text-muted">Pack: {r.packName ?? "unnamed"}{r.packCode ? ` · ${r.packCode}` : ""}</p>
+        )}
 
         {(isRemoved || authorSuspended) && (
           <div className="flex flex-wrap gap-1.5">
@@ -313,7 +330,7 @@ export function ReportsQueue({ rows, sla = null }: { rows: ReportRow[]; sla?: Re
           <div className="flex-1" />
 
           {canRemove &&
-            (isRemoved ? (
+            (isRemoved ? r.targetType === "sticker_pack" ? null : (
               <button
                 type="button"
                 disabled={busy === r.id}

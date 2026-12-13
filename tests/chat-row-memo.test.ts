@@ -198,6 +198,7 @@ describe("the row's deps cover everything the row reads", () => {
     unreadDividerRef: "a ref; whether this row holds it is in rowDeps (i === firstUnreadIndex)",
     senderName: "drawing helper; what it reads is checked below",
     withForwarded: "drawing helper; what it reads is checked below",
+    packMaker: "drawing helper; reads currentUserId, members, other and senderName, all covered",
     setMenu: "a state setter: stable",
     setOneshotView: "a state setter: stable",
     setAlbumView: "a state setter: stable",
@@ -234,7 +235,7 @@ describe("the row's deps cover everything the row reads", () => {
   });
 
   it("no handler is called directly from the row", () => {
-    for (const fn of ["doSwipe", "onHoldContextMenu", "onPressEnd", "onPressMove", "onPressStart", "openMenu", "openPhoto", "retrySend", "openEncryptionSetup", "showToast"]) {
+    for (const fn of ["doSwipe", "onHoldContextMenu", "onPressEnd", "onPressMove", "onPressStart", "openMenu", "openPhoto", "retrySend", "openEncryptionSetup", "showToast", "addPackFromCard"]) {
       expect(new RegExp(`(?<![\\w.])${fn}\\b`).test(rowCode), fn).toBe(false);
       expect(rowCode).toContain(`live.${fn}`);
     }

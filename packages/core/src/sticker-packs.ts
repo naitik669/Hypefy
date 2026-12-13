@@ -162,3 +162,97 @@ export function packByline(p: StickerPack): string {
   const who = p.owner.displayName || (p.owner.username ? `@${p.owner.username}` : "someone");
   return `${count} · by ${who}`;
 }
+
+/* ── Sharing (Part 3, boards g4 and g5) ───────────────────────────────── */
+
+/**
+ * A pack card in a thread, as send_sticker_pack wrote it into the message:
+ * which pack, its code, and a snapshot of its name, count and first three
+ * pictures. It says nothing about who is reading — that is worked out per
+ * viewer by packCardState.
+ */
+export type PackCard = {
+  packId: string;
+  code: string;
+  name: string;
+  count: number;
+  ownerId: string;
+  cover: Sticker[];
+};
+
+/** The card a message carries, or null if it does not carry one. */
+export function readPackCard(m: { kind: string; is_unsent?: boolean; metadata?: unknown }): PackCard | null {
+  if (m.kind !== "sticker_pack" || m.is_unsent) return null;
+  const r = (m.metadata && typeof m.metadata === "object" ? m.metadata : null) as Record<string, unknown> | null;
+  if (!r) return null;
+  const packId = str(r.pack_id);
+  const code = str(r.code);
+  const name = str(r.name);
+  const ownerId = str(r.owner_id);
+  if (!packId || !code || !CODE.test(code) || !name || !ownerId) return null;
+  const cover = Array.isArray(r.cover)
+    ? r.cover
+        .map((c) => {
+          const o = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+          return readStickerRow({ id: o.id, path: o.path, edge: o.edge, width: o.w, height: o.h });
+        })
+        .filter((s): s is Sticker => s !== null)
+    : [];
+  const count = typeof r.count === "number" && Number.isFinite(r.count) && r.count >= 0 ? Math.round(r.count) : cover.length;
+  return { packId, code, name, count, ownerId, cover };
+}
+
+/**
+ * What the card's button is for whoever is reading it: the maker sees
+ * "Yours already", someone with it on their rail sees "In your stickers",
+ * and everyone else gets Add pack. Never from a flag on the message — the
+ * same message reads differently on each side of the thread.
+ */
+export type PackCardState = "mine" | "added" | "add";
+
+export function packCardState(
+  card: Pick<PackCard, "packId" | "ownerId">,
+  viewerId: string | null,
+  rail: readonly Pick<StickerPack, "id" | "mine" | "saved">[],
+): PackCardState {
+  if (viewerId && card.ownerId === viewerId) return "mine";
+  const onRail = rail.find((p) => p.id === card.packId);
+  if (onRail?.mine) return "mine";
+  if (onRail?.saved) return "added";
+  return "add";
+}
+
+export const PACK_CARD_BUTTON: Record<PackCardState, string> = {
+  mine: "Yours already",
+  added: "In your stickers",
+  add: "Add pack",
+};
+
+/** "Sticker pack · 4 · by you", the card's second line. */
+export function packCardLine(count: number, by: string | null): string {
+  return by ? `Sticker pack · ${count} · by ${by}` : `Sticker pack · ${count}`;
+}
+
+/**
+ * The code a scan read, or null if it is not one of ours. A QR holds the
+ * pack's link; a typed code may come in bare. A link is only taken from a
+ * host we serve, so a look-alike code on someone else's site opens nothing.
+ */
+export function codeFromScan(text: string, hosts: readonly string[]): string | null {
+  const t = text.trim();
+  const bare = normalisePackCode(t);
+  if (bare && !t.includes("/")) return bare;
+  let url: URL;
+  try {
+    url = new URL(t);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (!hosts.includes(url.host.toLowerCase())) return null;
+  const m = /^\/stickers\/p\/([^/]+)\/?$/.exec(url.pathname);
+  return m ? normalisePackCode(decodeURIComponent(m[1])) : null;
+}
+
+/** The hosts a scanned link may come from: this one, and the app's own. */
+export const PACK_HOSTS = ["app.hypefy.chat", "hypefy.chat"] as const;

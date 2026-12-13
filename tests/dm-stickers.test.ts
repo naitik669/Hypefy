@@ -472,6 +472,9 @@ vi.mock("@/lib/sticker-pack-store", async (orig) => {
     unsavePack: (...a: Parameters<typeof real.unsavePack>) => (store.fake ? rec("unsavePack")(...a) : real.unsavePack(...a)),
     markPackSeen: (...a: Parameters<typeof real.markPackSeen>) => (store.fake ? rec("markPackSeen")(...a) : real.markPackSeen(...a)),
     createPack: (...a: Parameters<typeof real.createPack>) => (store.fake ? rec("createPack")(...a) : real.createPack(...a)),
+    savePack: (...a: Parameters<typeof real.savePack>) => (store.fake ? rec("savePack")(...a) : real.savePack(...a)),
+    sendPack: (...a: Parameters<typeof real.sendPack>) => (store.fake ? rec("sendPack")(...a) : real.sendPack(...a)),
+    packByCode: (...a: Parameters<typeof real.packByCode>) => (store.fake ? rec("packByCode")(...a) : real.packByCode(...a)),
   };
 });
 vi.mock("@/lib/sticker-store", async (orig) => {
@@ -502,6 +505,9 @@ afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
 });
+
+const menuItem = (text: string) =>
+  [...host.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === text) as HTMLElement;
 
 async function drawer(props: Record<string, unknown> = {}) {
   store.fake = true;
@@ -940,8 +946,8 @@ describe("packs on the rail", () => {
     await open("Late nights");
     await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
     const items = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
-    expect(items).toEqual(["Remove pack"]);
-    await act(async () => (host.querySelector('[role="menuitem"]') as HTMLElement).click());
+    expect(items).toEqual(["Share", "Remove pack", "Report pack"]);
+    await act(async () => menuItem("Remove pack").click());
     expect(packStore.calls).toContainEqual(["unsavePack", THEIRS.id]);
     expect(host.querySelector('nav [aria-label="Late nights"]')).toBe(null);
     for (const r of railButtons()) expect(r[0]).toEqual(["Recent", "true"]);
@@ -951,8 +957,8 @@ describe("packs on the rail", () => {
     await drawer();
     await open("Soft hours");
     await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
-    expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(["Rename", "Delete pack"]);
-    await act(async () => ([...host.querySelectorAll('[role="menuitem"]')][1] as HTMLElement).click());
+    expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(["Share", "Rename", "Delete pack"]);
+    await act(async () => menuItem("Delete pack").click());
     expect(packStore.calls).toEqual([]);
     const dialog = host.querySelector('[role="dialog"][aria-label="Delete pack"]')!;
     expect(dialog.textContent).toMatch(/leaves everyone's drawer/);
@@ -966,7 +972,7 @@ describe("packs on the rail", () => {
     await drawer();
     await open("Soft hours");
     await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
-    await act(async () => ([...host.querySelectorAll('[role="menuitem"]')][1] as HTMLElement).click());
+    await act(async () => menuItem("Delete pack").click());
     const dialog = host.querySelector('[role="dialog"]')!;
     await act(async () => ([...dialog.querySelectorAll("button")].find((b) => b.textContent === "Delete") as HTMLElement).click());
     expect(host.querySelector('[role="dialog"]')!.textContent).toMatch(/No such pack/);
@@ -1162,5 +1168,369 @@ describe("making a pack", () => {
     await act(async () => button(/^Add 1 sticker$/).click());
     expect(packStore.calls).toEqual([["addToPack", OWN.id, [S3.id]]]);
     expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(3);
+  });
+});
+
+// ── Sharing a pack (0224, part 3) ───────────────────────────────────────
+
+const chats = vi.hoisted(() => ({ rows: [] as unknown[] }));
+vi.mock("@/app/(app)/messages/load-rows", () => ({ loadInboxRows: async () => chats.rows }));
+const reportSheet = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock("@/components/ui/ReportSheet", () => ({
+  ReportSheet: (p: Record<string, unknown>) => {
+    reportSheet.props = p;
+    return createElement("div", { "data-report-sheet": true });
+  },
+}));
+
+const PEOPLE = pk({ id: "eeeeeeee-0000-0000-0000-000000000005", name: "Just us", audience: "people", owner: AMAN, mine: false, saved: true, stickers: [S1, S2] });
+const chatRow = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, username: name.toLowerCase(), hue: 1, isGroup: false, memberCount: 2, isRequest: false, ...over });
+
+describe("sharing a pack", () => {
+  beforeEach(() => {
+    store.mine = { ok: true, value: [S1, S2, S3] };
+    store.recent = { ok: true, value: [] };
+    store.favourites = { ok: true, value: [] };
+    packStore.packs = { ok: true, value: [OWN, THEIRS, PEOPLE] };
+    packStore.calls = [];
+    packStore.answer = null;
+    packStore.answers = [];
+    chats.rows = [chatRow("c-aman", "AMAN"), chatRow("c-core", "Hypefy core", { isGroup: true, memberCount: 6 }), chatRow("c-req", "Stranger", { isRequest: true })];
+    reportSheet.props = null;
+  });
+
+  const openPack = async (label: string) =>
+    act(async () => (host.querySelector(`nav [aria-label="${label}"]`) as HTMLElement).click());
+  const options = async () => {
+    await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
+    return [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+  };
+  const sheet = () => document.body.querySelector('[role="dialog"][aria-label^="Share"]') as HTMLElement | null;
+  const roads = () => [...sheet()!.querySelectorAll('[role="tablist"] [role="tab"]')].map((t) => t.textContent);
+  const press = async (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
+  const byText = (root: ParentNode, re: RegExp) => [...root.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "")) as HTMLElement;
+
+  it("someone else's people-only pack can't be shared on, only removed or reported", async () => {
+    await drawer();
+    await openPack("Just us");
+    expect(await options()).toEqual(["Remove pack", "Report pack"]);
+  });
+
+  it("Report pack files a report about the pack itself", async () => {
+    await drawer();
+    await openPack("Late nights");
+    await options();
+    await press(menuItem("Report pack"));
+    expect(document.body.querySelector("[data-report-sheet]")).not.toBe(null);
+    expect(reportSheet.props).toMatchObject({ targetType: "sticker_pack", targetId: THEIRS.id, currentUserId: UID });
+  });
+
+  it("a link pack has three roads; In Hypefy is first and lists your chats, not requests", async () => {
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    expect(roads()).toEqual(["In Hypefy", "Link", "Code & QR"]);
+    const names = [...sheet()!.querySelectorAll('[role="checkbox"] b')].map((b) => b.textContent);
+    expect(names).toEqual(["AMAN", "Hypefy core"]);
+  });
+
+  it("a people-only pack of your own only goes In Hypefy, and says why", async () => {
+    packStore.packs = { ok: true, value: [{ ...OWN, audience: "people" }] };
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    expect(roads()).toEqual(["In Hypefy"]);
+    expect(sheet()!.textContent).toMatch(/no link or code to hand out/);
+  });
+
+  it("the card goes to each chat picked, one after another, as the pack — nothing is sent before Send", async () => {
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    const rows = [...sheet()!.querySelectorAll('[role="checkbox"]')];
+    await press(rows[0]);
+    await press(rows[1]);
+    expect(packStore.calls).toEqual([]);
+    await press(byText(sheet()!, /^Send to 2 chats$/));
+    expect(packStore.calls).toEqual([["sendPack", "c-aman", OWN.id], ["sendPack", "c-core", OWN.id]]);
+    expect(sheet()!.textContent).toMatch(/Sent to 2 chats/);
+  });
+
+  it("a refused send names the chat it stopped at and sends nothing after it", async () => {
+    packStore.answers = [{ ok: false, error: "blocked" }];
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    const rows = [...sheet()!.querySelectorAll('[role="checkbox"]')];
+    await press(rows[0]);
+    await press(rows[1]);
+    await press(byText(sheet()!, /^Send to 2 chats$/));
+    expect(packStore.calls).toEqual([["sendPack", "c-aman", OWN.id]]);
+    expect(sheet()!.querySelector('[role="alert"]')!.textContent).toBe("Couldn't send to AMAN: blocked");
+  });
+
+  it("Link is the pack's page", async () => {
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    await press([...sheet()!.querySelectorAll('[role="tab"]')][1]);
+    expect(sheet()!.querySelector("[data-pack-link]")!.textContent).toBe(`${location.origin}/stickers/p/K7Q2M9XD`);
+  });
+
+  it("Code & QR opens on the banner — which keeps its little square — and the square is one tap away", async () => {
+    await drawer();
+    await openPack("Soft hours");
+    await options();
+    await press(menuItem("Share"));
+    await press([...sheet()!.querySelectorAll('[role="tab"]')][2]);
+    const shapes = [...sheet()!.querySelectorAll('[role="radio"]')];
+    expect(shapes.map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([["Banner", "true"], ["Square", "false"]]);
+    const banner = sheet()!.querySelector("[data-qr-banner]")!;
+    expect(banner.textContent).toMatch(/K7Q2-M9XD · 2 stickers/);
+    expect(banner.lastElementChild!.className).toMatch(/h-14 w-14/);
+    expect(sheet()!.querySelector("[data-qr-square]")).toBe(null);
+    await press(shapes[1]);
+    expect(sheet()!.querySelector("[data-qr-square]")!.textContent).toMatch(/Soft hoursK7Q2-M9XD/);
+    expect(["Save image", "Share", "Scan one"].every((l) => byText(sheet()!, new RegExp(`^${l}$`)))).toBe(true);
+  });
+
+  it("the camera is only asked for when Scan is tapped", async () => {
+    const getUserMedia = vi.fn(() => Promise.reject(new DOMException("no", "NotAllowedError")));
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
+    await drawer();
+    await press(host.querySelector('nav [aria-label="New pack"]'));
+    await press(byText(document.body, /^Have a code\?$/));
+    expect(document.body.querySelector('[role="dialog"][aria-label="Add a pack with its code"]')).not.toBe(null);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    await press(byText(document.body, /Scan one/));
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toMatch(/Camera access is off/);
+  });
+});
+
+describe("adding a pack by its code", () => {
+  beforeEach(() => {
+    store.mine = { ok: true, value: [S1] };
+    store.recent = { ok: true, value: [] };
+    store.favourites = { ok: true, value: [] };
+    packStore.packs = { ok: true, value: [OWN] };
+    packStore.calls = [];
+    packStore.answer = null;
+    packStore.answers = [];
+  });
+
+  async function finder() {
+    await drawer();
+    await act(async () => (host.querySelector('nav [aria-label="New pack"]') as HTMLElement).click());
+    await act(async () => ([...document.body.querySelectorAll("button")].find((b) => b.textContent === "Have a code?") as HTMLElement).click());
+    return document.body.querySelector('[role="dialog"][aria-label="Add a pack with its code"]') as HTMLElement;
+  }
+  async function type(dialog: HTMLElement, text: string) {
+    const input = dialog.querySelector("#pack-code") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => (dialog.querySelector('button[type="submit"]') as HTMLElement).click());
+  }
+
+  it("spaces, dashes and case don't matter; a code that can't be one isn't sent", async () => {
+    const d = await finder();
+    await type(d, "k7q2 m9x0");
+    expect(packStore.calls).toEqual([]);
+    expect((d.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    packStore.answers = [{ ok: true, value: null }];
+    await type(d, "k7q2-m9xd");
+    expect(packStore.calls).toEqual([["packByCode", "K7Q2M9XD"]]);
+  });
+
+  it("a code that opens nothing says so the same way whatever the reason", async () => {
+    packStore.answers = [{ ok: true, value: null }];
+    const d = await finder();
+    await type(d, "K7Q2M9XD");
+    expect(d.querySelector('[role="alert"]')!.textContent).toMatch(/No pack opens with that code/);
+  });
+
+  it("what it finds is shown first, and only Add adds it — then it is on the rail", async () => {
+    const found = pk({ id: THEIRS.id, name: "Late nights", owner: AMAN, mine: false, saved: false, code: "ABCDEFGH" });
+    packStore.answers = [{ ok: true, value: found }, { ok: true, value: { ...found, saved: true, fresh: true } }];
+    const d = await finder();
+    await type(d, "ABCD-EFGH");
+    expect(packStore.calls).toEqual([["packByCode", "ABCDEFGH"]]);
+    const card = d.querySelector("[data-pack-found]")!;
+    expect(card.textContent).toMatch(/Late nights2 stickers · by AMAN/);
+    await act(async () => ([...card.querySelectorAll("button")].find((b) => b.textContent === "Add") as HTMLElement).click());
+    expect(packStore.calls).toEqual([["packByCode", "ABCDEFGH"], ["savePack", "ABCDEFGH"]]);
+    expect(d.querySelector("[data-pack-found]")!.textContent).toMatch(/In your stickers/);
+    expect(host.querySelectorAll('nav [aria-label="Late nights"] [data-fresh]')).toHaveLength(2);
+  });
+
+  it("your own pack reads Yours already and offers nothing to add", async () => {
+    packStore.answers = [{ ok: true, value: OWN }];
+    const d = await finder();
+    await type(d, "K7Q2M9XD");
+    expect(d.querySelector("[data-pack-found]")!.textContent).toMatch(/Yours already/);
+    expect([...d.querySelectorAll("[data-pack-found] button")]).toHaveLength(0);
+  });
+});
+
+describe("a pack card in the thread", () => {
+  const card = {
+    packId: OWN.id, code: "K7Q2M9XD", name: "Soft hours", count: 4, ownerId: UID, cover: [S1, S2, S3],
+  };
+
+  async function draw(props: Record<string, unknown>) {
+    const { PackCardBubble } = await import("@/components/stickers/PackCardBubble");
+    const onAdd = vi.fn();
+    await act(async () => root.render(createElement(PackCardBubble, { card, by: "you", mine: false, onAdd, ...props } as never)));
+    return onAdd;
+  }
+
+  it("Add pack only when it is not yours and not on your rail; the other two are not buttons", async () => {
+    const onAdd = await draw({ state: "add", by: "Naitik" });
+    const btn = host.querySelector("[data-pack-card] button") as HTMLButtonElement;
+    expect(btn.textContent).toBe("Add pack");
+    expect(btn.className).toMatch(/bg-\[#a3e635\]/);
+    await act(async () => btn.click());
+    expect(onAdd).toHaveBeenCalledOnce();
+    expect(host.textContent).toMatch(/Sticker pack · 4 · by Naitik/);
+    for (const [state, words] of [["mine", "Yours already"], ["added", "In your stickers"]] as const) {
+      await draw({ state });
+      expect(host.querySelector("[data-pack-card] button")).toBe(null);
+      expect(host.querySelector("[data-pack-card-done]")!.textContent).toBe(words);
+    }
+  });
+
+  it("tapping the art opens the whole pack", async () => {
+    await draw({ state: "add" });
+    expect(host.querySelector('[data-pack-card] a')!.getAttribute("href")).toBe("/stickers/p/K7Q2M9XD");
+    expect(host.querySelectorAll("[data-pack-card] a img")).toHaveLength(3);
+  });
+
+  it("the thread works the button out from who is reading, never from the message", () => {
+    const chat = strip(read("src/components/messages/RealChatView.tsx"));
+    expect(chat).toMatch(/state=\{packCardState\(card, currentUserId, packRail\)\}/);
+    expect(chat).toMatch(/savePack\(supabase, code\)/);
+    const block = chat.slice(chat.indexOf('m.kind === "sticker_pack" && readPackCard(m)'), chat.indexOf('(m.kind === "gif" || m.kind === "image") && m.body ? ('));
+    expect(block).toMatch(/PackCardBubble/);
+    expect(block).not.toMatch(/metadata/);
+  });
+
+  it("is called a sticker pack wherever it can't be drawn", () => {
+    expect(msgSnippet({ kind: "sticker_pack", body: null })).toBe("Sticker pack");
+    expect(read("src/components/messages/MessagesInbox.tsx")).toMatch(/sticker_pack: "sent a sticker pack"/);
+    expect(read("src/components/messages/InAppNotifier.tsx")).toMatch(/sticker_pack: "sent a sticker pack"/);
+  });
+
+  it("forwarding one sends the same pack again, through the server's own check", () => {
+    const fwd = strip(read("src/components/messages/ForwardSheet.tsx"));
+    expect(fwd).toMatch(/one\.kind === "sticker_pack"[\s\S]*sendPack\(supabase, convId, card\.packId\)/);
+  });
+});
+
+describe("a pack's own page", () => {
+  beforeEach(() => {
+    packStore.calls = [];
+    packStore.answer = null;
+    packStore.answers = [];
+  });
+
+  async function page(viewerId: string | null, answers: { ok: boolean; value?: unknown; error?: string }[]) {
+    store.fake = true;
+    packStore.answers = answers;
+    const { PackPage } = await import("@/components/stickers/PackPage");
+    await act(async () => root.render(createElement(PackPage, { code: "K7Q2M9XD", viewerId })));
+    await act(async () => {});
+  }
+  const btn = (re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? ""));
+
+  it("signed out: the pack, and Join Hypefy to add — no Add, no Report", async () => {
+    await page(null, [{ ok: true, value: pk({ mine: false, owner: AMAN }) }]);
+    expect(host.querySelector("h1")!.textContent).toBe("Soft hours");
+    expect(btn(/^Join Hypefy to add$/)).toBeTruthy();
+    expect(btn(/^Add pack$/)).toBeUndefined();
+    expect(btn(/Report pack/)).toBeUndefined();
+    expect(host.querySelectorAll(".grid img")).toHaveLength(2);
+  });
+
+  it("signed in: Add pack, and after it In your stickers", async () => {
+    const theirs = pk({ mine: false, owner: AMAN });
+    await page(UID, [{ ok: true, value: theirs }, { ok: true, value: { ...theirs, saved: true } }]);
+    await act(async () => btn(/^Add pack$/)!.click());
+    expect(packStore.calls).toEqual([["packByCode", "K7Q2M9XD"], ["savePack", "K7Q2M9XD"]]);
+    expect(host.querySelector("[data-pack-page-done]")!.textContent).toBe("In your stickers");
+    expect(btn(/Report pack/)).toBeTruthy();
+  });
+
+  it("your own reads Yours already, with nothing to report", async () => {
+    await page(UID, [{ ok: true, value: OWN }]);
+    expect(host.querySelector("[data-pack-page-done]")!.textContent).toBe("Yours already");
+    expect(btn(/Report pack/)).toBeUndefined();
+  });
+
+  it("a pack this viewer may not open says nothing about it", async () => {
+    await page(null, [{ ok: true, value: null }]);
+    expect(host.textContent).toMatch(/This pack can't be opened/);
+    expect(host.querySelector("h1")).toBe(null);
+  });
+
+  it("is reachable signed out, while the studio still is not", () => {
+    const mw = strip(read("src/lib/supabase/middleware.ts"));
+    const list = mw.slice(mw.indexOf("protectedPrefixes"), mw.indexOf("const { pathname }"));
+    expect(list).toMatch(/"\/stickers\/new"/);
+    expect(list).not.toMatch(/"\/stickers"/);
+  });
+});
+
+describe("the scanner", () => {
+  it("only a link from a host we serve counts, each code once, and the camera stops when it closes", async () => {
+    const stop = vi.fn();
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop }] }));
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
+    Object.defineProperty(HTMLMediaElement.prototype, "readyState", { get: () => 4, configurable: true });
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+    (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
+      static async getSupportedFormats() { return ["qr_code"]; }
+      async detect() {
+        return [
+          { rawValue: "https://app.hypefy.chat.evil.example/stickers/p/K7Q2M9XD" },
+          { rawValue: "https://app.hypefy.chat/stickers/p/abcd-efgh" },
+        ];
+      }
+    };
+    vi.useFakeTimers();
+    try {
+      const { PackScanner } = await import("@/components/stickers/PackScanner");
+      const onCode = vi.fn();
+      await act(async () => root.render(createElement(PackScanner, { onCode, onType: vi.fn(), onClose: vi.fn() })));
+      for (let i = 0; i < 4; i++) await act(async () => { await vi.advanceTimersByTimeAsync(260); });
+      expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: "environment" }, audio: false });
+      expect(onCode.mock.calls).toEqual([["ABCDEFGH"]]);
+      await act(async () => root.render(createElement("div")));
+      expect(stop).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
+    }
+  });
+
+  it("reads codes with the browser's own detector, else ZXing served from here — never a CDN", () => {
+    const src = strip(read("src/components/stickers/PackScanner.tsx"));
+    expect(src).toMatch(/ZXING_WASM = "\/vendor\/zxing_reader-3\.1\.7\.wasm"/);
+    expect(src).toMatch(/setZXingModuleOverrides\(\{ locateFile/);
+    expect(src).not.toMatch(/jsdelivr|unpkg|cdn/i);
+    expect(src).toMatch(/codeFromScan\(hit\.rawValue, hosts\)/);
+  });
+
+  it("the served reader is the one the polyfill expects, byte for byte", async () => {
+    const { createHash } = await import("node:crypto");
+    const served = createHash("sha256").update(readFileSync("public/vendor/zxing_reader-3.1.7.wasm")).digest("hex");
+    const { ZXING_WASM_SHA256 } = await import("barcode-detector/ponyfill");
+    expect(served).toBe(ZXING_WASM_SHA256);
   });
 });

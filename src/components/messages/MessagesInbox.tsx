@@ -151,6 +151,7 @@ const KIND_VERB: Record<string, string> = {
   shot: "shared a Shot",
   gif: "sent a GIF",
   sticker: "sent a sticker",
+  sticker_pack: "sent a sticker pack",
   image: "sent a photo",
   video: "sent a video",
   voice: "sent a voice note",

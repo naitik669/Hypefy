@@ -31,7 +31,8 @@ export type ReportTarget =
   | "comment"
   | "message"
   | "profile"
-  | "conversation";
+  | "conversation"
+  | "sticker_pack";
 
 /** How each target is named in the sheet's title and copy. */
 export const REPORT_LABELS: Record<ReportTarget, string> = {
@@ -42,6 +43,7 @@ export const REPORT_LABELS: Record<ReportTarget, string> = {
   message: "message",
   profile: "account",
   conversation: "group",
+  sticker_pack: "sticker pack",
 };
 
 /** Details are optional; past this length the rest is cut, not refused. */
