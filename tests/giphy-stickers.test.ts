@@ -6,9 +6,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { giphyEndpoint, readGiphyKind, shapeGiphy } from "@/lib/giphy";
+import { giphyEndpoint, nextGiphyOffset, readGiphyKind, readGiphyOffset, shapeGiphy } from "@/lib/giphy";
 import { giphyKeyFromUrl, giphyPathUrl, isGiphyMediaUrl, readGiphySticker } from "@hypefy/core/giphy-sticker";
-import { readStickerRow, stickerUrl } from "@hypefy/core/stickers";
+import { readStickerRow, recentStickers, stickerUrl, unkeptGiphyUrl, type Sticker } from "@hypefy/core/stickers";
 import { railItems } from "@hypefy/core/sticker-rail";
 import { msgSnippet } from "@/lib/chat-thread";
 
@@ -26,8 +26,8 @@ describe("asking GIPHY", () => {
   it("stickers ask the stickers endpoint; anything else asks for GIFs", () => {
     expect(readGiphyKind("stickers")).toBe("stickers");
     for (const v of [null, "", "gifs", "STICKERS", "stickers/../x"]) expect(readGiphyKind(v), String(v)).toBe("gifs");
-    expect(giphyEndpoint("stickers", "", "k")).toBe("https://api.giphy.com/v1/stickers/trending?api_key=k&limit=24&rating=pg-13");
-    expect(giphyEndpoint("stickers", " cat dance ", "k")).toBe("https://api.giphy.com/v1/stickers/search?api_key=k&limit=24&rating=pg-13&q=cat%20dance&lang=en");
+    expect(giphyEndpoint("stickers", "", "k")).toBe("https://api.giphy.com/v1/stickers/trending?api_key=k&limit=48&rating=pg-13");
+    expect(giphyEndpoint("stickers", " cat dance ", "k")).toBe("https://api.giphy.com/v1/stickers/search?api_key=k&limit=48&rating=pg-13&q=cat%20dance&lang=en");
     expect(giphyEndpoint("gifs", "hi", "k")).toBe("https://api.giphy.com/v1/gifs/search?api_key=k&limit=24&rating=pg-13&q=hi&lang=en");
   });
 
@@ -101,7 +101,7 @@ describe("the rail", () => {
 
 vi.mock("@/lib/api-guard", () => ({ guardApi: async () => null }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
-const kept = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as unknown, fake: false }));
+const kept = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as unknown, fake: false, recent: [] as unknown[] }));
 vi.mock("@/lib/sticker-store", async (orig) => {
   const real = await orig<typeof import("@/lib/sticker-store")>();
   return {
@@ -112,7 +112,7 @@ vi.mock("@/lib/sticker-store", async (orig) => {
     return Promise.resolve(kept.answer);
   },
   listMyStickers: async () => ({ ok: true, value: [] }),
-  listRecentStickers: async () => ({ ok: true, value: [] }),
+  listRecentStickers: async () => ({ ok: true, value: kept.recent }),
   listFavouriteStickers: async () => ({ ok: true, value: [] }),
   };
 });
@@ -287,6 +287,139 @@ describe("keeping a GIPHY sticker (0238)", () => {
     } finally {
       kept.fake = false;
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("more GIPHY stickers: pages (Naitik, 13 Dec: \"they are so limited\")", () => {
+  it("a sticker page is 48, a GIF page stays 24, and a later page asks from its offset", () => {
+    expect(giphyEndpoint("stickers", "", "k", 48)).toBe("https://api.giphy.com/v1/stickers/trending?api_key=k&limit=48&rating=pg-13&offset=48");
+    expect(giphyEndpoint("gifs", "", "k")).toBe("https://api.giphy.com/v1/gifs/trending?api_key=k&limit=24&rating=pg-13");
+  });
+
+  it("an offset is a whole number up to GIPHY's ceiling, else the first page", () => {
+    expect(readGiphyOffset("96", "cat")).toBe(96);
+    expect(readGiphyOffset("9999", "cat")).toBe(4999);
+    expect(readGiphyOffset("9999", "")).toBe(499);
+    for (const v of [null, "", "-1", "1.5", "abc"]) expect(readGiphyOffset(v, "cat"), String(v)).toBe(0);
+  });
+
+  it("the next page starts after this one, and there is none at the end or past the ceiling", () => {
+    expect(nextGiphyOffset({ pagination: { count: 48, total_count: 500, offset: 0 } }, 0, "cat")).toBe(48);
+    expect(nextGiphyOffset({ pagination: { count: 20, total_count: 68 } }, 48, "cat")).toBeNull();
+    expect(nextGiphyOffset({ pagination: { count: 0, total_count: 0 } }, 0, "cat")).toBeNull();
+    expect(nextGiphyOffset({ pagination: { count: 48, total_count: 9000 } }, 480, "")).toBeNull();
+    expect(nextGiphyOffset(null, 0, "")).toBeNull();
+  });
+
+  it("the route passes the offset on and says where the next page starts", async () => {
+    vi.stubEnv("GIPHY_API_KEY", "k");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => { asked.push(u); return new Response(JSON.stringify({ data: [sticker("p")], pagination: { count: 48, total_count: 1000 } }), { status: 200 }); }));
+    try {
+      const { GET } = await import("@/app/api/gifs/route");
+      const res = await GET({ nextUrl: new URL("http://localhost/api/gifs?type=stickers&q=wave&offset=48") } as never);
+      expect(asked[0]).toContain("&offset=48");
+      expect((await res.json()).next).toBe(96);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("scrolling to the foot loads the next page and adds it, each sticker once", async () => {
+    vi.resetModules();
+    const { GiphyStickers } = await import("@/components/stickers/GiphyStickers");
+    const asked: string[] = [];
+    const get = vi.fn(async (u: string) => {
+      asked.push(u);
+      const page = u.includes("offset=48") ? [sticker("b"), sticker("c")] : [sticker("a"), sticker("b")];
+      return new Response(JSON.stringify({ gifs: shapeGiphy({ data: page }, "stickers"), next: u.includes("offset") ? null : 48 }), { status: 200 });
+    });
+    await act(async () => root.render(createElement(GiphyStickers, { onPick: vi.fn(), get: get as unknown as typeof fetch })));
+    await settle();
+    const box = host.querySelector("[data-giphy-scroll]") as HTMLElement;
+    await act(async () => { box.dispatchEvent(new Event("scroll", { bubbles: true })); });
+    await settle();
+    expect(asked).toEqual(["/api/gifs?type=stickers", "/api/gifs?type=stickers&offset=48"]);
+    expect(host.querySelectorAll("[data-giphy-grid] button")).toHaveLength(3);
+    // No next page: scrolling again asks nothing.
+    await act(async () => { box.dispatchEvent(new Event("scroll", { bubbles: true })); });
+    await settle();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("a page that fails says so with a retry, and keeps what was loaded", async () => {
+    vi.resetModules();
+    const { GiphyStickers } = await import("@/components/stickers/GiphyStickers");
+    const get = vi.fn(async (u: string) => u.includes("offset")
+      ? new Response("", { status: 429 })
+      : new Response(JSON.stringify({ gifs: shapeGiphy({ data: [sticker("a")] }, "stickers"), next: 48 }), { status: 200 }));
+    await act(async () => root.render(createElement(GiphyStickers, { onPick: vi.fn(), get: get as unknown as typeof fetch })));
+    await settle();
+    await act(async () => { (host.querySelector("[data-giphy-scroll]") as HTMLElement).dispatchEvent(new Event("scroll", { bubbles: true })); });
+    await settle();
+    expect(host.textContent).toContain("Couldn't load more");
+    expect(host.querySelectorAll("[data-giphy-grid] button")).toHaveLength(1);
+  });
+});
+
+describe("GIPHY stickers in Recent (Naitik, 13 Dec: \"aint coming in recents\")", () => {
+  const giphyMsg = (id: string, extra: Record<string, unknown> = {}) => ({
+    kind: "gif", body: `https://media1.giphy.com/media/${id}/200w.webp?cid=x`, is_unsent: false,
+    metadata: { giphy_sticker: true, w: 200, h: 150 }, ...extra,
+  });
+  const own = { kind: "sticker", is_unsent: false, metadata: { sticker_id: "0b6c7a1e-0000-4000-8000-000000000009", path: "00000000-0000-0000-0000-00000000000a/11111111-1111-1111-1111-111111111111.webp", edge: "stroke", w: 300, h: 300 } };
+
+  it("a GIPHY sticker you sent is a Recent tile, in order with your own, each once", () => {
+    const got = recentStickers([giphyMsg("g1"), own, giphyMsg("g1"), { kind: "gif", body: "https://media.giphy.com/media/g2/giphy.gif", metadata: {} }, giphyMsg("g3", { is_unsent: true })]);
+    expect(got.map((s) => s.path)).toEqual(["giphy/g1/200w.webp", own.metadata.path]);
+    expect(got[0]).toEqual({ id: "giphy:giphy/g1/200w.webp", path: "giphy/g1/200w.webp", edge: "clean", width: 200, height: 150 });
+  });
+
+  it("only an unkept one is sent back as a GIPHY URL", () => {
+    const [g, o] = recentStickers([giphyMsg("g1"), own]);
+    expect(unkeptGiphyUrl(g)).toBe("https://media.giphy.com/media/g1/200w.webp");
+    expect(unkeptGiphyUrl(o)).toBeNull();
+    expect(unkeptGiphyUrl({ id: "0b6c7a1e-0000-4000-8000-000000000001", path: "giphy/g1/200w.webp", edge: "clean", width: 1, height: 1 })).toBeNull();
+  });
+
+  it("Recent asks for sticker messages and flagged GIPHY ones, with the body", async () => {
+    const real = await vi.importActual<typeof import("@/lib/sticker-store")>("@/lib/sticker-store");
+    const calls: [string, unknown[]][] = [];
+    const q: Record<string, unknown> = {};
+    for (const op of ["from", "select", "eq", "or", "order", "limit"]) q[op] = (...a: unknown[]) => { calls.push([op, a]); return q; };
+    q.then = (res: (v: unknown) => void) => res({ data: [giphyMsg("g1")], error: null });
+    const got = await real.listRecentStickers(q as never, "u");
+    expect(got.ok && got.value.map((s) => s.path)).toEqual(["giphy/g1/200w.webp"]);
+    expect(calls).toContainEqual(["select", ["kind, body, is_unsent, metadata"]]);
+    expect(calls).toContainEqual(["or", ["kind.eq.sticker,metadata->>giphy_sticker.eq.true"]]);
+  });
+
+  it("in the drawer, a tap sends it as a GIPHY sticker and a hold keeps it first", async () => {
+    vi.resetModules();
+    const { StickerDrawer } = await import("@/components/stickers/StickerDrawer");
+    const row = { id: "0b6c7a1e-0000-4000-8000-000000000001", path: "giphy/g1/200w.webp", edge: "clean", width: 200, height: 150 };
+    kept.recent = recentStickers([giphyMsg("g1")]) as Sticker[];
+    kept.fake = true;
+    kept.calls = [];
+    kept.answer = { ok: true, value: row };
+    const onSticker = vi.fn();
+    const onGiphySticker = vi.fn();
+    try {
+      await act(async () => root.render(createElement(StickerDrawer, { currentUserId: "u", conversationId: "c", onSticker, onGif: vi.fn(), onGiphySticker })));
+      await settle();
+      const tile = host.querySelector('[aria-label="Send sticker"]') as HTMLElement;
+      await act(async () => tile.click());
+      expect(onGiphySticker).toHaveBeenCalledWith("https://media.giphy.com/media/g1/200w.webp", { w: 200, h: 150 });
+      expect(onSticker).not.toHaveBeenCalled();
+      await act(async () => { tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+      await settle();
+      expect(kept.calls[0]).toEqual(["https://media.giphy.com/media/g1/200w.webp", { w: 200, h: 150 }]);
+      expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain("Add to favourites");
+    } finally {
+      kept.fake = false;
+      kept.recent = [];
     }
   });
 });

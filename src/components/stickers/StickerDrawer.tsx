@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Clock, MoreHorizontal, Plus, Star, Sticker as StickerIcon, User } from "lucide-react";
-import type { Sticker } from "@hypefy/core/stickers";
+import { unkeptGiphyUrl, type Sticker } from "@hypefy/core/stickers";
 import {
   FIRST_SHELF,
   SHELF_LABEL,
@@ -174,6 +174,7 @@ export function StickerDrawer({
   function pick(s: Shelf) {
     setShelf(s);
     setMenu(null);
+    setHoldError(null);
     if (s.kind !== "pack") return;
     const p = allPacks.find((x) => x.id === s.packId);
     if (p?.fresh) {
@@ -211,6 +212,22 @@ export function StickerDrawer({
     const kept = await keepGiphySticker(supabase, url, size);
     if (!kept.ok) return setHoldError(kept.error);
     openMenu(kept.value, target);
+  }
+
+  /**
+   * A tile is sent and held as what it is: a GIPHY sticker you sent but
+   * never kept goes back as a GIPHY sticker, and is kept before its menu
+   * opens (it has no row to favourite yet).
+   */
+  function sendTile(s: Sticker) {
+    const url = unkeptGiphyUrl(s);
+    if (url && onGiphySticker) onGiphySticker(url, { w: s.width, h: s.height });
+    else if (!url) onSticker(s);
+  }
+  function holdTile(s: Sticker, target: HTMLElement) {
+    const url = unkeptGiphyUrl(s);
+    if (url) void holdGiphy(url, { w: s.width, h: s.height }, target);
+    else openMenu(s, target);
   }
 
   function openMenu(sticker: Sticker, target: HTMLElement) {
@@ -337,6 +354,7 @@ export function StickerDrawer({
               </p>
             )}
 
+            {holdError && <p role="alert" className="px-4 pb-2 text-[11.5px] text-danger">{holdError}</p>}
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
               {failed ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
@@ -378,7 +396,7 @@ export function StickerDrawer({
                         <span key={i} className="aspect-square animate-pulse rounded-[14px] bg-white/[0.025]" />
                       ))
                     : shown.map((s) => (
-                        <StickerTile key={s.id} sticker={s} onSend={() => onSticker(s)} onHold={(el) => openMenu(s, el)} />
+                        <StickerTile key={s.id} sticker={s} onSend={() => sendTile(s)} onHold={(el) => holdTile(s, el)} />
                       ))}
                 </div>
               )}

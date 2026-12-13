@@ -42,16 +42,16 @@ export async function listMyStickers(
   return { ok: true, value: (data ?? []).map(readStickerRow).filter((s): s is Sticker => s !== null) };
 }
 
-/** Stickers you sent lately, newest first, each once. */
+/** Stickers you sent lately, newest first, each once — GIPHY ones too. */
 export async function listRecentStickers(
   supabase: Client,
   userId: string,
 ): Promise<StickerResult<Sticker[]>> {
   const { data, error } = await supabase
     .from("messages")
-    .select("kind, is_unsent, metadata")
+    .select("kind, body, is_unsent, metadata")
     .eq("sender_id", userId)
-    .eq("kind", "sticker")
+    .or("kind.eq.sticker,metadata->>giphy_sticker.eq.true")
     .eq("is_unsent", false)
     .order("created_at", { ascending: false })
     .limit(120);

@@ -13,20 +13,55 @@
 export type GiphyKind = "gifs" | "stickers";
 
 export const GIPHY_LIMIT = 24;
+/**
+ * A page of GIPHY stickers. Bigger than a GIF page, and a multiple of both
+ * grid widths (3 and 4): the drawer keeps asking for the next page as you
+ * scroll (Naitik, 13 Dec: "giphy should have more stickers there, they are
+ * so limited" — it stopped at the first 24).
+ */
+export const GIPHY_STICKER_PAGE = 48;
 export const GIPHY_RATING = "pg-13";
+
+/** GIPHY refuses offsets past these: 4999 for a search, 499 for trending. */
+export function maxGiphyOffset(query: string): number {
+  return query.trim() ? 4999 : 499;
+}
 
 /** Anything but "stickers" is a GIF search, so an odd value can't widen it. */
 export function readGiphyKind(v: string | null): GiphyKind {
   return v === "stickers" ? "stickers" : "gifs";
 }
 
-export function giphyEndpoint(kind: GiphyKind, query: string, key: string): string {
+/** A whole number from 0 to GIPHY's ceiling; anything else is the first page. */
+export function readGiphyOffset(v: string | null, query: string): number {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) return 0;
+  return Math.min(n, maxGiphyOffset(query));
+}
+
+export function giphyEndpoint(kind: GiphyKind, query: string, key: string, offset = 0): string {
   const q = query.trim();
   const base = `https://api.giphy.com/v1/${kind}`;
-  const common = `api_key=${encodeURIComponent(key)}&limit=${GIPHY_LIMIT}&rating=${GIPHY_RATING}`;
+  const limit = kind === "stickers" ? GIPHY_STICKER_PAGE : GIPHY_LIMIT;
+  const common = `api_key=${encodeURIComponent(key)}&limit=${limit}&rating=${GIPHY_RATING}${offset > 0 ? `&offset=${offset}` : ""}`;
   return q
     ? `${base}/search?${common}&q=${encodeURIComponent(q)}&lang=en`
     : `${base}/trending?${common}`;
+}
+
+/**
+ * Where the next page starts, from GIPHY's pagination block, or null when
+ * there is no next page: GIPHY gave nothing, said it has no more, or the
+ * next offset is past what it accepts.
+ */
+export function nextGiphyOffset(json: unknown, offset: number, query: string): number | null {
+  const p = (json as { pagination?: { count?: unknown; total_count?: unknown } } | null)?.pagination;
+  const count = Number(p?.count) || 0;
+  if (count <= 0) return null;
+  const next = offset + count;
+  const total = Number(p?.total_count);
+  if (Number.isFinite(total) && total > 0 && next >= total) return null;
+  return next <= maxGiphyOffset(query) ? next : null;
 }
 
 type GiphyImage = { url?: string; webp?: string; width?: string; height?: string };

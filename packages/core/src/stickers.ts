@@ -9,7 +9,7 @@
  * a database or a browser.
  */
 
-import { giphyPathUrl, isGiphyPath } from "./giphy-sticker";
+import { giphyKeyFromUrl, giphyPathUrl, isGiphyPath, readGiphySticker } from "./giphy-sticker";
 
 /** The storage bucket the files live in. Public, unguessable names (0220). */
 export const STICKER_BUCKET = "stickers";
@@ -149,17 +149,40 @@ export function stickerFit(
  * and needs no table of its own. A sticker sent five times is one tile.
  */
 export function recentStickers(
-  rows: { kind: string; is_unsent?: boolean; metadata?: unknown }[],
+  rows: { kind: string; body?: string | null; is_unsent?: boolean; metadata?: unknown }[],
   limit = 24,
 ): Sticker[] {
   const seen = new Set<string>();
   const out: Sticker[] = [];
   for (const row of rows) {
-    const s = readSticker(row);
+    const s = readSticker(row) ?? recentGiphySticker(row);
     if (!s || seen.has(s.id)) continue;
     seen.add(s.id);
     out.push(s);
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/** The id Recent gives a GIPHY sticker that was sent but never kept. */
+export const UNKEPT_GIPHY_PREFIX = "giphy:";
+
+/**
+ * A GIPHY sticker you sent (a gif message flagged giphy_sticker, 0239), as
+ * a Recent tile. It has no stickers row until someone keeps it, so its id
+ * is "giphy:" + its path: the drawer sends it back as a GIPHY sticker and
+ * keeps it (0238) before Favourite or Add to pack (Naitik, 13 Dec: "giphy
+ * stickers aint coming in recents").
+ */
+function recentGiphySticker(row: { kind: string; body?: string | null; is_unsent?: boolean; metadata?: unknown }): Sticker | null {
+  const g = readGiphySticker(row);
+  const key = g && giphyKeyFromUrl(g.url);
+  if (!g || !key) return null;
+  const path = `giphy/${key.id}/${key.file}`;
+  return { id: UNKEPT_GIPHY_PREFIX + path, path, edge: "clean", width: g.w ?? 200, height: g.h ?? 200 };
+}
+
+/** The GIPHY URL to send an unkept Recent GIPHY sticker as, or null. */
+export function unkeptGiphyUrl(s: Sticker): string | null {
+  return s.id.startsWith(UNKEPT_GIPHY_PREFIX) ? giphyPathUrl(s.path) : null;
 }
