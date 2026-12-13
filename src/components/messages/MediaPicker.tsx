@@ -24,8 +24,8 @@ export type PickEntry = {
   url?: string;
 };
 
-const MAX_PHOTO_MB = 10;
-const MAX_VIDEO_MB = 50;
+export const MAX_PHOTO_MB = 10;
+export const MAX_VIDEO_MB = 50;
 
 /**
  * The sheet the paperclip opens: your live camera in the top-left, photos
