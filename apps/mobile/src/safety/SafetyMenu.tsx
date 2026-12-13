@@ -19,11 +19,10 @@ import {
   REPORT_REASONS,
   blockUser,
   isBlockedByMe,
-  submitReport,
   unblockUser,
 } from "@hypefy/core/safety";
 import { supabase } from "@/supabase";
-import { safetyRows, type SafetyRow, type SafetyTarget } from "@/safety/menu";
+import { safetyRows, sendSafetyReport, type SafetyRow, type SafetyTarget } from "@/safety/menu";
 import { palette, type, family, radius } from "@/theme";
 
 /**
@@ -108,10 +107,9 @@ export function SafetyMenu({
     if (!reason || busy || !viewerId) return;
     setBusy(true);
     setProblem(null);
-    const result = await submitReport(supabase as never, {
-      reporterId: viewerId,
-      targetType: target.type,
-      targetId: target.id,
+    const result = await sendSafetyReport(supabase as never, {
+      target,
+      viewerId,
       reason,
       details,
     });
@@ -223,6 +221,9 @@ export function SafetyMenu({
                   </View>
                 </Pressable>
               ))}
+              {/* No details for a chat message: report_message takes none,
+                  and the web's message sheet asks for none. */}
+              {target.type !== "message" && (
               <TextInput
                 accessibilityLabel="Add details (optional)"
                 placeholder="Add details (optional)"
@@ -233,6 +234,7 @@ export function SafetyMenu({
                 multiline
                 style={styles.details}
               />
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Submit report"

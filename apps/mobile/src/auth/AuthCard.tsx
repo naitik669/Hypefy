@@ -22,6 +22,7 @@ import {
 } from "@hypefy/core/signup-check";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
 import { supabase } from "@/supabase";
+import { routeAfterSignIn } from "@/auth/entry";
 import { siteOrigin } from "@/site";
 import { palette, type, family } from "@/theme";
 import { GoogleGlyph } from "@/auth/GoogleGlyph";
@@ -114,7 +115,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
     setLoading(true);
     try {
       if (mode === "signin") {
-        const { error: err } = await supabase.auth.signInWithPassword({
+        const { data: signedIn, error: err } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
@@ -124,7 +125,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
         }
         // Spend the password and forget it.
         setPassword("");
-        router.replace("/home");
+        // A two-factor account is not signed in yet: the code comes first.
+        router.replace(routeAfterSignIn(signedIn.session));
         return;
       }
 
@@ -170,7 +172,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
        * here for the same reason the web gives them the same screen.
        */
       if (data.session) {
-        router.replace("/home");
+        router.replace(routeAfterSignIn(data.session));
         return;
       }
       setNotice(`Check ${email.trim()} for a link to finish signing up.`);

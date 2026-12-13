@@ -1,4 +1,11 @@
-import { REPORT_LABELS, type ReportTarget } from "@hypefy/core/safety";
+import {
+  REPORT_LABELS,
+  reportMessage,
+  submitReport,
+  type ReportTarget,
+  type SafetyClient,
+  type SafetyOutcome,
+} from "@hypefy/core/safety";
 
 /**
  * What the safety menu offers, decided without React so the tests run it.
@@ -35,8 +42,10 @@ const at = (username?: string | null) => (username ? ` @${username}` : "");
  * owner's menu instead. Owner actions are not ported, so on the phone your
  * own post simply has no menu.
  *
- * Comments offer Report only, as the web's held-comment actions do. Block
- * lives on posts, Shots and profiles.
+ * Comments offer Report only, as the web's held-comment actions do. A DM
+ * message offers Report only too: the web's message menu has Report and no
+ * Block (blocking lives in the chat's info sheet). Block lives on posts,
+ * Shots and profiles.
  */
 export function safetyRows(
   target: SafetyTarget,
@@ -45,7 +54,7 @@ export function safetyRows(
 ): SafetyRow[] {
   if (!viewerId || !target.id || target.authorId === viewerId) return [];
   const rows: SafetyRow[] = [];
-  const canBlock = target.type !== "comment" && !!target.authorId;
+  const canBlock = target.type !== "comment" && target.type !== "message" && !!target.authorId;
 
   if (canBlock && target.type === "profile" && blocked) {
     rows.push({
@@ -79,4 +88,49 @@ export function safetyRows(
     });
   }
   return rows;
+}
+
+/**
+ * Whether a message in a chat can be reported from this phone.
+ *
+ * Someone else's, and still there. Your own gets the web's Unsend instead
+ * (not ported), and an unsent or removed message has nothing left to judge.
+ * Every KIND counts, including the ones this app can only name ("Sent a
+ * photo"): a photo is the abuse a chat report most often exists for, and
+ * not being able to draw it is no reason not to be able to report it.
+ */
+export function canReportMessage(
+  message: { id: string; sender_id: string; is_unsent?: boolean | null; removed_at?: string | null },
+  viewerId: string | null,
+): boolean {
+  if (!viewerId || !message.id) return false;
+  if (message.sender_id === viewerId) return false;
+  return !message.is_unsent && !message.removed_at;
+}
+
+/**
+ * Sends a report for whatever the sheet was opened on.
+ *
+ * A DM message is NOT a row in `reports`. The web reports it through the
+ * `report_message` RPC, which writes `message_reports` (what the admin
+ * queue reads for chats) and checks that the reporter is in the chat.
+ * Sending a message through `submitReport` would put it in the wrong
+ * table, where the chat queue never sees it, while telling the reporter it
+ * went. The RPC takes no details, as the web's message sheet asks for none.
+ */
+export function sendSafetyReport(
+  supabase: SafetyClient,
+  input: { target: SafetyTarget; viewerId: string; reason: string; details?: string | null },
+): Promise<SafetyOutcome> {
+  const { target, viewerId, reason, details } = input;
+  if (target.type === "message") {
+    return reportMessage(supabase, { messageId: target.id, reason });
+  }
+  return submitReport(supabase, {
+    reporterId: viewerId,
+    targetType: target.type,
+    targetId: target.id,
+    reason,
+    details,
+  });
 }
