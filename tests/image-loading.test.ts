@@ -300,7 +300,9 @@ describe("thumbnails in scrolling lists are deferred", () => {
     // page tiles (ShowcaseGrid) both scroll, so both can be off-screen.
     // 42 since 9 Dec 2026: the thumbnail of a link's slim row under a post
     // (LinkRow) sits in the scrolling feed, so it can be off-screen.
-    expect(lazy).toHaveLength(42);
+    // 43 since 13 Dec 2026: the sticker drawer's GIPHY grid (GiphyStickers)
+    // scrolls, two dozen results at a time.
+    expect(lazy).toHaveLength(43);
     expect(deferred.reduce((n, [, , c]) => n + c, 0)).toBe(18);
   });
 

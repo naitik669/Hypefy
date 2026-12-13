@@ -20,7 +20,8 @@ import { VoiceRecorder } from "@/components/messages/VoiceRecorder";
 import { PageReplyEmbed, pageSnapshot } from "@/components/diary/PageReplyEmbed";
 import { VoiceMessage } from "@/components/messages/VoiceMessage";
 import { StickerDrawer } from "@/components/stickers/StickerDrawer";
-import { StickerImage } from "@/components/stickers/StickerImage";
+import { StickerImage, STICKER_BOX, fitInBox } from "@/components/stickers/StickerImage";
+import { GIPHY_STICKER_META, readGiphySticker } from "@hypefy/core/giphy-sticker";
 import { PackCardBubble } from "@/components/stickers/PackCardBubble";
 import { packCardState, readPackCard, type StickerPack } from "@hypefy/core/sticker-packs";
 import { listMyPacks, savePack } from "@/lib/sticker-pack-store";
@@ -1614,8 +1615,10 @@ export function RealChatView({
     setMessages((p) => settleSent(p, tempId, real));
   }
 
-  /** Send a GIF (selected from the picker) as a message. */
-  async function sendGif(gifUrl: string, size?: MediaSize | null) {
+  /** Send a GIF (selected from the picker) as a message. A GIPHY sticker
+   *  goes the same way, flagged so the thread draws it as a sticker
+   *  (@hypefy/core/giphy-sticker). */
+  async function sendGif(gifUrl: string, size?: MediaSize | null, asSticker = false) {
     setDrawerOpen(false);
     if (sending) return;
     setSending(true);
@@ -1627,7 +1630,7 @@ export function RealChatView({
       id: tempId, body: gifUrl, sender_id: currentUserId, kind: "gif",
       post_id: null, reply_to_id: replyId, is_unsent: false,
       created_at: new Date().toISOString(), _status: "pending",
-      metadata: { ...sizeMeta(size) },
+      metadata: { ...sizeMeta(size), ...(asSticker ? GIPHY_STICKER_META : {}) },
     };
     setMessages((p) => [...p, optimistic]);
 
@@ -1635,11 +1638,11 @@ export function RealChatView({
       p_conversation_id: conversationId, p_body: gifUrl, p_kind: "gif",
       p_post_id: undefined, p_reply_to_id: replyId ?? undefined,
       // Its shape, so every bubble of it holds its space before it loads.
-      p_metadata: sizeMeta(size),
+      p_metadata: { ...sizeMeta(size), ...(asSticker ? GIPHY_STICKER_META : {}) },
     });
     if (error || !data) {
       keepFailed(optimistic);
-      showToast("Couldn't send GIF.");
+      showToast(asSticker ? "Couldn't send sticker." : "Couldn't send GIF.");
     } else {
       const real = data as ChatMsg;
       setMessages((p) => settleSent(p, tempId, real));
@@ -2792,6 +2795,36 @@ export function RealChatView({
                             </span>
                           )}
                         </div>
+                      ) : readGiphySticker(m) ? (
+                        /* A GIPHY sticker: drawn as a sticker is (no bubble,
+                           no GIF badge, the same tilt), from GIPHY's CDN. */
+                        <div
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
+                          className={`relative flex py-1.5 ${mine ? "justify-end" : "justify-start"}`}
+                          data-giphy-sticker
+                        >
+                          {(() => {
+                            const g = readGiphySticker(m)!;
+                            const box = g.w && g.h ? fitInBox({ width: g.w, height: g.h }, STICKER_BOX) : STICKER_BOX;
+                            return (
+                              <ChatImg
+                                url={m._localUrl ?? g.url}
+                                alt="Sticker"
+                                className="block select-none object-contain"
+                                style={{ width: box.width, height: box.height, transform: `rotate(${stickerTilt(m.id)}deg)` }}
+                              />
+                            );
+                          })()}
+                          {starBurstId === m.id && (
+                            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                              <HypeIcon size={44} className="animate-hype-pop fill-current text-hype drop-shadow-[0_2px_12px_rgba(255,208,0,0.7)]" />
+                            </span>
+                          )}
+                        </div>
                       ) : m.kind === "sticker_pack" && readPackCard(m) ? (
                         /* A pack card (board g4): the card itself is the
                            message. Its button is about whoever is reading. */
@@ -3058,7 +3091,7 @@ export function RealChatView({
 
                       {/* External time+status — for voice, document, post, and shot cards.
                           Plain text, gif, image, and video bubbles embed the time+tick inside themselves. */}
-                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || (m.kind === "sticker_pack" && !m.is_unsent) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
+                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || (m.kind === "sticker_pack" && !m.is_unsent) || !!readGiphySticker(m) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
                         (showTime || (mine && (m._status === "failed" || (m.kind === "album" && m._status === "pending")))) && (
                         <div className={`flex items-center gap-1 px-1 pt-0.5 ${mine ? "justify-end" : "justify-start"}`}>
                           {showTime && (
@@ -3191,6 +3224,7 @@ export function RealChatView({
               startTab={drawerTab}
               onSticker={(s) => void sendSticker(s)}
               onGif={sendGif}
+              onGiphySticker={(url, size) => void sendGif(url, size, true)}
             />
           </div>
         )}
