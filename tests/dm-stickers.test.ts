@@ -668,6 +668,12 @@ describe("the drawer's rail", () => {
 
   it("is one scroll: every section in the rail's order, a divider above each after the first", async () => {
     await drawer();
+    // A quiet scrollbar that sits inside the panel (Naitik, 13 Dec: "the scroll bar doesnt fit in").
+    expect((host.querySelector("[data-sticker-scroll]") as HTMLElement).className).toMatch(/(^|\s)thin-scrollbar(\s|$)/);
+    const css = read("src/app/globals.css");
+    const rule = (sel: string) => css.slice(css.indexOf(sel + " {"), css.indexOf("}", css.indexOf(sel + " {")));
+    expect(rule(".thin-scrollbar")).toMatch(/scrollbar-width: thin;/);
+    expect(rule(".thin-scrollbar::-webkit-scrollbar-button")).toMatch(/display: none;/);
     const keys = [...host.querySelectorAll("[data-sticker-scroll] > [data-section]")].map((e) => e.getAttribute("data-section"));
     expect(keys).toEqual(["recent", "favourites", "yours"]);
     expect(sec("recent").className).not.toMatch(/border-t/);
@@ -970,6 +976,13 @@ describe("packs on the rail", () => {
     expect(P(OWN).querySelector("[data-pack-header]")!.textContent).toBe("Soft hours2 stickers · yours");
     const tiles = P(OWN).querySelectorAll(".grid > *");
     expect(tiles[0].getAttribute("aria-label")).toBe("Add stickers to this pack");
+    // Grey with a plus in a round chip, the same tile as Create — not lime (Naitik, 13 Dec).
+    const add = tiles[0] as HTMLElement;
+    const create = host.querySelector('[aria-label="Create a sticker"]') as HTMLElement;
+    expect(add.className).toBe(create.className);
+    expect(add.className).toMatch(/bg-\[#242424\]/);
+    expect(add.className).not.toMatch(/a3e635|dashed|accent|lime/);
+    expect(add.querySelector("span.rounded-full svg")).not.toBe(null);
     expect(P(OWN).querySelector('[aria-label="Create a sticker"]')).toBe(null);
     expect(P(OWN).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
   });

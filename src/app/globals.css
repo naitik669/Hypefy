@@ -456,6 +456,30 @@ select:focus-visible {
   display: none;
 }
 
+/* A quiet scrollbar for a scroller inside a dark panel (the sticker
+   drawer, 13 Dec): thin, a faint thumb, no track and no arrow buttons, so
+   it sits inside the panel's rounded edge instead of a white Windows bar
+   running down it. Desktop only in effect: phones hide every scrollbar. */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-track,
+.thin-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.thin-scrollbar::-webkit-scrollbar-button {
+  display: none;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
 /* Shared form input style (profile setup, etc.).
    In @layer components so a utility beside it wins. Unlayered, this sat
    after Tailwind's own output and its padding shorthand beat every pl-*
