@@ -5,28 +5,36 @@ import { Search, X } from "lucide-react";
 import type { GiphyResult } from "@/lib/giphy";
 import { useHold } from "@/components/stickers/use-hold";
 
-/** What one search answered: results, or why there are none. */
+/** What one page of a search answered: results, or why there are none. */
 export type GiphyAnswer =
-  | { ok: true; stickers: GiphyResult[] }
+  | { ok: true; stickers: GiphyResult[]; next: number | null }
   | { ok: false; reason: "no-key" | "failed" };
 
-/** One search of GIPHY's stickers through our own /api/gifs. "" is trending. */
-export async function fetchGiphyStickers(query: string, get: typeof fetch = fetch): Promise<GiphyAnswer> {
+/** One page of GIPHY's stickers through our own /api/gifs. "" is trending. */
+export async function fetchGiphyStickers(query: string, get: typeof fetch = fetch, offset = 0): Promise<GiphyAnswer> {
   const q = query.trim();
-  const url = `/api/gifs?type=stickers${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const url = `/api/gifs?type=stickers${q ? `&q=${encodeURIComponent(q)}` : ""}${offset > 0 ? `&offset=${offset}` : ""}`;
   try {
     const res = await get(url);
     if (res.status === 503) return { ok: false, reason: "no-key" };
     // Said, not shown as "nothing found": a dead service is not an empty search.
     if (!res.ok) return { ok: false, reason: "failed" };
-    const json = (await res.json()) as { gifs?: GiphyResult[] };
-    return { ok: true, stickers: json.gifs ?? [] };
+    const json = (await res.json()) as { gifs?: GiphyResult[]; next?: unknown };
+    const next = typeof json.next === "number" && json.next > offset ? json.next : null;
+    return { ok: true, stickers: json.gifs ?? [], next };
   } catch {
     return { ok: false, reason: "failed" };
   }
 }
 
-const cache = new Map<string, GiphyResult[]>();
+/** Two pages can repeat a sticker (GIPHY's lists move): each shows once. */
+export function appendPage(have: GiphyResult[], page: GiphyResult[]): GiphyResult[] {
+  const seen = new Set(have.map((s) => s.id));
+  return [...have, ...page.filter((s) => !seen.has(s.id) && seen.add(s.id))];
+}
+
+type Loaded = { stickers: GiphyResult[]; next: number | null };
+const cache = new Map<string, Loaded>();
 
 /**
  * The drawer's GIPHY shelf: a search box over GIPHY's animated cut-out
@@ -52,6 +60,7 @@ export function GiphyStickers({
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<GiphyAnswer | null>(null);
   const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const gen = useRef(0);
 
   useEffect(() => {
@@ -59,12 +68,13 @@ export function GiphyStickers({
     const mine = ++gen.current;
     const hit = cache.get(q);
     // A typed word is one search, not one per letter; a search already made
-    // this session answers at once, from memory.
+    // this session answers at once, from memory, with every page it loaded.
     const t = setTimeout(async () => {
       if (!hit) setLoading(true);
-      const a: GiphyAnswer = hit ? { ok: true, stickers: hit } : await fetchGiphyStickers(q, get);
+      setMore("idle");
+      const a: GiphyAnswer = hit ? { ok: true, ...hit } : await fetchGiphyStickers(q, get);
       if (gen.current !== mine) return;
-      if (a.ok) cache.set(q, a.stickers);
+      if (a.ok) cache.set(q, { stickers: a.stickers, next: a.next });
       setAnswer(a);
       setLoading(false);
     }, q && !hit ? 260 : 0);
@@ -72,6 +82,28 @@ export function GiphyStickers({
   }, [query, get]);
 
   const stickers = answer?.ok ? answer.stickers : [];
+  const next = answer?.ok ? answer.next : null;
+
+  /** The next page, once, appended; the search it belongs to must still be the one shown. */
+  async function loadMore() {
+    if (!answer?.ok || next === null || more === "loading" || loading) return;
+    const q = query.trim();
+    const mine = gen.current;
+    setMore("loading");
+    const page = await fetchGiphyStickers(q, get, next);
+    if (gen.current !== mine) return;
+    if (!page.ok) return setMore("failed");
+    const loaded = { stickers: appendPage(answer.stickers, page.stickers), next: page.next };
+    cache.set(q, loaded);
+    setAnswer({ ok: true, ...loaded });
+    setMore("idle");
+  }
+
+  /** Near the foot of the grid (two rows' worth), ask for the next page. */
+  function onScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) void loadMore();
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -91,7 +123,7 @@ export function GiphyStickers({
         )}
       </label>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2" onScroll={onScroll} data-giphy-scroll>
         {answer && !answer.ok ? (
           <p className="px-2 pt-6 text-center text-xs text-muted">
             {answer.reason === "no-key" ? "GIPHY stickers aren't set up yet." : "GIPHY isn't answering. Try again in a moment."}
@@ -122,6 +154,12 @@ export function GiphyStickers({
               );
             })}
           </div>
+        )}
+        {more === "loading" && <p className="py-3 text-center text-[11px] text-faint">Loading more…</p>}
+        {more === "failed" && (
+          <button type="button" onClick={() => void loadMore()} className="block w-full py-3 text-center text-[11px] font-bold text-muted hover:text-foreground">
+            Couldn&apos;t load more. Try again
+          </button>
         )}
       </div>
 
