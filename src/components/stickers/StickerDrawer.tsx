@@ -1,15 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clock, MoreHorizontal, Plus, Star, Sticker as StickerIcon, User } from "lucide-react";
 import { unkeptGiphyUrl, type Sticker } from "@hypefy/core/stickers";
 import {
   FIRST_SHELF,
+  GIPHY_SHELF_LABEL,
   SHELF_LABEL,
+  activeSection,
+  drawerSections,
   emptyShelfText,
   railItems,
   sameShelf,
   settleShelf,
+  shelfKey,
   type FixedShelf,
   type RailItem,
   type Shelf,
@@ -50,8 +54,8 @@ export const RAIL_ON = "bg-white/[0.10] text-[#e4e4e4]";
 const SHELF_ICON: Record<FixedShelf, typeof Clock> = { recent: Clock, favourites: Star, yours: User };
 
 type Menu =
-  | { kind: "sticker"; sticker: Sticker; x: number; y: number; choosePack?: boolean }
-  | { kind: "pack"; x: number; y: number };
+  | { kind: "sticker"; sticker: Sticker; inPack: StickerPack | null; x: number; y: number; choosePack?: boolean }
+  | { kind: "pack"; pack: StickerPack; x: number; y: number };
 
 type Dialog = { kind: "rename"; pack: StickerPack } | { kind: "delete"; pack: StickerPack } | null;
 
@@ -109,7 +113,8 @@ export function StickerDrawer({
 }) {
   const supabase = createClient();
   const [tab, setTab] = useState<Tab>(startTab);
-  const [shelf, setShelf] = useState<Shelf>(FIRST_SHELF);
+  // The rail's lit button: the section scrolled to, or the one just tapped.
+  const [active, setActive] = useState<Shelf>(FIRST_SHELF);
   const [mine, setMine] = useState<Sticker[] | null>(null);
   const [recent, setRecent] = useState<Sticker[] | null>(null);
   const [favourites, setFavourites] = useState<Sticker[] | null>(null);
@@ -123,7 +128,12 @@ export function StickerDrawer({
   const [sharing, setSharing] = useState<StickerPack | null>(null);
   const [finder, setFinder] = useState<{ scan: boolean } | null>(null);
   const [reporting, setReporting] = useState<StickerPack | null>(null);
+  const [jumpTo, setJumpTo] = useState<Shelf | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // While a tap's scroll is still travelling, the sections it passes do not
+  // light the rail: the tapped one stays lit.
+  const quietUntil = useRef(0);
 
   const load = useCallback(async () => {
     const [a, b, c, d] = await Promise.all([
@@ -158,29 +168,68 @@ export function StickerDrawer({
     return () => window.removeEventListener("keydown", close);
   }, [menu]);
 
-  const allPacks = packs ?? [];
-  const current = settleShelf(shelf, allPacks);
-  const pack = current.kind === "pack" ? allPacks.find((p) => p.id === current.packId) ?? null : null;
+  const allPacks = useMemo(() => packs ?? [], [packs]);
+  const giphy = !!onGiphySticker;
+  const sections = drawerSections(allPacks.map((p) => ({ id: p.id, name: p.name })), giphy);
+  const current = settleShelf(active, allPacks);
   const ownPacks = allPacks.filter((p) => p.mine);
-  const shown =
-    current.kind === "recent" ? recent
-    : current.kind === "favourites" ? favourites
-    : current.kind === "yours" ? mine
-    : packs === null ? null
-    : pack?.stickers ?? [];
-  const items = railItems(allPacks.map((p) => ({ id: p.id, name: p.name })), true, !!onGiphySticker);
+  const items = railItems(allPacks.map((p) => ({ id: p.id, name: p.name })), true, giphy);
   const isFavourite = (id: string) => !!favourites?.some((f) => f.id === id);
 
-  function pick(s: Shelf) {
-    setShelf(s);
-    setMenu(null);
-    setHoldError(null);
+  /** A pack newly in view is no longer new: say so once, to the server. */
+  const seen = useCallback((s: Shelf) => {
     if (s.kind !== "pack") return;
     const p = allPacks.find((x) => x.id === s.packId);
-    if (p?.fresh) {
-      void markPackSeen(supabase, p.id);
-      setPacks((prev) => (prev ?? []).map((x) => (x.id === p.id ? { ...x, fresh: false } : x)));
-    }
+    if (!p?.fresh) return;
+    void markPackSeen(supabase, p.id);
+    setPacks((prev) => (prev ?? []).map((x) => (x.id === p.id ? { ...x, fresh: false } : x)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client is recreated each render
+  }, [allPacks]);
+
+  /**
+   * Tap on the rail: light it, and scroll its section to the top. A pack
+   * jumped to because it was just added keeps its new-dot (`mark` false):
+   * the dot is how you find it on the rail afterwards (Packs board 4).
+   */
+  function pick(s: Shelf, mark = true) {
+    setActive(s);
+    setMenu(null);
+    setHoldError(null);
+    if (mark) seen(s);
+    const box = scrollRef.current;
+    const el = box?.querySelector<HTMLElement>(`[data-section="${shelfKey(s)}"]`);
+    if (!box || !el) return;
+    quietUntil.current = Date.now() + 700;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof box.scrollTo === "function") box.scrollTo({ top: el.offsetTop, behavior: reduce ? "auto" : "smooth" });
+    else box.scrollTop = el.offsetTop;
+  }
+
+  // A pack just made or added: once it is drawn, go to it.
+  useEffect(() => {
+    if (!jumpTo) return;
+    if (jumpTo.kind === "pack" && !allPacks.some((p) => p.id === jumpTo.packId)) return;
+    const s = jumpTo;
+    setJumpTo(null);
+    pick(s, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pick reads the latest render
+  }, [jumpTo, allPacks]);
+
+  /** Scrolling: the rail follows the section at the top. */
+  function onScroll() {
+    const box = scrollRef.current;
+    if (!box || Date.now() < quietUntil.current) return;
+    const tops = sections.flatMap((shelf) => {
+      const el = box.querySelector<HTMLElement>(`[data-section="${shelfKey(shelf)}"]`);
+      return el ? [{ shelf, top: el.offsetTop }] : [];
+    });
+    const atEnd = box.scrollHeight > box.clientHeight && box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    // 24px of slack: a section counts once its name is at the top, even if
+    // the divider margin above it is still a few pixels below the edge.
+    const next = activeSection(tops, box.scrollTop, atEnd, 24);
+    if (sameShelf(next, current)) return;
+    setActive(next);
+    seen(next);
   }
 
   /** Put the server's answer for one pack in place, or add it to the end. */
@@ -192,7 +241,7 @@ export function StickerDrawer({
   }
   function dropPack(id: string) {
     setPacks((prev) => (prev ?? []).filter((x) => x.id !== id));
-    setShelf(FIRST_SHELF);
+    setActive(FIRST_SHELF);
   }
 
   function at(target: HTMLElement) {
@@ -211,7 +260,7 @@ export function StickerDrawer({
     setHoldError(null);
     const kept = await keepGiphySticker(supabase, url, size);
     if (!kept.ok) return setHoldError(kept.error);
-    openMenu(kept.value, target);
+    openMenu(kept.value, target, null);
   }
 
   /**
@@ -224,15 +273,16 @@ export function StickerDrawer({
     if (url && onGiphySticker) onGiphySticker(url, { w: s.width, h: s.height });
     else if (!url) onSticker(s);
   }
-  function holdTile(s: Sticker, target: HTMLElement) {
+  function holdTile(s: Sticker, target: HTMLElement, inPack: StickerPack | null) {
     const url = unkeptGiphyUrl(s);
     if (url) void holdGiphy(url, { w: s.width, h: s.height }, target);
-    else openMenu(s, target);
+    else openMenu(s, target, inPack);
   }
 
-  function openMenu(sticker: Sticker, target: HTMLElement) {
+  /** `inPack`: the pack section it was held in, which decides Move and Take out. */
+  function openMenu(sticker: Sticker, target: HTMLElement, inPack: StickerPack | null) {
     setMenuError(null);
-    setMenu({ kind: "sticker", sticker, ...at(target) });
+    setMenu({ kind: "sticker", sticker, inPack, ...at(target) });
   }
 
   async function toggleFavourite(s: Sticker) {
@@ -246,22 +296,21 @@ export function StickerDrawer({
     setMenu(null);
   }
 
-  async function putIn(target: StickerPack, s: Sticker) {
+  async function putIn(target: StickerPack, s: Sticker, from: StickerPack | null) {
     const res = await addToPack(supabase, target.id, [s.id]);
     if (!res.ok) return setMenuError(res.error);
     placePack(res.value);
     // "Move": out of the pack it was held in, once it is safely in the other.
-    if (pack?.mine && pack.id !== target.id) {
-      const out = await removeFromPack(supabase, pack.id, s.id);
+    if (from?.mine && from.id !== target.id) {
+      const out = await removeFromPack(supabase, from.id, s.id);
       if (!out.ok) return setMenuError(`It's in ${target.name} now, but ${out.error}`);
       placePack(out.value);
     }
     setMenu(null);
   }
 
-  async function takeOut(s: Sticker) {
-    if (!pack) return;
-    const res = await removeFromPack(supabase, pack.id, s.id);
+  async function takeOut(s: Sticker, from: StickerPack) {
+    const res = await removeFromPack(supabase, from.id, s.id);
     if (!res.ok) return setMenuError(res.error);
     placePack(res.value);
     setMenu(null);
@@ -274,9 +323,6 @@ export function StickerDrawer({
     dropPack(p.id);
   }
 
-  const label = current.kind === "pack" || current.kind === "giphy" ? "" : SHELF_LABEL[current.kind];
-  const lead = current.kind !== "pack" ? "create" : pack?.mine ? "add" : null;
-
   const rail = (vertical: boolean) => (
     <Rail
       items={items}
@@ -287,6 +333,90 @@ export function StickerDrawer({
       onNew={() => { setMenu(null); setMaker({}); }}
     />
   );
+
+  const skeleton = Array.from({ length: 3 }, (_, i) => (
+    <span key={i} className="aspect-square animate-pulse rounded-[14px] bg-white/[0.025]" />
+  ));
+
+  /** One section of the scroll: its name, then its grid, then the divider above the next. */
+  function section(s: Shelf, first: boolean) {
+    const key = shelfKey(s);
+    const edge = first ? "" : "mt-3 border-t border-white/[0.08]";
+    if (s.kind === "giphy") {
+      if (!onGiphySticker) return null;
+      return (
+        <section key={key} data-section={key} aria-label={GIPHY_SHELF_LABEL} className={edge}>
+          <p className="px-1 pb-2 pt-3.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted">{GIPHY_SHELF_LABEL}</p>
+          <GiphyStickers scrollRoot={scrollRef} onPick={onGiphySticker} onHold={(url, size, el) => void holdGiphy(url, size, el)} />
+        </section>
+      );
+    }
+    const pack = s.kind === "pack" ? allPacks.find((p) => p.id === s.packId) ?? null : null;
+    if (s.kind === "pack" && !pack) return null;
+    const list = s.kind === "recent" ? recent : s.kind === "favourites" ? favourites : s.kind === "yours" ? mine : packs === null ? null : pack?.stickers ?? [];
+    return (
+      <section key={key} data-section={key} aria-label={pack ? pack.name : SHELF_LABEL[s.kind as FixedShelf]} className={edge}>
+        {pack ? (
+          <div className="flex items-center gap-2.5 px-1 pb-2.5 pt-3" data-pack-header>
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <b className="truncate text-[14.5px] font-extrabold">{pack.name}</b>
+              <span className="text-[11.5px] font-semibold text-muted">{packByline(pack)}</span>
+            </span>
+            <button
+              type="button"
+              aria-label="Pack options"
+              aria-haspopup="menu"
+              onClick={(e) => { setMenuError(null); setMenu({ kind: "pack", pack, ...at(e.currentTarget) }); }}
+              className="flex h-[34px] w-[34px] items-center justify-center rounded-xl bg-surface text-muted hover:text-foreground"
+            >
+              <MoreHorizontal size={17} />
+            </button>
+          </div>
+        ) : (
+          <p className="px-1 pb-2 pt-3.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted">
+            {SHELF_LABEL[s.kind as FixedShelf]}
+            {list && list.length > 0 ? ` · ${list.length}` : ""}
+          </p>
+        )}
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6">
+          {s.kind === "recent" && (
+            /* Create: always first, dark grey with a plus — once, at the top of the scroll. */
+            <button
+              type="button"
+              onClick={() => openStickerStudio(conversationId)}
+              aria-label="Create a sticker"
+              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border border-[#2f2f2f] bg-[#242424] text-[11.5px] font-extrabold text-[#d8d8d8] transition hover:bg-[#2a2a2a] active:scale-95"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#333] text-[#eaeaea]">
+                <Plus size={16} />
+              </span>
+              Create
+            </button>
+          )}
+          {pack?.mine && (
+            /* Add: your own pack only. The same picker, minus what is in it. */
+            <button
+              type="button"
+              onClick={() => setMaker({ addTo: pack })}
+              aria-label="Add stickers to this pack"
+              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-[#3a3a3a] text-[10.5px] font-extrabold text-[#a3e635] transition hover:bg-white/[0.03] active:scale-95"
+            >
+              <Plus size={18} />
+              Add
+            </button>
+          )}
+          {list === null
+            ? skeleton
+            : list.map((st) => (
+                <StickerTile key={st.id} sticker={st} onSend={() => sendTile(st)} onHold={(el) => holdTile(st, el, pack)} />
+              ))}
+        </div>
+        {list !== null && list.length === 0 && (
+          <p className="px-2 pt-3 text-center text-xs text-faint">{emptyShelfText(s)}</p>
+        )}
+      </section>
+    );
+  }
 
   return (
     <div
@@ -324,38 +454,10 @@ export function StickerDrawer({
             {/* Phone: the same icons, in a row where the chips were. */}
             <div className="sm:hidden">{rail(false)}</div>
 
-            {current.kind === "giphy" && onGiphySticker ? (
-              <div className="flex min-h-0 flex-1 flex-col pt-1 sm:pt-3">
-                {holdError && <p role="alert" className="px-4 pb-2 text-[11.5px] text-danger">{holdError}</p>}
-                <GiphyStickers onPick={onGiphySticker} onHold={(url, size, el) => void holdGiphy(url, size, el)} />
-              </div>
-            ) : (
-            <>
-            {pack ? (
-              <div className="flex shrink-0 items-center gap-2.5 px-4 pb-2.5 pt-1 sm:pt-3.5" data-pack-header>
-                <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <b className="truncate text-[14.5px] font-extrabold">{pack.name}</b>
-                  <span className="text-[11.5px] font-semibold text-muted">{packByline(pack)}</span>
-                </span>
-                <button
-                  type="button"
-                  aria-label="Pack options"
-                  aria-haspopup="menu"
-                  onClick={(e) => { setMenuError(null); setMenu({ kind: "pack", ...at(e.currentTarget) }); }}
-                  className="flex h-[34px] w-[34px] items-center justify-center rounded-xl bg-surface text-muted hover:text-foreground"
-                >
-                  <MoreHorizontal size={17} />
-                </button>
-              </div>
-            ) : (
-              <p className="shrink-0 px-4 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted sm:pt-3.5">
-                {label}
-                {shown && shown.length > 0 ? ` · ${shown.length}` : ""}
-              </p>
-            )}
+            {holdError && <p role="alert" className="px-4 pb-1 pt-2 text-[11.5px] text-danger">{holdError}</p>}
 
-            {holdError && <p role="alert" className="px-4 pb-2 text-[11.5px] text-danger">{holdError}</p>}
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+            {/* One scroll through every section (design A, 13 Dec). `relative` so each section's offsetTop is measured from here. */}
+            <div ref={scrollRef} onScroll={onScroll} data-sticker-scroll className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-3">
               {failed ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                   <p className="text-sm text-muted">Couldn&apos;t load your stickers.</p>
@@ -364,48 +466,9 @@ export function StickerDrawer({
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6">
-                  {lead === "create" && (
-                    /* Create: always first, dark grey with a plus. */
-                    <button
-                      type="button"
-                      onClick={() => openStickerStudio(conversationId)}
-                      aria-label="Create a sticker"
-                      className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border border-[#2f2f2f] bg-[#242424] text-[11.5px] font-extrabold text-[#d8d8d8] transition hover:bg-[#2a2a2a] active:scale-95"
-                    >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#333] text-[#eaeaea]">
-                        <Plus size={16} />
-                      </span>
-                      Create
-                    </button>
-                  )}
-                  {lead === "add" && pack && (
-                    /* Add: your own pack only. The same picker, minus what is in it. */
-                    <button
-                      type="button"
-                      onClick={() => setMaker({ addTo: pack })}
-                      aria-label="Add stickers to this pack"
-                      className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-[#3a3a3a] text-[10.5px] font-extrabold text-[#a3e635] transition hover:bg-white/[0.03] active:scale-95"
-                    >
-                      <Plus size={18} />
-                      Add
-                    </button>
-                  )}
-                  {shown === null
-                    ? Array.from({ length: 3 }, (_, i) => (
-                        <span key={i} className="aspect-square animate-pulse rounded-[14px] bg-white/[0.025]" />
-                      ))
-                    : shown.map((s) => (
-                        <StickerTile key={s.id} sticker={s} onSend={() => sendTile(s)} onHold={(el) => holdTile(s, el)} />
-                      ))}
-                </div>
-              )}
-              {!failed && shown !== null && shown.length === 0 && (
-                <p className="px-2 pt-4 text-center text-xs text-faint">{emptyShelfText(current)}</p>
+                sections.map((s, i) => section(s, i === 0))
               )}
             </div>
-            </>
-            )}
           </>
         )}
       </div>
@@ -423,42 +486,43 @@ export function StickerDrawer({
                 <MenuItem onClick={() => void toggleFavourite(menu.sticker)}>
                   {isFavourite(menu.sticker.id) ? "Remove from favourites" : "Add to favourites"}
                 </MenuItem>
-                {ownPacks.some((p) => p.id !== pack?.id) && (
+                {ownPacks.some((p) => p.id !== menu.inPack?.id) && (
                   <MenuItem onClick={() => setMenu({ ...menu, choosePack: true })}>
-                    {pack?.mine ? "Move to another pack" : "Add to a pack"}
+                    {menu.inPack?.mine ? "Move to another pack" : "Add to a pack"}
                   </MenuItem>
                 )}
-                {pack?.mine && (
-                  <MenuItem danger onClick={() => void takeOut(menu.sticker)}>Take out of this pack</MenuItem>
+                {menu.inPack?.mine && (
+                  <MenuItem danger onClick={() => void takeOut(menu.sticker, menu.inPack!)}>Take out of this pack</MenuItem>
                 )}
               </>
             )}
             {menu.kind === "sticker" && menu.choosePack &&
               ownPacks
-                .filter((p) => p.id !== pack?.id)
+                .filter((p) => p.id !== menu.inPack?.id)
                 .map((p) => (
-                  <MenuItem key={p.id} onClick={() => void putIn(p, menu.sticker)}>
+                  <MenuItem key={p.id} onClick={() => void putIn(p, menu.sticker, menu.inPack)}>
                     {p.name}
                   </MenuItem>
                 ))}
-            {menu.kind === "pack" && pack && (pack.mine || pack.audience === "link") && (
-              <MenuItem onClick={() => { setMenu(null); setSharing(pack); }}>Share</MenuItem>
+            {menu.kind === "pack" && (menu.pack.mine || menu.pack.audience === "link") && (
+              <MenuItem onClick={() => { setMenu(null); setSharing(menu.pack); }}>Share</MenuItem>
             )}
-            {menu.kind === "pack" && pack && (pack.mine ? (
+            {menu.kind === "pack" && (menu.pack.mine ? (
               <>
-                <MenuItem onClick={() => { setMenu(null); setDialog({ kind: "rename", pack }); }}>Rename</MenuItem>
-                <MenuItem danger onClick={() => { setMenu(null); setDialog({ kind: "delete", pack }); }}>Delete pack</MenuItem>
+                <MenuItem onClick={() => { setMenu(null); setDialog({ kind: "rename", pack: menu.pack }); }}>Rename</MenuItem>
+                <MenuItem danger onClick={() => { setMenu(null); setDialog({ kind: "delete", pack: menu.pack }); }}>Delete pack</MenuItem>
               </>
             ) : (
               <>
-                <MenuItem danger onClick={() => void removePack(pack)}>Remove pack</MenuItem>
-                <MenuItem danger onClick={() => { setMenu(null); setReporting(pack); }}>Report pack</MenuItem>
+                <MenuItem danger onClick={() => void removePack(menu.pack)}>Remove pack</MenuItem>
+                <MenuItem danger onClick={() => { setMenu(null); setReporting(menu.pack); }}>Report pack</MenuItem>
               </>
             ))}
             {menuError && <p role="alert" className="px-3 pb-2 text-[11.5px] text-danger">{menuError}</p>}
           </div>
         </>
       )}
+
 
       {dialog && (
         <PackDialog
@@ -488,7 +552,7 @@ export function StickerDrawer({
           favourites={favourites ?? []}
           packs={allPacks}
           addTo={maker.addTo}
-          onMade={(p) => { placePack(p); setShelf({ kind: "pack", packId: p.id }); }}
+          onMade={(p) => { placePack(p); setJumpTo({ kind: "pack", packId: p.id }); }}
           onShare={(p) => { setMaker(null); setSharing(p); }}
           onHaveCode={() => { setMaker(null); setFinder({ scan: false }); }}
           onClose={() => setMaker(null)}
@@ -509,7 +573,7 @@ export function StickerDrawer({
           currentUserId={currentUserId}
           rail={allPacks}
           startScanning={finder.scan}
-          onAdded={(p) => { placePack(p); setShelf({ kind: "pack", packId: p.id }); }}
+          onAdded={(p) => { placePack(p); setJumpTo({ kind: "pack", packId: p.id }); }}
           onClose={() => setFinder(null)}
         />
       )}

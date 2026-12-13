@@ -507,6 +507,10 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+/** One section of the drawer's single scroll (design A, 13 Dec): every
+ *  section is drawn at once, so each check looks inside the one it means. */
+const sec = (key: string) => host.querySelector(`[data-section="${key}"]`) as HTMLElement;
+
 const menuItem = (text: string) =>
   [...host.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === text) as HTMLElement;
 
@@ -632,8 +636,10 @@ describe("the drawer's rail", () => {
     store.mine = { ok: true, value: [readStickerRow(OTHER)] };
     await drawer();
     for (const r of railButtons()) expect(r[0]).toEqual(["Recent", "true"]);
-    expect(host.querySelector("p")!.textContent).toBe("Recent · 1");
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(1);
+    // Recent is the first section, at the top of the one scroll.
+    expect(host.querySelector("[data-section]")).toBe(sec("recent"));
+    expect(sec("recent").querySelector("p")!.textContent).toBe("Recent · 1");
+    expect(sec("recent").querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(1);
   });
 
   it("opens on Stickers even if GIFs was the last tab used", async () => {
@@ -643,16 +649,52 @@ describe("the drawer's rail", () => {
     expect(host.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Stickers");
   });
 
-  it("picking a shelf shows that shelf", async () => {
+  it("picking a section on the rail scrolls the one scroll to it and lights it (13 Dec, design A)", async () => {
     store.mine = { ok: true, value: [readStickerRow(row), readStickerRow(OTHER)] };
     store.favourites = { ok: true, value: [readStickerRow(OTHER)] };
     await drawer();
-    const yours = host.querySelector('nav [aria-label="Yours"]') as HTMLElement;
-    await act(async () => yours.click());
-    expect(host.querySelector("p")!.textContent).toBe("Yours · 2");
+    const box = host.querySelector("[data-sticker-scroll]") as HTMLElement;
+    Object.defineProperty(sec("favourites"), "offsetTop", { value: 140 });
+    Object.defineProperty(sec("yours"), "offsetTop", { value: 260 });
+    await act(async () => (host.querySelector('nav [aria-label="Yours"]') as HTMLElement).click());
+    expect(box.scrollTop).toBe(260);
+    expect(sec("yours").querySelector("p")!.textContent).toBe("Yours · 2");
+    for (const r of railButtons()) expect(r.find(([l]) => l === "Yours")![1]).toBe("true");
     await act(async () => (host.querySelector('nav [aria-label="Favourites"]') as HTMLElement).click());
-    expect(host.querySelector("p")!.textContent).toBe("Favourites · 1");
+    expect(box.scrollTop).toBe(140);
+    expect(sec("favourites").querySelector("p")!.textContent).toBe("Favourites · 1");
     for (const r of railButtons()) expect(r.find(([l]) => l === "Favourites")![1]).toBe("true");
+  });
+
+  it("is one scroll: every section in the rail's order, a divider above each after the first", async () => {
+    await drawer();
+    const keys = [...host.querySelectorAll("[data-sticker-scroll] > [data-section]")].map((e) => e.getAttribute("data-section"));
+    expect(keys).toEqual(["recent", "favourites", "yours"]);
+    expect(sec("recent").className).not.toMatch(/border-t/);
+    for (const k of ["favourites", "yours"]) expect(sec(k).className).toMatch(/(^|\s)border-t(\s|$)/);
+    // Create once, at the top: not again in Yours.
+    expect(host.querySelectorAll('[aria-label="Create a sticker"]')).toHaveLength(1);
+    expect(sec("recent").querySelector('[aria-label="Create a sticker"]')).not.toBe(null);
+  });
+
+  it("scrolling lights the section that has reached the top, and the last one at the end", async () => {
+    store.mine = { ok: true, value: [readStickerRow(row)] };
+    await drawer();
+    const box = host.querySelector("[data-sticker-scroll]") as HTMLElement;
+    Object.defineProperty(sec("favourites"), "offsetTop", { value: 140 });
+    Object.defineProperty(sec("yours"), "offsetTop", { value: 300 });
+    Object.defineProperty(box, "clientHeight", { value: 200, configurable: true });
+    Object.defineProperty(box, "scrollHeight", { value: 800, configurable: true });
+    const lit = () => railButtons()[0].find(([, on]) => on === "true")![0];
+    box.scrollTop = 150;
+    await act(async () => { box.dispatchEvent(new Event("scroll")); });
+    expect(lit()).toBe("Favourites");
+    box.scrollTop = 600;
+    await act(async () => { box.dispatchEvent(new Event("scroll")); });
+    expect(lit()).toBe("Yours");
+    box.scrollTop = 0;
+    await act(async () => { box.dispatchEvent(new Event("scroll")); });
+    expect(lit()).toBe("Recent");
   });
 
   it("the selected one sits on light grey, and nothing on the rail is lime", async () => {
@@ -760,8 +802,7 @@ describe("favourites", () => {
     await act(async () => (menu!.querySelector("button") as HTMLElement).click());
     expect(store.starCalls).toEqual([[SID, true]]);
     expect(host.querySelector('[role="menu"]')).toBe(null);
-    await act(async () => (host.querySelector('nav [aria-label="Favourites"]') as HTMLElement).click());
-    expect(host.querySelector("p")!.textContent).toBe("Favourites · 1");
+    expect(sec("favourites").querySelector("p")!.textContent).toBe("Favourites · 1");
   });
 
   it("a starred one offers Remove, and removing takes it off the shelf", async () => {
@@ -772,8 +813,7 @@ describe("favourites", () => {
     expect(menu!.textContent).toBe("Remove from favourites");
     await act(async () => (menu!.querySelector("button") as HTMLElement).click());
     expect(store.starCalls).toEqual([[SID, false]]);
-    await act(async () => (host.querySelector('nav [aria-label="Favourites"]') as HTMLElement).click());
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
+    expect(sec("favourites").querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
   });
 
   it("a refused star says so and leaves the shelf as it was", async () => {
@@ -782,8 +822,7 @@ describe("favourites", () => {
     const menu = await hold();
     await act(async () => (menu!.querySelector("button") as HTMLElement).click());
     expect(host.querySelector('[role="menu"]')!.textContent).toMatch(/No such sticker/);
-    await act(async () => (host.querySelector('nav [aria-label="Favourites"]') as HTMLElement).click());
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
+    expect(sec("favourites").querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
   });
 
   it("the shelf shows what the server answered, not what was asked", async () => {
@@ -791,8 +830,7 @@ describe("favourites", () => {
     await drawer();
     const menu = await hold();
     await act(async () => (menu!.querySelector("button") as HTMLElement).click());
-    await act(async () => (host.querySelector('nav [aria-label="Favourites"]') as HTMLElement).click());
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
+    expect(sec("favourites").querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(0);
   });
 
   it("a sticker in the thread can be kept from its hold menu", () => {
@@ -898,6 +936,8 @@ describe("packs on the rail", () => {
 
   const open = async (label: string) =>
     act(async () => (host.querySelector(`nav [aria-label="${label}"]`) as HTMLElement).click());
+  /** A pack's own section of the scroll. */
+  const P = (p: { id: string }) => sec(`pack:${p.id}`);
 
   it("a cover per pack after the three shelves, then the plus, on both rails", async () => {
     await drawer();
@@ -927,37 +967,38 @@ describe("packs on the rail", () => {
   it("your own pack: its name, yours, an Add tile first, no Create", async () => {
     await drawer();
     await open("Soft hours");
-    expect(host.querySelector("[data-pack-header]")!.textContent).toBe("Soft hours2 stickers · yours");
-    const tiles = host.querySelectorAll(".grid > *");
+    expect(P(OWN).querySelector("[data-pack-header]")!.textContent).toBe("Soft hours2 stickers · yours");
+    const tiles = P(OWN).querySelectorAll(".grid > *");
     expect(tiles[0].getAttribute("aria-label")).toBe("Add stickers to this pack");
-    expect(host.querySelector('[aria-label="Create a sticker"]')).toBe(null);
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
+    expect(P(OWN).querySelector('[aria-label="Create a sticker"]')).toBe(null);
+    expect(P(OWN).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
   });
 
   it("someone else's pack: who made it, and neither Add nor Create", async () => {
     await drawer();
     await open("Late nights");
-    expect(host.querySelector("[data-pack-header]")!.textContent).toMatch(/by AMAN/);
-    expect(host.querySelector('[aria-label="Add stickers to this pack"]')).toBe(null);
-    expect(host.querySelector('[aria-label="Create a sticker"]')).toBe(null);
+    expect(P(THEIRS).querySelector("[data-pack-header]")!.textContent).toMatch(/by AMAN/);
+    expect(P(THEIRS).querySelector('[aria-label="Add stickers to this pack"]')).toBe(null);
+    expect(P(THEIRS).querySelector('[aria-label="Create a sticker"]')).toBe(null);
   });
 
   it("someone else's pack offers Remove pack, not Rename or Delete; removing takes it off the rail", async () => {
     await drawer();
     await open("Late nights");
-    await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
+    await act(async () => (P(THEIRS).querySelector('[aria-label="Pack options"]') as HTMLElement).click());
     const items = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(items).toEqual(["Share", "Remove pack", "Report pack"]);
     await act(async () => menuItem("Remove pack").click());
     expect(packStore.calls).toContainEqual(["unsavePack", THEIRS.id]);
     expect(host.querySelector('nav [aria-label="Late nights"]')).toBe(null);
+    expect(P(THEIRS)).toBe(null);
     for (const r of railButtons()) expect(r[0]).toEqual(["Recent", "true"]);
   });
 
   it("your own offers Rename and Delete; delete asks first, then takes it away", async () => {
     await drawer();
     await open("Soft hours");
-    await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
+    await act(async () => (P(OWN).querySelector('[aria-label="Pack options"]') as HTMLElement).click());
     expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(["Share", "Rename", "Delete pack"]);
     await act(async () => menuItem("Delete pack").click());
     expect(packStore.calls).toEqual([]);
@@ -972,7 +1013,7 @@ describe("packs on the rail", () => {
     packStore.answer = { ok: false, error: "No such pack" };
     await drawer();
     await open("Soft hours");
-    await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
+    await act(async () => (P(OWN).querySelector('[aria-label="Pack options"]') as HTMLElement).click());
     await act(async () => menuItem("Delete pack").click());
     const dialog = host.querySelector('[role="dialog"]')!;
     await act(async () => ([...dialog.querySelectorAll("button")].find((b) => b.textContent === "Delete") as HTMLElement).click());
@@ -980,8 +1021,8 @@ describe("packs on the rail", () => {
     expect(host.querySelectorAll('nav [aria-label="Soft hours"]')).toHaveLength(2);
   });
 
-  async function holdFirst() {
-    const tile = host.querySelector('[aria-label="Send sticker"]') as HTMLElement;
+  async function holdFirst(inside: HTMLElement) {
+    const tile = inside.querySelector('[aria-label="Send sticker"]') as HTMLElement;
     await act(async () => { tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
     return [...host.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
   }
@@ -989,34 +1030,33 @@ describe("packs on the rail", () => {
   it("in your own pack a held sticker can be moved or taken out", async () => {
     await drawer();
     await open("Soft hours");
-    expect((await holdFirst()).map((b) => b.textContent)).toEqual(["Add to favourites", "Move to another pack", "Take out of this pack"]);
+    expect((await holdFirst(P(OWN))).map((b) => b.textContent)).toEqual(["Add to favourites", "Move to another pack", "Take out of this pack"]);
   });
 
   it("in someone else's pack it cannot be taken out, only added to yours", async () => {
     await drawer();
     await open("Late nights");
-    expect((await holdFirst()).map((b) => b.textContent)).toEqual(["Add to favourites", "Add to a pack"]);
+    expect((await holdFirst(P(THEIRS))).map((b) => b.textContent)).toEqual(["Add to favourites", "Add to a pack"]);
   });
 
   it("taking one out asks the server to take it out of this pack — never to delete it", async () => {
     packStore.answer = { ok: true, value: { ...OWN, stickers: [S2] } };
     await drawer();
     await open("Soft hours");
-    const items = await holdFirst();
+    const items = await holdFirst(P(OWN));
     await act(async () => items[2].click());
     expect(packStore.calls).toEqual([["removeFromPack", OWN.id, S1.id]]);
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(1);
-    await open("Yours");
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(3);
+    expect(P(OWN).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(1);
+    expect(sec("yours").querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(3);
   });
 
   it("a refused take-out leaves the pack as it was and says why", async () => {
     packStore.answer = { ok: false, error: "A pack has 2 to 30 stickers." };
     await drawer();
     await open("Soft hours");
-    await act(async () => (await holdFirst())[2].click());
+    await act(async () => (await holdFirst(P(OWN)))[2].click());
     expect(host.querySelector('[role="menu"]')!.textContent).toMatch(/2 to 30/);
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
+    expect(P(OWN).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
   });
 
   it("moving adds to the other pack first, then takes it out of this one", async () => {
@@ -1026,7 +1066,7 @@ describe("packs on the rail", () => {
     ];
     await drawer();
     await open("Soft hours");
-    await act(async () => (await holdFirst())[1].click());
+    await act(async () => (await holdFirst(P(OWN)))[1].click());
     const targets = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(targets).toEqual(["Pets"]);
     await act(async () => (host.querySelector('[role="menuitem"]') as HTMLElement).click());
@@ -1037,17 +1077,17 @@ describe("packs on the rail", () => {
     packStore.answers = [{ ok: false, error: "A pack has 2 to 30 stickers." }];
     await drawer();
     await open("Soft hours");
-    await act(async () => (await holdFirst())[1].click());
+    await act(async () => (await holdFirst(P(OWN)))[1].click());
     await act(async () => (host.querySelector('[role="menuitem"]') as HTMLElement).click());
     expect(packStore.calls).toEqual([["addToPack", OWN2.id, [S1.id]]]);
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
+    expect(P(OWN).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(2);
   });
 
   it("adding from someone else's pack does not touch theirs", async () => {
     packStore.answer = { ok: true, value: { ...OWN, stickers: [S1, S2, S3] } };
     await drawer();
     await open("Late nights");
-    await act(async () => (await holdFirst())[1].click());
+    await act(async () => (await holdFirst(P(THEIRS)))[1].click());
     await act(async () => ([...host.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === "Soft hours") as HTMLElement).click());
     expect(packStore.calls.filter(([n]) => n !== "markPackSeen")).toEqual([["addToPack", OWN.id, [S3.id]]]);
   });
@@ -1161,14 +1201,14 @@ describe("making a pack", () => {
     packStore.answer = { ok: true, value: { ...OWN, stickers: [S1, S2, S3] } };
     await drawer();
     await act(async () => (host.querySelector('nav [aria-label="Soft hours"]') as HTMLElement).click());
-    await act(async () => (host.querySelector('[aria-label="Add stickers to this pack"]') as HTMLElement).click());
+    await act(async () => (sec(`pack:${OWN.id}`).querySelector('[aria-label="Add stickers to this pack"]') as HTMLElement).click());
     await act(async () => {});
     expect(dialog().getAttribute("aria-label")).toBe("Add to Soft hours");
     expect(dialog().querySelectorAll("button[aria-pressed]")).toHaveLength(1);
     await tick(0);
     await act(async () => button(/^Add 1 sticker$/).click());
     expect(packStore.calls).toEqual([["addToPack", OWN.id, [S3.id]]]);
-    expect(host.querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(3);
+    expect(sec(`pack:${OWN.id}`).querySelectorAll('[aria-label="Send sticker"]')).toHaveLength(3);
   });
 });
 
@@ -1200,10 +1240,16 @@ describe("sharing a pack", () => {
     reportSheet.props = null;
   });
 
-  const openPack = async (label: string) =>
-    act(async () => (host.querySelector(`nav [aria-label="${label}"]`) as HTMLElement).click());
+  // Every pack is drawn in the one scroll, so "the pack options" are the
+  // ones in the section of the pack last opened from the rail.
+  let opened = "";
+  const openPack = async (label: string) => {
+    opened = label;
+    await act(async () => (host.querySelector(`nav [aria-label="${label}"]`) as HTMLElement).click());
+  };
   const options = async () => {
-    await act(async () => (host.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
+    const section = host.querySelector(`[data-section^="pack:"][aria-label="${opened}"]`) as HTMLElement;
+    await act(async () => (section.querySelector('[aria-label="Pack options"]') as HTMLElement).click());
     return [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   };
   const sheet = () => document.body.querySelector('[role="dialog"][aria-label^="Share"]') as HTMLElement | null;

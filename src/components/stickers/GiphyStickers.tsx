@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import type { GiphyResult } from "@/lib/giphy";
 import { useHold } from "@/components/stickers/use-hold";
@@ -50,11 +50,19 @@ const cache = new Map<string, Loaded>();
 export function GiphyStickers({
   onPick,
   onHold,
+  scrollRoot,
   get = fetch,
 }: {
   onPick: (url: string, size: { w: number; h: number } | null) => void;
   /** Hold a sticker: the drawer keeps it and opens its menu. */
   onHold?: (url: string, size: { w: number; h: number } | null, el: HTMLElement) => void;
+  /**
+   * The drawer's one scroll, when the shelf is its last section (13 Dec,
+   * design A): the shelf then has no scroll of its own, and the next page
+   * is asked for as that scroll nears its end. Without it the shelf
+   * scrolls by itself.
+   */
+  scrollRoot?: RefObject<HTMLElement | null>;
   get?: typeof fetch;
 }) {
   const [query, setQuery] = useState("");
@@ -100,14 +108,22 @@ export function GiphyStickers({
   }
 
   /** Near the foot of the grid (two rows' worth), ask for the next page. */
-  function onScroll(e: React.UIEvent<HTMLDivElement>) {
-    const el = e.currentTarget;
+  function nearEnd(el: HTMLElement) {
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) void loadMore();
   }
+  const nearEndRef = useRef(nearEnd);
+  useEffect(() => { nearEndRef.current = nearEnd; });
+  useEffect(() => {
+    const el = scrollRoot?.current;
+    if (!el) return;
+    const on = () => nearEndRef.current(el);
+    el.addEventListener("scroll", on, { passive: true });
+    return () => el.removeEventListener("scroll", on);
+  }, [scrollRoot]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <label className="mx-3 mb-2 flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface px-3 text-faint focus-within:ring-1 focus-within:ring-white/20">
+      <label className={`${scrollRoot ? "" : "mx-3 "}mb-2 flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface px-3 text-faint focus-within:ring-1 focus-within:ring-white/20`}>
         <Search size={15} aria-hidden />
         <input
           value={query}
@@ -123,7 +139,11 @@ export function GiphyStickers({
         )}
       </label>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2" onScroll={onScroll} data-giphy-scroll>
+      <div
+        className={scrollRoot ? "pb-1" : "min-h-0 flex-1 overflow-y-auto px-3 pb-2"}
+        onScroll={scrollRoot ? undefined : (e) => nearEnd(e.currentTarget)}
+        data-giphy-scroll={scrollRoot ? undefined : ""}
+      >
         {answer && !answer.ok ? (
           <p className="px-2 pt-6 text-center text-xs text-muted">
             {answer.reason === "no-key" ? "GIPHY stickers aren't set up yet." : "GIPHY isn't answering. Try again in a moment."}
@@ -163,7 +183,7 @@ export function GiphyStickers({
         )}
       </div>
 
-      <p className="shrink-0 px-3 pb-2 text-right text-[9px] font-bold uppercase tracking-widest text-faint/60">Powered by GIPHY</p>
+      <p className={`shrink-0 ${scrollRoot ? "px-1" : "px-3"} pb-2 text-right text-[9px] font-bold uppercase tracking-widest text-faint/60`}>Powered by GIPHY</p>
     </div>
   );
 }
