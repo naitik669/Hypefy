@@ -175,7 +175,7 @@ function fakeClient(answers: {
   const calls: Call[] = [];
   const chain = (final: () => unknown) => {
     const q: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "is", "order", "limit", "insert", "single"]) {
+    for (const op of ["select", "eq", "or", "is", "order", "limit", "insert", "single"]) {
       q[op] = (...args: unknown[]) => {
         calls.push({ op, args });
         return q;
@@ -228,7 +228,8 @@ describe("listing your stickers", () => {
     expect(got.ok && got.value.map((s) => s.id)).toEqual([SID]);
     expect(ok.calls).toContainEqual({ op: "from", args: ["messages"] });
     expect(ok.calls).toContainEqual({ op: "eq", args: ["sender_id", UID] });
-    expect(ok.calls).toContainEqual({ op: "eq", args: ["kind", "sticker"] });
+    // Your sticker messages, and GIPHY stickers you sent (13 Dec).
+    expect(ok.calls).toContainEqual({ op: "or", args: ["kind.eq.sticker,metadata->>giphy_sticker.eq.true"] });
 
     const bad = fakeClient({ select: { data: null, error: { message: "nope" } } });
     expect(await listRecentStickers(bad.client, UID)).toEqual({ ok: false, error: "nope" });
