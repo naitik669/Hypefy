@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { giphyEndpoint, nextGiphyOffset, readGiphyKind, readGiphyOffset, shapeGiphy } from "@/lib/giphy";
 import { giphyKeyFromUrl, giphyPathUrl, isGiphyMediaUrl, readGiphySticker } from "@hypefy/core/giphy-sticker";
 import { readStickerRow, recentStickers, stickerUrl, unkeptGiphyUrl, type Sticker } from "@hypefy/core/stickers";
-import { railItems } from "@hypefy/core/sticker-rail";
+import { activeSection, drawerSections, railItems, shelfKey } from "@hypefy/core/sticker-rail";
 import { msgSnippet } from "@/lib/chat-thread";
 
 const sticker = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -91,9 +91,66 @@ describe("a GIPHY sticker in a thread", () => {
 });
 
 describe("the rail", () => {
-  it("GIPHY sits straight after Yours, only when asked for", () => {
-    expect(railItems([], true, true).slice(0, 4).map((i) => i.kind === "shelf" ? i.shelf : i.kind)).toEqual(["recent", "favourites", "yours", "giphy"]);
+  // 13 Dec, design A: the drawer is one scroll in the rail's order, GIPHY last.
+  it("GIPHY comes after the packs, just before the plus, only when asked for", () => {
+    const kinds = railItems([{ id: "p1", name: "Pets" }], true, true).map((i) => i.kind === "shelf" ? i.shelf : i.kind);
+    expect(kinds).toEqual(["recent", "favourites", "yours", "sep", "pack", "giphy", "new"]);
     expect(railItems([], true).some((i) => i.kind === "giphy")).toBe(false);
+  });
+
+  it("the sections are the rail's order, GIPHY last", () => {
+    expect(drawerSections([{ id: "p1", name: "Pets" }], true).map(shelfKey)).toEqual(["recent", "favourites", "yours", "pack:p1", "giphy"]);
+    expect(drawerSections([], false).map(shelfKey)).toEqual(["recent", "favourites", "yours"]);
+  });
+
+  it("the lit section is the last to reach the top, or the last of all at the end", () => {
+    const tops = [{ shelf: { kind: "recent" as const }, top: 0 }, { shelf: { kind: "favourites" as const }, top: 140 }, { shelf: { kind: "giphy" as const }, top: 300 }];
+    expect(activeSection(tops, 0, false).kind).toBe("recent");
+    expect(activeSection(tops, 133, false).kind).toBe("favourites");
+    expect(activeSection(tops, 131, false).kind).toBe("recent");
+    expect(activeSection(tops, 150, true).kind).toBe("giphy");
+    expect(activeSection([], 0, false).kind).toBe("recent");
+  });
+
+  it("in the drawer, GIPHY is the last section of the scroll, with its search", async () => {
+    vi.resetModules();
+    const { StickerDrawer } = await import("@/components/stickers/StickerDrawer");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ gifs: shapeGiphy({ data: [sticker("z1")] }, "stickers"), next: null }), { status: 200 })));
+    try {
+      await act(async () => root.render(createElement(StickerDrawer, { currentUserId: "u", conversationId: "c", onSticker: vi.fn(), onGif: vi.fn(), onGiphySticker: vi.fn() })));
+      await settle();
+      const keys = [...host.querySelectorAll("[data-sticker-scroll] > [data-section]")].map((e) => e.getAttribute("data-section"));
+      expect(keys.at(-1)).toBe("giphy");
+      const giphy = host.querySelector('[data-section="giphy"]') as HTMLElement;
+      expect(giphy.className).toMatch(/(^|\s)border-t(\s|$)/);
+      expect(giphy.querySelector('input[aria-label="Search GIPHY stickers"]')).not.toBe(null);
+      expect(giphy.querySelectorAll("[data-giphy-grid] button")).toHaveLength(1);
+      // It has no scroll of its own: the drawer's one scroll carries it.
+      expect(giphy.querySelector("[data-giphy-scroll]")).toBe(null);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the drawer's scroll nearing its end loads GIPHY's next page", async () => {
+    vi.resetModules();
+    const { StickerDrawer } = await import("@/components/stickers/StickerDrawer");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      asked.push(u);
+      return new Response(JSON.stringify({ gifs: shapeGiphy({ data: [sticker(u.includes("offset") ? "n2" : "n1")] }, "stickers"), next: u.includes("offset") ? null : 48 }), { status: 200 });
+    }));
+    try {
+      await act(async () => root.render(createElement(StickerDrawer, { currentUserId: "u", conversationId: "c", onSticker: vi.fn(), onGif: vi.fn(), onGiphySticker: vi.fn() })));
+      await settle();
+      const box = host.querySelector("[data-sticker-scroll]") as HTMLElement;
+      await act(async () => { box.dispatchEvent(new Event("scroll")); });
+      await settle();
+      expect(asked.filter((u) => u.startsWith("/api/gifs"))).toEqual(["/api/gifs?type=stickers", "/api/gifs?type=stickers&offset=48"]);
+      expect(host.querySelectorAll('[data-section="giphy"] [data-giphy-grid] button')).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
