@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,7 +12,6 @@ import {
 import { router } from "expo-router";
 import { ArrowLeft, ShieldCheck } from "lucide-react-native";
 import { supabase } from "@/supabase";
-import { siteOrigin } from "@/site";
 import { cleanCode, findTotpFactor, verifyCode } from "@/auth/second-factor";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -26,8 +24,10 @@ import { base, palette, type, family, radius } from "@/theme";
  * **Not here: the recovery code.** The web's "Lost your authenticator?"
  * posts to /api/mfa/recover, which reads the session from a cookie and sits
  * behind the invite gate, so the phone cannot call it. The backend is not
- * changed for phone work, so the row here opens the website's sign-in,
- * where the recovery code works. A porting gap, not a platform reason.
+ * changed for phone work, so this screen says where the recovery code
+ * works instead. It is words, not a link: /signin is behind the invite
+ * gate too, and tests/relays-open.test.ts refuses a gated website path
+ * opened from the phone. A porting gap, not a platform reason.
  *
  * Also not here: a guard on every screen. The web checks each request;
  * the phone checks at launch and at every sign-in, which are the only ways
@@ -127,14 +127,9 @@ export default function Verify2fa() {
       </Pressable>
 
       <View style={styles.links}>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Lost your authenticator? Use a recovery code on the website"
-          onPress={() => void Linking.openURL(`${siteOrigin()}/signin`)}
-          hitSlop={6}
-        >
-          <Text style={styles.link}>Lost your authenticator? Use a recovery code on the website</Text>
-        </Pressable>
+        <Text style={styles.note}>
+          Lost your authenticator? Use a recovery code at app.hypefy.chat.
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sign out and use a different account"
@@ -199,11 +194,10 @@ const styles = StyleSheet.create({
   off: { opacity: 0.4 },
   primaryText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
   links: { marginTop: 20, alignItems: "center", gap: 12 },
-  link: {
+  note: {
     color: palette.muted,
     fontFamily: family.semibold,
     fontSize: type.xs,
-    textDecorationLine: "underline",
     textAlign: "center",
   },
   signOut: { flexDirection: "row", alignItems: "center", gap: 6 },
