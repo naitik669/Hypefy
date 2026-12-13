@@ -100,7 +100,9 @@ export const metadata: Metadata = {
       { url: "/icon.png", type: "image/png", sizes: "256x256" },
       { url: "/favicon.ico", sizes: "any" },
     ],
-    apple: "/icons/icon-192.png",
+    // A square, opaque 180: iOS cuts its own squircle and paints any
+    // transparency black, so the rounded tab icons can't double as this.
+    apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
   },
   appleWebApp: {
     capable: true,
