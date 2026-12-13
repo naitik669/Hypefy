@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { safeBack } from "@/lib/safe-back";
-import { ChevronLeft, Reply, Copy, Trash2, Flag, Users, Phone, Video, MoreVertical, UserCircle, BellOff, Ban, X, Mic, Paperclip, LogOut, Pencil, Eye, EyeOff, FileText, Download, Check, Camera, Music, Image as ImageIcon, Lock, Unlock, AlertCircle, Search, Pin as PinIcon, BarChart2, Sticker as StickerIcon, Star } from "lucide-react";
+import { ChevronLeft, Reply, Copy, Trash2, Flag, Users, Phone, Video, MoreVertical, UserCircle, BellOff, Ban, X, Mic, Paperclip, LogOut, Pencil, Eye, EyeOff, FileText, Download, Check, Camera, Music, Image as ImageIcon, Lock, Unlock, AlertCircle, Search, Pin as PinIcon, BarChart2, Sticker as StickerIcon, Star, Upload } from "lucide-react";
 import { SendIcon, ShareIcon } from "@/components/ui/ShareIcon";
 import { FACES_SHOWN, lastMine, readMarkers, receiptFor } from "@/lib/chat-receipts";
 import { ChatSearch, type FoundMessage } from "@/components/messages/ChatSearch";
@@ -77,7 +77,7 @@ import { frameIdOf, frameReaction, reactionLabel } from "@/lib/chat-reactions";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { DisplayName } from "@/components/ui/DisplayName";
 import { MediaFolder, AlbumViewer } from "@/components/messages/MediaFolder";
-import { MediaPicker, type MediaPickerApi, type PickEntry } from "@/components/messages/MediaPicker";
+import { MediaPicker, MAX_PHOTO_MB, MAX_VIDEO_MB, type MediaPickerApi, type PickEntry } from "@/components/messages/MediaPicker";
 import {
   ALBUM_CAPTION_MAX,
   encodeAlbum,
@@ -141,6 +141,7 @@ import {
   type Reader,
 } from "@/lib/chat-thread";
 import { lastRowKey, rowKey, settleEcho, settleSent } from "@/lib/chat-settle";
+import { dragHasFiles, dragLeftArea, mediaFilesFrom } from "@/lib/chat-drop";
 import { MemoRow, useLiveFns } from "@/components/messages/MemoRow";
 import { measureFile, mediaBoxStyle, readMediaSize, sizeMeta, type MediaSize } from "@/lib/chat-media-size";
 
@@ -496,6 +497,51 @@ export function RealChatView({
   const [pollOpen, setPollOpen] = useState(false);
   const pickerApi = useRef<MediaPickerApi>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * Pasting or dropping a photo or video into the chat (lib/chat-drop). It
+   * goes where "Photo or video" from the attach menu goes: into the picker,
+   * picked, for a caption and Send — so it gets that path's checks, upload
+   * and measured size. Not while editing a message or recording a voice
+   * note, where a new attachment has nowhere to go.
+   *
+   * Paste is heard on the document, not the box: on desktop you click a
+   * bubble or the empty thread and press Ctrl+V with nothing focused, and
+   * that paste lands on <body>. The chat covers the screen while it is
+   * open, so a paste anywhere is a paste into it.
+   */
+  const [dropping, setDropping] = useState(false);
+  const takesMedia = !editing && !voiceMode && !selecting;
+  function takeMedia(files: File[]) {
+    if (!files.length) return;
+    pickerApi.current?.addFiles(files);
+    setPickerOpen(true);
+  }
+  useEffect(() => {
+    if (!takesMedia) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const files = mediaFilesFrom(e.clipboardData);
+      if (!files.length) return; // plain text pastes as it always did
+      e.preventDefault();
+      // takeMedia's two steps, inline: they touch only a ref and a setter,
+      // so the listener needs no re-binding when the component re-renders.
+      pickerApi.current?.addFiles(files);
+      setPickerOpen(true);
+    };
+    // A drop that misses the chat (on the inbox beside it on desktop) would
+    // otherwise make the browser open the file in place of the app.
+    const stray = (e: DragEvent) => {
+      if (dragHasFiles(e.dataTransfer)) e.preventDefault();
+    };
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("dragover", stray);
+    document.addEventListener("drop", stray);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("dragover", stray);
+      document.removeEventListener("drop", stray);
+    };
+  }, [takesMedia]);
   const attachHold = useRef<{ timer: ReturnType<typeof setTimeout> | null; opened: boolean }>({ timer: null, opened: false });
   /**
    * Holding Send offers to send it later.
@@ -2278,7 +2324,31 @@ export function RealChatView({
     ];
   }
   return (
-    <div data-chat-view className="fixed inset-0 z-50 mx-auto flex app-column flex-col overflow-hidden bg-background">
+    <div data-chat-view className="fixed inset-0 z-50 mx-auto flex app-column flex-col overflow-hidden bg-background"
+      // Drag a photo or video onto the chat (lib/chat-drop; see takeMedia).
+      // Only a pointer can drag files in, so on a phone none of these fire.
+      onDragEnter={takesMedia ? (e) => { if (dragHasFiles(e.dataTransfer)) { e.preventDefault(); setDropping(true); } } : undefined}
+      onDragOver={takesMedia ? (e) => { if (dragHasFiles(e.dataTransfer)) e.preventDefault(); } : undefined}
+      onDragLeave={takesMedia ? (e) => { if (dragLeftArea(e.currentTarget, e.relatedTarget as Node | null)) setDropping(false); } : undefined}
+      onDrop={takesMedia ? (e) => {
+        if (!dragHasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        setDropping(false);
+        takeMedia(mediaFilesFrom(e.dataTransfer));
+      } : undefined}
+    >
+      {/* The drop box: New post's (U4), so the two read as one gesture.
+          Not over the picker once it is open — the sheet is in front. */}
+      {dropping && takesMedia && !pickerOpen && (
+        <div
+          data-chat-drop
+          className="pointer-events-none absolute inset-3 z-[70] flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-accent bg-black/70 text-center"
+        >
+          <Upload size={34} className="text-accent" />
+          <p className="text-base font-bold">{isGroup ? "Drop to send" : `Drop to send to ${peerName}`}</p>
+          <p className="text-xs text-muted">Photos up to {MAX_PHOTO_MB}MB, videos up to {MAX_VIDEO_MB}MB</p>
+        </div>
+      )}
       {/* Header */}
       <header className="flex h-[calc(3.5rem+var(--sat))] items-center gap-2 border-b border-border/60 chrome-bar px-2 pt-[var(--sat)]">
         <button type="button" onClick={() => leaveChatAnimated(() => safeBack(router, "/messages"))} aria-label="Back"
