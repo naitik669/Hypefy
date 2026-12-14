@@ -253,6 +253,15 @@ export default function Create() {
           >
             <Text style={styles.modeText}>Shot</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: false }}
+            accessibilityLabel="Show"
+            onPress={() => router.replace("/create-show")}
+            style={styles.mode}
+          >
+            <Text style={styles.modeText}>Show</Text>
+          </Pressable>
         </View>
 
         <View style={[styles.shutterRow, { paddingBottom: insets.bottom + 32 }]}>

@@ -1,0 +1,279 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import {
+  SHOW_BUCKET,
+  publishPhoneShow,
+  showFailureMessage,
+  showProblem,
+  type ShowClient,
+  type ShowMedia,
+} from "../apps/mobile/src/create/show";
+import type { UploadVideo } from "../apps/mobile/src/create/shot";
+import { MAX_SHOW_MB } from "../packages/core/src/poster-frames";
+import { publishFailureMessage } from "@/lib/show-publish";
+
+/**
+ * A Show from the phone's gallery, put up the way the web's publishShow
+ * puts one up. Driven against fakes.
+ */
+
+describe("what the bucket would refuse is refused as it is picked", () => {
+  it("a clip over the 25 MB Show bucket, in the web's words", () => {
+    expect(
+      showProblem({ uri: "file:///a.mp4", mime: "video/mp4", size: MAX_SHOW_MB * 1024 * 1024 + 1, isVideo: true }),
+    ).toBe("That's 25MB. Shows can be up to 25MB.");
+  });
+
+  it("a clip in a format the bucket does not take", () => {
+    expect(showProblem({ uri: "file:///a.mkv", mime: "video/x-matroska", size: 10, isVideo: true })).toMatch(
+      /format isn't supported/,
+    );
+  });
+
+  it("a photo, and a clip that fits, are fine", () => {
+    expect(showProblem({ uri: "file:///a.heic", mime: null, size: 9_000_000, isVideo: false })).toBeNull();
+    expect(showProblem({ uri: "file:///a.mov", mime: null, size: 10, isVideo: true })).toBeNull();
+  });
+});
+
+function fakeClient(opts: { blocked?: boolean; uploadFails?: boolean; posterFails?: boolean; signedFails?: boolean; insertError?: unknown; claimThrows?: boolean } = {}) {
+  const order: string[] = [];
+  const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
+  const rows: Record<string, unknown>[] = [];
+  const uploads: { path: string; options: unknown }[] = [];
+  const buckets: string[] = [];
+  const client: ShowClient = {
+    async rpc(fn, args) {
+      order.push(fn);
+      rpcs.push({ fn, args });
+      if (fn === "claim_media" && opts.claimThrows) throw new Error("down");
+      return { data: fn === "check_media" ? !!opts.blocked : null, error: null };
+    },
+    storage: {
+      from(bucket) {
+        buckets.push(bucket);
+        return {
+          async createSignedUploadUrl(path: string) {
+            order.push(`sign ${path}`);
+            return opts.signedFails
+              ? { data: null, error: { message: "no" } }
+              : { data: { signedUrl: `https://signed/${path}` }, error: null };
+          },
+          async upload(path: string, _body: ArrayBuffer, options: unknown) {
+            order.push(`upload ${path}`);
+            uploads.push({ path, options });
+            const poster = path.endsWith("-poster.jpg");
+            return { error: (poster ? opts.posterFails : opts.uploadFails) ? { message: "no" } : null };
+          },
+          getPublicUrl(path: string) {
+            return { data: { publicUrl: `https://cdn/${path}` } };
+          },
+        };
+      },
+    },
+    from: () => ({
+      insert(row) {
+        order.push("insert");
+        rows.push(row);
+        return {
+          select: () => ({
+            single: async () =>
+              opts.insertError ? { data: null, error: opts.insertError } : { data: { id: "show-1" }, error: null },
+          }),
+        };
+      },
+    }),
+  };
+  return { client, order, rpcs, rows, uploads, buckets };
+}
+
+function uploader(ok = true) {
+  const calls: { url: string; uri: string; type: string }[] = [];
+  const upload: UploadVideo = async (url, uri, type) => {
+    calls.push({ url, uri, type });
+    return ok ? { ok: true } : { ok: false, error: "no" };
+  };
+  return { upload, calls };
+}
+
+const photo = (hash: string | null = "aaaaaaaaaaaaaaaa"): ShowMedia => ({ kind: "photo", bytes: new ArrayBuffer(10), hash });
+const video = (hash: string | null = "bbbbbbbbbbbbbbbb", poster = true): ShowMedia => ({
+  kind: "video",
+  video: { uri: "file:///c.mov", mime: null, size: 10, duration: 12 },
+  poster: poster ? { bytes: new ArrayBuffer(10), hash } : null,
+});
+let t = 0;
+const args = (over: Record<string, unknown> = {}) => ({
+  userId: "me",
+  media: photo(),
+  caption: "",
+  audience: "everyone" as const,
+  lifetimeHours: 24 as const,
+  upload: uploader().upload,
+  now: () => 9000 + t++,
+  ...over,
+});
+
+describe("the words are the web's", () => {
+  it("each reason says what publishFailureMessage says", () => {
+    for (const reason of ["upload", "insert", "blocked"] as const) {
+      expect(showFailureMessage(reason)).toBe(publishFailureMessage(reason));
+    }
+  });
+});
+
+describe("a Show, start to finish", () => {
+  it("a photo that matches one taken down stops it before anything uploads", async () => {
+    const f = fakeClient({ blocked: true });
+    expect(await publishPhoneShow(f.client, args())).toEqual({ ok: false, reason: "blocked" });
+    expect(f.order).toEqual(["check_media"]);
+    expect(publishFailureMessage("blocked")).toBe("That can't be posted.");
+  });
+
+  it("a clip is checked by its poster", async () => {
+    const f = fakeClient({ blocked: true });
+    const u = uploader();
+    expect(await publishPhoneShow(f.client, args({ media: video(), upload: u.upload }))).toEqual({ ok: false, reason: "blocked" });
+    expect(f.rpcs[0].args).toEqual({ p_hash: "bbbbbbbbbbbbbbbb" });
+    expect(u.calls).toHaveLength(0);
+  });
+
+  it("no hash is let through unchecked", async () => {
+    const f = fakeClient({ blocked: true });
+    expect(await publishPhoneShow(f.client, args({ media: photo(null) }))).toEqual({ ok: true, id: "show-1" });
+    expect(f.rpcs).toHaveLength(0);
+  });
+
+  it("a photo goes to show-media under the author's id as a JPEG", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args());
+    expect(f.buckets.every((b) => b === SHOW_BUCKET)).toBe(true);
+    expect(f.uploads[0].path).toMatch(/^me\/\d+\.jpg$/);
+    expect(f.uploads[0].options).toEqual({ contentType: "image/jpeg", upsert: false });
+  });
+
+  it("a clip streams to a signed URL with its type, then its poster", async () => {
+    const f = fakeClient();
+    const u = uploader();
+    await publishPhoneShow(f.client, args({ media: video(), upload: u.upload }));
+    expect(u.calls[0].url).toMatch(/^https:\/\/signed\/me\/\d+\.mov$/);
+    expect(u.calls[0].type).toBe("video/quicktime");
+    expect(f.rows[0].poster_url).toMatch(/-poster\.jpg$/);
+    expect(f.rows[0].media_url).toMatch(/\.mov$/);
+  });
+
+  it("a failed upload writes no Show", async () => {
+    for (const f of [fakeClient({ uploadFails: true })]) {
+      expect(await publishPhoneShow(f.client, args())).toEqual({ ok: false, reason: "upload" });
+      expect(f.rows).toHaveLength(0);
+    }
+    const signed = fakeClient({ signedFails: true });
+    expect(await publishPhoneShow(signed.client, args({ media: video() }))).toEqual({ ok: false, reason: "upload" });
+    expect(signed.rows).toHaveLength(0);
+    const streamed = fakeClient();
+    expect(await publishPhoneShow(streamed.client, args({ media: video(), upload: uploader(false).upload }))).toEqual({
+      ok: false,
+      reason: "upload",
+    });
+    expect(streamed.rows).toHaveLength(0);
+  });
+
+  it("a poster that fails does not cost the Show", async () => {
+    const f = fakeClient({ posterFails: true });
+    expect(await publishPhoneShow(f.client, args({ media: video() }))).toEqual({ ok: true, id: "show-1" });
+    expect(f.rows[0].poster_url).toBeNull();
+  });
+
+  it("the row is the web's row", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args({ caption: "  hi @maya @maya ", audience: "hypers", lifetimeHours: 48 }));
+    const row = f.rows[0];
+    expect(row).toMatchObject({
+      user_id: "me",
+      caption: "hi @maya @maya",
+      track: null,
+      mentions: ["maya"],
+      layers: [],
+      audience: "hypers",
+      lifetime_hours: 48,
+      collab_id: null,
+      poster_url: null,
+    });
+    expect(row.media_url).toMatch(/^https:\/\/cdn\/me\/\d+\.jpg$/);
+  });
+
+  it("an empty caption is null, and an unknown lifetime is the short one", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args({ lifetimeHours: 7 as never }));
+    expect(f.rows[0].caption).toBeNull();
+    expect(f.rows[0].lifetime_hours).toBe(24);
+    expect(f.rows[0].audience).toBe("everyone");
+  });
+
+  it("the hash is claimed against the Show after it exists, by the poster's url for a clip", async () => {
+    const a = fakeClient();
+    await publishPhoneShow(a.client, args());
+    const claimA = a.rpcs.find((r) => r.fn === "claim_media")!.args;
+    expect(claimA).toEqual({ p_target_type: "show", p_target_id: "show-1", p_url: a.rows[0].media_url, p_hash: "aaaaaaaaaaaaaaaa" });
+    expect(a.order.indexOf("claim_media")).toBeGreaterThan(a.order.indexOf("insert"));
+
+    const b = fakeClient();
+    await publishPhoneShow(b.client, args({ media: video() }));
+    expect(b.rpcs.find((r) => r.fn === "claim_media")!.args.p_url).toBe(b.rows[0].poster_url);
+  });
+
+  it("a claim that fails does not fail a Show that is live", async () => {
+    const f = fakeClient({ claimThrows: true });
+    expect(await publishPhoneShow(f.client, args())).toEqual({ ok: true, id: "show-1" });
+  });
+
+  it("a refused insert is reported", async () => {
+    const f = fakeClient({ insertError: { message: "denied" } });
+    expect(await publishPhoneShow(f.client, args())).toEqual({ ok: false, reason: "insert" });
+    expect(f.rpcs.filter((r) => r.fn === "claim_media")).toHaveLength(0);
+  });
+});
+
+function code(path: string): string {
+  return readFileSync(path, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1")
+    .split("\n")
+    .filter((line) => !/^\s*import\b/.test(line))
+    .join("\n");
+}
+
+describe("the screen", () => {
+  const src = code("apps/mobile/app/create-show.tsx");
+  const publish = src.slice(src.indexOf("const publish = useCallback"), src.indexOf("if (!picked)"));
+
+  it("the two share buttons are the web's, each posting to its room", () => {
+    expect(src).toMatch(/accessibilityLabel="Your Show"[\s\S]{0,120}onPress=\{\(\) => void publish\("everyone"\)\}/);
+    expect(src).toMatch(/accessibilityLabel="Hype buddies"[\s\S]{0,120}onPress=\{\(\) => void publish\("hypers"\)\}/);
+  });
+
+  it("posts through publishPhoneShow, a photo fitted and hashed, a clip with its poster", () => {
+    expect(publish).toMatch(/await publishPhoneShow\(/);
+    expect(publish).toMatch(/fitWithin\(picked\.width, picked\.height, UPLOAD_MAX_EDGE\)/);
+    expect(publish).toMatch(/hash: await hashOf\(picked\.uri, render\)/);
+    expect(publish).toMatch(/await preparePoster\(video, null, grab, render\)/);
+    expect(publish, "the screen writes Shows itself").not.toMatch(/\.from\("shows"\)|\.upload\(/);
+  });
+
+  it("a failure keeps the picture and says what the web says", () => {
+    const failed = publish.slice(publish.indexOf("if (!result.ok)"), publish.indexOf('router.replace("/home")'));
+    expect(failed).toMatch(/setError\(showFailureMessage\(result\.reason\)\)/);
+    expect(failed).not.toMatch(/setPicked/);
+  });
+
+  it("the lifetimes are core's, and the caption keeps the tag limit", () => {
+    expect(src).toMatch(/SHOW_LIFETIMES\.map/);
+    expect(src).toMatch(/onChangeText=\{onCaption\}/);
+    expect(src).toMatch(/acceptCaptionEdit\(prev, next\)/);
+  });
+
+  it("and the camera screen leads to it", () => {
+    expect(code("apps/mobile/app/create.tsx")).toMatch(/router\.replace\("\/create-show"\)/);
+  });
+});
