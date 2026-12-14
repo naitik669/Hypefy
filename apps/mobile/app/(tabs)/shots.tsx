@@ -338,7 +338,7 @@ function Reel({
           onPress={() =>
             router.push({
               pathname: "/post/[id]/comments",
-              params: { id: shot.id, owner: shot.user_id },
+              params: { id: shot.id, owner: shot.user_id, kind: "shot" },
             })
           }
           style={styles.railItem}
