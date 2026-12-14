@@ -3,7 +3,7 @@
     "name": "Hypefy",
     "slug": "hypefy",
     "scheme": "chat.hypefy",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/images/icon.png",
@@ -11,7 +11,6 @@
     "android": {
       "package": "chat.hypefy.app",
       "allowBackup": false,
-      "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/mark.png",
         "backgroundColor": "#000000"
@@ -39,11 +38,29 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Hypefy uses the camera to take photos for your posts.",
-          "recordAudioAndroid": false,
-          "barcodeScannerEnabled": false
+          "cameraPermission": "Hypefy uses the camera to take photos and record Shots.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false,
+          "microphonePermission": "Hypefy uses the microphone to record voice notes and the sound on your Shots."
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Hypefy opens your photo library so you can post photos and videos, and set your profile picture.",
+          "cameraPermission": "Hypefy uses the camera to take photos and record Shots.",
+          "microphonePermission": "Hypefy uses the microphone to record voice notes and the sound on your Shots."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Hypefy uses the microphone to record voice notes and the sound on your Shots.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      "expo-system-ui"
     ],
     "experiments": {
       "typedRoutes": true

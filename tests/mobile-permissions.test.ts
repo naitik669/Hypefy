@@ -68,25 +68,62 @@ function appUses(pattern: RegExp): string[] {
   return appSources().filter((p) => pattern.test(code(p)));
 }
 
-describe("the microphone is not requested, because nothing records", () => {
-  it("nothing in the app records audio", () => {
-    // expo-camera's recordAsync, or any audio recorder.
-    const recorders = appUses(/recordAsync|Audio\.Recording|requestMicrophonePermissions/);
-    expect(recorders, "something records audio now").toEqual([]);
+/**
+ * 14 Dec 2026: the microphone is declared AHEAD of its feature, once, on
+ * purpose. Native permissions are baked into a build, each build costs an
+ * hour of queue and an install, and voice notes and Shot recording are the
+ * next things the phone gets. So the 1.3.0 build carries RECORD_AUDIO
+ * before any code records.
+ *
+ * That is only acceptable on an internal build, and the ratchet below keeps
+ * it honest both ways: while nothing records, the microphone must be listed
+ * in DECLARED_AHEAD (so the debt is written down, not forgotten); the day a
+ * recorder lands, the list must drop it. Before a PRODUCTION build goes to
+ * Play, DECLARED_AHEAD must be empty: either a recorder exists, or the
+ * microphone comes back out.
+ */
+const DECLARED_AHEAD: string[] = ["microphone"];
+
+describe("the microphone: declared for voice notes and Shot sound", () => {
+  const recorders = () => appUses(/recordAsync|useAudioRecorder|AudioRecorder|requestRecordingPermissionsAsync/);
+
+  it("declared ahead of its feature only while it is written down as such, and never after", () => {
+    if (recorders().length === 0) {
+      expect(DECLARED_AHEAD, "the microphone is declared with nothing recording and nobody said so").toContain(
+        "microphone",
+      );
+    } else {
+      expect(DECLARED_AHEAD, "a recorder exists now: take the microphone off DECLARED_AHEAD").not.toContain(
+        "microphone",
+      );
+    }
   });
 
-  it("so Android does not ask for RECORD_AUDIO", () => {
-    expect(cameraOptions().recordAudioAndroid).toBe(false);
+  it("Android asks for RECORD_AUDIO through the camera, for Shots with sound", () => {
+    expect(cameraOptions().recordAudioAndroid).toBe(true);
   });
 
-  it("and iOS declares no microphone usage either", () => {
-    /*
-     * The plugin turns `microphonePermission` into
-     * NSMicrophoneUsageDescription. An unused usage description is
-     * rejected more readily by Apple than an unused permission is by
-     * Google, so the string goes rather than being left ready.
-     */
-    expect(cameraOptions().microphonePermission).toBeUndefined();
+  it("and every rationale names what it is for", () => {
+    const app = appJson();
+    const options = (name: string) =>
+      (app.expo.plugins.find((p) => Array.isArray(p) && p[0] === name) as [string, Record<string, unknown>])[1];
+    for (const name of ["expo-camera", "expo-image-picker", "expo-audio"]) {
+      expect(String(options(name).microphonePermission), name).toMatch(/voice notes/);
+    }
+    expect(String(options("expo-image-picker").photosPermission)).toMatch(/photo/);
+  });
+
+  it("no background audio, so no foreground service Play would ask about", () => {
+    const app = appJson();
+    const audio = (app.expo.plugins.find((p) => Array.isArray(p) && p[0] === "expo-audio") as [
+      string,
+      Record<string, unknown>,
+    ])[1];
+    // Both default to declaring FOREGROUND_SERVICE(_MEDIA_PLAYBACK), which
+    // needs a Play foreground-service declaration. Measured on a local
+    // prebuild, 14 Dec: with these false, neither is in the manifest.
+    expect(audio.enableBackgroundPlayback).toBe(false);
+    expect(audio.enableBackgroundRecording).toBe(false);
   });
 
   it("the camera rationale describes what the app actually does", () => {
@@ -96,9 +133,11 @@ describe("the microphone is not requested, because nothing records", () => {
      * have is the same problem as the permission itself: Play reads it,
      * and so does the person deciding whether to allow it.
      */
+    // 14 Dec: it names Shots again, which the 1.3.0 build is for; see
+    // DECLARED_AHEAD above for the same honesty rule applied to the mic.
     const reason = String(cameraOptions().cameraPermission ?? "");
     expect(reason).toMatch(/photo/i);
-    expect(reason, "the rationale still claims recording").not.toMatch(/record|video|sound/i);
+    expect(reason).toMatch(/Shots/);
   });
 });
 

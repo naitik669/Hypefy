@@ -1010,6 +1010,40 @@ describe("Activity can be reached, and left", () => {
  * The build this needs                                               *
  * ------------------------------------------------------------------ */
 
+/** What the current native build carries. Move both together, never one. */
+const NATIVE_BUILD = {
+  version: "1.3.0",
+  modules: [
+    "expo-audio",
+    "expo-blur",
+    "expo-camera",
+    "expo-clipboard",
+    "expo-constants",
+    "expo-file-system",
+    "expo-font",
+    "expo-haptics",
+    "expo-image",
+    "expo-image-manipulator",
+    "expo-image-picker",
+    "expo-linking",
+    "expo-notifications",
+    "expo-router",
+    "expo-secure-store",
+    "expo-splash-screen",
+    "expo-status-bar",
+    "expo-system-ui",
+    "expo-updates",
+    "expo-video",
+    "expo-video-thumbnails",
+    "react-native-gesture-handler",
+    "react-native-reanimated",
+    "react-native-safe-area-context",
+    "react-native-screens",
+    "react-native-svg",
+    "react-native-worklets",
+  ],
+};
+
 describe("a third native module means a new build, and a version that says so", () => {
   it("expo-notifications is a plugin and a dependency", () => {
     const app = JSON.parse(read("apps/mobile/app.json")) as {
@@ -1022,7 +1056,7 @@ describe("a third native module means a new build, and a version that says so", 
     expect(pkg.dependencies["expo-notifications"]).toBeTruthy();
   });
 
-  it("and the version moved, so the 1.1.0 build is never served this JS", () => {
+  it("and the version moved, so an older build is never served this JS", () => {
     /*
      * runtimeVersion follows `version`. Without the bump, an update
      * carrying code that imports expo-notifications would be handed to a
@@ -1033,7 +1067,21 @@ describe("a third native module means a new build, and a version that says so", 
       expo: { version: string; runtimeVersion: { policy: string } };
     };
     expect(app.expo.runtimeVersion.policy).toBe("appVersion");
-    expect(app.expo.version).toBe("1.2.0");
+    expect(app.expo.version).toBe(NATIVE_BUILD.version);
+  });
+
+  it("and the native modules are exactly the ones that version's build carries", () => {
+    /*
+     * 14 Dec 2026, the 1.3.0 build. A native module added without a new
+     * version would be served over the air to a binary that lacks it and
+     * crash on launch. So the set is pinned to the version: adding or
+     * removing one fails here until both this list and the version move.
+     */
+    const pkg = JSON.parse(read("apps/mobile/package.json")) as { dependencies: Record<string, string> };
+    const native = Object.keys(pkg.dependencies)
+      .filter((d) => /^(expo-|react-native-)/.test(d) && d !== "react-native-url-polyfill")
+      .sort();
+    expect(native).toEqual([...NATIVE_BUILD.modules].sort());
   });
 });
 
