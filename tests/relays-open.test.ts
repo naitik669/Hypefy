@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { isOpenPath } from "@/lib/invite-gate";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
 import { DELETE_ACCOUNT_PATH } from "@hypefy/core/account-delete";
+import { GIFS_PATH } from "@hypefy/core/gif-search";
 
 /**
  * A relay nobody is signed in to must get past the invite wall.
@@ -152,12 +153,17 @@ describe("every unauthenticated relay is open on the invite gate", () => {
       ? [DELETE_ACCOUNT_PATH]
       : [];
 
-    const paths = [...new Set([...templated, viaHelper, ...mobileReporterPaths(), ...deletes])];
+    // GIF search likewise builds its path in @hypefy/core (14 Dec 2026).
+    const gifs = sources.some((p) => /\bsearchGifs\(/.test(read(p))) ? [GIFS_PATH] : [];
+
+    const paths = [...new Set([...templated, viaHelper, ...mobileReporterPaths(), ...deletes, ...gifs])];
     // Not vacuous: the app really does reach the site, in more than one way.
     expect(paths.length, "no website paths were found in the app").toBeGreaterThan(1);
     expect(paths).toContain("/auth/callback");
     // The store-mandated button, which a gate would turn into a certain 401.
     expect(paths).toContain(DELETE_ACCOUNT_PATH);
+    // The GIFs tab, which a gate would turn into a certain 401.
+    expect(paths).toContain(GIFS_PATH);
 
     for (const path of paths) {
       expect(isOpenPath(path), `${path} is gated, and the app can never pass the gate`).toBe(true);

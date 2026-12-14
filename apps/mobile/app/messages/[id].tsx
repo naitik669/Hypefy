@@ -38,6 +38,10 @@ import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
 import { renderWithManipulator } from "@/create/render";
 import type { Picked } from "@/create/photo-prep";
 import { loadShelves, sendStickerTo, type Shelves } from "@/stickers/store";
+import { searchGifs, sendGifTo, type GifFetch, type PhoneGif } from "@/stickers/gifs";
+import { siteOrigin } from "@/site";
+import { tolerate } from "@hypefy/core/query";
+import type { Session } from "@supabase/supabase-js";
 import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -240,6 +244,26 @@ export default function Thread() {
     [sending, id],
   );
 
+  /** The GIFs tab asks the site's /api/gifs with this phone's access token. */
+  const askGifs = useCallback(async (query: string) => {
+    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
+    return searchGifs({ fetch: fetch as unknown as GifFetch, origin: siteOrigin(), token: session?.access_token ?? null, query });
+  }, []);
+
+  const sendGif = useCallback(
+    async (gif: PhoneGif) => {
+      setDrawerOpen(false);
+      if (sending) return;
+      setSending(true);
+      setSendError(null);
+      const sent = await sendGifTo(supabase as never, id, gif);
+      setSending(false);
+      // As with stickers, the row arrives through the channel.
+      if (!sent.ok) setSendError(sent.error);
+    },
+    [sending, id],
+  );
+
   const rows = messages ? [...messages].reverse() : [];
 
   return (
@@ -392,6 +416,8 @@ export default function Thread() {
         error={shelvesError}
         onClose={() => setDrawerOpen(false)}
         onPick={(s) => void sendSticker(s)}
+        askGifs={askGifs}
+        onGif={(g) => void sendGif(g)}
       />
       {reporting && (
         <SafetyMenu

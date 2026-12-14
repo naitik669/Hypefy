@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, Star } from "lucide-react";
+import { GIF_CATEGORIES } from "@hypefy/core/gif-search";
 
 export interface GifResult {
   id: string;
@@ -25,18 +26,8 @@ interface Props {
 }
 
 // ── Categories ────────────────────────────────────────────────────────────────
-type Cat = { id: string; emoji: null; label: string; query: string | null };
-
-const CATEGORIES: Cat[] = [
-  { id: "faves",     emoji: null, label: "Faves",     query: null },
-  { id: "trending",  emoji: null, label: "Trending",  query: null },
-  { id: "reactions", emoji: null, label: "Reactions", query: "reaction" },
-  { id: "emotions",  emoji: null, label: "Emotions",  query: "emotion" },
-  { id: "memes",     emoji: null, label: "Memes",     query: "meme" },
-  { id: "cute",      emoji: null, label: "Cute",      query: "cute" },
-  { id: "sports",    emoji: null, label: "Sports",    query: "sports" },
-  { id: "movies",    emoji: null, label: "Movies",    query: "movie" },
-];
+// In @hypefy/core so the phone's GIFs tab searches the same chips.
+const CATEGORIES = GIF_CATEGORIES;
 
 // ── In-session cache — switching tabs re-uses already fetched results ─────────
 const gifCache = new Map<string, GifResult[]>();

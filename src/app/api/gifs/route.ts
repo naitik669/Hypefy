@@ -12,9 +12,12 @@ import { giphyEndpoint, nextGiphyOffset, readGiphyKind, readGiphyOffset, shapeGi
  * Server-side proxy for Giphy so the API key is never exposed in the browser.
  * Uses GIPHY_API_KEY (no NEXT_PUBLIC_ prefix — server-only). The asking and
  * the shaping are in src/lib/giphy.ts.
+ *
+ * The phone asks it too, with its access token (guardApi reads the bearer
+ * header), which is why the invite gate lists it as open.
  */
 export async function GET(req: NextRequest) {
-  const blocked = await guardApi("gifs");
+  const blocked = await guardApi("gifs", req);
   if (blocked) return blocked;
 
   const key = process.env.GIPHY_API_KEY;
