@@ -1,5 +1,6 @@
 import { getBlockedIds } from "@hypefy/core/blocked";
-import { discoverScore } from "@hypefy/core/discover-rank";
+import { discoverScore, withQuality, type Quality, type QualityRow } from "@hypefy/core/discover-rank";
+import { categoryRails } from "@hypefy/core/discover-topics";
 import { diversify } from "@hypefy/core/feed-rank";
 import { jsonRecord } from "@hypefy/core/supabase/typed";
 import { isExcludedPerson, suggestedPeople } from "@hypefy/core/people-excluded";
@@ -18,23 +19,19 @@ import { rows, row } from "../query";
  * person who posted four things yesterday owns the top four slots, which
  * is not discovery.
  *
+ * Since 14 Dec 2026 it also has, as the web does: **Shots in the pool**
+ * (ranked on the same score, spread by author, mixed through For You with
+ * core's mixShots), the **quality signals** from discover_quality, the
+ * **category rails** (core discover-topics), and Blowing Up.
+ *
  * **What the web's page has and this does not, yet**, listed in full:
  *
- *  - **Shots in the pool.** The web ranks posts and Shots together and
- *    mixes them with `mixShots`. A Shot tile needs the video player, so
- *    they are left out entirely rather than rendered as a tile that
- *    cannot play — which is also why `mixShots` is not called here.
- *  - **The category rails** carved out of the same pool.
- *  - **The endless feed** that reads on past the pool from a cursor.
+ *  - **The endless feed** that reads on past the pool from a cursor. The
+ *    phone shows the 150-post pool and stops.
  *  - **Following a tag** from a chip (a write).
- *  - **Quality signals** (hypes per person, watch to the end) from the
- *    discover_quality RPC, which the web adds with `withQuality` since
- *    8 Dec 2026. Not a platform reason: the Expo app is on hold ("make the
- *    webapp good first", 26 Nov 2026), so its Discover still ranks on
- *    engagement and recency alone. Owed when the app resumes.
  */
 
-/** The web's windows. Posts only, because Shots are not rendered yet. */
+/** The web's windows. */
 export const POST_LIMIT = 150;
 /** How many new accounts the "new this week" row shows. */
 export const NEW_PEOPLE = 8;
@@ -43,7 +40,7 @@ export const TAG_LIMIT = 16;
 export const PEOPLE_LIMIT = 12;
 
 export const DISCOVER_POST_COLUMNS =
-  "id, caption, image_url, image_urls, hashtags, hype_count, comment_count, save_count, " +
+  "id, caption, body, image_url, image_urls, aspect_ratio, hashtags, hype_count, comment_count, save_count, " +
   "share_count, created_at, user_id, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified)";
 
@@ -59,6 +56,10 @@ export type DiscoverProfile = {
 export type DiscoverPost = {
   id: string;
   caption: string | null;
+  /** A text post's words, which its pin shows when there is no picture. */
+  body: string | null;
+  /** The pin's shape (width / height), as the web's PinFeed sizes it. */
+  aspect_ratio: number | null;
   image_url: string | null;
   image_urls: string[] | null;
   hashtags: string[] | null;
@@ -73,8 +74,42 @@ export type DiscoverPost = {
 
 export type TrendingTag = { tag: string; count: number };
 
+/** The web's Shots window for Discover, and its columns verbatim. */
+export const DISCOVER_SHOT_LIMIT = 80;
+export const DISCOVER_SHOT_COLUMNS =
+  "id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, created_at, user_id, " +
+  "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)";
+
+export type DiscoverShot = {
+  id: string;
+  media_url: string;
+  poster_url: string | null;
+  caption: string | null;
+  hype_count: number | null;
+  comment_count: number | null;
+  save_count: number | null;
+  share_count: number | null;
+  created_at: string;
+  user_id: string;
+  profiles: Omit<DiscoverProfile, "is_verified"> | null;
+};
+
+/** The web's "Blowing Up": the best twelve of the ranked posts, and of the Shots. */
+export const TRENDING = 12;
+
+/** A post as Discover ranks it, carrying the score the topic rails sort by. */
+export type RankedPost = DiscoverPost & { _score: number };
+
 export type DiscoverData = {
-  posts: DiscoverPost[];
+  posts: RankedPost[];
+  /** Blowing Up. */
+  trendingPosts: RankedPost[];
+  /** Mixed through For You (core discover-mix). */
+  feedShots: DiscoverShot[];
+  /** The Shots view. */
+  trendingShots: DiscoverShot[];
+  /** The filter's Topics, each with its posts (core discover-topics). */
+  rails: { label: string; posts: RankedPost[] }[];
   tags: TrendingTag[];
   people: DiscoverProfile[];
   newPeople: DiscoverProfile[];
@@ -129,8 +164,8 @@ export function interestsOf(row: unknown): Set<string> {
 }
 
 /** Ranked, then spread by author. Exported so a test can run it. */
-export function rankDiscover(
-  posts: DiscoverPost[],
+export function rankDiscover<P extends DiscoverPost>(
+  posts: P[],
   ctx: {
     now: number;
     interests: Set<string>;
@@ -139,12 +174,24 @@ export function rankDiscover(
     followedTags: Set<string>;
     blocked: Set<string>;
   },
-): DiscoverPost[] {
+): (P & { _score: number })[] {
   const scored = posts
     .filter((p) => !ctx.blocked.has(p.user_id) && !isExcludedPerson(p.user_id))
-    .map((p) => ({ p, score: discoverScore(p, ctx) }));
+    .map((p) => ({ ...p, _score: discoverScore(p, ctx) }));
+  scored.sort((a, b) => b._score - a._score);
+  return diversify(scored);
+}
+
+/** The web's feedShots: scored like posts, best first, then spread by author. */
+export function rankDiscoverShots<S extends DiscoverShot & Quality>(
+  shots: S[],
+  ctx: Parameters<typeof rankDiscover>[1],
+): S[] {
+  const scored = shots
+    .filter((s) => !ctx.blocked.has(s.user_id) && !isExcludedPerson(s.user_id))
+    .map((s) => ({ s, score: discoverScore(s, ctx) }));
   scored.sort((a, b) => b.score - a.score);
-  return diversify(scored.map((s) => s.p));
+  return diversify(scored.map((x) => x.s));
 }
 
 export async function loadDiscover(
@@ -154,7 +201,7 @@ export async function loadDiscover(
   const now = Date.now();
   const weekAgo = new Date(now - 7 * 24 * 3_600_000).toISOString();
 
-  const [postsRes, meRes, affRes, followedTagRes, trendingRes, peopleRes, newPeopleRes, blocked] =
+  const [postsRes, shotsRes, meRes, affRes, followedTagRes, trendingRes, peopleRes, newPeopleRes, blocked] =
     await Promise.all([
       supabase
         .from("posts")
@@ -163,6 +210,14 @@ export async function loadDiscover(
         .neq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(POST_LIMIT),
+      supabase
+        .from("shots")
+        .select(DISCOVER_SHOT_COLUMNS)
+        .neq("user_id", userId)
+        // A Shot a moderator took down is not served, here as on the web.
+        .is("removed_at", null)
+        .order("created_at", { ascending: false })
+        .limit(DISCOVER_SHOT_LIMIT),
       supabase.from("profiles").select("interests, profile_tags").eq("id", userId).maybeSingle(),
       supabase.rpc("get_affinity", { p_lookback_days: 60 }),
       supabase.from("hashtag_follows").select("tag").eq("user_id", userId),
@@ -181,21 +236,42 @@ export async function loadDiscover(
 
   const affinity = (row<{ authors?: unknown; tags?: unknown }>(affRes, "affinity") ??
     {}) as { authors?: unknown; tags?: unknown };
-  const posts = rows<Record<string, unknown>>(postsRes, "discover posts").map(
+  const rawPosts = rows<Record<string, unknown>>(postsRes, "discover posts").map(
     normaliseDiscoverPost,
   );
+  const rawShots = rows<Record<string, unknown>>(shotsRes, "discover shots").map(
+    (r) => ({ ...(r as unknown as DiscoverShot), profiles: one<DiscoverShot["profiles"]>(r.profiles) }),
+  );
+
+  /*
+   * How well each did with the people who saw it (hypes per viewer, how
+   * far a Shot is watched), as the web asks. A refusal ranks without it, as
+   * on the web, rather than failing Discover.
+   */
+  const { data: qualityRows, error: qualityError } = await supabase.rpc("discover_quality", {
+    p_post_ids: rawPosts.map((p) => p.id),
+    p_shot_ids: rawShots.map((s) => s.id),
+  });
+  if (qualityError) console.warn("discover_quality unavailable:", qualityError);
+  const quality = qualityError ? null : ((qualityRows ?? null) as QualityRow[] | null);
+
+  const ctx = {
+    now,
+    interests: interestsOf(row(meRes, "my interests")),
+    authorAffinity: jsonRecord(affinity.authors as never),
+    tagAffinity: jsonRecord(affinity.tags as never),
+    followedTags: new Set(rows<{ tag: string }>(followedTagRes, "followed tags").map((r) => r.tag)),
+    blocked,
+  };
+  const posts = rankDiscover(withQuality(rawPosts, "post", quality), ctx);
+  const feedShots = rankDiscoverShots(withQuality(rawShots, "shot", quality), ctx);
 
   return {
-    posts: rankDiscover(posts, {
-      now,
-      interests: interestsOf(row(meRes, "my interests")),
-      authorAffinity: jsonRecord(affinity.authors as never),
-      tagAffinity: jsonRecord(affinity.tags as never),
-      followedTags: new Set(
-        rows<{ tag: string }>(followedTagRes, "followed tags").map((r) => r.tag),
-      ),
-      blocked,
-    }),
+    posts,
+    trendingPosts: posts.slice(0, TRENDING),
+    feedShots,
+    trendingShots: feedShots.slice(0, TRENDING),
+    rails: categoryRails(posts),
     /*
      * `recent` is the velocity the RPC reports — rising, not raw count —
      * which is why a tag with four posts today can outrank one with forty
