@@ -251,10 +251,7 @@ function Reel({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const trim = trimOf(shot);
-  const hype = useHype(shot.id, shot.user_id, {
-    hyped: false,
-    count: shot.hype_count ?? 0,
-  });
+  const hype = useHype(shot.id, shot.user_id, { hyped: false, count: shot.hype_count ?? 0 }, "shot");
 
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;

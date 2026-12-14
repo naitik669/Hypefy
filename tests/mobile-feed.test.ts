@@ -652,8 +652,11 @@ describe("hyping is one rule for both clients", () => {
     }
     expect(web).toMatch(/rpc\("toggle_hype"/);
     expect(hook).toMatch(/rpc\("toggle_hype"/);
-    // "post", not a Shot or a Show: `hypes` is shared across all three.
-    expect(hook).toMatch(/p_target_type: "post"/);
+    // "post" unless told otherwise: `hypes` is shared across posts, Shots
+    // and Shows, and the Shots tab passes "shot" (tests/mobile-shot-hype).
+    // This used to pin the literal "post", which is what hid the Shots tab
+    // hyping its Shots as posts.
+    expect(hook).toMatch(/targetType: "post" \| "shot" = "post"/);
   });
 
   it("one tap at a time, and a failure restores what was there before", () => {
