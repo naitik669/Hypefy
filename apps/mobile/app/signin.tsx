@@ -1,6 +1,11 @@
 import { AuthCard } from "@/auth/AuthCard";
+import { Gate } from "@/auth/Gate";
 
-/** /signin, as the web has it. */
+/** /signin, as the web has it: behind the invite wall, as the web's is. */
 export default function SignIn() {
-  return <AuthCard mode="signin" />;
+  return (
+    <Gate>
+      <AuthCard mode="signin" />
+    </Gate>
+  );
 }
