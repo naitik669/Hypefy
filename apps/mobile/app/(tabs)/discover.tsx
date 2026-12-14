@@ -258,7 +258,7 @@ function PeopleRow({ title, people }: { title: string; people: DiscoverProfile[]
               }
               style={styles.person}
             >
-              <Avatar name={name} hue={item.avatar_hue ?? 200} size={56} />
+              <Avatar name={name} hue={item.avatar_hue ?? 200} size={56} src={item.avatar_url} />
               <View style={styles.personName}>
                 <Text style={styles.personText} numberOfLines={1}>
                   {name}

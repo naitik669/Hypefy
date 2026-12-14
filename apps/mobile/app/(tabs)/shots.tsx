@@ -391,7 +391,7 @@ function Reel({
           }
           style={styles.footRow}
         >
-          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={34} />
+          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={34} src={profile?.avatar_url} />
           <Text style={styles.handle} numberOfLines={1}>
             @{profile?.username ?? name}
           </Text>

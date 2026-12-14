@@ -184,7 +184,7 @@ function Row({ row }: { row: SearchRow }) {
         }
         style={({ pressed }) => [styles.person, pressed && styles.pressed]}
       >
-        <Avatar name={name} hue={p.avatar_hue ?? 200} size={40} />
+        <Avatar name={name} hue={p.avatar_hue ?? 200} size={40} src={p.avatar_url} />
         <View style={styles.personText}>
           <View style={styles.personName}>
             <Text style={styles.name} numberOfLines={1}>

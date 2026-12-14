@@ -105,7 +105,7 @@ export function FeedCard({
           onPress={() => openProfile(profile?.username)}
           style={({ pressed }) => [pressed && styles.pressed]}
         >
-          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={AVATAR} />
+          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={AVATAR} src={profile?.avatar_url} />
         </Pressable>
         <View style={styles.who}>
           {/*

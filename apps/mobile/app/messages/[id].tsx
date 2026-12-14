@@ -196,7 +196,7 @@ export default function Thread() {
             }
             style={styles.who}
           >
-            <Avatar name={header.title} hue={header.other?.avatar_hue ?? 200} size={30} />
+            <Avatar name={header.title} hue={header.other?.avatar_hue ?? 200} size={30} src={header.other?.avatar_url} />
             <Text style={styles.title} numberOfLines={1}>
               {header.title}
             </Text>

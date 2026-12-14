@@ -306,7 +306,7 @@ function Row({
       delayLongPress={350}
       style={[styles.row, reply && styles.rowReply]}
     >
-      <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={reply ? 28 : 34} />
+      <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={reply ? 28 : 34} src={profile?.avatar_url} />
       <View style={styles.rowBody}>
         <View style={styles.rowHead}>
           <Text style={styles.rowName} numberOfLines={1}>

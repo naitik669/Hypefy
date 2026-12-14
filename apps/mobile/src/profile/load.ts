@@ -39,8 +39,8 @@ import { row, count } from "../query";
  * list does not need adding here until this screen renders it.
  */
 export const PROFILE_COLUMNS =
-  "id, username, display_name, bio, avatar_url, avatar_hue, banner_id, " +
-  "profile_tags, is_private, is_verified, pronouns, created_at, profile_completed";
+  "id, username, display_name, bio, avatar_url, avatar_hue, banner_id, banner_url, " +
+  "profile_tags, is_private, is_verified, is_premium, pronouns, created_at, profile_completed";
 
 export type ProfileRow = {
   id: string;
@@ -50,9 +50,13 @@ export type ProfileRow = {
   avatar_url: string | null;
   avatar_hue: number | null;
   banner_id: string | null;
+  /** A banner photo, drawn over the gradient; see profile/banner.ts. */
+  banner_url: string | null;
   profile_tags: string[] | null;
   is_private: boolean | null;
   is_verified: boolean | null;
+  /** Only to decide whether a GIF banner may animate. */
+  is_premium: boolean | null;
   pronouns: string | null;
   created_at: string | null;
 };

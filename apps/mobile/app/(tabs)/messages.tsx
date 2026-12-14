@@ -165,7 +165,7 @@ function Row({ row }: { row: InboxRow }) {
       }
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} />
+      <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} src={other?.avatar_url} />
       <View style={styles.text}>
         <View style={styles.titleRow}>
           <Text style={styles.title} numberOfLines={1}>
