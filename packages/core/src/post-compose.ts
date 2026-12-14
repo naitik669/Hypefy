@@ -94,3 +94,52 @@ export function scheduleState(scheduleAt: string | null, now = Date.now()): "non
   if (Number.isNaN(at)) return "passed";
   return at > now + SCHEDULE_MARGIN_MS ? "ok" : "passed";
 }
+
+/**
+ * The shapes a post's photos can be framed in. value = width / height;
+ * null means "whatever shape the photo already is" (Auto).
+ *
+ * Moved from the web's PostComposer so the phone's composer offers the same
+ * five, in the same order, with the same numbers.
+ */
+export const POST_SHAPES = [
+  { label: "Auto", value: null },
+  { label: "1:1", value: 1 },
+  { label: "3:4", value: 3 / 4 },
+  { label: "4:3", value: 4 / 3 },
+  { label: "16:9", value: 16 / 9 },
+] as const;
+
+/**
+ * A rectangle in the option's real proportion, bounded to 24px.
+ *
+ * The picker used to be five text chips reading "1:1", "3:4", "16:9" — which
+ * names a shape rather than showing one, and asks the reader to translate.
+ * Drawing the shape means the control can be understood at a glance and
+ * without knowing what the notation means.
+ */
+export function shapeBox(value: number | null): { width: number; height: number } {
+  // Auto has no fixed shape; a square stands in and the dashed border says so.
+  const r = value ?? 1;
+  const max = 24;
+  return r >= 1
+    ? { width: max, height: Math.max(6, Math.round(max / r)) }
+    : { width: Math.max(6, Math.round(max * r)), height: max };
+}
+
+/** Matches the CHECK constraint on posts.aspect_ratio (0035). A panorama or
+ *  a very tall screenshot would otherwise be rejected by the insert, or
+ *  wreck the feed layout if it were not. */
+export const MIN_AR = 0.4;
+export const MAX_AR = 3.0;
+export const clampAR = (n: number) => Math.min(MAX_AR, Math.max(MIN_AR, n));
+
+/** Blank options are dropped; a poll only ships with 2+ real choices. */
+export function cleanPoll(pollOptions: readonly string[] | null): { options: string[] } | null {
+  const cleanPollOptions = (pollOptions ?? [])
+    .map((o) => o.trim())
+    .filter(Boolean);
+  return cleanPollOptions.length >= 2
+    ? { options: cleanPollOptions.slice(0, 4) }
+    : null;
+}
