@@ -55,6 +55,9 @@ const row = (over: Partial<InboxRow> & { id: string }): InboxRow => ({
   lastAt: null,
   lastSenderId: null,
   unread: 0,
+  isRequest: false,
+  muted: false,
+  pinned: false,
   ...over,
 });
 

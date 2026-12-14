@@ -82,6 +82,12 @@ export type InboxRow = {
   lastAt: string | null;
   lastSenderId: string | null;
   unread: number;
+  /** A 1:1 chat you have not accepted yet (request_accepted = false). */
+  isRequest: boolean;
+  /** You muted it: the web shows no unread badge for it. */
+  muted: boolean;
+  /** You pinned it: the web lists it first, under "Pinned". */
+  pinned: boolean;
 };
 
 export type ChatMessage = {
@@ -148,7 +154,7 @@ export async function loadInbox(
 
   const ids = convs.map((c) => c.id);
 
-  const [membersRes, summaryRes] = await Promise.all([
+  const [membersRes, summaryRes, mineRes] = await Promise.all([
     supabase
       .from("conversation_members")
       .select(
@@ -158,7 +164,29 @@ export async function loadInbox(
       // Everyone but me: the row is about who I am talking to.
       .neq("user_id", userId),
     supabase.rpc("get_inbox_summary", { p_conversation_ids: ids }),
+    // Your own row in each chat: the web's loader reads the same four
+    // flags (load-rows.ts) to hide chats you blocked, hold requests apart,
+    // quiet muted chats and pin pinned ones.
+    supabase
+      .from("conversation_members")
+      .select("conversation_id, request_accepted, blocked_at, muted_at, pinned_at")
+      .in("conversation_id", ids)
+      .eq("user_id", userId),
   ]);
+
+  const mine = new Map<
+    string,
+    { request_accepted: boolean | null; blocked_at: string | null; muted_at: string | null; pinned_at: string | null }
+  >();
+  for (const m of rows<{
+    conversation_id: string;
+    request_accepted: boolean | null;
+    blocked_at: string | null;
+    muted_at: string | null;
+    pinned_at: string | null;
+  }>(mineRes, "your conversation settings")) {
+    mine.set(m.conversation_id, m);
+  }
 
   const otherByConv = new Map<string, ChatProfile>();
   for (const m of rows<{ conversation_id: string; profiles: unknown }>(
@@ -191,8 +219,9 @@ export async function loadInbox(
     summaryByConv.set(s.conversation_id, s);
   }
 
-  return convs.map((c) => {
+  return convs.filter((c) => !mine.get(c.id)?.blocked_at).map((c) => {
     const s = summaryByConv.get(c.id);
+    const me = mine.get(c.id);
     return {
       id: c.id,
       type: c.type,
@@ -204,6 +233,9 @@ export async function loadInbox(
       lastAt: s?.last_created_at ?? null,
       lastSenderId: s?.last_sender_id ?? null,
       unread: s?.unread_count ?? 0,
+      isRequest: c.type !== "group" && me?.request_accepted === false,
+      muted: !!me?.muted_at,
+      pinned: !!me?.pinned_at,
     };
   });
 }
