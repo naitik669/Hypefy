@@ -1,4 +1,4 @@
-import { canShow, type Tier } from "./cosmetic-tiers";
+import { canShow, DECORATIONS, type Tier } from "./cosmetic-tiers";
 
 /**
  * Avatar frames that come from a file rather than from code.
@@ -86,4 +86,48 @@ export function wearableFrame(
   const asset = catalog[id];
   if (!asset) return null;
   return canShow(asset.tier, !!wearer?.is_premium) ? asset : null;
+}
+
+/** A `products` row of kind avatar_decoration, as the catalogue reads it. */
+export type FrameRow = {
+  id: string;
+  name: string | null;
+  tier: string | null;
+  asset_path: string | null;
+  scale: number | string | null;
+  offset_x: number | string | null;
+  offset_y: number | string | null;
+  rotation: number | string | null;
+};
+
+/** The columns buildFrameCatalog needs from `products`. */
+export const FRAME_COLUMNS = "id, name, tier, asset_path, scale, offset_x, offset_y, rotation";
+
+/**
+ * The catalogue from the active avatar_decoration rows, in their order.
+ *
+ * Shared by the website's loader (src/lib/frames-load.ts) and the Expo
+ * app's, so both draw the same frames from the same rows.
+ */
+export function buildFrameCatalog(rows: readonly FrameRow[], supabaseUrl: string): FrameCatalog {
+  const catalog: FrameCatalog = {};
+  for (const r of rows) {
+    // The code-drawn ones have to stay in the catalogue, not just the
+    // uploads: the tier check downstream reads from here, so a frame
+    // missing from this map is a frame nobody can wear.
+    const drawn = DECORATIONS.find((d) => d.id === r.id);
+    if (!r.asset_path && !drawn) continue;
+    catalog[r.id] = {
+      id: r.id,
+      label: r.name ?? drawn?.label ?? r.id,
+      tier: (r.tier as FrameAsset["tier"]) ?? drawn?.tier ?? "premium",
+      url: r.asset_path ? frameUrl(supabaseUrl, r.asset_path) : null,
+      // numeric comes back as a string over the wire.
+      scale: Number(r.scale ?? 1) || 1,
+      offsetX: Number(r.offset_x ?? 0) || 0,
+      offsetY: Number(r.offset_y ?? 0) || 0,
+      rotation: Number(r.rotation ?? 0) || 0,
+    };
+  }
+  return catalog;
 }
