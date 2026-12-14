@@ -17,6 +17,8 @@ import {
   TAG_LIMIT,
   PEOPLE_LIMIT,
   NEW_PEOPLE,
+  DISCOVER_SHOT_COLUMNS,
+  DISCOVER_SHOT_LIMIT,
   type DiscoverPost,
 } from "../apps/mobile/src/discover/load";
 
@@ -57,6 +59,8 @@ function code(path: string): string {
 const NOW = Date.parse("2026-11-19T12:00:00.000Z");
 const post = (over: Partial<DiscoverPost> & { id: string; user_id: string }): DiscoverPost => ({
   caption: null,
+  body: null,
+  aspect_ratio: null,
   image_url: "https://example.test/a.jpg",
   image_urls: null,
   hashtags: null,
@@ -284,38 +288,40 @@ describe("the screen can be reached, and what it does not do", () => {
   it("a tile opens the post's comments, which is the only post screen there is", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    expect(src).toMatch(/params: \{ id: item\.id, owner: item\.user_id \}/);
+    // 14 Dec 2026: the tile is the web's PinTile, its post named `pin`.
+    expect(src).toMatch(/params: \{ id: pin\.id, owner: pin\.user_id \}/);
   });
 
   it("a person opens their profile, and does nothing without a username", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/pathname: "\/u\/\[username\]"/);
-    expect(src).toMatch(/disabled=\{!item\.username\}/);
+    // 14 Dec 2026: a creator row, as the web's UserSuggestionCard.
+    expect(src).toMatch(/const open = \(\) => person\.username && router\.push\(\{ pathname: "\/u\/\[username\]", params: \{ username: person\.username \} \}\);/);
   });
 
-  it("the trending chips do not pretend to be tappable", () => {
-    /*
-     * /tag/[tag] is not ported. A chip that looks tappable and is not is
-     * worse than one that plainly is not, so they are plain views.
-     */
+  it("the trending tags do not pretend to be tappable", () => {
+    // 14 Dec 2026: chips became the web's Tags list. /tag/… is still not on
+    // the phone, so a row is a View with no handler, not a link.
     const src = body(SCREEN);
-    const chips = src.slice(src.indexOf("styles.chips"), src.indexOf("PeopleRow title"));
-    expect(chips.length, "the chips block could not be found").toBeGreaterThan(0);
-    expect(chips, "a chip gained a handler without being announced").not.toMatch(/onPress/);
+    const tags = src.slice(src.indexOf("{data.tags.map((t) => ("), src.indexOf("No tags trending"));
+    expect(tags.length, "the tags block could not be found").toBeGreaterThan(0);
+    expect(tags, "a tag gained a handler without being announced").not.toMatch(/onPress|Pressable/);
   });
 
-  it("Shots are left out entirely rather than shown as a tile that cannot play", () => {
+  it("Shots are in the pool, as on the web", () => {
+    // 14 Dec 2026: they were left out while no Shot tile could play. The
+    // phone's Discover tile is the web's (poster + play mark, opening the
+    // reel), so they are in, read with the web's columns and window.
     const src = body(LOAD);
-    expect(src, "Shots crept into the pool without the player").not.toMatch(/from\("shots"\)/);
-    expect(src, "mixShots is called with no Shots to mix").not.toMatch(/mixShots/);
-    // And the web does fetch them, so this is a difference worth recording.
-    expect(code(WEB)).toMatch(/from\("shots"\)/);
-    expect(read(LOAD)).toMatch(/Shots in the pool/);
+    expect(src).toMatch(/\.from\("shots"\)\s*\.select\(DISCOVER_SHOT_COLUMNS\)\s*\.neq\("user_id", userId\)\s*\.is\("removed_at", null\)/);
+    expect(code(WEB)).toContain(DISCOVER_SHOT_COLUMNS);
+    expect(DISCOVER_SHOT_LIMIT).toBe(80);
+    expect(code(WEB)).toMatch(/\.limit\(80\)/);
   });
 
   it("and what else is missing is written where someone will read it", () => {
     const src = read(LOAD);
-    for (const absent of ["category rails", "endless feed", "Following a tag"]) {
+    for (const absent of ["endless feed", "Following a tag"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });

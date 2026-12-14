@@ -6,6 +6,7 @@ import { diversify } from "@/lib/feed-rank";
 import { getBlockedIds } from "@/lib/blocked";
 import { isExcludedPerson, suggestedPeople, withoutExcludedPeople } from "@/lib/people-excluded";
 import { discoverScore, withQuality, type QualityRow } from "@/lib/discover-rank";
+import { categoryRails as buildCategoryRails } from "@hypefy/core/discover-topics";
 import { one as unwrap, jsonRecord } from "@/lib/supabase/typed";
 
 /** Flatten a row's embedded `profiles` join from `T | T[]` down to `T | null`. */
@@ -184,79 +185,7 @@ export default async function DiscoverPage() {
   ).filter((p) => !blockedIds.has(p.id));
 
   // ── Curated buckets, carved from the post pool (no extra queries) ──
-  const tagsOf = (p: any) =>
-    ((p.hashtags ?? []) as string[]).map((t) =>
-      t.replace(/^#/, "").toLowerCase()
-    );
-
-  // Interest-category rails — synonym buckets over the same pool
-  const CATEGORY_DEFS: { label: string; tags: string[] }[] = [
-    {
-      label: "Technology",
-      tags: [
-        "tech",
-        "technology",
-        "coding",
-        "code",
-        "dev",
-        "ai",
-        "programming",
-        "startup",
-        "startups",
-        "software",
-      ],
-    },
-    {
-      label: "Gaming",
-      tags: [
-        "gaming",
-        "game",
-        "games",
-        "minecraft",
-        "bedrock",
-        "valorant",
-        "gta",
-        "fortnite",
-        "esports",
-      ],
-    },
-    {
-      label: "Art & Design",
-      tags: [
-        "art",
-        "design",
-        "drawing",
-        "sketch",
-        "artist",
-        "illustration",
-        "animation",
-      ],
-    },
-    {
-      label: "Photography",
-      tags: [
-        "photo",
-        "photography",
-        "randompic",
-        "picoftheday",
-        "camera",
-        "portrait",
-      ],
-    },
-    {
-      label: "Music",
-      tags: ["music", "song", "rap", "singer", "playlist", "concert"],
-    },
-    { label: "Memes", tags: ["meme", "memes", "funny", "lol", "shitpost"] },
-  ];
-  const categoryRails = CATEGORY_DEFS.map(({ label, tags: catTags }) => {
-    const set = new Set(catTags);
-    const items = posts
-      .filter((p: any) => tagsOf(p).some((t) => set.has(t)))
-      .sort((a: any, b: any) => b._score - a._score)
-      .slice(0, 40);
-    return { label, posts: items };
-  }).filter((c) => c.posts.length >= 2);
+  const categoryRails = buildCategoryRails(posts);
 
   return (
     <>

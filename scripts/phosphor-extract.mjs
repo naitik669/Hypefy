@@ -34,7 +34,12 @@ export const WEIGHTS = ["fill", "regular", "bold"];
  * it could not fail. The data moved here so the test can read the list
  * without rewriting the thing it is checking.
  */
-export const ICONS = ["House", "Lightning", "Chat", "Plus"];
+export const ICONS = [
+  "House", "Lightning", "Chat", "Plus",
+  // Discover's filter (DiscoverFilter.tsx), 14 Dec 2026.
+  "SlidersHorizontal", "Sparkle", "TrendUp", "Users", "Hash",
+  "Cpu", "GameController", "PaintBrush", "Camera", "MusicNotes", "Smiley",
+];
 
 function collectPaths(node, out) {
   if (node === null || node === undefined || typeof node !== "object") return out;

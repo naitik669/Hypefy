@@ -249,8 +249,10 @@ describe("Discover is reachable at all", () => {
       .filter((f) => /ownsTopInset|insets\.top/.test(code(`${TABS_DIR}/${f}`)))
       .map((f) => f.replace(/\.tsx$/, ""));
     // Exactly the tabs without the navigator's header: Shots, and since
-    // 14 Dec 2026 Messages, which draws the web's MessagesHeader itself.
-    expect(owners).toEqual(["messages", "shots"]);
+    // 14 Dec 2026 Messages, which draws the web's MessagesHeader itself, and
+    // Discover, which draws the web's PageHeader (back arrow + title).
+    expect(owners).toEqual(["discover", "messages", "shots"]);
+    expect(code(`${TABS_DIR}/_layout.tsx`)).toMatch(/options=\{\{ href: null, headerShown: false \}\}/);
     // Profile is the third without a header; its body lives in
     // u/[username].tsx, which starts the banner below the notch in the tab.
     expect(code("apps/mobile/app/u/[username].tsx")).toMatch(/marginTop: inTab \? insets\.top \+ 8 : 8/);

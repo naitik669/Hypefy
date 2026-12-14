@@ -109,7 +109,9 @@ export default function TabsLayout() {
       />
 
       {OFF_BAR.map((d) => (
-        <Tabs.Screen key={d.href} name={routeName(d.href)} options={{ href: null }} />
+        // No Home bar: Discover draws the web's PageHeader (a back arrow and
+        // its title), because it is somewhere you go, not a tab.
+        <Tabs.Screen key={d.href} name={routeName(d.href)} options={{ href: null, headerShown: false }} />
       ))}
     </Tabs>
   );
