@@ -8,22 +8,39 @@
  * green, since the failed state's type and its words were both still in
  * the file.
  *
- * The web's RootPage has three outcomes — onboarding, profile setup, home.
- * The middle one is missing here on purpose: the setup stepper is its own
- * screen and lands with the rest of the profile work, and routing to a
- * screen that does not exist is worse than routing to the feed.
+ * The web's (app) layout sends a signed-in account with no date of birth to
+ * /age-check, then one whose profile is not completed to /setup-profile,
+ * and only then lets it in. The phone does the same, in the same order,
+ * from the profile row the launch reads (`profile` below). Until 14 Dec 2026
+ * the phone skipped both, so a phone sign-up never chose a username and its
+ * Profile tab said to finish on the website.
  */
 import { needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
 
 export type Entry =
   | { kind: "home" }
   | { kind: "verify-2fa" }
+  | { kind: "age-check" }
+  | { kind: "setup-profile" }
   | { kind: "onboarding" }
   | { kind: "failed"; message: string };
+
+/** The two columns the launch gate reads from the account's profile row. */
+export type ProfileGate = {
+  date_of_birth: string | null;
+  profile_completed: boolean | null;
+};
 
 export function entryFor(result: {
   session: unknown;
   error?: { message: string } | null;
+  /**
+   * The profile row, read after the session. Absent or null when it was not
+   * read or the read failed: that goes to the feed, which is what the app
+   * did before this gate existed, rather than putting a set-up account
+   * through setup again because the network blinked.
+   */
+  profile?: ProfileGate | null;
 }): Entry {
   /*
    * The error is checked FIRST and never collapsed into "no session".
@@ -33,7 +50,37 @@ export function entryFor(result: {
    */
   if (result.error) return { kind: "failed", message: result.error.message };
   if (!result.session) return { kind: "onboarding" };
-  return owesSecondFactor(result.session) ? { kind: "verify-2fa" } : { kind: "home" };
+  if (owesSecondFactor(result.session)) return { kind: "verify-2fa" };
+  const p = result.profile;
+  if (p && !p.date_of_birth) return { kind: "age-check" };
+  if (p && !p.profile_completed) return { kind: "setup-profile" };
+  return { kind: "home" };
+}
+
+type GateClient = {
+  from(table: string): {
+    select(columns: string): {
+      eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown; error: unknown }> };
+    };
+  };
+};
+
+/** Reads the gate's two columns, or null if the read failed or found no row. */
+export async function loadProfileGate(
+  supabase: GateClient,
+  userId: string,
+): Promise<ProfileGate | null> {
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("date_of_birth, profile_completed")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data as ProfileGate;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -75,17 +122,32 @@ export function owesSecondFactor(session: unknown): boolean {
 }
 
 /** The route each outcome goes to. */
-export function routeFor(entry: Entry): "/home" | "/onboarding" | "/verify-2fa" | null {
-  if (entry.kind === "failed") return null;
-  if (entry.kind === "verify-2fa") return "/verify-2fa";
-  return entry.kind === "home" ? "/home" : "/onboarding";
+export function routeFor(
+  entry: Entry,
+): "/home" | "/onboarding" | "/verify-2fa" | "/age-check" | "/setup-profile" | null {
+  switch (entry.kind) {
+    case "failed":
+      return null;
+    case "verify-2fa":
+      return "/verify-2fa";
+    case "age-check":
+      return "/age-check";
+    case "setup-profile":
+      return "/setup-profile";
+    case "home":
+      return "/home";
+    default:
+      return "/onboarding";
+  }
 }
 
 /**
- * Where a sign-in that just produced this session goes: the feed, or the
- * code screen first. Every way in (password, Google, a sign-up that came
- * back signed in) goes through here, so none of them can skip the step.
+ * Where a sign-in that just produced this session goes: the code screen,
+ * or the entry router at "/", which then reads the profile and decides
+ * between age check, setup and the feed. Every way in (password, Google, a
+ * sign-up that came back signed in) goes through here, so none of them can
+ * skip a step.
  */
-export function routeAfterSignIn(session: unknown): "/home" | "/verify-2fa" {
-  return owesSecondFactor(session) ? "/verify-2fa" : "/home";
+export function routeAfterSignIn(session: unknown): "/" | "/verify-2fa" {
+  return owesSecondFactor(session) ? "/verify-2fa" : "/";
 }

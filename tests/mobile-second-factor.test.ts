@@ -45,15 +45,16 @@ describe("which sessions owe a code", () => {
     expect(routeAfterSignIn(session("aal1"))).toBe("/verify-2fa");
   });
 
-  it("once the code is in (aal2), the feed", () => {
+  it("once the code is in (aal2), the entry router, which goes on to the feed", () => {
     expect(entryFor({ session: session("aal2"), error: null })).toEqual({ kind: "home" });
-    expect(routeAfterSignIn(session("aal2"))).toBe("/home");
+    // 14 Dec: "/" rather than "/home", so the age check and setup still apply.
+    expect(routeAfterSignIn(session("aal2"))).toBe("/");
   });
 
   it("no authenticator, or an abandoned (unverified) one, owes nothing", () => {
-    expect(routeAfterSignIn(session("aal1", []))).toBe("/home");
-    expect(routeAfterSignIn(session("aal1", [{ id: "f", factor_type: "totp", status: "unverified" }]))).toBe("/home");
-    expect(routeAfterSignIn({ access_token: token("aal1"), user: {} })).toBe("/home");
+    expect(routeAfterSignIn(session("aal1", []))).toBe("/");
+    expect(routeAfterSignIn(session("aal1", [{ id: "f", factor_type: "totp", status: "unverified" }]))).toBe("/");
+    expect(routeAfterSignIn({ access_token: token("aal1"), user: {} })).toBe("/");
   });
 
   it("a token that cannot be read is not taken as aal2", () => {
@@ -157,16 +158,16 @@ describe("every way in goes through the step", () => {
 
   it("launch goes through entryFor, whose route includes the code screen", () => {
     const src = body("apps/mobile/app/index.tsx");
-    expect(src).toMatch(/entryFor\(\{ session: data\?\.session \?\? null, error \}\)/);
+    expect(src).toMatch(/const first = entryFor\(\{ session, error \}\);/);
     expect(src).toMatch(/const to = routeFor\(next\);\s*if \(to\) router\.replace\(to\);/);
   });
 
-  it("the code screen exists, checks through verifyCode, and opens the feed only on success", () => {
+  it("the code screen exists, checks through verifyCode, and moves on only on success", () => {
     const path = "apps/mobile/app/verify-2fa.tsx";
     expect(existsSync(path)).toBe(true);
     const src = body(path);
     expect(src).toMatch(
-      /const result = await verifyCode\(supabase as never, factorId, code, misses\);[\s\S]*?if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*router\.replace\("\/home"\);/,
+      /const result = await verifyCode\(supabase as never, factorId, code, misses\);[\s\S]*?if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*router\.replace\("\/"\);/,
     );
     // And it can be left without the code.
     expect(src).toMatch(/await supabase\.auth\.signOut\(\)[\s\S]*?router\.replace\("\/onboarding"\)/);

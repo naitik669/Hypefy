@@ -72,7 +72,8 @@ export default function Verify2fa() {
       setError(result.error);
       return;
     }
-    router.replace("/home");
+    // Through the entry router, which still owes the age check and setup.
+    router.replace("/");
   }
 
   async function signOut() {
