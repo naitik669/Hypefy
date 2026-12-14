@@ -214,7 +214,9 @@ describe("the camera asks for permission like a phone should", () => {
     );
     expect(camera, "expo-camera is not configured as a plugin").toBeTruthy();
     expect(camera[1].cameraPermission).toMatch(/Hypefy/);
-    expect(camera[1].microphonePermission, "nothing records audio").toBeUndefined();
+    // 14 Dec: declared ahead of the recorder, for the one 1.3.0 build; the
+    // ratchet that keeps that honest is DECLARED_AHEAD in mobile-permissions.
+    expect(camera[1].microphonePermission).toMatch(/voice notes/);
   });
 });
 
