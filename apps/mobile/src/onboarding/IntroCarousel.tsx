@@ -288,9 +288,11 @@ const styles = StyleSheet.create({
   pager: { flex: 1, overflow: "hidden" },
   track: { flex: 1, flexDirection: "row" },
   slide: { flex: 1, paddingHorizontal: PAGE_X },
-  // flex-1 min-h-0 flex items-center justify-center — the web's seat for
-  // the mock-up, centred in whatever room the copy and footer leave.
-  visualSlot: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center" },
+  // min-h-0 flex-1 flex items-center justify-center overflow-hidden — the
+  // web's seat for the mock-up, centred in whatever room the copy and footer
+  // leave, and cut at its edges when that room is short. Without the clip a
+  // mock-up taller than the seat spills over the title and lead below.
+  visualSlot: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   copySlot: { paddingTop: 16, paddingBottom: 20 }, // pt-4 pb-5
   // The web fades and blurs an inactive slide; without a filter this is the
   // fade alone. Off-screen either way.

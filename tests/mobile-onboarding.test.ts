@@ -1027,6 +1027,23 @@ describe("the discover slide's constellation matches the website's", () => {
     expect(styleBlock(src, "ring")).toMatch(/position: "absolute", left: 0, right: 0, top: 0, bottom: 0/);
   });
 
+  it("the visual's seat clips, as the web's overflow-hidden does, so a tall mock-up never covers the words (device, 14 Dec)", () => {
+    /*
+     * Defect seen on Naitik's phone, 14 Dec 2026: onboarding "text is half
+     * visible". The web seats each mock-up in `min-h-0 flex-1 ...
+     * overflow-hidden`: on a short screen the seat shrinks and the mock-up
+     * is cut at its edges. The phone's seat shrank the same way but did not
+     * clip, so a mock-up taller than the room left (the welcome hub is ~345
+     * tall; a 360x806 phone leaves ~300) spilled down over the title and
+     * the lead line.
+     */
+    const web = code(WEB);
+    expect(web).toContain('className="min-h-0 flex-1 flex items-center justify-center overflow-hidden"');
+    expect(styleBlock(code(NATIVE), "visualSlot")).toMatch(/overflow: "hidden"/);
+    // The seat is the view the visuals sit in, not a style left unused.
+    expect(code(NATIVE)).toMatch(/<View style=\{styles\.visualSlot\}>\s*\{slide === "welcome"/);
+  });
+
   it("and a full turn each way, as the web's keyframes do", () => {
     const css = read("src/app/globals.css");
     expect(css.slice(css.indexOf("@keyframes orbit {"), css.indexOf(".animate-orbit"))).toContain(
