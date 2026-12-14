@@ -379,7 +379,7 @@ describe("a Shot, start to finish", () => {
 });
 
 const SCREEN = "apps/mobile/app/create-shot.tsx";
-const CAMERA = "apps/mobile/app/create/post.tsx";
+const CAMERA = "apps/mobile/app/create/index.tsx";
 
 function code(path: string): string {
   return readFileSync(path, "utf8")
@@ -444,6 +444,8 @@ describe("the screen", () => {
   });
 
   it("and the camera screen leads to it", () => {
-    expect(code(CAMERA)).toMatch(/router\.replace\("\/create-shot"\)/);
+    // 14 Dec: the camera is the Create screen's (app/create/index.tsx), as
+    // on the web; the post composer no longer has one.
+    expect(code(CAMERA)).toMatch(/const pathname = mode === "show" \? "\/create-show" : "\/create-shot";\s*router\.push\(\{ pathname, params: toParams\(h\) \}\);/);
   });
 });

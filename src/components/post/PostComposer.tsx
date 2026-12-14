@@ -13,9 +13,13 @@ import { clipSeconds } from "@/lib/clip-seconds";
 import {
   LEGACY_POST_DRAFT_KEY,
   POST_IMAGE_TYPES,
+  POST_SHAPES,
+  clampAR,
+  cleanPoll as cleanPollOf,
   isAllowedPostImage,
   postDraftKey,
   scheduleState,
+  shapeBox,
 } from "@/lib/post-compose";
 import { PostLeaveSheet } from "@/components/create/CreateExtras";
 import { Image as ImageIcon, Upload, X, Crop, Plus, Music, FileText, BarChart2, Clock, CalendarClock, ChevronLeft, ChevronRight, MessageCircle, MessageCircleOff } from "lucide-react";
@@ -75,39 +79,16 @@ type Img = {
   alt: string | null;
 };
 
-/** Supported aspect ratios for posts. value = width / height;
- *  null means "whatever shape the photo already is". */
-const RATIOS = [
-  { label: "Auto", value: null, cssRatio: null },
-  { label: "1:1", value: 1, cssRatio: "aspect-square" },
-  { label: "3:4", value: 3 / 4, cssRatio: "aspect-[3/4]" },
-  { label: "4:3", value: 4 / 3, cssRatio: "aspect-[4/3]" },
-  { label: "16:9", value: 16 / 9, cssRatio: "aspect-video" },
-] as const;
-
-/**
- * A rectangle in the option's real proportion, bounded to 24px.
- *
- * The picker used to be five text chips reading "1:1", "3:4", "16:9" — which
- * names a shape rather than showing one, and asks the reader to translate.
- * Drawing the shape means the control can be understood at a glance and
- * without knowing what the notation means.
- */
-function shapeBox(value: number | null): React.CSSProperties {
-  // Auto has no fixed shape; a square stands in and the dashed border says so.
-  const r = value ?? 1;
-  const max = 24;
-  return r >= 1
-    ? { width: max, height: Math.max(6, Math.round(max / r)) }
-    : { width: Math.max(6, Math.round(max * r)), height: max };
-}
-
-/** Matches the CHECK constraint on posts.aspect_ratio (0035). A panorama or
- *  a very tall screenshot would otherwise be rejected by the insert, or
- *  wreck the feed layout if it were not. */
-const MIN_AR = 0.4;
-const MAX_AR = 3.0;
-const clampAR = (n: number) => Math.min(MAX_AR, Math.max(MIN_AR, n));
+/** Supported aspect ratios for posts (@hypefy/core/post-compose POST_SHAPES),
+ *  each with the Tailwind class that frames it; Auto has none. */
+const CSS_RATIO: Record<string, string | null> = {
+  Auto: null,
+  "1:1": "aspect-square",
+  "3:4": "aspect-[3/4]",
+  "4:3": "aspect-[4/3]",
+  "16:9": "aspect-video",
+};
+const RATIOS = POST_SHAPES.map((r) => ({ ...r, cssRatio: CSS_RATIO[r.label] }));
 
 /** "Sat 30 Aug, 2:19 PM" from the composer's stored local datetime string. */
 function formatSchedule(v: string): string {
@@ -678,13 +659,7 @@ export function PostComposer({
   }
 
   // Blank options are dropped; a poll only ships with 2+ real choices.
-  const cleanPollOptions = (pollOptions ?? [])
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const cleanPoll =
-    cleanPollOptions.length >= 2
-      ? { options: cleanPollOptions.slice(0, 4) }
-      : null;
+  const cleanPoll = cleanPollOf(pollOptions);
 
   // A time was chosen, so the button says Schedule. Whether that time is
   // still ahead is decided when it is pressed, not when it was last drawn.

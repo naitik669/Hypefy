@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Hash } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { haptics } from "@/lib/haptics";
-import { INTERESTS } from "@/lib/profile";
+import { availableTopics, mergeTopics } from "@hypefy/core/topic-suggest";
 
 /**
  * Tappable topic chips under the caption field.
@@ -31,18 +31,6 @@ import { INTERESTS } from "@/lib/profile";
  * The starters exist to break that. They are the only source that cannot be
  * empty.
  */
-/**
- * Last-resort vocabulary, so this component is never empty.
- *
- * Drawn from INTERESTS in lib/profile.ts so the words people can pick as
- * interests and the words they can tag posts with are the same vocabulary —
- * otherwise the interest term in the ranker matches against tags that do not
- * exist. Lowercased and stripped to the hashtag form here.
- */
-const STARTERS = INTERESTS.slice(0, 8).map((t) =>
-  t.toLowerCase().replace(/[^a-z0-9]/g, "")
-);
-
 export function TopicSuggestions({
   caption,
   onPick,
@@ -82,35 +70,9 @@ export function TopicSuggestions({
         ]);
       if (!active) return;
 
-      const clean = (t: unknown) =>
-        String(t ?? "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "");
-
-      const fromTrending = ((trending as any[]) ?? []).map((t) =>
-        clean(t.tag)
-      );
-      const fromMyPosts = ((myPosts as any[]) ?? []).flatMap((p) =>
-        ((p.hashtags as string[]) ?? []).map(clean)
-      );
-      const mine = [
-        ...(((prof as any)?.interests as string[]) ?? []),
-        ...(((prof as any)?.profile_tags as string[]) ?? []),
-      ].map(clean);
-
-      // Trending when it has something to say, then what this author already
-      // uses, then what they told us about themselves, then the starters.
-      //
-      // The starters are what breaks the loop. Every other source is empty
-      // for a new account, and this component returns null when it has
-      // nothing — so the accounts most in need of the prompt were the exact
-      // ones never shown it. That kept hashtags at 1 post in 31, which keeps
-      // the ranker's tag term permanently at zero.
-      setTopics(
-        [...new Set([...fromTrending, ...fromMyPosts, ...mine, ...STARTERS])]
-          .filter(Boolean)
-          .slice(0, 8)
-      );
+      // Trending, then this author's own tags, then their interests, then
+      // the starters: see @hypefy/core/topic-suggest.
+      setTopics(mergeTopics({ trending, myPosts, profile: prof }));
     })();
 
     return () => {
@@ -119,8 +81,7 @@ export function TopicSuggestions({
   }, []);
 
   // Never offer a tag the caption already carries.
-  const lower = caption.toLowerCase();
-  const available = topics.filter((t) => !lower.includes(`#${t}`));
+  const available = availableTopics(topics, caption);
 
   if (available.length === 0) return null;
 

@@ -13,7 +13,7 @@ import {
 import {
   BLOCKED_MESSAGE,
   MAX_PHOTOS,
-  publishPhotos,
+  publishPost,
   type PublishClient,
 } from "../apps/mobile/src/create/post";
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY } from "../packages/core/src/upload-size";
@@ -348,7 +348,7 @@ const clock = () => {
 describe("a photo post, start to finish", () => {
   it("every hash is checked before anything uploads", async () => {
     const f = fakeClient();
-    await publishPhotos(f.client, { userId: "me", caption: "hi", photos: [photo("aa"), photo("bb")], now: clock() });
+    await publishPost(f.client, { userId: "me", caption: "hi", photos: [photo("aa"), photo("bb")], now: clock() });
     const firstUpload = f.order.findIndex((s) => s.startsWith("upload"));
     const checks = f.order.map((s, i) => (s === "check_media" ? i : -1)).filter((i) => i >= 0);
     expect(checks).toHaveLength(2);
@@ -357,7 +357,7 @@ describe("a photo post, start to finish", () => {
 
   it("a photo that matches one taken down stops the post before a byte goes up", async () => {
     const f = fakeClient({ blocked: (h) => h === "bb" });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo("aa"), photo("bb")], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo("aa"), photo("bb")], now: clock() });
     expect(out).toEqual({ error: BLOCKED_MESSAGE });
     expect(f.uploads).toHaveLength(0);
     expect(f.inserted).toHaveLength(0);
@@ -365,28 +365,28 @@ describe("a photo post, start to finish", () => {
 
   it("a photo with no hash is let through, as the web does", async () => {
     const f = fakeClient({ blocked: () => true });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo(null)], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo(null)], now: clock() });
     expect(out).toEqual({ ok: true, id: "post-1" });
     expect(f.rpcs.filter((r) => r.fn === "check_media")).toHaveLength(0);
   });
 
   it("a photo with no hash does not end the checking of the rest", async () => {
     const f = fakeClient({ blocked: (h) => h === "bb" });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo(null), photo("bb")], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo(null), photo("bb")], now: clock() });
     expect(out).toEqual({ error: BLOCKED_MESSAGE });
     expect(f.uploads).toHaveLength(0);
   });
 
   it("a failed upload writes no post", async () => {
     const f = fakeClient({ failUpload: (p) => p.includes("-1") && !p.endsWith("-t.jpg") });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo(), photo(), photo()], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo(), photo(), photo()], now: clock() });
     expect("error" in out).toBe(true);
     expect(f.inserted).toHaveLength(0);
   });
 
   it("the photos are the post's, in the order picked", async () => {
     const f = fakeClient();
-    await publishPhotos(f.client, { userId: "me", caption: "x", photos: [photo(), photo(), photo()], now: clock() });
+    await publishPost(f.client, { userId: "me", caption: "x", photos: [photo(), photo(), photo()], now: clock() });
     const row = f.inserted[0] as { image_urls: string[]; image_url: string; media: { url: string }[] };
     expect(row.image_urls).toEqual([
       "https://cdn/me/1000-0-g.jpg",
@@ -399,7 +399,7 @@ describe("a photo post, start to finish", () => {
 
   it("each hash is claimed against the new post, with the photo's own url", async () => {
     const f = fakeClient();
-    await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo("aa"), photo(null), photo("cc")], now: clock() });
+    await publishPost(f.client, { userId: "me", caption: "", photos: [photo("aa"), photo(null), photo("cc")], now: clock() });
     const claims = f.rpcs.filter((r) => r.fn === "claim_media").map((r) => r.args);
     expect(claims).toEqual([
       { p_target_type: "post", p_target_id: "post-1", p_url: "https://cdn/me/1000-0-g.jpg", p_hash: "aa" },
@@ -410,13 +410,13 @@ describe("a photo post, start to finish", () => {
 
   it("a claim that fails does not fail a post that is already live", async () => {
     const f = fakeClient({ claimThrows: true });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo("aa")], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo("aa")], now: clock() });
     expect(out).toEqual({ ok: true, id: "post-1" });
   });
 
   it("a refused insert is reported, not swallowed", async () => {
     const f = fakeClient({ insertError: { message: "new row violates row-level security policy" } });
-    const out = await publishPhotos(f.client, { userId: "me", caption: "", photos: [photo()], now: clock() });
+    const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo()], now: clock() });
     expect(out).toEqual({ error: "new row violates row-level security policy" });
     expect(f.rpcs.filter((r) => r.fn === "claim_media")).toHaveLength(0);
   });
@@ -425,17 +425,17 @@ describe("a photo post, start to finish", () => {
     expect(MAX_PHOTOS).toBe(MAX_POST_SLOTS);
     const f = fakeClient();
     const eleven = Array.from({ length: MAX_PHOTOS + 1 }, () => photo());
-    expect("error" in (await publishPhotos(f.client, { userId: "me", caption: "", photos: eleven, now: clock() }))).toBe(true);
-    expect("error" in (await publishPhotos(f.client, { userId: "me", caption: "", photos: [], now: clock() }))).toBe(true);
+    expect("error" in (await publishPost(f.client, { userId: "me", caption: "", photos: eleven, now: clock() }))).toBe(true);
+    expect("error" in (await publishPost(f.client, { userId: "me", caption: "", photos: [], now: clock() }))).toBe(true);
     expect(f.uploads).toHaveLength(0);
     const ten = Array.from({ length: MAX_PHOTOS }, () => photo());
-    expect(await publishPhotos(f.client, { userId: "me", caption: "", photos: ten, now: clock() })).toEqual({ ok: true, id: "post-1" });
+    expect(await publishPost(f.client, { userId: "me", caption: "", photos: ten, now: clock() })).toEqual({ ok: true, id: "post-1" });
   });
 
   it("hashtags are stored as the web stores them: lower-case, distinct, six at most", async () => {
     const f = fakeClient();
     const caption = "#One #two #ONE #three #four #five #six #seven";
-    await publishPhotos(f.client, { userId: "me", caption, photos: [photo()], now: clock() });
+    await publishPost(f.client, { userId: "me", caption, photos: [photo()], now: clock() });
     const row = f.inserted[0] as { hashtags: string[] };
     expect(row.hashtags).toEqual(["one", "two", "three", "four", "five", "six"]);
   });
