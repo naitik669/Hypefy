@@ -315,11 +315,12 @@ describe("the screen can be reached, and left", () => {
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
     expect(actions).toMatch(/router\.push\(/);
-    // Two actions are live now — hype and comments — and no more.
+    // Four actions are live: hype, comments, share and save.
     expect(
       [...actions.matchAll(/onPress/g)].length,
       "an action gained a handler without being announced",
-    ).toBe(2);
+      // 14 Dec: share and save gained handlers too (tests/mobile-feed-card-actions.test.ts).
+    ).toBe(4);
     expect(actions).toMatch(/onPress=\{hype\.toggle\}/);
   });
 

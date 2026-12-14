@@ -15,6 +15,7 @@ import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
+import { loadSaved } from "@/feed/post-view";
 import { FeedCard, isRenderable } from "@/feed/FeedCard";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
@@ -42,6 +43,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
   const [hyped, setHyped] = useState<Set<string>>(new Set());
+  const [saved, setSaved] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
@@ -95,7 +97,16 @@ export default function Home() {
         data.user.id,
         posts.map((p) => p.id),
       );
-      return { kind: "posts", posts, hyped, viewerId: data.user.id };
+      /*
+       * Which are saved, so the bookmark arrives filled. A refused read
+       * shows every bookmark empty and says so in the log rather than
+       * failing the whole feed: a tap still saves, and the server answers.
+       */
+      const saved = await loadSaved(supabase as never, data.user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+        console.warn("[feed] which posts are saved did not load", e);
+        return new Set<string>();
+      });
+      return { kind: "posts", posts, hyped, saved, viewerId: data.user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -128,6 +139,7 @@ export default function Home() {
        * does not hold it, because the card is what writes.
        */
       setHyped(result.hyped);
+      setSaved(result.saved);
     },
     [],
   );
@@ -203,6 +215,7 @@ export default function Home() {
           <FeedCard
             post={item}
             hyped={hyped.has(item.id)}
+            saved={saved.has(item.id)}
             viewerId={viewerId}
             onBlocked={dropAuthor}
           />

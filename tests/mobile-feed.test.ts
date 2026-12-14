@@ -62,6 +62,8 @@ function post(over: Partial<FeedPost> & { id: string; user_id: string }): FeedPo
     caption: "hello",
     image_url: "https://example.test/a.jpg",
     image_urls: null,
+    media: null,
+    aspect_ratio: null,
     created_at: "2026-11-18T12:00:00.000Z",
     hype_count: 0,
     comment_count: 0,
@@ -359,34 +361,24 @@ describe("the card's measurements are the website's", () => {
   });
 });
 
-describe("what the card does not do yet, and does not pretend to", () => {
-  it("hype and comments are the ONLY actions with a press handler", () => {
+describe("what the card's actions do", () => {
+  it("hype, comments, share and save are the ONLY actions with a press handler, each named", () => {
     /*
-     * Share and save are still writes with nothing behind them. A button
-     * that looks live and does nothing is worse than a plain count, so
-     * they stay as counts.
-     *
-     * The count in this assertion has now moved twice — "none", then
-     * "one", now "two" — and each move was a real change in what the
-     * screen can do. That is the point: a test describing an absence has
-     * to be re-read when the screen gains a capability, not just re-run,
-     * or it goes on passing while saying something false.
+     * The count in this assertion has moved three times — "none", "one",
+     * "two", now "four" — and each move was a real change in what the
+     * screen can do (14 Dec: share and save gained handlers). A test
+     * describing the actions has to be re-read when the screen gains a
+     * capability, not just re-run, or it goes on passing while saying
+     * something false.
      */
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
-    expect(
-      [...actions.matchAll(/onPress/g)].length,
-      "an action gained a handler without being announced",
-    ).toBe(2);
+    expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(4);
+    expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(4);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{hype\.toggle\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
-    expect(
-      [...actions.matchAll(/<Pressable/g)].length,
-      "an action became pressable without being announced",
-    ).toBe(2);
-    // Share and save, still inert.
-    expect(actions).toMatch(/<View style=\{styles\.action\}>\s*<ShareIcon/);
-    expect(actions).toMatch(/<View style=\{styles\.action\}>\s*<Bookmark/);
+    expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => void share\(\)\}/);
+    expect(actions, "save is no longer wired").toMatch(/onPress=\{\(\) => void toggleSave\(\)\}/);
   });
 
   it("and the counts shown are the post's own, not invented", () => {

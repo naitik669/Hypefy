@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { MoreHorizontal, Bookmark } from "lucide-react-native";
+import { FlatList, Image, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { MoreHorizontal, Bookmark, Play } from "lucide-react-native";
 import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
@@ -12,6 +12,8 @@ import { useHype } from "@/feed/useHype";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
+import { supabase } from "@/supabase";
+import { galleryHeight, noteShare, postLink, setSaved, slotsOf, stillOf } from "@/feed/post-view";
 
 /**
  * One post in the feed, ported from the web's FeedCard.
@@ -25,10 +27,17 @@ import { safetyRows } from "@/safety/menu";
  * px-4 pt-3 with gap-5 between groups and gap-1.5 inside one, and the
  * icons at 23/22/21 as the web draws them.
  *
- * **Hyping works. The other three do not, and do not pretend to.**
- * Comment, share and save are writes with no handler, rendered as the
- * counts they are, and a test asserts none has quietly gained one — a
- * button that looks live and does nothing is worse than a plain number.
+ * **All four actions work.** Hype (useHype), comments (their screen),
+ * save (saved_posts, as the web's persistSave) and share. Share opens the
+ * phone's own share sheet with the post's /p/ link and records it as the
+ * web's "native" destination. The web's in-app sheet (send to a DM, ghost
+ * share, WhatsApp) is not ported yet; the system sheet already reaches
+ * WhatsApp and every other app, so it is the web's "share elsewhere".
+ *
+ * The media is the web's gallery: every slot of the post, swiped, at the
+ * post's own shape (feedRatio), with the web's dots. A video slot draws
+ * its poster with a play mark: playing clips inside the feed is not
+ * ported yet.
  *
  * Hype goes through `useHype`, whose three rules live in
  * @hypefy/core/hype and are shared with the web's own card. What is NOT
@@ -59,11 +68,14 @@ function openProfile(username: string | null | undefined) {
 export function FeedCard({
   post,
   hyped = false,
+  saved: savedAtFirst = false,
   viewerId = null,
   onBlocked,
 }: {
   post: FeedPost;
   hyped?: boolean;
+  /** Whether the viewer had saved it when the feed was read. */
+  saved?: boolean;
   /** The signed-in user. Without it there is no menu: nobody to report as. */
   viewerId?: string | null;
   /** A block was written; the list drops this author's posts. */
@@ -76,7 +88,33 @@ export function FeedCard({
   });
   const profile = post.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
-  const media = post.image_urls?.[0] ?? post.image_url ?? null;
+  const slots = slotsOf(post);
+  const [width, setWidth] = useState(0);
+  const [page, setPage] = useState(0);
+  const [saved, setSavedState] = useState(savedAtFirst);
+  const [savePending, setSavePending] = useState(false);
+
+  /** The web's persistSave: fill now, put it back if the write is refused. */
+  async function toggleSave() {
+    if (!viewerId || savePending) return;
+    const next = !saved;
+    setSavePending(true);
+    setSavedState(next);
+    const ok = await setSaved(supabase as never, viewerId, post.id, next);
+    setSavePending(false);
+    if (!ok) setSavedState(!next);
+  }
+
+  /** The phone's share sheet, as the web's shareElsewhere. A dismissed sheet is not a share. */
+  async function share() {
+    try {
+      const result = await Share.share({ message: postLink(post.id), url: postLink(post.id) });
+      if (result.action === Share.sharedAction) void noteShare(supabase as never, post.id);
+    } catch {
+      /* the sheet could not open; nothing was shared */
+    }
+  }
+
   const target = {
     type: "post" as const,
     id: post.id,
@@ -161,22 +199,46 @@ export function FeedCard({
         />
       )}
 
-      {/* Media */}
-      {media && (
-        <View style={styles.media}>
-          {/*
-            * Labelled, because an unlabelled photograph is the whole post
-            * to a screen reader. Alt text per post does not exist in the
-            * schema — it is on the launch list as a later feature — so the
-            * author is the one true thing there is to say, and the caption
-            * below is read as its own text.
-            */}
-          <Image
-            source={{ uri: media }}
-            style={styles.mediaImage}
-            resizeMode="cover"
-            accessibilityLabel={`Photo from ${name}`}
-          />
+      {/* Media: the web's gallery */}
+      {slots.length > 0 && (
+        <View style={styles.media} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {width > 0 && (
+            <FlatList
+              data={slots}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(_, i) => String(i)}
+              onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+              renderItem={({ item, index }) => {
+                const still = stillOf(item);
+                return (
+                  <View style={{ width, height: galleryHeight(width, post.aspect_ratio) }}>
+                    {still && (
+                      <Image
+                        source={{ uri: still }}
+                        style={StyleSheet.absoluteFill}
+                        resizeMode="cover"
+                        alt={item.alt ?? (slots.length > 1 ? `Photo ${index + 1} of ${slots.length} from ${name}` : `Photo from ${name}`)}
+                      />
+                    )}
+                    {item.kind === "video" && (
+                      <View style={styles.play}>
+                        <Play size={18} color="#fff" fill="#fff" />
+                      </View>
+                    )}
+                  </View>
+                );
+              }}
+            />
+          )}
+          {slots.length > 1 && (
+            <View style={styles.dots} pointerEvents="none">
+              {slots.map((_, i) => (
+                <View key={i} style={[styles.dot, i === page && styles.dotOn]} />
+              ))}
+            </View>
+          )}
         </View>
       )}
 
@@ -218,15 +280,29 @@ export function FeedCard({
             <CommentIcon size={COMMENT} color={palette.foreground} strokeWidth={2.2} />
             <Text style={styles.count}>{formatCount(post.comment_count ?? 0)}</Text>
           </Pressable>
-          <View style={styles.action}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+            hitSlop={8}
+            onPress={() => void share()}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
             <ShareIcon size={SHARE} color={palette.foreground} />
             <Text style={styles.count}>{formatCount(post.share_count ?? 0)}</Text>
-          </View>
+          </Pressable>
         </View>
         <View style={styles.group}>
-          <View style={styles.action}>
-            <Bookmark size={SAVE} color={palette.foreground} />
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={saved ? "Remove from Library" : "Save to Library"}
+            accessibilityState={{ selected: saved, busy: savePending }}
+            disabled={!viewerId}
+            hitSlop={8}
+            onPress={() => void toggleSave()}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
+            <Bookmark size={SAVE} color={palette.foreground} fill={saved ? palette.foreground : "none"} />
+          </Pressable>
         </View>
       </View>
 
@@ -247,8 +323,7 @@ export function FeedCard({
  * post with no media and no caption is a row with nothing in it.
  */
 export function isRenderable(post: FeedPost): boolean {
-  const media = post.image_urls?.[0] ?? post.image_url ?? null;
-  return Boolean(media) || Boolean(post.caption?.trim());
+  return slotsOf(post).length > 0 || Boolean(post.caption?.trim());
 }
 
 const styles = StyleSheet.create({
@@ -296,9 +371,18 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: palette.elevated,
   },
-  // The web lets the image set its own aspect; a square is the shape the
-  // composer crops to and the one the onboarding mock-up shows.
-  mediaImage: { width: "100%", aspectRatio: 1 },
+  // absolute bottom-2.5 flex justify-center gap-1.5; h-1.5, w-1.5 bg-white/50, on w-4 bg-white
+  dots: { position: "absolute", left: 0, right: 0, bottom: 10, flexDirection: "row", justifyContent: "center", gap: 6 },
+  dot: { height: 6, width: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.5)" },
+  dotOn: { width: 16, backgroundColor: "#fff" },
+  play: {
+    position: "absolute",
+    right: 10,
+    top: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    padding: 6,
+  },
 
   // flex items-center justify-between px-4 pt-3
   actions: {
