@@ -86,6 +86,15 @@ const OPEN_PATHS = [
    */
   "/api/account/delete",
 
+  /*
+   * GIF search, from the phone's GIFs tab. Same reason as deletion: the
+   * phone never has the gate cookie. Opening it opens nothing: guardApi
+   * answers 401 to any caller without a valid session cookie or access
+   * token, and rate-limits the ones with one. It only proxies GIPHY, so
+   * the key stays on the server either way.
+   */
+  "/api/gifs",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site

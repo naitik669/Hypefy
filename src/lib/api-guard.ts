@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { bearerToken } from "@hypefy/core/account-delete";
 
 /**
  * Guard for the third-party proxy routes (/api/gifs, /api/music, /api/client-error)
@@ -13,13 +14,28 @@ import { createClient } from "@/lib/supabase/server";
  * the api_rate_limit wrapper — the wrapper holds the limits server-side so a
  * client can't raise its own cap.
  *
+ * Pass the request to accept the phone too. The phone has no cookie the site
+ * can read, so it sends `Authorization: Bearer <access token>`, as it does
+ * for /api/account/delete. The rule is the same as there: a bearer token,
+ * when sent, is the ONLY credential considered. It is validated against
+ * GoTrue by getUser(token), and a bad one is a 401, never a fall-through to
+ * a cookie that happens to ride along. The rate limit is then charged to
+ * that user by a client that carries the token, so auth.uid() is theirs.
+ *
  * Returns a NextResponse to short-circuit with, or null when the caller may proceed.
  */
 export async function guardApi(
   action: "gifs" | "music" | "client_error" | "ice" | "billing" | "oneshot" | "spotify" | "unfurl" | "places" | "cutout",
+  request?: Request,
 ): Promise<NextResponse | null> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const token = bearerToken(request?.headers.get("authorization"));
+  const supabase = token
+    ? createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      })
+    : await createClient();
+  const { data: { user } } = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -95,7 +111,7 @@ export async function attemptAllowed(
   if (!url || !serviceKey) return !ipRateLimited(req, limit, windowSeconds * 1000);
 
   try {
-    const admin = createAdminClient(url, serviceKey, { auth: { persistSession: false } });
+    const admin = createSupabaseClient(url, serviceKey, { auth: { persistSession: false } });
     const { data, error } = await admin.rpc("ip_rate_limit", {
       p_key: await attemptKey(action, callerIp(req)),
       p_limit: limit,
