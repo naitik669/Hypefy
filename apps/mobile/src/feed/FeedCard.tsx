@@ -7,6 +7,7 @@ import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
 import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { useHype } from "@/feed/useHype";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
@@ -105,7 +106,9 @@ export function FeedCard({
           onPress={() => openProfile(profile?.username)}
           style={({ pressed }) => [pressed && styles.pressed]}
         >
-          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={AVATAR} src={profile?.avatar_url} />
+          <AvatarFrame wearer={profile} size={AVATAR}>
+            <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={AVATAR} src={profile?.avatar_url} />
+          </AvatarFrame>
         </Pressable>
         <View style={styles.who}>
           {/*

@@ -40,7 +40,8 @@ import { row, count } from "../query";
  */
 export const PROFILE_COLUMNS =
   "id, username, display_name, bio, avatar_url, avatar_hue, banner_id, banner_url, " +
-  "profile_tags, is_private, is_verified, is_premium, pronouns, created_at, profile_completed";
+  "profile_tags, is_private, is_verified, is_premium, avatar_decoration, name_font, name_glow, " +
+  "pronouns, created_at, profile_completed";
 
 export type ProfileRow = {
   id: string;
@@ -55,8 +56,11 @@ export type ProfileRow = {
   profile_tags: string[] | null;
   is_private: boolean | null;
   is_verified: boolean | null;
-  /** Only to decide whether a GIF banner may animate. */
+  /** Whether Premium items show: a GIF banner, the frame, the name's face and glow. */
   is_premium: boolean | null;
+  avatar_decoration: string | null;
+  name_font: string | null;
+  name_glow: string | null;
   pronouns: string | null;
   created_at: string | null;
 };

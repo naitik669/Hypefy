@@ -14,8 +14,10 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
-import { loadInbox, inboxTitle, previewOf, type InboxRow } from "@/messages/load";
+import { loadInbox, inboxTitle, previewOf, wearerOf, type InboxRow } from "@/messages/load";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
+import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -165,12 +167,12 @@ function Row({ row }: { row: InboxRow }) {
       }
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} src={other?.avatar_url} />
+      <AvatarFrame wearer={wearerOf(row.type, other)} size={48}>
+            <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} src={other?.avatar_url} />
+          </AvatarFrame>
       <View style={styles.text}>
         <View style={styles.titleRow}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
+          <DisplayName name={title} profile={wearerOf(row.type, other)} size={type.sm} style={styles.title} />
           {other?.is_verified && <VerifiedStar size={13} />}
           {row.lastAt && <Text style={styles.when}>· {timeAgoShort(row.lastAt)}</Text>}
         </View>

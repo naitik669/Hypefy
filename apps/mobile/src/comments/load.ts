@@ -41,6 +41,9 @@ export type CommentProfile = {
   avatar_hue: number | null;
   avatar_url: string | null;
   is_verified: boolean | null;
+  /** For the frame over the avatar (cosmetics/AvatarFrame). */
+  is_premium: boolean | null;
+  avatar_decoration: string | null;
 };
 
 export type Comment = ThreadNode & {
@@ -66,7 +69,7 @@ export type Comment = ThreadNode & {
  */
 export const COMMENT_COLUMNS =
   "id, user_id, body, image_url, created_at, updated_at, pinned_at, parent_id, hype_count, " +
-  "profiles(display_name, username, avatar_hue, avatar_url, is_verified)";
+  "profiles(display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 type Rows = { data: unknown[] | null; error: unknown };
 

@@ -45,7 +45,7 @@ import { rows, row, count } from "../query";
 /** What the feed needs from a post, and nothing more. */
 export const POST_COLUMNS =
   "id, user_id, caption, image_url, image_urls, created_at, hype_count, comment_count, save_count, share_count, hashtags, " +
-  "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified)";
+  "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 /** The web's two windows: guaranteed follows, then a wider firehose. */
 export const FOLLOWED_LIMIT = 40;
@@ -60,6 +60,9 @@ export type FeedProfile = {
   avatar_hue: number | null;
   avatar_url: string | null;
   is_verified: boolean | null;
+  /** For the frame over the avatar (cosmetics/AvatarFrame). */
+  is_premium: boolean | null;
+  avatar_decoration: string | null;
 };
 
 export type FeedPost = {
