@@ -33,7 +33,8 @@ import { rows, row } from "../query";
  *  - **Reactions as the preview**, pinning, muting, requests, groups'
  *    own titles beyond what the row carries.
  *  - **Sending anything but text**: no photos, voice notes, replies,
- *    posts or Shots forwarded into a chat.
+ *    posts or Shots forwarded into a chat. Stickers, GIPHY stickers,
+ *    GIFs and photos that arrive ARE drawn (src/messages/media.ts).
  *  - **E2EE**, which is off and parked on both clients.
  */
 
@@ -50,7 +51,7 @@ export const THREAD_PAGE = 50;
  * the phone makes gets an entry there.
  */
 export const MESSAGE_COLUMNS =
-  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at";
+  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at, metadata";
 
 export type ChatProfile = {
   id: string;
@@ -92,6 +93,8 @@ export type ChatMessage = {
   created_at: string;
   is_unsent: boolean | null;
   removed_at: string | null;
+  /** A sticker's file and edge, a GIF or photo's size (send_message, 0237). */
+  metadata: unknown;
 };
 
 type Answer = { data: unknown; error: unknown };

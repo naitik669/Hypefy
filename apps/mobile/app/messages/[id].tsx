@@ -28,6 +28,8 @@ import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
+import { drawnAs } from "@/messages/media";
+import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -52,8 +54,9 @@ import { base, palette, type, family, radius } from "@/theme";
  * sendSafetyReport. /child-safety tells people they can do this, and Play
  * requires that a chat can be reported from inside the app.
  *
- * **What a chat on the web does and this does not:** photos, voice
- * notes, replies, reactions, editing, unsending, forwarding, polls,
+ * Stickers, GIPHY stickers, GIFs and photos that arrive are drawn as the
+ * web draws them (MessageMedia). **What a chat on the web does and this
+ * does not:** sending photos, voice notes, replies, reactions, editing, unsending, forwarding, polls,
  * read receipts, typing indicators, and E2EE — which is off and parked
  * on both clients. A message of a kind this cannot draw says what kind
  * it is rather than rendering blank.
@@ -309,7 +312,36 @@ function Bubble({
    * taken back rather than to wonder.
    */
   const gone = message.is_unsent || message.removed_at;
-  const unsupported = !gone && message.kind && message.kind !== "text";
+  const drawn = gone ? null : drawnAs(message);
+  const unsupported = !gone && !drawn && message.kind && message.kind !== "text";
+  const when = timeAgoShort(message.created_at);
+
+  if (drawn?.as === "media") {
+    return (
+      <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
+        <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onReport} />
+      </View>
+    );
+  }
+  if (drawn) {
+    // A sticker is the picture alone, no bubble; time sits under it.
+    return (
+      <View style={[styles.stickerRow, mine ? styles.stickerMine : styles.stickerTheirs]}>
+        <Pressable
+          disabled={!onReport}
+          onLongPress={onReport}
+          accessibilityHint={onReport ? "Long press to report this message" : undefined}
+        >
+          {drawn.as === "sticker" ? (
+            <StickerPicture sticker={drawn.sticker} messageId={message.id} />
+          ) : (
+            <GiphyStickerPicture giphy={drawn.giphy} messageId={message.id} />
+          )}
+        </Pressable>
+        <Text style={styles.when}>{when}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
@@ -332,7 +364,7 @@ function Bubble({
               ? `Sent a ${message.kind} — open it on the web`
               : (message.body ?? "")}
         </Text>
-        <Text style={styles.when}>{timeAgoShort(message.created_at)}</Text>
+        <Text style={styles.when}>{when}</Text>
       </Pressable>
     </View>
   );
@@ -362,6 +394,9 @@ const styles = StyleSheet.create({
   bubbleRow: { flexDirection: "row", marginVertical: 3 },
   mineRow: { justifyContent: "flex-end" },
   theirsRow: { justifyContent: "flex-start" },
+  stickerRow: { paddingVertical: 6 },
+  stickerMine: { alignItems: "flex-end" },
+  stickerTheirs: { alignItems: "flex-start" },
   bubble: { maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   mine: { backgroundColor: palette.accent },
   theirs: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
