@@ -1,0 +1,403 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { router, useLocalSearchParams } from "expo-router";
+import { Image } from "expo-image";
+import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+import { MoreHorizontal, X } from "lucide-react-native";
+import { showDurationMs, showMediaKind } from "@hypefy/core/show-media";
+import { storyGesture } from "@hypefy/core/story-gesture";
+import { timeAgo } from "@hypefy/core/time";
+import type { User } from "@supabase/supabase-js";
+import { tolerate } from "@hypefy/core/query";
+import { supabase } from "@/supabase";
+import { Avatar } from "@/avatar";
+import { SafetyMenu } from "@/safety/SafetyMenu";
+import { safetyRows } from "@/safety/menu";
+import { loadReel, recordView, type ReelShow } from "@/shows/reel";
+import { markWatched } from "@/shows/ring";
+import { base, palette, type, family, radius } from "@/theme";
+
+/**
+ * Watching Shows: the web's ShowViewer (src/components/shows/ShowViewer.tsx)
+ * for the parts that make it a viewer. One person's live Shows, oldest
+ * first (or one shared Show's), a bar per Show along the top, the face,
+ * name and time, the caption at the foot. Tap the left third to go back,
+ * the rest to go on; swipe sideways to move, down to leave; hold to pause.
+ * The gesture rules are core's storyGesture, the same as the web's.
+ *
+ * A view is recorded as the web records it (viewers only, once each), and
+ * the bubble on Home greys when you come back.
+ *
+ * Not ported yet, and said here rather than hidden: the words, stickers,
+ * polls and other layers drawn over the picture (a Show that carries some
+ * says so at the foot), the song, Hype, replies, the author's menu
+ * (viewers, delete, keep on a Showcase) and the view count. Report and
+ * Block are here, since a Show is the easiest thing to misuse and the
+ * hardest to moderate after the fact.
+ */
+
+/** Moves the player; a function because the player is a hook's value. */
+function seek(player: VideoPlayer, secs: number): void {
+  player.currentTime = secs;
+}
+
+export default function ShowScreen() {
+  const { showId } = useLocalSearchParams<{ showId: string }>();
+  const [reel, setReel] = useState<{ shows: ReelShow[]; start: number } | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    let dropped = false;
+    void (async () => {
+      try {
+        const [who, found] = await Promise.all([supabase.auth.getUser(), loadReel(supabase as never, String(showId))]);
+        if (dropped) return;
+        setViewerId(tolerate<{ user: User | null }>(who, "who is signed in")?.user?.id ?? null);
+        setReel(found);
+        if (found) setIdx(found.start);
+      } catch (e) {
+        if (!dropped) setError(e instanceof Error ? e.message : "That didn't load.");
+      }
+    })();
+    return () => {
+      dropped = true;
+    };
+  }, [showId]);
+
+  const close = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/home");
+  }, []);
+
+  if (error) {
+    return (
+      <View style={[base.screen, base.centre]}>
+        <Text style={base.title}>{"That didn't load"}</Text>
+        <Text style={[base.body, styles.gapText]}>{error}</Text>
+        <Pressable accessibilityRole="button" style={styles.cta} onPress={close}>
+          <Text style={styles.ctaText}>Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (reel === undefined) {
+    return (
+      <View style={[styles.full, base.centre]}>
+        <ActivityIndicator color={palette.accent} />
+      </View>
+    );
+  }
+  if (reel === null) {
+    // The web's GoneScreen for a Show, in its words.
+    return (
+      <View style={[base.screen, base.centre]}>
+        <Text style={base.title}>{"This Show's off air"}</Text>
+        <Text style={[base.body, styles.gapText]}>{"It was deleted, expired, or isn't available right now."}</Text>
+        <Pressable accessibilityRole="button" style={styles.cta} onPress={close}>
+          <Text style={styles.ctaText}>Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const show = reel.shows[idx];
+  return (
+    <OneShow
+      key={show.id}
+      show={show}
+      idx={idx}
+      total={reel.shows.length}
+      viewerId={viewerId}
+      onNext={() => (idx < reel.shows.length - 1 ? setIdx(idx + 1) : close())}
+      onPrev={() => idx > 0 && setIdx(idx - 1)}
+      onClose={close}
+      onBlocked={close}
+    />
+  );
+}
+
+function OneShow({
+  show,
+  idx,
+  total,
+  viewerId,
+  onNext,
+  onPrev,
+  onClose,
+  onBlocked,
+}: {
+  show: ReelShow;
+  idx: number;
+  total: number;
+  viewerId: string | null;
+  onNext: () => void;
+  onPrev: () => void;
+  onClose: () => void;
+  onBlocked: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [progress, setProgress] = useState(0);
+  const [held, setHeld] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [clipSecs, setClipSecs] = useState<number | null>(null);
+  const paused = held || menuOpen;
+  const video = showMediaKind(show.media_url) === "video";
+
+  // Seen, here and on the server, the moment it is on screen.
+  useEffect(() => {
+    markWatched(show.id);
+    void recordView(supabase as never, show, viewerId);
+  }, [show, viewerId]);
+
+  // Measured over the window that plays, as the web's bar is.
+  const start = show.trim_start ?? 0;
+  const windowSecs = clipSecs == null ? null : Math.max(0, (show.trim_end ?? clipSecs) - start);
+  const duration = showDurationMs(show.media_url, windowSecs);
+
+  // The clock. Elapsed time is kept across pauses, so a hold resumes where it was.
+  const elapsed = useRef(0);
+  const next = useRef(onNext);
+  useEffect(() => {
+    next.current = onNext;
+  });
+  useEffect(() => {
+    if (paused) return;
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      elapsed.current += now - last;
+      last = now;
+      const p = Math.min(elapsed.current / duration, 1);
+      setProgress(p);
+      if (p >= 1) {
+        clearInterval(timer);
+        next.current();
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [paused, duration]);
+
+  const press = useRef<{ x: number; y: number; t: number } | null>(null);
+  const layout = useRef({ width: 0, prev: onPrev, next: onNext, close: onClose });
+  useEffect(() => {
+    layout.current = { width, prev: onPrev, next: onNext, close: onClose };
+  });
+  const pan = useStoryPan(press, layout, setHeld);
+
+  const target = { type: "show" as const, id: show.id, authorId: show.user_id, username: show.author.username };
+  const hasMenu = safetyRows(target, viewerId).length > 0;
+
+  return (
+    <View style={styles.full} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
+        {video ? (
+          <ShowClip show={show} paused={paused} onLength={setClipSecs} />
+        ) : (
+          <Image
+            source={{ uri: show.media_url }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            accessibilityLabel={`Show by ${show.author.name}`}
+          />
+        )}
+      </View>
+
+      {/* Progress bars */}
+      <View pointerEvents="none" style={[styles.bars, { top: insets.top + 12 }]}>
+        {Array.from({ length: total }).map((_, i) => (
+          <View key={i} style={styles.bar}>
+            <View
+              style={[styles.barFill, { width: i < idx ? "100%" : i === idx ? `${progress * 100}%` : "0%" }]}
+            />
+          </View>
+        ))}
+      </View>
+
+      {/* Header */}
+      <View style={[styles.header, { top: insets.top + 28 }]} pointerEvents="box-none">
+        <Avatar name={show.author.name} hue={show.author.hue} size={36} src={show.author.avatarUrl} />
+        <View style={styles.who} pointerEvents="none">
+          <Text style={styles.name} numberOfLines={1}>
+            {show.author.name}
+          </Text>
+          <Text style={styles.when} numberOfLines={1}>
+            {timeAgo(show.created_at)}
+          </Text>
+        </View>
+        {hasMenu && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Report or block"
+            hitSlop={8}
+            onPress={() => setMenuOpen(true)}
+            style={styles.icon}
+          >
+            <MoreHorizontal size={22} color="#fff" />
+          </Pressable>
+        )}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={styles.icon}>
+          <X size={22} color="#fff" />
+        </Pressable>
+      </View>
+
+      {(show.caption || show.layerCount > 0) && (
+        <View pointerEvents="none" style={[styles.foot, { paddingBottom: insets.bottom + 20 }]}>
+          {show.caption ? <Text style={styles.caption}>{show.caption}</Text> : null}
+          {show.layerCount > 0 ? (
+            <Text style={styles.note}>{"This Show has stickers the app can't show yet. Open it on the web to see everything."}</Text>
+          ) : null}
+        </View>
+      )}
+
+      {hasMenu && (
+        <SafetyMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          target={target}
+          viewerId={viewerId}
+          onBlocked={onBlocked}
+        />
+      )}
+    </View>
+  );
+}
+
+type PressRef = { current: { x: number; y: number; t: number } | null };
+type LayoutRef = { current: { width: number; prev: () => void; next: () => void; close: () => void } };
+
+/**
+ * The surface's gesture, made once. Its callbacks read the refs when a
+ * finger moves, never during render; core's storyGesture decides the move.
+ */
+function useStoryPan(press: PressRef, layout: LayoutRef, setHeld: (held: boolean) => void) {
+  const [pan] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e) => {
+        press.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now() };
+        setHeld(true);
+      },
+      onPanResponderRelease: (e) => {
+        const from = press.current;
+        press.current = null;
+        setHeld(false);
+        if (!from) return;
+        const move = storyGesture({
+          dx: e.nativeEvent.pageX - from.x,
+          dy: e.nativeEvent.pageY - from.y,
+          ms: Date.now() - from.t,
+          x: e.nativeEvent.pageX,
+          width: layout.current.width,
+        });
+        if (move === "next") layout.current.next();
+        else if (move === "prev") layout.current.prev();
+        else if (move === "close") layout.current.close();
+      },
+      onPanResponderTerminate: () => {
+        press.current = null;
+        setHeld(false);
+      },
+    }),
+  );
+  return pan;
+}
+
+/** A clip, from its trim start, held when the Show is held. */
+function ShowClip({
+  show,
+  paused,
+  onLength,
+}: {
+  show: ReelShow;
+  paused: boolean;
+  onLength: (secs: number) => void;
+}) {
+  const player = useVideoPlayer(show.media_url, (p) => {
+    p.loop = false;
+    p.muted = false;
+    if (show.trim_start) p.currentTime = show.trim_start;
+  });
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ duration }) => {
+      if (duration > 0) onLength(duration);
+    });
+    return () => sub.remove();
+  }, [player, onLength]);
+  useEffect(() => {
+    if (paused) player.pause();
+    else player.play();
+  }, [paused, player]);
+  // The end of the window: the clock moves on, but a clip that ran past it
+  // would show the part its author cut.
+  useEffect(() => {
+    if (show.trim_end == null) return;
+    const timer = setInterval(() => {
+      if (player.currentTime >= (show.trim_end ?? Infinity)) {
+        player.pause();
+        seek(player, show.trim_end ?? 0);
+      }
+    }, 200);
+    return () => clearInterval(timer);
+  }, [player, show.trim_end]);
+  return (
+    <>
+      {show.poster_url ? (
+        <Image source={{ uri: show.poster_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : null}
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  full: { flex: 1, backgroundColor: "#000" },
+  bars: { position: "absolute", left: 0, right: 0, flexDirection: "row", gap: 4, paddingHorizontal: 12 },
+  bar: { flex: 1, height: 3, borderRadius: 2, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.25)" },
+  barFill: { height: "100%", borderRadius: 2, backgroundColor: "#fff" },
+  header: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+  },
+  who: { flex: 1, minWidth: 0 },
+  name: { color: "#fff", fontSize: type.sm, fontFamily: family.bold },
+  when: { color: "rgba(255,255,255,0.55)", fontSize: type.xs, fontFamily: family.normal },
+  icon: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  foot: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 40,
+    gap: 8,
+    backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  caption: { color: "#fff", fontSize: type.sm, fontFamily: family.medium },
+  note: { color: "rgba(255,255,255,0.6)", fontSize: type.xs, fontFamily: family.normal },
+  gapText: { marginTop: 10, marginBottom: 6, textAlign: "center", paddingHorizontal: 24 },
+  cta: {
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: radius.pill,
+    backgroundColor: palette.accent,
+  },
+  ctaText: { color: palette.accentInk, fontSize: type.base, fontFamily: family.semibold },
+});

@@ -9,11 +9,15 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { navSpace } from "@hypefy/tokens";
+import type { User } from "@supabase/supabase-js";
+import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
 import { FeedCard, isRenderable } from "@/feed/FeedCard";
+import { ShowsRow } from "@/shows/ShowsRow";
+import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -41,6 +45,32 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
+
+  /*
+   * The Shows row, read on its own and again whenever Home comes back into
+   * view: that return is how a watched bubble greys, and a new Show from
+   * somebody appears. A failure leaves the row as it was; the feed under
+   * it does not depend on it, and tolerate() has already logged why.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      let dropped = false;
+      void (async () => {
+        try {
+          const me = tolerate<{ user: User | null }>(await supabase.auth.getUser(), "who is signed in")?.user;
+          if (!me) return;
+          const next = await loadRing(supabase as never, me.id);
+          if (!dropped) setRing(next);
+        } catch {
+          /* the row stays as it was */
+        }
+      })();
+      return () => {
+        dropped = true;
+      };
+    }, []),
+  );
 
   /**
    * Fetches, and sets no state at all.
@@ -168,6 +198,7 @@ export default function Home() {
       <FlatList
         data={rows}
         keyExtractor={(p) => p.id}
+        ListHeaderComponent={<ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />}
         renderItem={({ item }) => (
           <FeedCard
             post={item}
