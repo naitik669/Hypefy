@@ -21,6 +21,7 @@ import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
 import type { FeedContext } from "@/feed/load";
 import type { Shot } from "@/shots/load";
+import { loadShotViewer } from "@/shots/viewer";
 import { refreshSeed } from "@hypefy/core/feed-rank";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
@@ -53,6 +54,7 @@ export default function Home() {
   const [following, setFollowing] = useState<Set<string>>(new Set());
   /** Shots to mix in, best first; core placeShots decides how many and where. */
   const [shots, setShots] = useState<Shot[]>([]);
+  const [shotsHyped, setShotsHyped] = useState<Set<string>>(() => new Set());
   /** The Shot most in view, which is the only one that plays. */
   const [playingShot, setPlayingShot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
@@ -154,7 +156,9 @@ export default function Home() {
       });
       // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
       const shots = await feedShots(supabase as never, data.user.id, context, Date.now(), refreshSeed());
-      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, viewerId: data.user.id };
+      // Which of those Shots you hyped, as loadHyped is for posts.
+      const shotsHyped = (await loadShotViewer(supabase as never, data.user.id, shots.map((s) => s.id))).hyped;
+      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, shotsHyped, viewerId: data.user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -190,6 +194,7 @@ export default function Home() {
       setSaved(result.saved);
       setRehyped(result.rehyped);
       setFollowing(result.following);
+      setShotsHyped(result.shotsHyped);
       setShots(result.shots);
     },
     [],
@@ -272,7 +277,11 @@ export default function Home() {
         ListHeaderComponent={<ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />}
         renderItem={({ item }) =>
           item.kind === "shot" ? (
-            <ShotFeedCard shot={item.shot} active={focused && playingShot === item.shot.id} />
+            <ShotFeedCard
+              shot={item.shot}
+              active={focused && playingShot === item.shot.id}
+              hyped={shotsHyped.has(item.shot.id)}
+            />
           ) : (
             <FeedCard
               post={item.post}

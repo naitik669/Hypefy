@@ -16,6 +16,7 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { loadShots, startAt, trimOf, type Shot } from "@/shots/load";
+import { loadShotViewer, NO_SHOT_VIEWER, type ShotViewer } from "@/shots/viewer";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
@@ -55,6 +56,7 @@ export default function Shots() {
   const { start } = useLocalSearchParams<{ start?: string }>();
   const [focused, setFocused] = useState(true);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<ShotViewer>(NO_SHOT_VIEWER);
 
   /*
    * Shots is the one tab with no header, so it pads for its own notch —
@@ -64,16 +66,15 @@ export default function Shots() {
   const pageHeight = height - navSpace(insets.bottom);
 
   const fetchAll = useCallback(async (): Promise<
-    { kind: "ok"; shots: Shot[]; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "ok"; shots: Shot[]; viewer: ShotViewer; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) return { kind: "signed-out" };
-      return {
-        kind: "ok",
-        shots: await loadShots(supabase as never, data.user.id),
-        viewerId: data.user.id,
-      };
+      const shots = await loadShots(supabase as never, data.user.id);
+      // What you have already done to each, so a hyped Shot arrives hyped.
+      const viewer = await loadShotViewer(supabase as never, data.user.id, shots.map((s) => s.id));
+      return { kind: "ok", shots, viewer, viewerId: data.user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -93,6 +94,7 @@ export default function Shots() {
     }
     setError(null);
     setViewerId(result.viewerId);
+    setViewer(result.viewer);
     setShots(result.shots);
   }, []);
 
@@ -209,6 +211,7 @@ export default function Shots() {
             topInset={insets.top}
             active={index === current && focused}
             viewerId={viewerId}
+            hyped={viewer.hyped.has(item.id)}
             // A block takes their Shots out of the reel at once.
             onBlocked={(userId) =>
               setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev)
@@ -244,6 +247,7 @@ function Reel({
   topInset,
   active,
   viewerId,
+  hyped,
   onBlocked,
 }: {
   shot: Shot;
@@ -251,11 +255,13 @@ function Reel({
   topInset: number;
   active: boolean;
   viewerId: string | null;
+  /** Whether you had hyped it when the reel loaded. */
+  hyped: boolean;
   onBlocked: (userId: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const trim = trimOf(shot);
-  const hype = useHype(shot.id, shot.user_id, { hyped: false, count: shot.hype_count ?? 0 }, "shot");
+  const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
 
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
