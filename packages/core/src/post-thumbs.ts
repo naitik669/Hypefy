@@ -16,9 +16,9 @@
  *   …/1796000000000-0-g-t.jpg   the tile copy
  *
  * `postThumbUrl` swaps one for the other only when the mark is there, so
- * every photo uploaded before this, every photo the phone app uploads (it
- * cannot resize without a native module and a native build), and any other
- * host comes back exactly as given and simply loads at full size, as now.
+ * every photo uploaded before this and any other host comes back exactly as
+ * given and simply loads at full size, as now. The phone app (1.3.0 on)
+ * makes the same copy with expo-image-manipulator, under the same names.
  * No existing object is rewritten.
  */
 

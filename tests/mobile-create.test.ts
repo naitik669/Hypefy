@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
-import { newPost, photoPath, PHOTO_BUCKET } from "../apps/mobile/src/create/post";
+import { newPost, PHOTO_BUCKET } from "../apps/mobile/src/create/post";
 import { DESTINATIONS } from "../packages/core/src/navigation";
 import { extractHashtags, extractMentions } from "../packages/core/src/content-utils";
 
@@ -15,6 +15,7 @@ import { extractHashtags, extractMentions } from "../packages/core/src/content-u
 const WEB_UPLOAD = "src/components/upload/UploadProvider.tsx";
 const POST = "apps/mobile/src/create/post.ts";
 const SCREEN = "apps/mobile/app/create.tsx";
+const PREP = "apps/mobile/src/create/photo-prep.ts";
 const LAYOUT = "apps/mobile/app/(tabs)/_layout.tsx";
 
 function read(path: string): string {
@@ -107,64 +108,69 @@ describe("where a photo goes", () => {
     expect(code(WEB_UPLOAD)).toMatch(/bucketFor\("post-images"/);
   });
 
-  it("under the author's own id, which is what the storage policy keys on", () => {
-    /*
-     * A path that does not start with the uploader's id is refused, and
-     * the refusal reads as a generic upload failure.
-     */
-    const path = photoPath("user-123", 1700000000000);
-    expect(path.startsWith("user-123/")).toBe(true);
-    expect(path.endsWith(".jpg")).toBe(true);
-  });
-
-  it("and two photos in the same millisecond do not collide", () => {
-    // `upsert: false`, so a collision is a refused upload rather than a
-    // silently overwritten photo — but a refusal here is still a post
-    // that fails for no reason the person can see.
-    const a = photoPath("u", 1700000000000);
-    const b = photoPath("u", 1700000000000);
-    expect(a).not.toBe(b);
-    expect(body(POST)).toMatch(/upsert: false/);
-  });
+  // Where each photo goes under the author's id, and that nothing is
+  // overwritten, is driven in mobile-create-photos.test.ts
+  // (uploadPreparedPhoto), which replaced photoPath on 14 Dec.
 });
 
 describe("the upload failure that would be invisible", () => {
-  it("bytes are read from the capture, not handed over as a file object", () => {
+  it("bytes are read from the rendered photo, not handed over as a file object", () => {
     /*
      * supabase-js cannot take a React Native file object: it uploads zero
      * bytes and reports success, so the post appears with a broken
      * picture and nothing anywhere says why.
      */
     const src = body(SCREEN);
-    expect(src).toMatch(/await fetch\(stage\.photo\.uri\)/);
-    expect(src).toMatch(/\.arrayBuffer\(\)/);
-    expect(body(POST)).toMatch(/file: ArrayBuffer/);
+    const render = src.slice(src.indexOf("const render: Render"), src.indexOf("type Stage"));
+    expect(render).toMatch(/await fetch\(saved\.uri\)/);
+    expect(render).toMatch(/return res\.arrayBuffer\(\)/);
+    expect(body(PREP)).toMatch(/body: ArrayBuffer/);
   });
 
   it("and the reason is written where someone might simplify it away", () => {
     expect(read(SCREEN)).toMatch(/zero bytes/);
-    expect(read(POST)).toMatch(/zero bytes/);
+    expect(read(PREP)).toMatch(/zero bytes/);
   });
 
-  it("a failed upload does not write a post", () => {
+  it("posting goes through publishPhotos, which writes no post after a failed upload", () => {
+    // That ordering is driven in mobile-create-photos.test.ts; this pins
+    // that the screen uses it rather than uploading and inserting itself.
     const src = body(SCREEN);
     const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("if (!permission)"));
-    const uploadAt = post.indexOf('if ("error" in uploaded)');
-    const createAt = post.indexOf("await createPost(");
-    expect(uploadAt, "the upload result is not checked").toBeGreaterThan(-1);
-    expect(createAt, "nothing writes the post").toBeGreaterThan(-1);
-    expect(uploadAt, "the post is written before the upload is checked").toBeLessThan(createAt);
-    expect(post).toMatch(/setError\(uploaded\.error\)/);
+    expect(post).toMatch(/await publishPhotos\(/);
+    expect(post).toMatch(/await preparePhoto\(p, render\)/);
+    expect(post, "the screen writes posts itself").not.toMatch(/\.from\("posts"\)|\.upload\(/);
   });
 
-  it("and a failure returns to the review, so the photo is not lost", () => {
-    // Dropping back to the camera would throw away the photo they took,
+  it("and every failure returns to the review, so the photos are not lost", () => {
+    // Dropping back to the camera would throw away the photos they chose,
     // which is the one thing that cannot be recovered.
     const src = body(SCREEN);
-    expect(
-      [...src.matchAll(/setStage\(\{ kind: "review", photo: stage\.photo \}\)/g)].length,
-      "a failure path does not keep the photo",
-    ).toBeGreaterThanOrEqual(2);
+    const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("if (!permission)"));
+    const errorPath = post.slice(post.indexOf('if ("error" in result)'), post.indexOf('router.replace("/home")'));
+    expect(errorPath).toMatch(/setError\(result\.error\)/);
+    expect(errorPath).toMatch(/setStage\(\{ kind: "review", photos: picked \}\)/);
+    const catchPath = post.slice(post.indexOf("} catch (e)"));
+    expect(catchPath).toMatch(/setStage\(\{ kind: "review", photos: picked \}\)/);
+  });
+
+  it("a seventh hashtag is refused as it is typed, as on the web", () => {
+    const src = body(SCREEN);
+    const onCaption = src.slice(src.indexOf("const onCaption"), src.indexOf("const post = useCallback"));
+    expect(onCaption).toMatch(/acceptCaptionEdit\(prev, next\)/);
+    expect(onCaption).toMatch(/TAG_LIMIT_MESSAGE/);
+    expect(src).toMatch(/onChangeText=\{onCaption\}/);
+  });
+
+  it("the gallery picks several photos, in order, and only as many as are left", () => {
+    const src = body(SCREEN);
+    const pick = src.slice(src.indexOf("const pick = useCallback"), src.indexOf("const remove = useCallback"));
+    expect(pick).toMatch(/launchImageLibraryAsync\(/);
+    expect(pick).toMatch(/allowsMultipleSelection: true/);
+    expect(pick).toMatch(/selectionLimit: room/);
+    expect(pick).toMatch(/orderedSelection: true/);
+    expect(pick).toMatch(/mediaTypes: \["images"\]/);
+    expect(pick).toMatch(/mergePicks\(photos, added\)/);
   });
 });
 
@@ -270,7 +276,7 @@ describe("the screen can be reached, and what it does not do", () => {
 
   it("and what else the web does is written down", () => {
     const src = read(POST);
-    for (const absent of ["Shrinking before upload", "background upload queue"]) {
+    for (const absent of ["reordering by drag", "background upload queue", "failed half-way"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });
