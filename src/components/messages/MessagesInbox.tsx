@@ -36,7 +36,7 @@ import { STATUS_ENABLED } from "@/lib/status-feature";
 import { FloatingPages } from "@/components/diary/FloatingPages";
 import { PagesStrip, PagesTrigger, readPagesOpen, writePagesOpen } from "@/components/diary/PagesStrip";
 import type { DiaryEntry } from "@/lib/diary";
-import { isEmojiReply } from "@/components/diary/PageReplyEmbed";
+import { inboxPreview } from "@hypefy/core/inbox-preview";
 import { Avatar } from "@/components/ui/Avatar";
 import { AvatarFrame } from "@/components/ui/AvatarFrame";
 import { DisplayName } from "@/components/ui/DisplayName";
@@ -145,87 +145,8 @@ function timeAgo(iso: string) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-/** Human verbs for non-text message kinds — never show raw URLs. */
-const KIND_VERB: Record<string, string> = {
-  post: "shared a post",
-  shot: "shared a Shot",
-  gif: "sent a GIF",
-  sticker: "sent a sticker",
-  sticker_pack: "sent a sticker pack",
-  image: "sent a photo",
-  video: "sent a video",
-  voice: "sent a voice note",
-  music: "sent a song",
-  oneshot: "sent a view once photo",
-  document: "sent a document",
-  album: "sent photos",
-  poll: "sent a poll",
-  quiz: "sent a quiz",
-  slider: "sent a hype slider",
-  question: "asked a question",
-  countdown: "started a countdown",
-};
-
-function cap(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 function preview(r: InboxRow) {
-  // 1. Fresh reaction beats the last message
-  if (r.lastReaction) {
-    const { emoji, mine, onMine } = r.lastReaction;
-    const target = onMine
-      ? mine
-        ? "their message"
-        : "your message"
-      : "a message";
-    const verb =
-      emoji === "⭐" ? `hyped ${target}` : `reacted ${emoji} to ${target}`;
-    return mine
-      ? `You ${
-          emoji === "⭐" ? "hyped a message" : `reacted ${emoji} to a message`
-        }`
-      : cap(verb);
-  }
-
-  if (!r.lastAt) return r.isGroup ? "New group" : "Say hi 👋";
-
-  // Still in its envelope: encrypted, and this device could not open it.
-  // Another device holding the key still reads it — the words are not lost.
-  if (isEncrypted(r.lastBody)) return "Message is locked";
-
-  // System notices (screenshot alert / vanish mode / auto-delete) are thread
-  // events, not something anyone said — so no "You: " prefix and no sender
-  // name. The body already reads as a full sentence naming who did it.
-  // A locked chat's last message is never sent to this list, unlocked or not.
-  if (r.lastKind === "locked") return "Open to read";
-  if (r.lastKind === "system") return r.lastBody ?? "Chat settings updated";
-
-  // A reply to a page: an emoji reads as a reaction, words as a reply.
-  if (r.lastKind === "page_reply") {
-    const b = r.lastBody ?? "";
-    if (isEmojiReply(b)) return r.lastMine ? `You reacted ${b} to their page` : `Reacted ${b} to your page`;
-    return r.lastMine ? `You: ${b}` : `Replied to your page: ${b}`;
-  }
-
-  const verb = r.lastKind ? KIND_VERB[r.lastKind] : undefined;
-
-  if (verb) {
-    // "You: sent a photo" / "Dev: sent a voice note", matching the reference.
-    // The colon is doing work: it separates WHO from WHAT, so the eye can
-    // find the sender without reading the whole line, and it keeps media
-    // previews in the same shape as text ones ("Dev: see you at 8").
-    if (r.lastMine) return `You: ${verb}`;
-    if (r.isGroup && r.lastSenderName) return `${r.lastSenderName}: ${verb}`;
-    return cap(verb);
-  }
-
-  const body = r.lastBody ?? "Sent a message";
-  if (r.isGroup) {
-    const who = r.lastMine ? "You" : r.lastSenderName;
-    return who ? `${who}: ${body}` : body;
-  }
-  return (r.lastMine ? "You: " : "") + body;
+  return inboxPreview(r, isEncrypted);
 }
 
 export function MessagesInbox({

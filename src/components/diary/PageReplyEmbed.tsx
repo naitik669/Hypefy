@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmbedLabel } from "@/components/ui/EmbedLabel";
 import { diaryTheme, fillSize } from "@/components/diary/DiaryPage";
 import { DIARY_HOURS, pageText } from "@/lib/diary";
+import { isEmojiReply } from "@hypefy/core/inbox-preview";
 
 /**
  * The page a DM answers, as send_page_reply copied it into the message —
@@ -46,14 +47,9 @@ export function pageSnapshot(metadata: unknown): PageSnapshot | null {
   };
 }
 
-/** Just emoji, and not many — sent from the row of six, drawn large. */
-export function isEmojiReply(body: string | null): boolean {
-  if (!body) return false;
-  const s = body.trim();
-  // Pictographs, skin tones, the joiner that builds combined emoji, the
-  // variation selector that makes ❤ into ❤️, and the letter pairs of a flag.
-  return s.length > 0 && s.length <= 8 && /^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|‍|️|\s)+$/u.test(s);
-}
+// Moved to core (the inbox preview needs it on both clients); re-exported
+// so existing importers are unchanged.
+export { isEmojiReply };
 
 /** Whether the page has run its 24 hours. */
 function ended(writtenAt: string | null, now = Date.now()) {
