@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { platformName } from "./platform";
+import { registerPush, type PushResult, type PushStage, type Upsertable } from "./register";
 
 /**
  * Push registration.
@@ -26,57 +26,32 @@ import { platformName } from "./platform";
  * this app updates its row rather than leaving a stale one receiving.
  */
 
-export type PushResult = "registered" | "denied" | "unsupported" | "failed";
-
-type Answer = { error: unknown };
-type Upsertable = {
-  from(table: string): {
-    upsert(
-      values: Record<string, unknown>,
-      options: { onConflict: string },
-    ): PromiseLike<Answer>;
-    delete(): { eq(column: string, value: string): PromiseLike<Answer> };
-  };
-};
+export type { PushResult, PushStage } from "./register";
 
 /**
- * Ask, register, store.
+ * Ask, register, store, on this phone. The steps and the answers are
+ * registerPush's (./register.ts), which a test drives; this hands it the
+ * native calls.
  *
  * `getDevicePushTokenAsync` can reject on a device with no Play Services or a
  * broken FCM config, which is the one failure that must not be reported as a
  * refusal: "you said no" and "this device cannot" need different words on the
  * screen, because only one of them can be fixed by the person reading it.
  */
-export async function enablePush(
+export function enablePush(
   supabase: Upsertable,
   userId: string,
+  onFailure?: (stage: PushStage, reason: string) => void,
 ): Promise<PushResult> {
-  const platform = platformName(Platform.OS);
-  if (!platform) return "unsupported";
-
-  try {
-    let status = (await Notifications.getPermissionsAsync()).status;
-    if (status !== "granted") {
-      status = (await Notifications.requestPermissionsAsync()).status;
-    }
-    if (status !== "granted") return "denied";
-
-    const token = (await Notifications.getDevicePushTokenAsync()).data;
-    if (typeof token !== "string" || token.length === 0) return "failed";
-
-    const { error } = await supabase.from("push_devices").upsert(
-      {
-        token,
-        user_id: userId,
-        platform,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "token" },
-    );
-    return error ? "failed" : "registered";
-  } catch {
-    return "failed";
-  }
+  return registerPush({
+    os: Platform.OS,
+    getPermission: () => Notifications.getPermissionsAsync(),
+    requestPermission: () => Notifications.requestPermissionsAsync(),
+    getToken: () => Notifications.getDevicePushTokenAsync(),
+    supabase,
+    userId,
+    onFailure,
+  });
 }
 
 /**

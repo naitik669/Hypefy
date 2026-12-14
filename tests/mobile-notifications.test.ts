@@ -56,6 +56,7 @@ const SCREEN = "apps/mobile/app/notifications.tsx";
 const LOAD = "apps/mobile/src/notifications/load.ts";
 const ROUTE = "apps/mobile/src/notifications/route.ts";
 const PUSH = "apps/mobile/src/notifications/push.ts";
+const REGISTER = "apps/mobile/src/notifications/register.ts";
 const TAPS = "apps/mobile/src/notifications/taps.ts";
 const BELL = "apps/mobile/src/notifications/Bell.tsx";
 const NUDGE = "apps/mobile/src/notifications/PushNudge.tsx";
@@ -709,7 +710,9 @@ describe("push registers the token the server already sends to", () => {
   });
 
   it("into the same table and the same platform values the old shell wrote", () => {
-    const src = body(PUSH);
+    // 14 Dec: the steps moved to register.ts so a test can run them; push.ts
+    // hands it the native calls. Driven in "registering, run" below.
+    const src = body(REGISTER);
     expect(src).toMatch(/from\("push_devices"\)\.upsert\(/);
     expect(src).toMatch(/onConflict: "token"/);
     expect(platformName("android")).toBe("android");
@@ -731,12 +734,8 @@ describe("push registers the token the server already sends to", () => {
      * module), so each answer is pinned to the statement that produces it
      * rather than to the file.
      */
-    const src = body(PUSH);
-    expect(src).toMatch(/if \(status !== "granted"\) return "denied";/);
-    expect(src).toMatch(/return error \? "failed" : "registered";/);
-    expect(src).toMatch(/canAskAgain \? "ask" : "denied"/);
-    // And a token that never arrived is a device that cannot, not a no.
-    expect(src).toMatch(/token\.length === 0\) return "failed";/);
+    // 14 Dec: the first three are now run, not read ("registering, run").
+    expect(body(PUSH)).toMatch(/canAskAgain \? "ask" : "denied"/);
   });
 
   it("and turning it off deletes by user, not by a token that may be stale", () => {
@@ -1035,5 +1034,123 @@ describe("a third native module means a new build, and a version that says so", 
     };
     expect(app.expo.runtimeVersion.policy).toBe("appVersion");
     expect(app.expo.version).toBe("1.2.0");
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Registering, run (14 Dec 2026)                                     *
+ * ------------------------------------------------------------------ */
+
+import { registerPush, type PushDeps } from "../apps/mobile/src/notifications/register";
+import { reportProblem, REPORT_PATH } from "../apps/mobile/src/report";
+
+function pushDeps(o: {
+  perm?: string;
+  ask?: string;
+  token?: unknown;
+  tokenThrows?: boolean;
+  storeError?: unknown;
+}) {
+  const failures: [string, string][] = [];
+  const upserts: { values: Record<string, unknown>; options: { onConflict: string } }[] = [];
+  let asked = 0;
+  const deps: PushDeps = {
+    os: "android",
+    getPermission: async () => ({ status: o.perm ?? "granted" }),
+    requestPermission: async () => {
+      asked += 1;
+      return { status: o.ask ?? "granted" };
+    },
+    getToken: async () => {
+      if (o.tokenThrows) throw new Error("FIS_AUTH_ERROR");
+      return { data: "token" in o ? o.token : "fcm-123" };
+    },
+    supabase: {
+      from: (table: string) => {
+        expect(table).toBe("push_devices");
+        return {
+          upsert: (values: Record<string, unknown>, options: { onConflict: string }) => {
+            upserts.push({ values, options });
+            return Promise.resolve({ error: o.storeError ?? null });
+          },
+          delete: () => ({ eq: () => Promise.resolve({ error: null }) }),
+        };
+      },
+    },
+    userId: "u1",
+    now: () => new Date("2026-12-14T00:00:00Z"),
+    onFailure: (stage, reason) => failures.push([stage, reason]),
+  };
+  return { deps, failures, upserts, asked: () => asked };
+}
+
+describe("registering, run", () => {
+  it("granted: stores the native token for this user on android", async () => {
+    const t = pushDeps({});
+    expect(await registerPush(t.deps)).toBe("registered");
+    expect(t.upserts).toEqual([
+      {
+        values: { token: "fcm-123", user_id: "u1", platform: "android", updated_at: "2026-12-14T00:00:00.000Z" },
+        options: { onConflict: "token" },
+      },
+    ]);
+    expect(t.asked()).toBe(0);
+    expect(t.failures).toEqual([]);
+  });
+
+  it("not yet granted: asks once; a no is 'denied' and stores nothing", async () => {
+    const t = pushDeps({ perm: "undetermined", ask: "denied" });
+    expect(await registerPush(t.deps)).toBe("denied");
+    expect(t.asked()).toBe(1);
+    expect(t.upserts).toHaveLength(0);
+    expect(t.failures).toEqual([]);
+  });
+
+  it("a token call that throws is 'failed', and the reason is carried out", async () => {
+    const t = pushDeps({ tokenThrows: true });
+    expect(await registerPush(t.deps)).toBe("failed");
+    expect(t.failures).toEqual([["token", "FIS_AUTH_ERROR"]]);
+    expect(t.upserts).toHaveLength(0);
+  });
+
+  it("an empty token is a device that cannot, not a no", async () => {
+    const t = pushDeps({ token: "" });
+    expect(await registerPush(t.deps)).toBe("failed");
+    expect(t.failures).toEqual([["token", "empty token"]]);
+  });
+
+  it("a refused write is 'failed', with the database's words", async () => {
+    const t = pushDeps({ storeError: { message: "new row violates row-level security policy" } });
+    expect(await registerPush(t.deps)).toBe("failed");
+    expect(t.failures).toEqual([["store", "new row violates row-level security policy"]]);
+  });
+
+  it("not a phone: unsupported, and nothing is asked", async () => {
+    const t = pushDeps({});
+    expect(await registerPush({ ...t.deps, os: "web" })).toBe("unsupported");
+    expect(t.asked()).toBe(0);
+  });
+
+  it("a reporter that throws does not change the answer", async () => {
+    const t = pushDeps({ tokenThrows: true });
+    t.deps.onFailure = () => {
+      throw new Error("relay down");
+    };
+    expect(await registerPush(t.deps)).toBe("failed");
+  });
+
+  it("the nudge sends the stage and the reason to the crash relay", () => {
+    expect(body(NUDGE)).toMatch(
+      /await enablePush\(supabase as never, data\.user\.id, \(stage, reason\) =>\s*reportProblem\(siteOrigin\(\), `push \$\{stage\}: \$\{reason\}`\),?\s*\)/,
+    );
+    expect(body(PUSH)).toMatch(/getToken: \(\) => Notifications\.getDevicePushTokenAsync\(\)/);
+  });
+
+  it("reportProblem posts one capped error report to the relay", () => {
+    const posts: [string, string][] = [];
+    reportProblem("https://site", "push token: FIS_AUTH_ERROR", (u, b) => posts.push([u, b]));
+    expect(posts).toHaveLength(1);
+    expect(posts[0][0]).toBe(`https://site${REPORT_PATH}`);
+    expect(JSON.parse(posts[0][1])).toMatchObject({ kind: "error", message: "push token: FIS_AUTH_ERROR", url: "app" });
   });
 });

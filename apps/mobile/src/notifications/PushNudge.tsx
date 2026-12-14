@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { BellRing } from "lucide-react-native";
 import { supabase } from "@/supabase";
 import { enablePush, pushPermission } from "@/notifications/push";
+import { reportProblem } from "@/report";
+import { siteOrigin } from "@/site";
 import { palette, type, family, radius } from "@/theme";
 
 /**
@@ -48,7 +50,12 @@ export function PushNudge() {
       setBusy(false);
       return;
     }
-    const result = await enablePush(supabase as never, data.user.id);
+    // The reason a device cannot register goes to the crash relay, not
+    // just to "Couldn't turn on push": nobody has ever registered, and only
+    // a device can say why. See notifications/register.ts.
+    const result = await enablePush(supabase as never, data.user.id, (stage, reason) =>
+      reportProblem(siteOrigin(), `push ${stage}: ${reason}`),
+    );
     setBusy(false);
     if (result === "registered") setState("granted");
     else if (result === "denied") setState("denied");
