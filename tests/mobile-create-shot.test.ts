@@ -379,7 +379,7 @@ describe("a Shot, start to finish", () => {
 });
 
 const SCREEN = "apps/mobile/app/create-shot.tsx";
-const CAMERA = "apps/mobile/app/create.tsx";
+const CAMERA = "apps/mobile/app/create/post.tsx";
 
 function code(path: string): string {
   return readFileSync(path, "utf8")
@@ -422,10 +422,14 @@ describe("the screen", () => {
   });
 
   it("the gallery offers videos only, and a clip is checked as it is picked", () => {
-    const pick = src.slice(src.indexOf("const pick = useCallback"), src.indexOf("const opened"));
+    // 14 Dec 2026: the check moved into accept(), which a clip handed over
+    // by the create screen goes through too; ms -> s moved to fromAsset.
+    const pick = src.slice(src.indexOf("const pick = useCallback"), src.indexOf("useEffect(() => {\n    if (handed) return;"));
+    const accept = src.slice(src.indexOf("const accept = useCallback"), src.indexOf("const pick = useCallback"));
     expect(pick).toMatch(/mediaTypes: \["videos"\]/);
-    expect(pick).toMatch(/duration: \(asset\.duration \?\? 0\) \/ 1000/);
-    expect(pick).toMatch(/shotProblem\(video\)/);
+    expect(pick).toMatch(/const h = fromAsset\(asset\);\s*accept\(/);
+    expect(accept).toMatch(/const problem = shotProblem\(video\);\s*if \(problem\) \{/);
+    expect(accept).toMatch(/setStage\(\{ kind: "edit", video \}\)/);
   });
 
   it("a seventh hashtag is refused as it is typed", () => {

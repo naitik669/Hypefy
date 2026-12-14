@@ -14,7 +14,8 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import { fromAsset, fromParams, type HandoffParams } from "@/create/handoff";
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
@@ -124,14 +125,44 @@ type Tool = "trim" | "cover";
 
 export default function CreateShot() {
   const insets = useSafeAreaInsets();
-  const [stage, setStage] = useState<Stage>({ kind: "picking" });
-  const [trim, setTrim] = useState<Trim>({ start: 0, end: 0 });
+  /*
+   * What the create screen handed over (a picked or recorded clip), read
+   * once, as the screen's starting state. Nothing handed over opens the
+   * gallery instead, as before the create screen existed.
+   */
+  const params = useLocalSearchParams<Record<keyof HandoffParams, string>>();
+  const [handed] = useState<PickedVideo | null>(() => {
+    const h = fromParams(params);
+    return h?.isVideo ? { uri: h.uri, mime: h.mime, size: h.size, duration: h.duration } : null;
+  });
+  const handedProblem = handed ? shotProblem(handed) : null;
+  const [stage, setStage] = useState<Stage>(() =>
+    handed && !handedProblem ? { kind: "edit", video: handed } : { kind: "picking" },
+  );
+  const [trim, setTrim] = useState<Trim>(() =>
+    handed ? defaultTrim(handed.duration, MAX_SHOT_SECS) : { start: 0, end: 0 },
+  );
   const [coverTime, setCoverTime] = useState<number | null>(null);
   const [cover, setCover] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("trim");
   const [caption, setCaption] = useState("");
   const [audience, setAudience] = useState<ShowAudience>("everyone");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(handedProblem);
+
+  /** A clip to edit, from the gallery or handed over by the create screen. */
+  const accept = useCallback((video: PickedVideo) => {
+    const problem = shotProblem(video);
+    if (problem) {
+      setError(problem);
+      setStage({ kind: "picking" });
+      return;
+    }
+    setError(null);
+    setTrim(defaultTrim(video.duration, MAX_SHOT_SECS));
+    setCoverTime(null);
+    setCover(null);
+    setStage({ kind: "edit", video });
+  }, []);
 
   const pick = useCallback(async () => {
     setError(null);
@@ -145,32 +176,18 @@ export default function CreateShot() {
       router.back();
       return;
     }
-    // expo-image-picker gives the length in milliseconds.
-    const video: PickedVideo = {
-      uri: asset.uri,
-      mime: asset.mimeType ?? null,
-      size: asset.fileSize ?? null,
-      duration: (asset.duration ?? 0) / 1000,
-    };
-    const problem = shotProblem(video);
-    if (problem) {
-      setError(problem);
-      setStage({ kind: "picking" });
-      return;
-    }
-    setTrim(defaultTrim(video.duration, MAX_SHOT_SECS));
-    setCoverTime(null);
-    setCover(null);
-    setStage({ kind: "edit", video });
-  }, []);
+    const h = fromAsset(asset);
+    accept({ uri: h.uri, mime: h.mime, size: h.size, duration: h.duration });
+  }, [accept]);
 
-  // The gallery opens on arrival, as the web's Shot mode opens on its picker.
-  const opened = useRef(false);
+  // The gallery opens on arrival when nothing was handed over. From a
+  // timer, so the picker is a callback and not part of the effect's own
+  // render; the cleanup means Strict Mode's second run opens it once.
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    void pick();
-  }, [pick]);
+    if (handed) return;
+    const timer = setTimeout(() => void pick(), 0);
+    return () => clearTimeout(timer);
+  }, [handed, pick]);
 
   const onCaption = useCallback((next: string) => {
     setCaption((prev) => {

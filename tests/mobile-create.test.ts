@@ -14,7 +14,7 @@ import { extractHashtags, extractMentions } from "../packages/core/src/content-u
 
 const WEB_UPLOAD = "src/components/upload/UploadProvider.tsx";
 const POST = "apps/mobile/src/create/post.ts";
-const SCREEN = "apps/mobile/app/create.tsx";
+const SCREEN = "apps/mobile/app/create/post.tsx";
 const PREP = "apps/mobile/src/create/photo-prep.ts";
 const LAYOUT = "apps/mobile/app/(tabs)/_layout.tsx";
 

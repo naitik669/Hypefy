@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import { fromAsset, fromParams, type HandoffParams } from "@/create/handoff";
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
@@ -87,11 +88,31 @@ type Picked = PickedShow & { width: number; height: number; duration: number };
 
 export default function CreateShow() {
   const insets = useSafeAreaInsets();
-  const [picked, setPicked] = useState<Picked | null>(null);
+  /*
+   * What the create screen handed over (a photo just taken, or a pick),
+   * read once, as the screen's starting state. Nothing handed over opens
+   * the gallery instead, as before the create screen existed.
+   */
+  const params = useLocalSearchParams<Record<keyof HandoffParams, string>>();
+  const [handed] = useState(() => fromParams(params));
+  const handedProblem = handed ? showProblem(handed) : null;
+  const [picked, setPicked] = useState<Picked | null>(() => (handed && !handedProblem ? handed : null));
   const [caption, setCaption] = useState("");
   const [lifetime, setLifetime] = useState<ShowLifetime>(24);
   const [busy, setBusy] = useState<ShowAudience | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(handedProblem);
+
+  /** A photo or clip for the Show, from the gallery or handed over by the create screen. */
+  const accept = useCallback((next: Picked) => {
+    const problem = showProblem(next);
+    if (problem) {
+      setError(problem);
+      setPicked(null);
+      return;
+    }
+    setError(null);
+    setPicked(next);
+  }, []);
 
   const pick = useCallback(async () => {
     setError(null);
@@ -105,24 +126,8 @@ export default function CreateShow() {
       router.back();
       return;
     }
-    const next: Picked = {
-      uri: asset.uri,
-      mime: asset.mimeType ?? null,
-      size: asset.fileSize ?? null,
-      isVideo: asset.type === "video",
-      width: asset.width,
-      height: asset.height,
-      // expo-image-picker gives the length in milliseconds.
-      duration: (asset.duration ?? 0) / 1000,
-    };
-    const problem = showProblem(next);
-    if (problem) {
-      setError(problem);
-      setPicked(null);
-      return;
-    }
-    setPicked(next);
-  }, []);
+    accept(fromAsset(asset));
+  }, [accept]);
 
   const onCaption = useCallback((next: string) => {
     setCaption((prev) => {
@@ -132,12 +137,14 @@ export default function CreateShow() {
     });
   }, []);
 
-  const opened = useRef(false);
+  // The gallery opens on arrival when nothing was handed over. From a
+  // timer, so the picker is a callback and not part of the effect's own
+  // render; the cleanup means Strict Mode's second run opens it once.
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    void pick();
-  }, [pick]);
+    if (handed) return;
+    const timer = setTimeout(() => void pick(), 0);
+    return () => clearTimeout(timer);
+  }, [handed, pick]);
 
   const publish = useCallback(
     async (room: ShowAudience) => {
