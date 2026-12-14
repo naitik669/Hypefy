@@ -1,8 +1,9 @@
 import { extractHashtags, extractMentions } from "@hypefy/core/content-utils";
 import { tagsToStore } from "@hypefy/core/caption-tags";
 import { tolerate } from "@hypefy/core/query";
-import { isAllowedVideo, uploadContentType } from "@hypefy/core/video-mime";
-import { MAX_SHOT_MB, POSTER_WIDTH, isBlankFrame, posterTimes } from "@hypefy/core/poster-frames";
+import { uploadContentType } from "@hypefy/core/video-mime";
+import { pickProblem } from "@hypefy/core/pick-check";
+import { POSTER_WIDTH, isBlankFrame, posterTimes } from "@hypefy/core/poster-frames";
 import { MAX_SHOT_SECS, MIN_SHOT_SECS, fmtSecs, tooShort, trimToStore, type Trim } from "@hypefy/core/shot-trim";
 import { shotAudienceRow } from "@hypefy/core/shot-audience-row";
 import { readAudience, type ShowAudience } from "@hypefy/core/show-audience";
@@ -47,13 +48,15 @@ export type PickedVideo = {
   duration: number;
 };
 
-/** Why this clip cannot be a Shot, in the web's words, or null when it can. */
+/**
+ * Why this clip cannot be a Shot, or null when it can: the web's pickProblem,
+ * asked the moment it is chosen, then the editor's length floor.
+ */
 export function shotProblem(video: PickedVideo): string | null {
-  const file = { type: video.mime ?? "", name: video.uri };
-  if (!isAllowedVideo(file)) return "That video format isn't supported.";
-  if (video.size != null && video.size > MAX_SHOT_MB * 1024 * 1024) {
-    return `That clip is over ${MAX_SHOT_MB}MB. Try a shorter one.`;
-  }
+  // A missing type is read from the extension; a missing size is left to
+  // the bucket, whose refusal is reported.
+  const picked = pickProblem({ type: video.mime ?? "", name: video.uri, size: video.size ?? 0 }, "shot");
+  if (picked) return picked;
   if (tooShort(video.duration)) return `Shots need to be at least ${MIN_SHOT_SECS}s.`;
   return null;
 }

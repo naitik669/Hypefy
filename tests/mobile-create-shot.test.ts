@@ -71,7 +71,9 @@ const clip = (over: Partial<PickedVideo> = {}): PickedVideo => ({
 
 describe("what the bucket would refuse is refused first", () => {
   it("a format the bucket does not take", () => {
-    expect(shotProblem(clip({ mime: "video/x-matroska", uri: "file:///a.mkv" }))).toBe("That video format isn't supported.");
+    expect(shotProblem(clip({ mime: "video/x-matroska", uri: "file:///a.mkv" }))).toBe(
+      "That video format isn't supported. Try MP4, WebM or MOV.",
+    );
   });
 
   it("an unnamed type is read from the extension, as the web does", () => {
@@ -79,8 +81,17 @@ describe("what the bucket would refuse is refused first", () => {
   });
 
   it("over the 50 MB bucket", () => {
-    expect(shotProblem(clip({ size: MAX_SHOT_MB * 1024 * 1024 + 1 }))).toMatch(/over 50MB/);
+    expect(shotProblem(clip({ size: MAX_SHOT_MB * 1024 * 1024 + 1 }))).toBe("That's 50MB. Shots can be up to 50MB.");
     expect(shotProblem(clip({ size: MAX_SHOT_MB * 1024 * 1024 }))).toBeNull();
+  });
+
+  it("a photo is not a Shot", () => {
+    expect(shotProblem(clip({ mime: "image/jpeg", uri: "file:///a.jpg" }))).toBe("A Shot is a video. Choose a video.");
+  });
+
+  it("the words are the web's, asked as it is picked", () => {
+    const src = readFileSync("apps/mobile/src/create/shot.ts", "utf8");
+    expect(src).toMatch(/pickProblem\(\{ type: video\.mime \?\? "", name: video\.uri, size: video\.size \?\? 0 \}, "shot"\)/);
   });
 
   it("under a second", () => {
