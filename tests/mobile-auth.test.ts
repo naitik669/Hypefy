@@ -547,7 +547,11 @@ describe("the front door leads somewhere now", () => {
 
   it("the screen uses that decision rather than making its own", () => {
     const src = code("apps/mobile/app/index.tsx");
-    expect(src).toMatch(/entryFor\(\{ session: data\?\.session \?\? null, error \}\)/);
+    // 14 Dec: the session is read once, then decided on twice (before and
+    // after the profile read), so the call names it rather than re-reading.
+    expect(src).toMatch(/const session = data\?\.session \?\? null;/);
+    expect(src).toMatch(/const first = entryFor\(\{ session, error \}\);/);
+    expect(src).toMatch(/return entryFor\(\{ session, error, profile \}\);/);
     expect(src).toMatch(/const to = routeFor\(next\)/);
     expect(src, "the screen is deciding for itself again").not.toMatch(/\? "\/home" :/);
   });

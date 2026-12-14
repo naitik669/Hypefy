@@ -191,3 +191,21 @@ export function startReporting(handlers: Handlers): () => void {
     if (setHandler && previous) setHandler(previous);
   };
 }
+
+/** Its own small budget, so a handled problem cannot crowd out a crash. */
+const problemBudget = newBudget();
+
+/**
+ * Reports a failure that was HANDLED: the app carried on, but the reason
+ * is worth knowing (push registration, 14 Dec 2026). Same relay, same
+ * caps and de-duplication as a crash, kind "error".
+ */
+export function reportProblem(site: string, message: string, post: Poster = defaultPost): void {
+  try {
+    const payload = nextReport(problemBudget, { kind: "error", message, url: "app" });
+    if (!payload) return;
+    post(`${site}${REPORT_PATH}`, JSON.stringify(payload));
+  } catch {
+    // Reporting must never become its own source of failure.
+  }
+}

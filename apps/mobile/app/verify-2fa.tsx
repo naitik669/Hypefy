@@ -22,11 +22,13 @@ import { base, palette, type, family, radius } from "@/theme";
  * and its own sign-out, because this session cannot reach Settings.
  *
  * **Not here: the recovery code.** The web's "Lost your authenticator?"
- * posts to /api/mfa/recover, which reads the session from a cookie and sits
- * behind the invite gate, so the phone cannot call it. The backend is not
- * changed for phone work, so this screen says where the recovery code
- * works instead. It is words, not a link: /signin is behind the invite
- * gate too, and tests/relays-open.test.ts refuses a gated website path
+ * posts to /api/mfa/recover, which is open on the invite gate but reads the
+ * session only from a cookie (createClient on the server), so a phone,
+ * which sends a Bearer token, gets 401. (13 Dec this said the route was
+ * gated; it is not, see OPEN_PATHS in src/lib/invite-gate.ts.) The
+ * backend is not changed for phone work, so this screen says where the
+ * recovery code works instead. It is words, not a link: /signin IS behind
+ * the gate, and tests/relays-open.test.ts refuses a gated website path
  * opened from the phone. A porting gap, not a platform reason.
  *
  * Also not here: a guard on every screen. The web checks each request;
@@ -72,7 +74,8 @@ export default function Verify2fa() {
       setError(result.error);
       return;
     }
-    router.replace("/home");
+    // Through the entry router, which still owes the age check and setup.
+    router.replace("/");
   }
 
   async function signOut() {
