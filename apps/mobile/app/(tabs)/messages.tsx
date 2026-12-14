@@ -1,20 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Ban, BellOff, Check, Pin, Plus, Search, SlidersHorizontal, Users, X } from "lucide-react-native";
 import { navSpace } from "@hypefy/tokens";
-import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
 import { loadInbox, inboxTitle, previewOf, wearerOf, type InboxRow } from "@/messages/load";
+import {
+  ROW_FILTERS,
+  inboxSections,
+  isUnreadRow,
+  tabCounts,
+  unreadBadge,
+  type InboxTab,
+  type RowFilter,
+} from "@/messages/inbox-view";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
@@ -25,23 +37,42 @@ import { VerifiedStar } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
- * The inbox.
+ * The inbox, drawn as the web's Messages screen (MessagesHeader.tsx and
+ * MessagesInbox.tsx): the big "Messages" title with a lime squircle to
+ * start a chat, the search field and its filter menu, All / Unread /
+ * Requests, pinned chats first, and each row's photo, name, last line,
+ * time and count where the web puts them.
  *
  * Reloaded on focus as well as on mount: coming back from a thread you
  * have just read should not still show it unread, and a tab navigator
  * keeps the scene mounted so a plain effect never fires again.
  *
- * **A locked chat is invisible here, not missing.** The web keeps
- * locked and hidden chats at their own levels, reached by a gesture this
- * app has no equivalent for; this list is the normal level, which is
- * what the web shows by default. Said on the screen rather than left as
- * a chat that seems to have vanished.
+ * Where the phone differs, and why:
+ * - No arrow beside the title. On the web it switches between accounts
+ *   saved in this browser; the phone keeps one signed-in account, so the
+ *   arrow would open nothing.
+ * - No call-log button. Calls are web-only; a phone button to a call
+ *   history it cannot place calls from would be a dead end.
+ * - No pages strip, floating Spotlight card or presence dot yet: those are
+ *   still web-only features on the phone.
+ * - A locked chat is invisible here, not missing. The web keeps locked and
+ *   hidden chats at their own levels, reached by a gesture this app has no
+ *   equivalent for; this list is the normal level, which is what the web
+ *   shows by default. Said on the screen rather than left as a chat that
+ *   seems to have vanished.
+ * - Block asks in the system dialog rather than the web's ConfirmDialog,
+ *   with the web's words.
  */
 export default function Messages() {
   const insets = useSafeAreaInsets();
   const [threads, setThreads] = useState<InboxRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<InboxTab>("all");
+  const [q, setQ] = useState("");
+  const [filters, setFilters] = useState<Set<RowFilter>>(new Set());
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async (): Promise<
     { kind: "ok"; threads: InboxRow[] } | { kind: "failed"; message: string } | { kind: "signed-out" }
@@ -88,42 +119,220 @@ export default function Messages() {
 
   useFocusEffect(
     useCallback(() => {
-      // Returning from a thread: the unread count there is now wrong.
       void reload();
     }, [reload]),
   );
 
+  /**
+   * A request answered: the same three calls as the web. Decline is
+   * leave_conversation (the thread leaves your inbox, nobody is blocked or
+   * told); Block is block_message_request. A refusal is said, and the row
+   * stays, rather than vanishing as if it had worked.
+   */
+  const answer = useCallback(
+    async (id: string, fn: "approve_message_request" | "leave_conversation" | "block_message_request") => {
+      setBusyId(id);
+      const { error: rpcError } = await supabase.rpc(fn, { p_conversation_id: id });
+      setBusyId(null);
+      if (rpcError) {
+        Alert.alert(
+          fn === "approve_message_request"
+            ? "Couldn't approve that request."
+            : fn === "leave_conversation"
+              ? "Couldn't decline that request."
+              : "Couldn't block that account.",
+          rpcError.message,
+        );
+        return;
+      }
+      await reload();
+    },
+    [reload],
+  );
+
+  const confirmBlock = useCallback(
+    (id: string) => {
+      Alert.alert(
+        "Block this account",
+        "They can't message or call you, and you stop seeing each other. Declining instead just removes the request.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Block", style: "destructive", onPress: () => void answer(id, "block_message_request") },
+        ],
+      );
+    },
+    [answer],
+  );
+
+  const sections = useMemo(
+    () => (threads ? inboxSections(threads, tab, filters, q) : { pinned: [], rest: [] }),
+    [threads, tab, filters, q],
+  );
+  const counts = useMemo(() => tabCounts(threads ?? []), [threads]);
+
+  const header = <MessagesHeader top={insets.top} />;
+
   if (error) {
     return (
-      <View style={[base.screen, base.centre]}>
-        <Text style={base.title}>Could not load your messages</Text>
-        <Text style={[base.body, styles.gap]}>{error}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Try again"
-          style={styles.retry}
-          onPress={() => void reload()}
-        >
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+      <View style={base.screen}>
+        {header}
+        <View style={[base.screen, base.centre]}>
+          <Text style={base.title}>Could not load your messages</Text>
+          <Text style={[base.body, styles.gap]}>{error}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
+            style={styles.retry}
+            onPress={() => void reload()}
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
 
   if (!threads) {
     return (
-      <View style={[base.screen, base.centre]}>
-        <ActivityIndicator color={palette.accent} />
+      <View style={base.screen}>
+        {header}
+        <View style={[base.screen, base.centre]}>
+          <ActivityIndicator color={palette.accent} />
+        </View>
       </View>
     );
   }
 
+  type Item = { key: string; kind: "pinned-head" } | { key: string; kind: "divider" } | { key: string; kind: "row"; row: InboxRow };
+  const items: Item[] = [];
+  if (sections.pinned.length > 0) {
+    items.push({ key: "pinned-head", kind: "pinned-head" });
+    for (const r of sections.pinned) items.push({ key: r.id, kind: "row", row: r });
+    items.push({ key: "divider", kind: "divider" });
+  }
+  for (const r of sections.rest) items.push({ key: r.id, kind: "row", row: r });
+
+  const tabs: { key: InboxTab; label: string; count: number }[] = [
+    { key: "all", label: "All", count: 0 },
+    { key: "unread", label: "Unread", count: counts.unread },
+    { key: "requests", label: "Requests", count: counts.requests },
+  ];
+
+  const top = (
+    <View>
+      {/* Search, with the filter menu beside it (px-4 pt-3). */}
+      <View style={styles.searchRow}>
+        <View style={styles.search}>
+          <Search size={17} color={palette.faint} />
+          <TextInput
+            value={q}
+            onChangeText={setQ}
+            placeholder="Search messages"
+            placeholderTextColor={palette.faint}
+            style={styles.searchInput}
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={filters.size > 0 ? `Filters, ${filters.size} on` : "Filters"}
+          accessibilityState={{ expanded: filtersOpen }}
+          onPress={() => setFiltersOpen((v) => !v)}
+          style={[styles.filterBtn, (filtersOpen || filters.size > 0) && styles.filterBtnOn]}
+        >
+          <SlidersHorizontal
+            size={19}
+            strokeWidth={2}
+            color={filtersOpen || filters.size > 0 ? palette.foreground : palette.muted}
+          />
+          {filters.size > 0 && <View style={styles.filterDot} />}
+        </Pressable>
+      </View>
+      {/* All / Unread / Requests (flex gap-2 px-4 pb-1 pt-3). */}
+      <View style={styles.tabs}>
+        {tabs.map((t) => {
+          const on = tab === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => setTab(t.key)}
+              style={[styles.tab, on && styles.tabOn]}
+            >
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
+              {t.count > 0 && (
+                <View style={[styles.tabCount, on && styles.tabCountOn]}>
+                  <Text style={styles.tabCountText}>{t.count}</Text>
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {tab === "requests" && items.length > 0 && (
+        <View style={styles.explainer}>
+          <Text style={styles.explainerTitle}>Message requests</Text>
+          <Text style={styles.explainerText}>
+            People you don&apos;t follow land here first. They can&apos;t see when you&apos;ve read it until you
+            approve, blocking is silent.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const empty =
+    threads.length === 0 ? (
+      <View style={styles.empty}>
+        <Text style={base.title}>No messages yet</Text>
+        <Text style={[base.body, styles.gap]}>Tap + to start a chat with someone you follow.</Text>
+      </View>
+    ) : !q.trim() && tab === "unread" ? (
+      <View style={styles.empty}>
+        <Text style={base.title}>Inbox zero</Text>
+        <Text style={[base.body, styles.gap]}>Every chat&apos;s read. Go outside, or start something.</Text>
+      </View>
+    ) : !q.trim() && tab === "requests" ? (
+      <View style={styles.empty}>
+        <Text style={base.title}>Door&apos;s clear</Text>
+        <Text style={[base.body, styles.gap]}>No requests. When someone new knocks, they wait here.</Text>
+      </View>
+    ) : (
+      <Text style={styles.nobody}>Nobody by that name.</Text>
+    );
+
   return (
     <View style={base.screen}>
+      {header}
       <FlatList
-        data={threads}
-        keyExtractor={(t) => t.id}
-        renderItem={({ item }) => <Row row={item} />}
+        data={items}
+        keyExtractor={(i) => i.key}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => setFiltersOpen(false)}
+        ListHeaderComponent={top}
+        renderItem={({ item }) =>
+          item.kind === "pinned-head" ? (
+            <View style={styles.pinnedHead}>
+              <View style={styles.pinTilt}>
+                <Pin size={11} color={palette.faint} fill={palette.faint} />
+              </View>
+              <Text style={styles.pinnedHeadText}>PINNED</Text>
+            </View>
+          ) : item.kind === "divider" ? (
+            <View style={styles.divider} />
+          ) : (
+            <Row
+              row={item.row}
+              busy={busyId === item.row.id}
+              onApprove={() => void answer(item.row.id, "approve_message_request")}
+              onDecline={() => void answer(item.row.id, "leave_conversation")}
+              onBlock={() => confirmBlock(item.row.id)}
+            />
+          )
+        }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
         refreshControl={
           <RefreshControl
@@ -136,108 +345,436 @@ export default function Messages() {
             colors={[palette.accent]}
           />
         }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={base.title}>No messages yet</Text>
-            <Text style={[base.body, styles.gap]}>
-              Start a chat from someone&apos;s profile on the web and it turns up here.
-            </Text>
-          </View>
-        }
+        ListEmptyComponent={empty}
         ListFooterComponent={
           threads.length > 0 ? (
-            <Text style={styles.note}>
-              Locked chats are not shown here yet. They are still on the web.
-            </Text>
+            <Text style={styles.note}>Locked chats are not shown here yet. They are still on the web.</Text>
           ) : undefined
         }
       />
+      {filtersOpen && (
+        // The web's FloatingMenu catcher: a tap anywhere else closes it.
+        <Pressable
+          accessibilityLabel="Close filters"
+          style={StyleSheet.absoluteFill}
+          onPress={() => setFiltersOpen(false)}
+        />
+      )}
+      {filtersOpen && (
+        <View style={[styles.menu, { top: 64 + insets.top + 60 }]}>
+          {(Object.keys(ROW_FILTERS) as RowFilter[]).map((f) => {
+            const on = filters.has(f);
+            return (
+              <Pressable
+                key={f}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                onPress={() =>
+                  setFilters((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(f)) next.delete(f);
+                    else next.add(f);
+                    return next;
+                  })
+                }
+                style={styles.menuItem}
+              >
+                <View style={[styles.check, on && styles.checkOn]}>
+                  <Check size={12} strokeWidth={3.2} color={on ? palette.accentInk : "transparent"} />
+                </View>
+                <Text style={styles.menuText}>{ROW_FILTERS[f].label}</Text>
+              </Pressable>
+            );
+          })}
+          {filters.size > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setFilters(new Set());
+                setFiltersOpen(false);
+              }}
+              style={[styles.menuItem, styles.menuClear]}
+            >
+              <Text style={[styles.menuText, { color: palette.muted }]}>Clear filters</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
     </View>
   );
 }
 
-function Row({ row }: { row: InboxRow }) {
+/**
+ * MessagesHeader: h-[calc(4rem+var(--sat))] px-4, the title at 28px
+ * extrabold, and the lime squircle (rounded-[14px], Plus 22 at 2.75) that
+ * starts a chat. Drawn by the screen, not the navigator, because it is
+ * Messages' own bar and not Home's.
+ */
+function MessagesHeader({ top }: { top: number }) {
+  return (
+    <View style={[styles.header, { height: 64 + top, paddingTop: top }]}>
+      <Text style={styles.headerTitle} accessibilityRole="header">
+        Messages
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New message"
+        onPress={() => router.push("/messages/new")}
+        style={({ pressed }) => [styles.newBtn, pressed && { transform: [{ scale: 0.9 }] }]}
+      >
+        <Plus size={22} strokeWidth={2.75} color={palette.accentInk} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** The web's GroupAvatar: 52 square at 30%, a blue-to-violet wash, Users 24. */
+function GroupAvatar() {
+  return (
+    <View style={styles.groupAvatar}>
+      <Svg width={52} height={52} style={StyleSheet.absoluteFill}>
+        <Defs>
+          {/* 140deg in CSS runs top-left to bottom-right, a little past 45. */}
+          <LinearGradient id="g" x1="0.18" y1="0" x2="0.82" y2="1">
+            <Stop offset="0" stopColor="hsl(210, 70%, 52%)" />
+            <Stop offset="1" stopColor="hsl(260, 65%, 42%)" />
+          </LinearGradient>
+        </Defs>
+        <Rect width={52} height={52} fill="url(#g)" />
+      </Svg>
+      <Users size={24} color="rgba(255,255,255,0.95)" />
+    </View>
+  );
+}
+
+function Row({
+  row,
+  busy,
+  onApprove,
+  onDecline,
+  onBlock,
+}: {
+  row: InboxRow;
+  busy: boolean;
+  onApprove: () => void;
+  onDecline: () => void;
+  onBlock: () => void;
+}) {
   const title = inboxTitle(row);
   const other = row.other;
   const wearer = wearerOf(row.type, other);
   const plate = wearer ? visibleNameplate(wearer) : null;
+  const unread = isUnreadRow(row);
+  const pending = row.isRequest;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        row.unread > 0 ? `${title}, ${row.unread} unread` : title
-      }
-      onPress={() =>
-        router.push({ pathname: "/messages/[id]", params: { id: row.id } })
-      }
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      {/* Their nameplate, behind the row, as on the web (inset-x-2
-          inset-y-1 rounded-2xl, fading out before the time on the right). */}
-      {plate && <Nameplate id={plate} fadeRight={PLATE_FADE_PX} style={styles.plate} />}
-      <AvatarFrame wearer={wearer} size={48}>
-            <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} src={other?.avatar_url} />
+    <View style={pending && styles.pendingWrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={unread ? `${title}, ${row.unread} unread` : title}
+        onPress={() => router.push({ pathname: "/messages/[id]", params: { id: row.id } })}
+        style={({ pressed }) => [styles.row, !pending && styles.rowPadded, pressed && styles.pressed]}
+      >
+        {/* Their nameplate, behind the row, as on the web (inset-x-2
+            inset-y-1 rounded-2xl, fading out before the time on the right). */}
+        {plate && <Nameplate id={plate} fadeRight={PLATE_FADE_PX} style={styles.plate} />}
+        {row.type === "group" ? (
+          <GroupAvatar />
+        ) : (
+          <AvatarFrame wearer={wearer} size={52}>
+            <Avatar name={title} hue={other?.avatar_hue ?? 200} size={52} src={other?.avatar_url} radius={16} />
           </AvatarFrame>
-      <View style={styles.text}>
-        <View style={styles.titleRow}>
-          <DisplayName name={title} profile={wearer} size={type.sm} style={styles.title} />
-          {other?.is_verified && <VerifiedStar size={13} />}
-          {row.lastAt && <Text style={styles.when}>· {timeAgoShort(row.lastAt)}</Text>}
+        )}
+        <View style={styles.text}>
+          <View style={styles.titleRow}>
+            <DisplayName name={title} profile={wearer} size={type.sm} style={[styles.title, unread && styles.titleUnread]} />
+            {other?.is_verified && row.type !== "group" && <VerifiedStar size={14} />}
+          </View>
+          <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
+            {previewOf(row)}
+          </Text>
         </View>
-        <Text style={[styles.preview, row.unread > 0 && styles.previewUnread]} numberOfLines={1}>
-          {previewOf(row)}
-        </Text>
-      </View>
-      {row.unread > 0 && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{formatCount(row.unread)}</Text>
+        <View style={styles.side}>
+          <View style={styles.sideTop}>
+            {row.pinned && (
+              <View style={styles.pinTilt}>
+                <Pin size={12} color={palette.faint} fill={palette.faint} />
+              </View>
+            )}
+            {row.muted && <BellOff size={12} color={palette.faint} />}
+            {row.lastAt && <Text style={styles.when}>{timeAgoShort(row.lastAt)}</Text>}
+          </View>
+          {unread && !pending && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{unreadBadge(row.unread)}</Text>
+            </View>
+          )}
+        </View>
+      </Pressable>
+
+      {pending && (
+        <View style={styles.requestActions}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={onApprove}
+            style={[styles.approve, busy && styles.disabled]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={palette.accentInk} />
+            ) : (
+              <Check size={15} color={palette.accentInk} />
+            )}
+            <Text style={styles.approveText}>Approve</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={onDecline}
+            style={[styles.decline, busy && styles.disabled]}
+          >
+            <X size={15} color={palette.muted} />
+            <Text style={styles.declineText}>Decline</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Block this account"
+            disabled={busy}
+            onPress={onBlock}
+            style={[styles.block, busy && styles.disabled]}
+          >
+            <Ban size={15} color="#f87171" />
+          </Pressable>
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    backgroundColor: palette.background,
   },
-  pressed: { opacity: 0.7 },
-  plate: { left: 8, right: 8, top: 4, bottom: 4, borderRadius: 16 },
-  text: { flex: 1 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  title: {
+  // text-[28px] font-extrabold leading-tight tracking-tight.
+  headerTitle: {
     color: palette.foreground,
-    fontFamily: family.semibold,
-    fontSize: type.sm,
-    flexShrink: 1,
+    fontFamily: family.extrabold,
+    fontSize: 28,
+    lineHeight: 35,
+    letterSpacing: -0.7,
   },
-  when: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  preview: {
-    marginTop: 2,
-    color: palette.muted,
+  newBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: palette.accent,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 4,
+  },
+
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  search: {
+    flex: 1,
+    minWidth: 0,
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 14,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    color: palette.foreground,
     fontFamily: family.normal,
-    fontSize: type.xs,
+    fontSize: type.sm,
+    paddingVertical: 0,
   },
+  filterBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterBtnOn: { borderColor: "rgba(255,255,255,0.25)" },
+  // h-2 w-2 at right-[7px] top-[7px], ring-2 ring-surface drawn outside.
+  filterDot: {
+    position: "absolute",
+    right: 5,
+    top: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: palette.surface,
+    backgroundColor: palette.accent,
+  },
+  menu: {
+    position: "absolute",
+    right: 16,
+    minWidth: 190,
+    zIndex: 10,
+    elevation: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingVertical: 4,
+  },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  menuClear: { marginTop: 4, borderTopWidth: 1, borderTopColor: palette.border },
+  menuText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  check: {
+    width: 18,
+    height: 18,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: palette.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkOn: { borderColor: palette.accent, backgroundColor: palette.accent },
+
+  tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 4, paddingTop: 12 },
+  tab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    backgroundColor: palette.surface,
+  },
+  tabOn: { backgroundColor: palette.accent },
+  tabText: { color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
+  tabTextOn: { color: palette.accentInk },
+  tabCount: {
+    height: 16,
+    minWidth: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.accent,
+  },
+  // bg-accent-ink/15 on the lime pill.
+  tabCountOn: { backgroundColor: "rgba(10,10,10,0.15)" },
+  tabCountText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.tiny },
+
+  explainer: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  explainerTitle: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  explainerText: { marginTop: 2, color: palette.muted, fontFamily: family.normal, fontSize: type.xs, lineHeight: 16.5 },
+
+  pinnedHead: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, paddingBottom: 4, paddingTop: 8 },
+  pinnedHeadText: { color: palette.faint, fontFamily: family.bold, fontSize: 11, letterSpacing: 1.1 },
+  pinTilt: { transform: [{ rotate: "45deg" }] },
+  divider: { marginHorizontal: 16, marginVertical: 4, height: 1, backgroundColor: "rgba(42,42,42,0.5)" },
+
+  pendingWrap: { paddingHorizontal: 16, paddingVertical: 12 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  rowPadded: { paddingHorizontal: 16, paddingVertical: 12 },
+  pressed: { backgroundColor: "rgba(255,255,255,0.03)" },
+  plate: { left: 8, right: 8, top: 4, bottom: 4, borderRadius: 16 },
+  groupAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 15.6,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  text: { flex: 1, minWidth: 0 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  title: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm, flexShrink: 1 },
+  titleUnread: { fontFamily: family.bold },
+  preview: { color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
   // Unread reads as bolder and brighter, which is the one difference a
   // glance has to catch.
   previewUnread: { color: palette.foreground, fontFamily: family.semibold },
-
+  side: { alignItems: "flex-end", gap: 6 },
+  sideTop: { flexDirection: "row", alignItems: "center", gap: 6 },
+  when: { color: palette.faint, fontFamily: family.normal, fontSize: type.xs },
+  // h-5 min-w-[20px] rounded-full bg-accent px-1 text-[10px] font-black.
   badge: {
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
-    borderRadius: 11,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 4,
+    borderRadius: 10,
     backgroundColor: palette.accent,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.tiny },
+  badgeText: { color: palette.accentInk, fontFamily: family.black, fontSize: type.tiny },
+
+  requestActions: { marginTop: 10, flexDirection: "row", gap: 8, paddingLeft: 64 },
+  approve: {
+    flex: 1,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: palette.accent,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  approveText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
+  decline: {
+    flex: 1,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  declineText: { color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
+  block: {
+    width: 44,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disabled: { opacity: 0.6 },
 
   empty: { paddingTop: 60, paddingHorizontal: 24, alignItems: "center" },
+  nobody: {
+    paddingHorizontal: 16,
+    paddingVertical: 48,
+    textAlign: "center",
+    color: palette.faint,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+  },
   note: {
     paddingHorizontal: 16,
     paddingVertical: 20,

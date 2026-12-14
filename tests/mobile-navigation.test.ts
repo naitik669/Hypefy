@@ -174,7 +174,9 @@ describe("the layout reads core rather than restating it", () => {
     // 14 Dec 2026: "/create" left the layout with the create button, which
     // BottomBar now draws (tests/mobile-bottom-bar.test.ts).
     const quoted = [...new Set([...layout().matchAll(/"(\/[a-z-]+)"/g)].map((m) => m[1]))].sort();
-    expect(quoted).toEqual(["/discover", "/shots"]);
+    // 14 Dec 2026: "/messages" joined — its header is turned off because the
+    // screen draws the web's own Messages bar (a navigator reason, like Shots).
+    expect(quoted).toEqual(["/discover", "/messages", "/shots"]);
   });
 
   it("takes the bar's height from tokens, not a literal", () => {
@@ -220,9 +222,11 @@ describe("Discover is reachable at all", () => {
     expect(layout).toMatch(/headerShown:\s*true/);
   });
 
-  it("except on Shots, which is full-bleed", () => {
+  it("except on Shots, which is full-bleed, and Messages, which has its own", () => {
+    // Messages added 14 Dec 2026: the web's Messages screen has its own
+    // header (MessagesHeader), not Home's top bar.
     const layout = code(`${TABS_DIR}/_layout.tsx`);
-    expect(layout).toMatch(/headerShown:\s*d\.href\s*!==\s*"\/shots"/);
+    expect(layout).toMatch(/headerShown:\s*d\.href\s*!==\s*"\/shots"\s*&&\s*d\.href\s*!==\s*"\/messages",/);
   });
 
   it("and Shots is therefore the one screen padding for its own notch", () => {
@@ -243,7 +247,9 @@ describe("Discover is reachable at all", () => {
       .filter((f) => f.endsWith(".tsx") && f !== "_layout.tsx")
       .filter((f) => /ownsTopInset|insets\.top/.test(code(`${TABS_DIR}/${f}`)))
       .map((f) => f.replace(/\.tsx$/, ""));
-    expect(owners).toEqual(["shots"]);
+    // Exactly the tabs without the navigator's header: Shots, and since
+    // 14 Dec 2026 Messages, which draws the web's MessagesHeader itself.
+    expect(owners).toEqual(["messages", "shots"]);
   });
 });
 

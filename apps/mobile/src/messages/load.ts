@@ -1,4 +1,5 @@
 import { rows, row } from "../query";
+import { inboxPreview } from "@hypefy/core/inbox-preview";
 
 /**
  * Messages: the inbox, and one thread.
@@ -81,6 +82,10 @@ export type InboxRow = {
   lastKind: string | null;
   lastAt: string | null;
   lastSenderId: string | null;
+  /** The last message is yours: the web writes "You: ..." before it. */
+  lastMine: boolean;
+  /** In a group, who sent the last message, for "Name: ...". */
+  lastSenderName: string | null;
   unread: number;
   /** A 1:1 chat you have not accepted yet (request_accepted = false). */
   isRequest: boolean;
@@ -189,12 +194,17 @@ export async function loadInbox(
   }
 
   const otherByConv = new Map<string, ChatProfile>();
+  const nameById = new Map<string, string>();
   for (const m of rows<{ conversation_id: string; profiles: unknown }>(
     membersRes,
     "conversation members",
   )) {
-    if (otherByConv.has(m.conversation_id)) continue;
     const profile = one<ChatProfile>(m.profiles);
+    if (profile) {
+      const name = profile.display_name || profile.username;
+      if (name) nameById.set(profile.id, name);
+    }
+    if (otherByConv.has(m.conversation_id)) continue;
     if (profile) otherByConv.set(m.conversation_id, profile);
   }
 
@@ -232,6 +242,8 @@ export async function loadInbox(
       lastKind: s?.last_kind ?? null,
       lastAt: s?.last_created_at ?? null,
       lastSenderId: s?.last_sender_id ?? null,
+      lastMine: !!s?.last_sender_id && s.last_sender_id === userId,
+      lastSenderName: s?.last_sender_id ? (nameById.get(s.last_sender_id) ?? null) : null,
       unread: s?.unread_count ?? 0,
       isRequest: c.type !== "group" && me?.request_accepted === false,
       muted: !!me?.muted_at,
@@ -253,21 +265,23 @@ export function inboxTitle(r: InboxRow): string {
 }
 
 /**
- * The line under the name.
- *
- * A message that was unsent or removed leaves its row behind, so the
- * preview has to say what happened rather than show an empty line — an
- * inbox row with no text reads as a failure to load.
+ * The line under the name: the web's own words for it, from core
+ * (inbox-preview), so "You: sent a photo" and "Say hi 👋" read the same on
+ * both. The phone has no end-to-end keys and the web ships with them off
+ * (NEXT_PUBLIC_E2EE), so no body here is ever an envelope to hide.
  */
 export function previewOf(r: InboxRow): string {
-  if (!r.lastAt) return "No messages yet";
-  if (r.lastKind && r.lastKind !== "text") {
-    // A photo, a voice note, a forwarded post. The phone cannot render
-    // them in a thread yet, and naming the kind is better than a blank.
-    return `Sent a ${r.lastKind}`;
-  }
-  const body = r.lastBody?.trim();
-  return body && body.length > 0 ? body : "Message";
+  return inboxPreview(
+    {
+      isGroup: r.type === "group",
+      lastBody: r.lastBody,
+      lastKind: r.lastKind,
+      lastAt: r.lastAt,
+      lastMine: r.lastMine,
+      lastSenderName: r.lastSenderName,
+    },
+    () => false,
+  );
 }
 
 /** One thread's messages, oldest last — the order a chat is read in. */
