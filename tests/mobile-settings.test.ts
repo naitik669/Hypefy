@@ -385,8 +385,8 @@ describe("the path /delete-account promises: profile → Settings → Account �
 
   it("the loaded Profile tab opens Settings", () => {
     const tab = body("apps/mobile/app/(tabs)/profile.tsx");
-    const footer = tab.slice(tab.indexOf("footer={"));
-    expect(footer).toMatch(/router\.push\("\/settings"\)/);
+    const actions = tab.slice(tab.indexOf("ownActions={"));
+    expect(actions).toMatch(/router\.push\("\/settings"\)/);
   });
 
   it("Settings opens Account", () => {

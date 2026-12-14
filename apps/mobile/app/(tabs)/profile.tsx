@@ -2,46 +2,28 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
-import { Placeholder } from "@/Placeholder";
+import { Settings } from "lucide-react-native";
+import { ProfileBody } from "../u/[username]";
 import { SignOutRow } from "@/auth/SignOutRow";
-import { base, palette, type, family, radius } from "@/theme";
+import { base, palette, type, family } from "@/theme";
 
 /**
- * The Profile tab — a way into the viewer's OWN profile.
+ * The Profile tab: your own profile, as the web's /profile.
  *
- * It is not the profile screen itself. `/u/[username]` is, and this hands
- * over to it rather than rendering a second copy: a tab that drew its own
- * version of a profile is how the two would drift, and the only difference
- * between mine and someone else's is that mine has no Follow button, which
- * that screen already knows.
+ * It renders the same profile body as `/u/[username]` (ProfileBody, from
+ * that route's file) rather than a second copy, so the two cannot drift;
+ * what is yours alone, Edit profile and Settings, goes in the seat Follow
+ * takes on someone else's.
  *
- * The tab has to look up its own username first, because the route is
- * keyed by username and a session only carries an id. That lookup is why
- * this is a screen and not a redirect: it can fail, and a tab that shows
- * nothing while it fails is indistinguishable from one that is broken.
+ * The tab has to look up its own username first, because the profile is
+ * keyed by username and a session only carries an id. That lookup can fail,
+ * and a tab that shows nothing while it fails is indistinguishable from one
+ * that is broken, so failure is said, with a way out.
  *
- * Sign-out stays here. On the web it is in Settings, which is not ported,
- * and without it a signed-in device cannot reach the sign-in screens at
- * all — see #78, which is exactly how that was found.
+ * Sign-out lives in Settings, as on the web; the "not set up" state keeps
+ * its own, because that state has no Settings button and a signed-in
+ * device with no way out is the #78 dead end.
  */
-/**
- * **The blurb does not say where buying happens, and that is a store-policy
- * line rather than a wording preference.**
- *
- * It used to read "the marketplace browses here; buying stays on the web",
- * which is the exact copy the WEBSITE deliberately removed.
- * `blockedReason("app")` says only "Not available in the app", and
- * src/lib/marketplace.ts records why in its own comment: both stores refuse
- * an app that points people at a purchase outside their billing, and that
- * line used to send them to the website.
- *
- * The website was fixed and tested. This client was written afterwards and
- * said it anyway, because the test read three web components and knew
- * nothing about a second app. It covers this file now — see
- * tests/marketplace.test.ts.
- */
-const BLURB =
-  "Frames, nameplates, avatar decorations — the customisation the product is actually about.";
 export default function ProfileTab() {
   const [username, setUsername] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -115,31 +97,33 @@ export default function ProfileTab() {
   }
 
   return (
-    <Placeholder
-      href="/profile"
-      label="Your profile"
-      blurb={BLURB}
-      footer={
+    <ProfileBody
+      username={username}
+      inTab
+      ownActions={
         <>
+          {/* The web's /profile puts Edit profile and Settings in the seat
+              Follow takes on someone else's profile. Its card, Library,
+              Insights and Invite buttons sit there too and are not ported. */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open your profile"
-            onPress={() => router.push({ pathname: "/u/[username]", params: { username } })}
-            style={({ pressed }) => [styles.open, pressed && styles.pressed]}
+            accessibilityLabel="Edit profile"
+            onPress={() => router.push("/settings/profile")}
+            style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
           >
-            <Text style={styles.openText}>Open @{username}</Text>
+            <Text style={styles.editText}>Edit profile</Text>
           </Pressable>
-          {/* Where the website keeps it: profile, then Settings. The public
-              /delete-account page tells people to go exactly this way. */}
+          {/* Where the website keeps it: profile, then Settings, which has
+              the sign-out. The public /delete-account page tells people to
+              go exactly this way. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
             onPress={() => router.push("/settings")}
-            style={({ pressed }) => [styles.settings, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
           >
-            <Text style={styles.settingsText}>Settings</Text>
+            <Settings size={18} color={palette.foreground} />
           </Pressable>
-          <SignOutRow />
         </>
       }
     />
@@ -148,28 +132,27 @@ export default function ProfileTab() {
 
 const styles = StyleSheet.create({
   gap: { marginTop: 10 },
-  open: {
-    marginTop: 20,
-    backgroundColor: palette.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: 22,
-    minHeight: 44,
-    minWidth: 140,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   pressed: { transform: [{ scale: 0.98 }] },
-  openText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  settings: {
-    marginTop: 12,
-    borderRadius: radius.pill,
+  // h-10 flex-1 rounded-xl border bg-elevated, as the web's Edit profile.
+  edit: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: palette.border,
-    paddingHorizontal: 22,
-    minHeight: 44,
-    minWidth: 140,
+    backgroundColor: palette.elevated,
     alignItems: "center",
     justifyContent: "center",
   },
-  settingsText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  editText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  icon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.elevated,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

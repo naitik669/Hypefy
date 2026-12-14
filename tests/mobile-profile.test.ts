@@ -430,15 +430,41 @@ describe("the screen can be reached, and left", () => {
     expect(src).toMatch(/if \(!username\) return;/);
   });
 
-  it("the Profile tab hands over rather than drawing its own", () => {
+  it("the Profile tab renders the same profile body, not its own", () => {
     /*
      * A tab that drew its own version of a profile is how the two would
-     * drift. The only difference between mine and someone else's is the
-     * Follow button, which that screen already knows about.
+     * drift. It used to hand over to /u/[username] with a button; now it
+     * shows your profile in place, through that route's own ProfileBody.
      */
     const src = body(TAB);
-    expect(src).toMatch(/pathname: "\/u\/\[username\]"/);
+    expect(read(TAB)).toMatch(/import \{ ProfileBody \} from "\.\.\/u\/\[username\]";/);
+    expect(src).toMatch(/<ProfileBody\s+username=\{username\}\s+inTab\s+ownActions=\{/);
     expect(src, "the tab is rendering a second profile").not.toMatch(/loadProfile/);
+  });
+
+  it("the route renders the same body, and the tab's copy has no back control", () => {
+    const screen = body(SCREEN);
+    expect(screen).toMatch(/return <ProfileBody username=\{username\} \/>;/);
+    // Every Shell takes its back control from inTab.
+    const shells = [...screen.matchAll(/<Shell\b[^>]*?>/g)].map((m) => m[0]);
+    expect(shells.length).toBe(4);
+    for (const s of shells) expect(s).toMatch(/back=\{!inTab\}/);
+    expect(screen).toMatch(/\{back \? \(/);
+  });
+
+  it("your own actions sit where Follow is, only on your own profile", () => {
+    const screen = body(SCREEN);
+    expect(screen).toMatch(/\{view\.isOwn && ownActions \? <View style=\{styles\.ownActions\}>\{ownActions\}<\/View> : null\}/);
+    const tab = body(TAB);
+    const actions = tab.slice(tab.indexOf("ownActions={"));
+    expect(actions).toMatch(/router\.push\("\/settings\/profile"\)/);
+  });
+
+  it("the tab refetches when you come back to it, not on first show", () => {
+    const screen = body(SCREEN);
+    expect(screen).toMatch(/useFocusEffect\(/);
+    expect(screen).toMatch(/if \(!inTab\) return;/);
+    expect(screen).toMatch(/if \(!focusedOnce\.current\) \{\s*focusedOnce\.current = true;\s*return;\s*\}\s*void fetchAll\(\)\.then\(apply\);/);
   });
 
   it("and sign-out is reachable in every state the tab has", () => {
@@ -446,21 +472,17 @@ describe("the screen can be reached, and left", () => {
      * The #78 defect, asserted from here too: a screen behind auth must
      * not become another dead end.
      *
-     * Counted, not merely present. The tab renders it twice — once in the
-     * footer of the loaded state and once beside the "not set up" message
-     * — and mutation P50 deleted the footer one while the other kept the
-     * assertion green. Both states need it: an account with no username
-     * cannot reach the profile at all, so the footer's copy is no use to
-     * it, and vice versa.
+     * The loaded tab reaches it the web's way, through Settings, whose hub
+     * carries a SignOutRow. The "not set up" state has no Settings button,
+     * so it keeps its own.
      */
     const src = body(TAB);
-    expect(
-      [...src.matchAll(/<SignOutRow\s*\/?>/g)].length,
-      "a state of the Profile tab has lost its sign-out",
-    ).toBe(2);
-    // One of them is inside the footer the loaded state renders.
-    const footer = src.slice(src.indexOf("footer={"));
-    expect(footer, "the loaded profile tab has no sign-out").toMatch(/<SignOutRow\s*\/?>/);
+    expect([...src.matchAll(/<SignOutRow\s*\/?>/g)].length).toBe(1);
+    const notSetUp = src.slice(src.indexOf("if (problem)"), src.indexOf("if (!username)"));
+    expect(notSetUp).toMatch(/<SignOutRow\s*\/?>/);
+    const actions = src.slice(src.indexOf("ownActions={"));
+    expect(actions).toMatch(/router\.push\("\/settings"\)/);
+    expect(body("apps/mobile/app/settings/index.tsx")).toMatch(/<SignOutRow\s*\/?>/);
   });
 
   it("there is a back control as well as the system gesture", () => {
