@@ -236,10 +236,11 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(DESTINATIONS.some((d) => d.href === "/create"), "create became a destination").toBe(
       false,
     );
-    const layout = body(LAYOUT);
-    expect(layout).toMatch(/function CreateButton\(\)/);
-    expect(layout).toMatch(/router\.push\("\/create"\)/);
-    expect(layout).toMatch(/tabBarButton: \(\) => <CreateButton \/>/);
+    // 14 Dec 2026: the bar is BottomBar, the web's BottomNav, and the
+    // button lives there (tests/mobile-bottom-bar.test.ts pins its place).
+    const bar = body("apps/mobile/src/nav/BottomBar.tsx");
+    expect(bar).toMatch(/accessibilityLabel="Create"\s*onPress=\{\(\) => router\.push\("\/create"\)\}/);
+    expect(body(LAYOUT)).toMatch(/tabBar=\{\(props\) => <BottomBar \{\.\.\.props\} \/>\}/);
     expect(existsSync(SCREEN)).toBe(true);
   });
 

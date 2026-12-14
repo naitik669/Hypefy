@@ -73,9 +73,13 @@ describe("every destination the bar shows has somewhere to go", () => {
    *     between its nav items rather than a nav item. The slot exists
    *     only so the navigator has something to attach that button to,
    *     and the assertion below is that the button is really there.
+   *
+   *   14 Dec 2026: the bar is now drawn by BottomBar (the web's order and
+   *   look), which renders the create button itself; the layout reaches it
+   *   by mounting that bar.
    */
   const NOT_DESTINATIONS: Readonly<Record<string, string>> = {
-    "create-slot": "tabBarButton: () => <CreateButton />",
+    "create-slot": "tabBar={(props) => <BottomBar {...props} />}",
   };
 
   it("and no route file exists that core does not know about", () => {
@@ -167,12 +171,16 @@ describe("the layout reads core rather than restating it", () => {
      * Anything else named here is a destination list growing a second
      * copy, which is what reading from core was meant to prevent.
      */
+    // 14 Dec 2026: "/create" left the layout with the create button, which
+    // BottomBar now draws (tests/mobile-bottom-bar.test.ts).
     const quoted = [...new Set([...layout().matchAll(/"(\/[a-z-]+)"/g)].map((m) => m[1]))].sort();
-    expect(quoted).toEqual(["/create", "/discover", "/shots"]);
+    expect(quoted).toEqual(["/discover", "/shots"]);
   });
 
   it("takes the bar's height from tokens, not a literal", () => {
-    const src = layout();
+    // The bar is drawn by BottomBar since 14 Dec 2026, so that is where
+    // the height is read.
+    const src = code("apps/mobile/src/nav/BottomBar.tsx");
     expect(src).toMatch(/layout\.navHeight/);
     // 72 is navHeight's value. Seeing it written out means somebody
     // inlined the token, and the web could move it without this following.
