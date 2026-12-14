@@ -16,6 +16,7 @@ const WEB_UPLOAD = "src/components/upload/UploadProvider.tsx";
 const POST = "apps/mobile/src/create/post.ts";
 const SCREEN = "apps/mobile/app/create/post.tsx";
 const PREP = "apps/mobile/src/create/photo-prep.ts";
+const RENDER = "apps/mobile/src/create/render.ts";
 const LAYOUT = "apps/mobile/app/(tabs)/_layout.tsx";
 
 function read(path: string): string {
@@ -119,84 +120,79 @@ describe("the upload failure that would be invisible", () => {
      * supabase-js cannot take a React Native file object: it uploads zero
      * bytes and reports success, so the post appears with a broken
      * picture and nothing anywhere says why.
+     *
+     * 14 Dec: the composer renders through the shared renderWithManipulator
+     * (src/create/render.ts) rather than its own copy, so that is read.
      */
-    const src = body(SCREEN);
-    const render = src.slice(src.indexOf("const render: Render"), src.indexOf("type Stage"));
+    const render = body(RENDER);
     expect(render).toMatch(/await fetch\(saved\.uri\)/);
     expect(render).toMatch(/return res\.arrayBuffer\(\)/);
     expect(body(PREP)).toMatch(/body: ArrayBuffer/);
+    expect(body(SCREEN)).toMatch(/await preparePhoto\(p\.shown, renderWithManipulator\)/);
   });
 
   it("and the reason is written where someone might simplify it away", () => {
-    expect(read(SCREEN)).toMatch(/zero bytes/);
+    expect(read(RENDER)).toMatch(/zero bytes/);
     expect(read(PREP)).toMatch(/zero bytes/);
   });
 
-  it("posting goes through publishPhotos, which writes no post after a failed upload", () => {
+  it("posting goes through publishPost, which writes no post after a failed upload", () => {
     // That ordering is driven in mobile-create-photos.test.ts; this pins
     // that the screen uses it rather than uploading and inserting itself.
     const src = body(SCREEN);
-    const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("if (!permission)"));
-    expect(post).toMatch(/await publishPhotos\(/);
-    expect(post).toMatch(/await preparePhoto\(p, render\)/);
+    const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("const onHeroScroll"));
+    expect(post).toMatch(/await publishPost\(/);
     expect(post, "the screen writes posts itself").not.toMatch(/\.from\("posts"\)|\.upload\(/);
   });
 
-  it("and every failure returns to the review, so the photos are not lost", () => {
-    // Dropping back to the camera would throw away the photos they chose,
-    // which is the one thing that cannot be recovered.
+  it("and every failure keeps the photos and words, so nothing is lost", () => {
+    // 14 Dec: there is no review stage to return to any more (the composer
+    // is two pages, as the web's); a failure leaves everything where it was
+    // and lets Post be pressed again.
     const src = body(SCREEN);
-    const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("if (!permission)"));
+    const post = src.slice(src.indexOf("const post = useCallback"), src.indexOf("const onHeroScroll"));
     const errorPath = post.slice(post.indexOf('if ("error" in result)'), post.indexOf('router.replace("/home")'));
     expect(errorPath).toMatch(/setError\(result\.error\)/);
-    expect(errorPath).toMatch(/setStage\(\{ kind: "review", photos: picked \}\)/);
+    expect(errorPath).toMatch(/setSubmitted\(false\)/);
     const catchPath = post.slice(post.indexOf("} catch (e)"));
-    expect(catchPath).toMatch(/setStage\(\{ kind: "review", photos: picked \}\)/);
+    expect(catchPath).toMatch(/setSubmitted\(false\)/);
+    expect(post, "a failure throws the photos away").not.toMatch(/setPics\(/);
   });
 
   it("a seventh hashtag is refused as it is typed, as on the web", () => {
+    // 14 Dec: caption and body count together, as the web's editCaption.
     const src = body(SCREEN);
-    const onCaption = src.slice(src.indexOf("const onCaption"), src.indexOf("const post = useCallback"));
-    expect(onCaption).toMatch(/acceptCaptionEdit\(prev, next\)/);
-    expect(onCaption).toMatch(/TAG_LIMIT_MESSAGE/);
-    expect(src).toMatch(/onChangeText=\{onCaption\}/);
+    const edit = src.slice(src.indexOf("const editCaption"), src.indexOf("const back = useCallback"));
+    expect(edit).toMatch(/acceptCaptionEdit\(caption \+ " " \+ body, next \+ " " \+ body\)/);
+    expect(edit).toMatch(/acceptCaptionEdit\(caption \+ " " \+ body, caption \+ " " \+ next\)/);
+    expect(src).toMatch(/onChangeText=\{\(t\) => editCaption\(t\.slice\(0, MAX_CAPTION\)\)\}/);
+    expect(src).toMatch(/TAG_LIMIT_MESSAGE/);
   });
 
   it("the gallery picks several photos, in order, and only as many as are left", () => {
     const src = body(SCREEN);
-    const pick = src.slice(src.indexOf("const pick = useCallback"), src.indexOf("const remove = useCallback"));
+    const pick = src.slice(src.indexOf("const pick = useCallback"), src.indexOf("const changeShape = useCallback"));
     expect(pick).toMatch(/launchImageLibraryAsync\(/);
     expect(pick).toMatch(/allowsMultipleSelection: true/);
     expect(pick).toMatch(/selectionLimit: room/);
     expect(pick).toMatch(/orderedSelection: true/);
     expect(pick).toMatch(/mediaTypes: \["images"\]/);
-    expect(pick).toMatch(/mergePicks\(photos, added\)/);
+    expect(pick).toMatch(/mergePicks\(\s*pics\.map\(\(p\) => p\.orig\)/);
   });
 });
 
-describe("the camera asks for permission like a phone should", () => {
-  it("on the screen, not at launch", () => {
+describe("the composer has no camera, as the web's has none", () => {
+  it("photos come from the gallery; the camera is the Create screen's", () => {
     /*
-     * A phone that demands the camera before showing anything is one
-     * people refuse. The permission hook is used on this screen and
-     * nowhere earlier.
+     * 14 Dec: this screen was a camera that took one photo. The web's
+     * composer is a picker, and its camera lives on the Create screen, so
+     * this one is too (app/create/index.tsx asks for the camera there).
      */
-    expect(body(SCREEN)).toMatch(/useCameraPermissions\(\)/);
+    expect(body(SCREEN)).not.toMatch(/useCameraPermissions|CameraView|takePictureAsync/);
+    expect(body("apps/mobile/app/create/index.tsx")).toMatch(/useCameraPermissions\(\)/);
     expect(body("apps/mobile/app/_layout.tsx"), "permission is asked at launch").not.toMatch(
       /useCameraPermissions/,
     );
-  });
-
-  it("a refusal says what it means, and offers the right next step", () => {
-    /*
-     * Two different states. "Not asked yet" can be asked again; "turned
-     * off" cannot, and offering a button that does nothing is worse than
-     * saying where the setting is.
-     */
-    const src = body(SCREEN);
-    expect(src).toMatch(/permission\.canAskAgain/);
-    expect(src).toMatch(/Allow the camera/);
-    expect(src).toMatch(/turned off for Hypefy/);
   });
 
   it("and the manifest carries the strings a store review reads", () => {
@@ -249,35 +245,24 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(slot).toMatch(/<Redirect href="\/create" \/>/);
   });
 
-  it("the camera has a way out", () => {
+  it("the composer has a way out, which asks before anything is lost", () => {
     const src = body(SCREEN);
-    expect(src).toMatch(/accessibilityLabel="Close the camera"/);
-    expect(src).toMatch(/router\.back\(\)/);
+    const back = src.slice(src.indexOf("const back = useCallback"), src.indexOf("const post = useCallback"));
+    expect(back).toMatch(/if \(step !== 0\) return setStep\(0\)/);
+    expect(back).toMatch(/if \(canPostOf\(pics\.length, caption, body\)\) return setLeaving\(true\)/);
+    expect(back).toMatch(/router\.back\(\)/);
   });
 
-  it("posting goes to Home rather than back to a loaded camera", () => {
-    // Going back to a camera still holding a posted photo is a way to
+  it("posting goes to Home rather than back to a loaded composer", () => {
+    // Going back to a composer still holding a posted photo is a way to
     // post it twice.
     const src = body(SCREEN);
     expect(src).toMatch(/router\.replace\("\/home"\)/);
   });
 
-  it("video is not captured, even though the camera could", () => {
-    /*
-     * A Shot needs a trim, a poster frame and an upload that survives
-     * backgrounding. A record button producing an untrimmed clip with no
-     * thumbnail would be worse than no record button.
-     */
-    const src = body(SCREEN);
-    expect(src, "recording appeared without the rest of what a Shot needs").not.toMatch(
-      /recordAsync|stopRecording/,
-    );
-    expect(read(SCREEN)).toMatch(/Video is NOT captured/);
-  });
-
   it("and what else the web does is written down", () => {
     const src = read(POST);
-    for (const absent of ["reordering by drag", "background upload queue", "failed half-way"]) {
+    for (const absent of ["Video, songs, scheduling and drafts", "background upload queue", "failed half-way"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });

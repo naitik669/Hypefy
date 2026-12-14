@@ -20,3 +20,19 @@ export const renderWithManipulator: Render = async (uri, size, format, quality) 
   const res = await fetch(saved.uri);
   return res.arrayBuffer();
 };
+
+/**
+ * A picked photo cut to a rectangle, saved as a new full-quality JPEG the
+ * rest of the flow treats as the photo (it is fitted and re-encoded again
+ * by preparePhoto when posted).
+ */
+export async function cropWithManipulator(
+  photo: { uri: string },
+  rect: { originX: number; originY: number; width: number; height: number },
+): Promise<{ uri: string; width: number; height: number }> {
+  const context = ImageManipulator.manipulate(photo.uri);
+  context.crop(rect);
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 1 });
+  return { uri: saved.uri, width: saved.width, height: saved.height };
+}

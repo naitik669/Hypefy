@@ -274,6 +274,8 @@ describe("the screen", () => {
   });
 
   it("and the camera screen leads to it", () => {
-    expect(code("apps/mobile/app/create/post.tsx")).toMatch(/router\.replace\("\/create-show"\)/);
+    // 14 Dec: the camera is the Create screen's (app/create/index.tsx), as
+    // on the web; the post composer no longer has one.
+    expect(code("apps/mobile/app/create/index.tsx")).toMatch(/const pathname = mode === "show" \? "\/create-show" : "\/create-shot";\s*router\.push\(\{ pathname, params: toParams\(h\) \}\);/);
   });
 });

@@ -23,9 +23,13 @@ import { uploadPreparedPhoto, type PhotoBucket, type Prepared } from "./photo-pr
  * Hashtags and mentions are extracted by core's own functions, so a
  * caption typed on a phone is indexed exactly as one typed on the web.
  *
+ * Written from the web's composer (src/components/post/PostComposer.tsx
+ * handlePost and UploadProvider runPost): caption and body, each photo's
+ * description, a poll, the frame's shape, and comments closed from the start.
+ *
  * **What the web's uploader does and this does not:**
  *
- *  - **Video, alt text, polls, scheduling, drafts, reordering by drag.**
+ *  - **Video, songs, scheduling and drafts.**
  *  - **Removing the files of a post that failed half-way.**
  *  - **The background upload queue**, which is the thing a WebView could
  *    never do and a native app can — but it is its own piece of work.
@@ -39,42 +43,61 @@ export const PHOTO_BUCKET = "post-images";
 
 export type NewPost = {
   user_id: string;
-  caption: string;
-  body: null;
+  caption: string | null;
+  body: string | null;
   image_url: string | null;
   image_urls: string[];
   media: PostSlot[] | null;
   hashtags: string[];
   mentions: string[];
+  poll: { options: string[] } | null;
+  aspect_ratio: number | null;
 };
 
 /**
- * The row, built from the caption and whatever was uploaded.
+ * The row, built from the words and whatever was uploaded.
  *
  * Pure, and exported, so a test can check the shape without a network —
  * the shape is the part another client depends on, and it is the part
  * that is silently wrong if `media` is `[]` or `image_urls` is null.
+ *
+ * As the web writes it: an empty caption or body is null, not "";
+ * hashtags and mentions come from both together, as they are stored
+ * together; the poll arrives already cleaned (core cleanPoll); and the
+ * frame's shape is kept only when there are photos to frame.
  */
 export function newPost(args: {
   userId: string;
   caption: string;
+  body?: string;
   urls: string[];
+  /** Each photo's description, by position. Missing or blank is null. */
+  alts?: (string | null)[];
+  poll?: { options: string[] } | null;
+  aspectRatio?: number | null;
 }): NewPost {
-  const slots: PostSlot[] = args.urls.map((url) => ({ kind: "image", url, alt: null }));
+  const slots: PostSlot[] = args.urls.map((url, i) => ({
+    kind: "image",
+    url,
+    alt: args.alts?.[i]?.trim() || null,
+  }));
   const caption = args.caption.trim();
+  const body = (args.body ?? "").trim();
+  const words = caption + " " + body;
   return {
     user_id: args.userId,
-    caption,
-    // The web keeps `body` for its rich composer; a phone capture has a
-    // caption and nothing else, and null is what "no body" means here.
-    body: null,
+    caption: caption || null,
+    body: body || null,
     image_url: coverOf(slots),
     image_urls: imageUrlsOf(slots),
     media: slots.length ? slots : null,
     // At most six, distinct and lower-cased, as the web writes them; the
     // caption box refuses a 7th tag as it is typed (acceptCaptionEdit).
-    hashtags: tagsToStore(extractHashtags(caption)),
-    mentions: extractMentions(caption),
+    hashtags: tagsToStore(extractHashtags(words)),
+    mentions: extractMentions(words),
+    poll: args.poll ?? null,
+    // Only meaningful with photos; a text-only post has no frame to keep.
+    aspect_ratio: slots.length ? args.aspectRatio ?? null : null,
   };
 }
 
@@ -101,25 +124,47 @@ export type PublishClient = {
   };
 };
 
+/** Said when there is nothing to post; the web greys Post out instead. */
+export const EMPTY_MESSAGE = "Add a photo or write something first.";
+
+/** Said after the post is live, when closing its comments did not take. */
+export const COMMENTS_STILL_ON = "Posted, but comments could not be turned off.";
+
 /**
- * A photo post, start to finish, as the web's UploadProvider does it:
+ * A post, start to finish, as the web's UploadProvider does it:
  *
  * 1. every photo's hash is checked against photos taken down (check_media),
  *    before anything is uploaded; a hash of null is "we do not know" and
  *    passes, and so does a check that errors (logged), as the web reads only `data`;
  * 2. the photos go up in the order picked, which is the post's order;
  * 3. the post is written only after every photo landed;
- * 4. each photo's hash is claimed against the new post (claim_media), so a
+ * 4. comments are closed, when asked, through set_comments_off: the
+ *    column is SELECT-only for authenticated, so it cannot ride the insert.
+ *    The post is live by then, so a refusal is reported, not a failure;
+ * 5. each photo's hash is claimed against the new post (claim_media), so a
  *    takedown can block it being posted again. Never allowed to fail the
  *    post, which is live by then.
  *
+ * A post can be words alone, as on the web; nothing at all is not a post.
  * Not ported: the web removes the files of a post that failed half-way.
  */
-export async function publishPhotos(
+export async function publishPost(
   supabase: PublishClient,
-  args: { userId: string; caption: string; photos: Prepared[]; now?: () => number },
-): Promise<{ ok: true; id: string } | { error: string }> {
-  if (!args.photos.length) return { error: "Add a photo first." };
+  args: {
+    userId: string;
+    caption: string;
+    body?: string;
+    photos: Prepared[];
+    alts?: (string | null)[];
+    poll?: { options: string[] } | null;
+    aspectRatio?: number | null;
+    commentsOff?: boolean;
+    now?: () => number;
+  },
+): Promise<{ ok: true; id: string; notice?: string } | { error: string }> {
+  if (!args.photos.length && !args.caption.trim() && !(args.body ?? "").trim()) {
+    return { error: EMPTY_MESSAGE };
+  }
   if (args.photos.length > MAX_PHOTOS) return { error: `Up to ${MAX_PHOTOS} photos in a post.` };
 
   for (const photo of args.photos) {
@@ -145,10 +190,30 @@ export async function publishPhotos(
 
   const { data, error } = await supabase
     .from("posts")
-    .insert(newPost({ userId: args.userId, caption: args.caption, urls }))
+    .insert(
+      newPost({
+        userId: args.userId,
+        caption: args.caption,
+        body: args.body,
+        urls,
+        alts: args.alts,
+        poll: args.poll,
+        aspectRatio: args.aspectRatio,
+      }),
+    )
     .select("id")
     .single();
   if (error || !data) return { error: messageOf(error, "Could not post that.") };
+
+  let notice: string | undefined;
+  if (args.commentsOff) {
+    try {
+      const off = await supabase.rpc("set_comments_off", { p_kind: "post", p_id: data.id, p_off: true });
+      if (off.error) notice = COMMENTS_STILL_ON;
+    } catch {
+      notice = COMMENTS_STILL_ON;
+    }
+  }
 
   await Promise.all(
     urls.map(async (url, i) => {
@@ -161,5 +226,5 @@ export async function publishPhotos(
       }
     }),
   );
-  return { ok: true, id: data.id };
+  return notice ? { ok: true, id: data.id, notice } : { ok: true, id: data.id };
 }
