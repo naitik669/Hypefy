@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, Sticker as StickerIcon } from "lucide-react-native";
+import type { Sticker } from "@hypefy/core/stickers";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
 import {
@@ -28,6 +29,10 @@ import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
+import { drawnAs } from "@/messages/media";
+import { StickerDrawer } from "@/stickers/StickerDrawer";
+import { loadShelves, sendStickerTo, type Shelves } from "@/stickers/store";
+import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -52,8 +57,9 @@ import { base, palette, type, family, radius } from "@/theme";
  * sendSafetyReport. /child-safety tells people they can do this, and Play
  * requires that a chat can be reported from inside the app.
  *
- * **What a chat on the web does and this does not:** photos, voice
- * notes, replies, reactions, editing, unsending, forwarding, polls,
+ * Stickers, GIPHY stickers, GIFs and photos that arrive are drawn as the
+ * web draws them (MessageMedia). **What a chat on the web does and this
+ * does not:** sending photos, voice notes, replies, reactions, editing, unsending, forwarding, polls,
  * read receipts, typing indicators, and E2EE — which is off and parked
  * on both clients. A message of a kind this cannot draw says what kind
  * it is rather than rendering blank.
@@ -68,6 +74,9 @@ export default function Thread() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [shelves, setShelves] = useState<Shelves | null>(null);
+  const [shelvesError, setShelvesError] = useState<string | null>(null);
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -167,6 +176,30 @@ export default function Thread() {
     // adding it as well is how a message appears twice.
   }, [draft, sending, id]);
 
+  /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
+  const openDrawer = useCallback(async () => {
+    setDrawerOpen(true);
+    setShelvesError(null);
+    if (!me) return;
+    const read = await loadShelves(supabase as never, me);
+    if (read.ok) setShelves(read.value);
+    else setShelvesError("Your stickers didn't load. Close this and try again.");
+  }, [me]);
+
+  const sendSticker = useCallback(
+    async (sticker: Sticker) => {
+      setDrawerOpen(false);
+      if (sending) return;
+      setSending(true);
+      setSendError(null);
+      const sent = await sendStickerTo(supabase as never, id, sticker);
+      setSending(false);
+      // As with text, the row arrives through the channel.
+      if (!sent.ok) setSendError("Couldn't send sticker.");
+    },
+    [sending, id],
+  );
+
   const rows = messages ? [...messages].reverse() : [];
 
   return (
@@ -254,6 +287,15 @@ export default function Thread() {
       <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
         <View style={styles.composerRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stickers"
+            disabled={sending}
+            onPress={() => void openDrawer()}
+            style={({ pressed }) => [styles.stickerButton, pressed && styles.pressed]}
+          >
+            <StickerIcon size={22} color={palette.muted} />
+          </Pressable>
           <TextInput
             accessibilityLabel="Write a message"
             placeholder="Message…"
@@ -280,6 +322,13 @@ export default function Thread() {
           </Pressable>
         </View>
       </View>
+      <StickerDrawer
+        open={drawerOpen}
+        shelves={shelves}
+        error={shelvesError}
+        onClose={() => setDrawerOpen(false)}
+        onPick={(s) => void sendSticker(s)}
+      />
       {reporting && (
         <SafetyMenu
           open
@@ -309,7 +358,36 @@ function Bubble({
    * taken back rather than to wonder.
    */
   const gone = message.is_unsent || message.removed_at;
-  const unsupported = !gone && message.kind && message.kind !== "text";
+  const drawn = gone ? null : drawnAs(message);
+  const unsupported = !gone && !drawn && message.kind && message.kind !== "text";
+  const when = timeAgoShort(message.created_at);
+
+  if (drawn?.as === "media") {
+    return (
+      <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
+        <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onReport} />
+      </View>
+    );
+  }
+  if (drawn) {
+    // A sticker is the picture alone, no bubble; time sits under it.
+    return (
+      <View style={[styles.stickerRow, mine ? styles.stickerMine : styles.stickerTheirs]}>
+        <Pressable
+          disabled={!onReport}
+          onLongPress={onReport}
+          accessibilityHint={onReport ? "Long press to report this message" : undefined}
+        >
+          {drawn.as === "sticker" ? (
+            <StickerPicture sticker={drawn.sticker} messageId={message.id} />
+          ) : (
+            <GiphyStickerPicture giphy={drawn.giphy} messageId={message.id} />
+          )}
+        </Pressable>
+        <Text style={styles.when}>{when}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
@@ -332,7 +410,7 @@ function Bubble({
               ? `Sent a ${message.kind} — open it on the web`
               : (message.body ?? "")}
         </Text>
-        <Text style={styles.when}>{timeAgoShort(message.created_at)}</Text>
+        <Text style={styles.when}>{when}</Text>
       </Pressable>
     </View>
   );
@@ -362,6 +440,9 @@ const styles = StyleSheet.create({
   bubbleRow: { flexDirection: "row", marginVertical: 3 },
   mineRow: { justifyContent: "flex-end" },
   theirsRow: { justifyContent: "flex-start" },
+  stickerRow: { paddingVertical: 6 },
+  stickerMine: { alignItems: "flex-end" },
+  stickerTheirs: { alignItems: "flex-start" },
   bubble: { maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   mine: { backgroundColor: palette.accent },
   theirs: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
@@ -381,6 +462,7 @@ const styles = StyleSheet.create({
     borderTopColor: palette.border,
   },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  stickerButton: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
     minHeight: 44,

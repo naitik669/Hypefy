@@ -150,8 +150,7 @@ export function everyoneHasRead(readers: Reader[], createdAt: string): boolean {
   return counted.every((r) => !!r.lastReadAt && createdAt <= r.lastReadAt);
 }
 
-/** Width of a photo or video in the thread. */
-export const MEDIA_W = 280;
+export { MEDIA_W } from "@hypefy/core/chat-media";
 
 /** A folder as drawn: the photos from this device while it has them, so they
  *  never reload, and the caption as it now stands, which an edit may change. */

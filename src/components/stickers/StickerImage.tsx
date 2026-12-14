@@ -2,8 +2,9 @@
 
 import { stickerUrl, type Sticker } from "@hypefy/core/stickers";
 
-/** The box a sticker is drawn in, in the thread (D2 B). */
-export const STICKER_BOX = { width: 132, height: 150 } as const;
+import { STICKER_BOX, fitInBox } from "@hypefy/core/sticker-box";
+
+export { STICKER_BOX, fitInBox };
 
 /**
  * The outline for a "stroke" sticker: four hard white offsets, no blur.
@@ -14,12 +15,6 @@ export const STICKER_BOX = { width: 132, height: 150 } as const;
  */
 export const STROKE_FILTER =
   "drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)";
-
-/** The size a sticker is drawn at inside a box, keeping its shape. */
-export function fitInBox(s: { width: number; height: number }, box: { width: number; height: number }) {
-  const k = Math.min(box.width / s.width, box.height / s.height);
-  return { width: Math.round(s.width * k), height: Math.round(s.height * k) };
-}
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
