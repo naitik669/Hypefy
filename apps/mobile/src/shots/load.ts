@@ -41,7 +41,7 @@ export const SHOT_LIMIT = 80;
  */
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
-  "save_count, duration_secs, trim_start, trim_end, " +
+  "save_count, repost_count, duration_secs, trim_start, trim_end, " +
   "profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
@@ -66,6 +66,8 @@ export type Shot = {
   hype_count: number | null;
   comment_count: number | null;
   save_count: number | null;
+  /** How many have rehyped it: the count under the rehype mark. */
+  repost_count: number | null;
   duration_secs: number | null;
   trim_start: number | null;
   trim_end: number | null;
@@ -199,4 +201,14 @@ export function startAt<T extends { id: string }>(shots: T[], id: string | null 
   const at = shots.findIndex((s) => s.id === id);
   if (at <= 0) return shots;
   return [shots[at], ...shots.slice(0, at), ...shots.slice(at + 1)];
+}
+
+/**
+ * How far through its own window (the trim) a Shot is, 0 to 1: the
+ * progress line's length. Before the start is 0, past the end is 1, and a
+ * window with no length yet (duration unknown) is 0.
+ */
+export function reelProgress(now: number, start: number, end: number): number {
+  if (!(end > start)) return 0;
+  return Math.min(1, Math.max(0, (now - start) / (end - start)));
 }

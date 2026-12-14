@@ -40,11 +40,20 @@ function mute(player: VideoPlayer, on: boolean) {
   player.muted = on;
 }
 
-export function ShotFeedCard({ shot, active }: { shot: Shot; active: boolean }) {
+export function ShotFeedCard({
+  shot,
+  active,
+  hyped,
+}: {
+  shot: Shot;
+  active: boolean;
+  /** Whether you had hyped it when the feed loaded (shots/viewer). */
+  hyped: boolean;
+}) {
   const trim = trimOf(shot);
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const hype = useHype(shot.id, shot.user_id, { hyped: false, count: shot.hype_count ?? 0 }, "shot");
+  const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
     p.muted = true;

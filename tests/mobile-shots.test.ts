@@ -52,6 +52,7 @@ const shot = (over: Partial<Shot> & { id: string; user_id: string }): Shot => ({
   hype_count: 0,
   comment_count: 0,
   save_count: 0,
+  repost_count: 0,
   duration_secs: null,
   trim_start: null,
   trim_end: null,
@@ -114,8 +115,10 @@ describe("a trimmed Shot plays only what its author kept", () => {
      */
     const src = body(SCREEN);
     expect(src).toMatch(/if \(trim\.start > 0\) p\.currentTime = trim\.start/);
-    expect(src).toMatch(/player\.currentTime >= \(trim\.end \?\? Infinity\)/);
-    expect(src).toMatch(/player\.currentTime = trim\.start/);
+    // 14 Dec 2026: the same check, now in the loop that also moves the
+    // progress line, and the seek moved out to seek() for the compiler.
+    expect(src).toMatch(/if \(trim\.end !== null && player\.currentTime >= trim\.end\) seek\(player, trim\.start\)/);
+    expect(src).toMatch(/function seek\(player: VideoPlayer, t: number\) \{\s*player\.currentTime = t;/);
   });
 });
 
@@ -131,7 +134,8 @@ describe("only the Shot on screen plays", () => {
     expect(src).toMatch(/active=\{index === current && focused\}/);
     expect(src).toMatch(/useFocusEffect\(/);
     expect(src).toMatch(/return \(\) => setFocused\(false\)/);
-    expect(src).toMatch(/if \(active\) player\.play\(\);\s*else player\.pause\(\)/);
+    // 14 Dec 2026: a tap pauses the Shot on screen, as on the web.
+    expect(src).toMatch(/if \(active && !paused\) player\.play\(\);\s*else player\.pause\(\)/);
   });
 
   it("the window is small enough that decoders do not stack up", () => {
@@ -345,21 +349,19 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(src).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id, kind: "shot" \}/);
   });
 
-  it("sharing is a count, not a button", () => {
+  it("every rail button does something, Share included", () => {
     /*
-     * The rail's handlers went from two to three when the More button
-     * (report and block, tests/mobile-safety.test.ts) arrived. Share is
-     * still the one with none.
+     * 14 Dec 2026: Share was a count with no handler. It now opens the
+     * system share sheet with the Shot's link (the web's ShareButton opens
+     * its own sheet, not ported). The rail is the web's five plus More.
      */
     const src = body(SCREEN);
-    const rail = src.slice(src.indexOf("styles.rail,"), src.indexOf("styles.foot,"));
+    const rail = src.slice(src.indexOf("<View style={styles.rail}>"), src.indexOf("<SafetyMenu"));
     expect(rail.length, "the rail block could not be found").toBeGreaterThan(0);
-    expect(
-      [...rail.matchAll(/onPress/g)].length,
-      "an action gained a handler without being announced",
-    ).toBe(3);
+    expect([...rail.matchAll(/<RailButton/g)].length).toBe(6);
+    expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
+    expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => void share\(\)\}>\s*<ShareIcon/);
     expect(rail).toMatch(/onPress=\{\(\) => setMenuOpen\(true\)\}/);
-    expect(rail).toMatch(/<View style=\{styles\.railItem\}>\s*<ShareIcon/);
   });
 
   it("the author opens their profile, and nothing happens without a username", () => {
