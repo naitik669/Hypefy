@@ -25,11 +25,10 @@
  * bucket ceiling still has to be raised and not just relied upon.
  */
 
-/** The longest edge we upload. Beyond this a phone screen cannot show the difference. */
-export const UPLOAD_MAX_EDGE = 2048;
-
-/** JPEG/WebP quality for the re-encode. Matches capturePoster's 0.82. */
-export const UPLOAD_QUALITY = 0.82;
+// Moved to @hypefy/core/upload-size, which the Expo app shares: the box a
+// photo is fitted into and the quality it is re-encoded at.
+export { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
+import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 
 /** The largest file a person may pick. The bucket is set to match, in 0197. */
 export const MAX_POST_IMAGE_MB = 10;
@@ -45,29 +44,6 @@ export const SHRINK_OVER_BYTES = 1_200_000;
 
 /** Canvas can only write these. Anything else is passed through untouched. */
 const RE_ENCODABLE = ["image/jpeg", "image/png", "image/webp"];
-
-/**
- * The size a `width`x`height` image becomes inside a `maxEdge` box.
- *
- * Pure, so the arithmetic is tested rather than eyeballed through a canvas.
- * Never scales up: an image already inside the box is returned as it is.
- */
-export function fitWithin(
-  width: number,
-  height: number,
-  maxEdge: number = UPLOAD_MAX_EDGE,
-): { width: number; height: number } {
-  if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
-  const longest = Math.max(width, height);
-  if (longest <= maxEdge) return { width: Math.round(width), height: Math.round(height) };
-  const scale = maxEdge / longest;
-  // Floored at 1: a very long, very thin image must not round to zero, which
-  // is a canvas of no area and an empty blob.
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
-}
 
 /** Whether a file is worth re-encoding at all. */
 export function worthShrinking(file: { size: number; type?: string }): boolean {

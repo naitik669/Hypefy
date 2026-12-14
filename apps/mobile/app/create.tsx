@@ -1,7 +1,11 @@
 import { useCallback, useRef, useState } from "react";
+import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { acceptCaptionEdit, tagCounter, TAG_LIMIT_MESSAGE } from "@hypefy/core/caption-tags";
 import {
   ActivityIndicator,
   Image,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,9 +22,10 @@ import {
   type CameraType,
   type CameraCapturedPicture,
 } from "expo-camera";
-import { ArrowLeft, SwitchCamera, X } from "lucide-react-native";
+import { ArrowLeft, Images, Plus, SwitchCamera, X } from "lucide-react-native";
 import { supabase } from "@/supabase";
-import { createPost, newPost, uploadPhoto } from "@/create/post";
+import { MAX_PHOTOS, publishPhotos } from "@/create/post";
+import { mergePicks, preparePhoto, type Picked, type Render } from "@/create/photo-prep";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -36,11 +41,12 @@ import { base, palette, type, family, radius } from "@/theme";
  * is denied the screen says what that means and offers Settings, rather
  * than showing a black rectangle.
  *
- * The capture is taken at reduced quality rather than shrunk afterwards.
- * The web fits a photo inside an edge limit with a canvas, which turns a
- * 3-6MB frame into about a megabyte; there is no canvas here and doing it
- * properly wants an image library, so this is a smaller lever on the same
- * problem and is stated as one.
+ * Photos come from the camera or the gallery (up to ten, as the web's
+ * composer), and every one is made ready the way the web makes it: fitted
+ * inside the same 2048px box, a grid thumbnail beside it, and checked
+ * against photos taken down before anything uploads (create/photo-prep.ts,
+ * create/post.ts publishPhotos). The order is the order picked; a photo can
+ * be removed but not dragged, which the web can do and this cannot yet.
  *
  * **Video is NOT captured here yet**, even though expo-camera can: a Shot
  * needs a trim, a poster frame and an upload that survives the app being
@@ -48,13 +54,32 @@ import { base, palette, type, family, radius } from "@/theme";
  * no thumbnail would be worse than no record button.
  */
 
-/** Enough for a feed photo, small enough not to be a multi-megabyte upload. */
-const CAPTURE_QUALITY = 0.7;
+/**
+ * The camera's own quality for a capture. The photo is then fitted and
+ * re-encoded like any gallery pick (photo-prep.ts), so this only keeps the
+ * file the manipulator reads from reasonable.
+ */
+const CAPTURE_QUALITY = 0.9;
+
+/** A picked or captured photo rendered at a size, as bytes. */
+const render: Render = async (uri, size, format, quality) => {
+  const context = ImageManipulator.manipulate(uri);
+  context.resize(size);
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({
+    format: format === "png" ? SaveFormat.PNG : SaveFormat.JPEG,
+    compress: quality,
+  });
+  // Bytes, not a file object: supabase-js uploads zero bytes from a React
+  // Native file object and reports success.
+  const res = await fetch(saved.uri);
+  return res.arrayBuffer();
+};
 
 type Stage =
   | { kind: "camera" }
-  | { kind: "review"; photo: CameraCapturedPicture }
-  | { kind: "posting" };
+  | { kind: "review"; photos: Picked[] }
+  | { kind: "posting"; photos: Picked[] };
 
 export default function Create() {
   const insets = useSafeAreaInsets();
@@ -65,20 +90,62 @@ export default function Create() {
   const [error, setError] = useState<string | null>(null);
   const camera = useRef<CameraView>(null);
 
+  const photos = stage.kind === "camera" ? [] : stage.photos;
+
   const take = useCallback(async () => {
     setError(null);
-    const shot = await camera.current?.takePictureAsync({ quality: CAPTURE_QUALITY });
+    const shot: CameraCapturedPicture | undefined = await camera.current?.takePictureAsync({
+      quality: CAPTURE_QUALITY,
+    });
     if (!shot) {
       setError("The camera did not return a photo. Try again.");
       return;
     }
-    setStage({ kind: "review", photo: shot });
+    const picked: Picked = { uri: shot.uri, width: shot.width, height: shot.height };
+    setStage((s) => ({ kind: "review", photos: s.kind === "camera" ? [picked] : [...s.photos, picked].slice(0, MAX_PHOTOS) }));
+  }, []);
+
+  /** The gallery, for as many as are left of the ten. */
+  const pick = useCallback(async () => {
+    setError(null);
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) {
+      setError(`Up to ${MAX_PHOTOS} photos in a post.`);
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      selectionLimit: room,
+      orderedSelection: true,
+      quality: 1,
+    });
+    if (result.canceled || !result.assets.length) return;
+    const added = result.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height }));
+    setStage({ kind: "review", photos: mergePicks(photos, added) });
+  }, [photos]);
+
+  const remove = useCallback((index: number) => {
+    setStage((s) => {
+      if (s.kind !== "review") return s;
+      const left = s.photos.filter((_, i) => i !== index);
+      return left.length ? { kind: "review", photos: left } : { kind: "camera" };
+    });
+  }, []);
+
+  const onCaption = useCallback((next: string) => {
+    setCaption((prev) => {
+      const { text, refused } = acceptCaptionEdit(prev, next);
+      setError(refused ? TAG_LIMIT_MESSAGE : null);
+      return text;
+    });
   }, []);
 
   const post = useCallback(async () => {
     if (stage.kind !== "review") return;
+    const picked = stage.photos;
     setError(null);
-    setStage({ kind: "posting" });
+    setStage({ kind: "posting", photos: picked });
 
     try {
       const { data, error: authError } = await supabase.auth.getUser();
@@ -86,45 +153,23 @@ export default function Create() {
         router.replace("/");
         return;
       }
-
-      /*
-       * Read as bytes. supabase-js cannot take a React Native file object
-       * and uploads zero bytes if handed one — and that failure is
-       * invisible: the upload succeeds and the post appears with a broken
-       * picture. `fetch` on a file:// uri is how the bytes are got.
-       */
-      const response = await fetch(stage.photo.uri);
-      const file = await response.arrayBuffer();
-
-      const uploaded = await uploadPhoto(supabase as never, {
-        userId: data.user.id,
-        file,
-        contentType: "image/jpeg",
-        ext: "jpg",
-      });
-      if ("error" in uploaded) {
-        setError(uploaded.error);
-        setStage({ kind: "review", photo: stage.photo });
+      const prepared = [];
+      for (const p of picked) prepared.push(await preparePhoto(p, render));
+      const result = await publishPhotos(supabase as never, { userId: data.user.id, caption, photos: prepared });
+      if ("error" in result) {
+        setError(result.error);
+        // Back to the review with every photo kept: they are the one thing
+        // that cannot be recovered.
+        setStage({ kind: "review", photos: picked });
         return;
       }
-
-      const written = await createPost(
-        supabase as never,
-        newPost({ userId: data.user.id, caption, urls: [uploaded.url] }),
-      );
-      if ("error" in written) {
-        setError(written.error);
-        setStage({ kind: "review", photo: stage.photo });
-        return;
-      }
-
       // Home, where it will be at the top. `replace` rather than `push`:
-      // going back to a camera holding a photo that has been posted is a
-      // way to post it twice.
+      // going back to a review holding photos that have been posted is a
+      // way to post them twice.
       router.replace("/home");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not post that.");
-      if (stage.kind === "review") setStage({ kind: "review", photo: stage.photo });
+      setStage({ kind: "review", photos: picked });
     }
   }, [stage, caption]);
 
@@ -197,6 +242,15 @@ export default function Create() {
         <View style={[styles.shutterRow, { paddingBottom: insets.bottom + 32 }]}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Choose from your photos"
+            hitSlop={10}
+            onPress={() => void pick()}
+            style={[styles.round, styles.gallery]}
+          >
+            <Images size={22} color={palette.foreground} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Take a photo"
             onPress={() => void take()}
             style={({ pressed }) => [styles.shutter, pressed && styles.shutterDown]}
@@ -208,7 +262,6 @@ export default function Create() {
     );
   }
 
-  const photo = stage.kind === "review" ? stage.photo : null;
   const busy = stage.kind === "posting";
 
   return (
@@ -231,14 +284,46 @@ export default function Create() {
         <View style={styles.back} />
       </View>
 
-      {photo && (
+      {photos[0] && (
         <Image
-          source={{ uri: photo.uri }}
+          source={{ uri: photos[0].uri }}
           style={styles.preview}
           resizeMode="cover"
-          accessibilityLabel="The photo you just took"
+          accessibilityLabel="Your first photo, the post's cover"
         />
       )}
+
+      <ScrollView horizontal contentContainerStyle={styles.strip} showsHorizontalScrollIndicator={false}>
+        {photos.map((p, i) => (
+          <View key={`${p.uri}-${i}`} style={styles.tile}>
+            <Image source={{ uri: p.uri }} style={styles.tileImage} accessibilityLabel={`Photo ${i + 1}`} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove photo ${i + 1}`}
+              hitSlop={8}
+              disabled={busy}
+              onPress={() => remove(i)}
+              style={styles.tileRemove}
+            >
+              <X size={12} color={palette.foreground} />
+            </Pressable>
+          </View>
+        ))}
+        {photos.length < MAX_PHOTOS && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add photos"
+            disabled={busy}
+            onPress={() => void pick()}
+            style={[styles.tile, styles.addTile]}
+          >
+            <Plus size={20} color={palette.muted} />
+          </Pressable>
+        )}
+      </ScrollView>
+      <Text style={styles.count}>
+        {photos.length}/{MAX_PHOTOS} photos · {tagCounter(caption)}
+      </Text>
 
       <View style={styles.composer}>
         {error && <Text style={styles.composerError}>{error}</Text>}
@@ -247,7 +332,7 @@ export default function Create() {
           placeholder="Say something about it…"
           placeholderTextColor={palette.faint}
           value={caption}
-          onChangeText={setCaption}
+          onChangeText={onCaption}
           editable={!busy}
           multiline
           style={styles.input}
@@ -292,7 +377,8 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.35)",
   },
 
-  shutterRow: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center" },
+  shutterRow: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", flexDirection: "row" },
+  gallery: { position: "absolute", left: 32 },
   shutter: {
     width: 76,
     height: 76,
@@ -321,6 +407,22 @@ const styles = StyleSheet.create({
   barTitle: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
 
   preview: { width: "100%", aspectRatio: 1, backgroundColor: palette.elevated },
+  strip: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+  tile: { width: 64, height: 64, borderRadius: 12, overflow: "hidden", backgroundColor: palette.elevated },
+  tileImage: { width: "100%", height: "100%" },
+  tileRemove: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addTile: { alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: palette.border },
+  count: { paddingHorizontal: 16, paddingTop: 6, color: palette.faint, fontFamily: family.normal, fontSize: type.xs },
 
   composer: { padding: 16, gap: 12 },
   input: {
