@@ -35,7 +35,7 @@ export type PushDeps = {
   os: string;
   getPermission(): Promise<{ status: string }>;
   requestPermission(): Promise<{ status: string }>;
-  getToken(): Promise<{ data: unknown }>;
+  getToken(): Promise<{ readonly data: unknown }>;
   supabase: Upsertable;
   userId: string;
   now?: () => Date;

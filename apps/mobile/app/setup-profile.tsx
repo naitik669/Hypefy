@@ -77,23 +77,40 @@ export default function SetupProfile() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
   // What the web's page reads before drawing the stepper: the profile so
   // far, with the hue from the user id when none is set.
+  //
+  // A refused read is said, not drawn as an empty form: an empty form saved
+  // would write blanks over a name and bio that exist (the query-debt
+  // ratchet, tests/query-errors.test.ts, is what caught this).
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const { data } = await supabase.auth.getUser();
-      const id = data.user?.id;
+      setLoadError(null);
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (authError && !auth?.user) {
+        setLoadError(authError.message || "Couldn't check who is signed in.");
+        return;
+      }
+      const id = auth?.user?.id;
       if (!id) {
         router.replace("/signin");
         return;
       }
-      const { data: p } = await supabase
+      const { data: p, error: readError } = await supabase
         .from("profiles")
         .select("display_name, username, bio, profile_tags, avatar_hue, avatar_url")
         .eq("id", id)
         .maybeSingle();
       if (cancelled) return;
+      if (readError) {
+        setLoadError(readError.message || "Couldn't load your profile.");
+        return;
+      }
       setUserId(id);
       const row = (p ?? {}) as {
         display_name?: string | null;
@@ -119,9 +136,9 @@ export default function SetupProfile() {
     return () => {
       cancelled = true;
     };
-    // Once, for the profile the screen opened with.
+    // Once per attempt, for the profile the screen opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   function set<K extends keyof SetupForm>(key: K, val: SetupForm[K]) {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -177,6 +194,23 @@ export default function SetupProfile() {
   const isSecondLast = step === TOTAL_STEPS - 2;
   const current = STEPS[step];
   const allowed = canAdvance(step, form, uStatus) && !pending && !!userId;
+
+  if (loadError) {
+    return (
+      <View style={[base.screen, base.centre]}>
+        <Text style={base.title}>That didn{"’"}t load</Text>
+        <Text style={[base.body, styles.loadError]}>{loadError}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Try again"
+          onPress={() => setAttempt((n) => n + 1)}
+          style={[styles.primary, styles.retry]}
+        >
+          <Text style={styles.primaryText}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (!userId) {
     return (
@@ -621,5 +655,7 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ scale: 0.98 }] },
   primaryText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.base },
   skip: { marginTop: 12, alignSelf: "center" },
+  loadError: { marginTop: 10, textAlign: "center" },
+  retry: { flex: 0, marginTop: 24, paddingHorizontal: 28 },
   skipText: { color: palette.faint, fontFamily: family.semibold, fontSize: type.xs },
 });

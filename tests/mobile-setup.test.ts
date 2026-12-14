@@ -329,6 +329,13 @@ describe("the screens are wired", () => {
     expect(src).toMatch(/disabled=\{!allowed\}/);
   });
 
+  it("a refused profile read is said, never drawn as an empty form that would save blanks", () => {
+    const src = body("apps/mobile/app/setup-profile.tsx");
+    expect(src).toMatch(
+      /const \{ data: p, error: readError \} = await supabase\s*\.from\("profiles"\)[\s\S]*?if \(readError\) \{\s*setLoadError\([^;]*\);\s*return;\s*\}\s*setUserId\(id\);/,
+    );
+  });
+
   it("the age prompt saves through submitDob and goes back through the entry router", () => {
     const src = body("apps/mobile/app/age-check.tsx");
     expect(src).toMatch(
