@@ -52,6 +52,8 @@ const { url, anonKey } = publicConfig();
 
 /** The project url, for building public storage urls (frames, for one). */
 export const supabaseUrl = url;
+/** Public by design and bounded by RLS; a signed upload sends it as the client would. */
+export const supabaseAnonKey = anonKey;
 
 export const supabase = createClient(url, anonKey, {
   auth: {

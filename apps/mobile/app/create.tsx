@@ -239,6 +239,22 @@ export default function Create() {
 
         {error && <Text style={[styles.error, { bottom: insets.bottom + 140 }]}>{error}</Text>}
 
+        {/* What to make, as the web's create screen switches modes. */}
+        <View style={[styles.modeRow, { bottom: insets.bottom + 128 }]}>
+          <View accessibilityRole="tab" accessibilityState={{ selected: true }} style={[styles.mode, styles.modeOn]}>
+            <Text style={styles.modeText}>Post</Text>
+          </View>
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: false }}
+            accessibilityLabel="Shot"
+            onPress={() => router.replace("/create-shot")}
+            style={styles.mode}
+          >
+            <Text style={styles.modeText}>Shot</Text>
+          </Pressable>
+        </View>
+
         <View style={[styles.shutterRow, { paddingBottom: insets.bottom + 32 }]}>
           <Pressable
             accessibilityRole="button"
@@ -469,4 +485,15 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   gap: { marginTop: 10 },
+  modeRow: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+  },
+  mode: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999 },
+  modeOn: { backgroundColor: "rgba(255,255,255,0.10)" },
+  modeText: { color: palette.foreground, fontSize: type.sm, fontFamily: family.semibold },
 });
