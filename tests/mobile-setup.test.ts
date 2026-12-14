@@ -113,7 +113,10 @@ function fake(answer: { data?: unknown; error: { code?: string; message?: string
         return f;
       },
       maybeSingle: () => Promise.resolve(answer),
-      then<A, B = never>(ok?: ((r: typeof answer) => A) | null, bad?: ((e: unknown) => B) | null) {
+      then<A = typeof answer, B = never>(
+        ok?: ((r: typeof answer) => A | PromiseLike<A>) | null,
+        bad?: ((e: unknown) => B | PromiseLike<B>) | null,
+      ) {
         return Promise.resolve(answer).then(ok, bad);
       },
     };
