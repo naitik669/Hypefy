@@ -1,3 +1,4 @@
+import { APP_ORIGIN } from "@hypefy/core/profile-card";
 import { rows } from "../query";
 
 /**
@@ -49,4 +50,37 @@ export async function loadShotViewer(client: ShotViewerClient, userId: string, s
   ]);
   const hyped = new Set(rows<{ target_id: string }>(hypes, "hypes").map((r) => r.target_id));
   return { hyped, saved, rehyped };
+}
+
+/**
+ * Save or unsave a Shot, as the web's persistSave: a row in saved_shots or
+ * none. Already saved is what a save wanted, so a duplicate counts as done.
+ */
+export async function setShotSaved(client: ShotViewerClient, userId: string, shotId: string, next: boolean): Promise<boolean> {
+  const { error } = next
+    ? await client.from("saved_shots").insert({ user_id: userId, shot_id: shotId })
+    : await client.from("saved_shots").delete().eq("user_id", userId).eq("shot_id", shotId);
+  return !error || (next && /duplicate|unique/i.test(error.message));
+}
+
+/** The link a share sends: the web's /shots/<id> (ShareSheet's path), open past the invite wall. */
+export function shotLink(shotId: string): string {
+  return `${APP_ORIGIN}/shots/${shotId}`;
+}
+
+/**
+ * Note a share from the phone's own sheet (record_share, destination
+ * "native"), as the web's ShareSheet noteShare. Fire and forget: the share
+ * has happened, and failing to record it must not make it look like it failed.
+ */
+export function noteShotShare(
+  client: { rpc(fn: string, args: Record<string, unknown>): PromiseLike<unknown> },
+  shotId: string,
+): Promise<void> {
+  return Promise.resolve(
+    client.rpc("record_share", { p_target_type: "shot", p_target_id: shotId, p_destination: "native" }),
+  ).then(
+    () => undefined,
+    () => undefined,
+  );
 }

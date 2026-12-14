@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -11,17 +13,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, router, useLocalSearchParams } from "expo-router";
-import { VideoView, useVideoPlayer } from "expo-video";
+import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { setRehype } from "@hypefy/core/rehype";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
-import { loadShots, startAt, trimOf, type Shot } from "@/shots/load";
-import { loadShotViewer, NO_SHOT_VIEWER, type ShotViewer } from "@/shots/viewer";
+import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
+import { loadShotViewer, NO_SHOT_VIEWER, noteShotShare, setShotSaved, shotLink, type ShotViewer } from "@/shots/viewer";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
-import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
+import { HypeIcon, CommentIcon, ShareIcon, RehypeIcon } from "@/glyphs";
 import { useHype } from "@/feed/useHype";
-import { MoreHorizontal } from "lucide-react-native";
+import { Bookmark, ChevronLeft, MoreHorizontal, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
 import { base, palette, type, family, radius } from "@/theme";
@@ -57,6 +61,10 @@ export default function Shots() {
   const [focused, setFocused] = useState(true);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<ShotViewer>(NO_SHOT_VIEWER);
+  /** Sound on by default, one switch for the reel: the web's muted state. */
+  const [muted, setMuted] = useState(false);
+  /** The Shot a tap paused. Swiping to another clears it, so the next plays. */
+  const [pausedId, setPausedId] = useState<string | null>(null);
 
   /*
    * Shots is the one tab with no header, so it pads for its own notch —
@@ -150,7 +158,10 @@ export default function Shots() {
     (): Viewable =>
       ({ viewableItems }) => {
         const first = viewableItems[0];
-        if (first?.index != null) setCurrent(first.index);
+        if (first?.index != null) {
+          setCurrent(first.index);
+          setPausedId(null);
+        }
       },
   );
 
@@ -210,8 +221,14 @@ export default function Shots() {
             height={pageHeight}
             topInset={insets.top}
             active={index === current && focused}
+            paused={pausedId === item.id}
+            muted={muted}
             viewerId={viewerId}
             hyped={viewer.hyped.has(item.id)}
+            savedAtFirst={viewer.saved.has(item.id)}
+            rehypedAtFirst={viewer.rehyped.has(item.id)}
+            onTogglePause={() => setPausedId((p) => (p === item.id ? null : item.id))}
+            onToggleMute={() => setMuted((m) => !m)}
             // A block takes their Shots out of the reel at once.
             onBlocked={(userId) =>
               setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev)
@@ -246,22 +263,45 @@ function Reel({
   height,
   topInset,
   active,
+  paused,
+  muted,
   viewerId,
   hyped,
+  savedAtFirst,
+  rehypedAtFirst,
+  onTogglePause,
+  onToggleMute,
   onBlocked,
 }: {
   shot: Shot;
   height: number;
   topInset: number;
   active: boolean;
+  /** Paused by a tap on this Shot. Swiping on clears it, as the web's reel does. */
+  paused: boolean;
+  /** One switch for the whole reel, as the web's (ReelsFeed's own muted state). */
+  muted: boolean;
   viewerId: string | null;
   /** Whether you had hyped it when the reel loaded. */
   hyped: boolean;
+  savedAtFirst: boolean;
+  rehypedAtFirst: boolean;
+  onTogglePause: () => void;
+  onToggleMute: () => void;
   onBlocked: (userId: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const trim = trimOf(shot);
   const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
+  const [saved, setSavedState] = useState(savedAtFirst);
+  const [savePending, setSavePending] = useState(false);
+  const [rehyped, setRehypedState] = useState(rehypedAtFirst);
+  const [rehypeCount, setRehypeCount] = useState(shot.repost_count ?? 0);
+  const [rehypePending, setRehypePending] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [captionLong, setCaptionLong] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(false);
+  const [icon] = useState(() => new Animated.Value(0));
 
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
@@ -272,24 +312,78 @@ function Reel({
   });
 
   useEffect(() => {
-    if (active) player.play();
+    if (active && !paused) player.play();
     else player.pause();
-  }, [active, player]);
+  }, [active, paused, player]);
+
+  useEffect(() => {
+    setMuted(player, muted);
+  }, [muted, player]);
 
   /*
-   * The end of a trim. expo-video loops the WHOLE file, so a Shot trimmed
-   * to its first three seconds would run on into the part the author cut
-   * — which is often exactly what they did not want seen. Polled rather
-   * than driven by an event, because there is no "reached time" event to
-   * subscribe to.
+   * The end of a trim, and the progress bar. expo-video loops the WHOLE
+   * file, so a Shot trimmed to its first three seconds would run on into
+   * the part the author cut. Polled rather than driven by an event,
+   * because there is no "reached time" event to subscribe to. The bar
+   * moves in these 250ms steps where the web's moves every frame: an
+   * animation frame loop on the JS thread for a 3px line is not worth it.
    */
   useEffect(() => {
-    if (!active || trim.end === null) return;
+    if (!active) return;
     const timer = setInterval(() => {
-      if (player.currentTime >= (trim.end ?? Infinity)) player.currentTime = trim.start;
+      const end = trim.end ?? player.duration;
+      if (trim.end !== null && player.currentTime >= trim.end) seek(player, trim.start);
+      setProgress(reelProgress(player.currentTime, trim.start, end));
     }, 250);
     return () => clearInterval(timer);
   }, [active, player, trim.end, trim.start]);
+
+  /** The web's flashIcon: the glyph, then a fade after 1.2s. */
+  function togglePause() {
+    onTogglePause();
+    icon.stopAnimation();
+    icon.setValue(1);
+    Animated.timing(icon, { toValue: 0, delay: 1200, duration: 500, useNativeDriver: true }).start();
+  }
+
+  /** The web's toggleRehype: optimistic, then put back if refused. */
+  async function toggleRehype() {
+    if (!viewerId || rehypePending) return;
+    const prev = rehyped;
+    const prevCount = rehypeCount;
+    setRehypePending(true);
+    setRehypedState(!prev);
+    setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
+    const res = await setRehype(supabase as never, viewerId, "shot", shot.id, !prev, null);
+    setRehypePending(false);
+    if (res.ok) {
+      setRehypedState(res.rehyped);
+      return;
+    }
+    setRehypedState(prev);
+    setRehypeCount(prevCount);
+  }
+
+  /** The web's persistSave: fill now, put it back if the write is refused. */
+  async function toggleSave() {
+    if (!viewerId || savePending) return;
+    const next = !saved;
+    setSavePending(true);
+    setSavedState(next);
+    const ok = await setShotSaved(supabase as never, viewerId, shot.id, next);
+    setSavePending(false);
+    if (!ok) setSavedState(!next);
+  }
+
+  /** The phone's share sheet, as the post card's. A dismissed sheet is not a share. */
+  async function share() {
+    try {
+      const result = await Share.share({ message: shotLink(shot.id), url: shotLink(shot.id) });
+      if (result.action === Share.sharedAction) void noteShotShare(supabase as never, shot.id);
+    } catch {
+      // The sheet could not open; nothing was shared, so nothing to record.
+    }
+  }
 
   const profile = shot.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
@@ -300,81 +394,139 @@ function Reel({
     username: profile?.username,
   };
   const hasMenu = safetyRows(target, viewerId).length > 0;
+  const comments = shot.comment_count ?? 0;
 
   return (
     <View style={[styles.page, { height }]}>
-      <VideoView
-        player={player}
-        style={styles.video}
-        contentFit="cover"
-        nativeControls={false}
-        // The poster is what the author's own thumbnail is for; without
-        // it a Shot is a black rectangle until the first frame decodes.
-        accessibilityLabel={`Shot by ${name}`}
-      />
-
       {/* The poster, under the video, so the page is never black. */}
       {shot.poster_url && (
         <Image
           source={{ uri: shot.poster_url }}
-          style={styles.poster}
+          style={styles.fill}
           resizeMode="cover"
           accessibilityLabel={`Shot by ${name}`}
         />
       )}
+      <VideoView
+        player={player}
+        style={styles.fill}
+        contentFit="cover"
+        nativeControls={false}
+        accessibilityLabel={`Shot by ${name}`}
+      />
 
-      {/* Actions, as the feed draws them */}
-      <View style={[styles.rail, { bottom: 120 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
-          accessibilityState={{ selected: hype.state.hyped, busy: hype.pending }}
-          hitSlop={8}
+      {/* A tap anywhere on the clip plays or pauses it, as on the web. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={paused ? "Play Shot" : "Pause Shot"}
+        onPress={togglePause}
+        style={styles.fill}
+      />
+      <Animated.View pointerEvents="none" style={[styles.fill, styles.centre, { opacity: icon }]}>
+        <View style={styles.playMark}>
+          {paused ? (
+            <Play size={30} color="#ffffff" fill="#ffffff" style={{ marginLeft: 4 }} />
+          ) : (
+            <Pause size={28} color="#ffffff" fill="#ffffff" />
+          )}
+        </View>
+      </Animated.View>
+
+      {/* The scrim that holds the words off the picture: the web's
+          h-2/3 from-black/70 via-black/10 to-transparent. */}
+      <Svg pointerEvents="none" style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id="scrim" x1="0" y1="1" x2="0" y2="0">
+            <Stop offset="0" stopColor="#000000" stopOpacity={0.7} />
+            <Stop offset="0.5" stopColor="#000000" stopOpacity={0.1} />
+            <Stop offset="1" stopColor="#000000" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#scrim)" />
+      </Svg>
+
+      {/* Back, top left, as the web's (safeBack: back, or Home when there is nothing behind). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        hitSlop={4}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
+        style={[styles.roundButton, { left: 12, top: topInset + 16 }]}
+      >
+        <ChevronLeft size={22} color="#ffffff" />
+      </Pressable>
+
+      {/* Mute, top right. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={muted ? "Unmute" : "Mute"}
+        hitSlop={4}
+        onPress={onToggleMute}
+        style={[styles.roundButton, { right: 12, top: topInset + 16 }]}
+      >
+        {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}
+      </Pressable>
+
+      {/* The action rail: the web's bottom-6 right-3 gap-2 column of
+          RailButtons, a count under each only when there is one. */}
+      <View style={styles.rail}>
+        <RailButton
+          label={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
+          count={hype.state.count}
+          selected={hype.state.hyped}
+          busy={hype.pending}
           onPress={hype.toggle}
-          style={styles.railItem}
         >
           <HypeIcon
-            size={30}
-            color={hype.state.hyped ? palette.hype : palette.foreground}
+            size={29}
+            color={hype.state.hyped ? palette.hype : "#ffffff"}
             fill={hype.state.hyped ? palette.hype : "none"}
           />
-          <Text style={styles.railCount}>{formatCount(hype.state.count)}</Text>
-        </Pressable>
+        </RailButton>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Comments, ${formatCount(shot.comment_count ?? 0)}`}
-          hitSlop={8}
+        <RailButton
+          label="Comments"
+          count={comments}
           onPress={() =>
             router.push({
               pathname: "/post/[id]/comments",
               params: { id: shot.id, owner: shot.user_id, kind: "shot" },
             })
           }
-          style={styles.railItem}
         >
-          <CommentIcon size={27} color={palette.foreground} strokeWidth={2.2} />
-          <Text style={styles.railCount}>{formatCount(shot.comment_count ?? 0)}</Text>
-        </Pressable>
+          <CommentIcon size={28} color="#ffffff" />
+        </RailButton>
 
-        {/* Sharing is a write and a sheet of its own; a count, not a
-            button, until it is one. */}
-        <View style={styles.railItem}>
-          <ShareIcon size={25} color={palette.foreground} />
-        </View>
+        {/* The web's ShareButton opens its own sheet (DMs, Ghost Share);
+            the phone has not got that sheet yet, so this is the system's,
+            with the Shot's link, as the feed card's Share is. */}
+        <RailButton label="Share" onPress={() => void share()}>
+          <ShareIcon size={27} color="#ffffff" strokeWidth={2.5} />
+        </RailButton>
 
-        {/* More: report the Shot or block its author, the web's viewer
-            menu. Not on your own Shot, whose owner menu is not ported. */}
+        <RailButton
+          label={rehyped ? "Rehyped" : "Rehype"}
+          count={rehypeCount}
+          selected={rehyped}
+          busy={rehypePending}
+          onPress={() => void toggleRehype()}
+        >
+          <RehypeIcon size={28} active={rehyped} color="#ffffff" />
+        </RailButton>
+
+        <RailButton label={saved ? "Saved" : "Save"} selected={saved} busy={savePending} onPress={() => void toggleSave()}>
+          <Bookmark size={28} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
+        </RailButton>
+
+        {/* Report and block. On the web these sit behind the sound disc at
+            the foot of this rail (ShotSound -> ShotSoundMenu -> ⋯). The phone
+            does not play a Shot's song yet, so it has no disc to open, and
+            the viewer's report/block must not go with it: a platform gap,
+            not a design choice. When the disc is ported this goes inside it. */}
         {hasMenu && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More"
-            hitSlop={8}
-            onPress={() => setMenuOpen(true)}
-            style={styles.railItem}
-          >
-            <MoreHorizontal size={30} color={palette.foreground} />
-          </Pressable>
+          <RailButton label="More" onPress={() => setMenuOpen(true)}>
+            <MoreHorizontal size={28} color="#ffffff" />
+          </RailButton>
         )}
       </View>
       {hasMenu && (
@@ -387,8 +539,8 @@ function Reel({
         />
       )}
 
-      {/* Author and caption */}
-      <View style={[styles.foot, { paddingBottom: 24 }]}>
+      {/* Author and caption: the web's p-4 pr-16 gap-2 block. */}
+      <View style={styles.words} pointerEvents="box-none">
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={`${name}'s profile`}
@@ -397,59 +549,120 @@ function Reel({
             profile?.username &&
             router.push({ pathname: "/u/[username]", params: { username: profile.username } })
           }
-          style={styles.footRow}
+          style={styles.author}
         >
-          <AvatarFrame wearer={profile} size={34}>
-            <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={34} src={profile?.avatar_url} />
-          </AvatarFrame>
+          <View style={styles.avatarShadow}>
+            <AvatarFrame wearer={profile} size={38}>
+              <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={38} src={profile?.avatar_url} />
+            </AvatarFrame>
+          </View>
           <Text style={styles.handle} numberOfLines={1}>
-            @{profile?.username ?? name}
+            {profile?.username ? `@${profile.username}` : name}
           </Text>
-          {profile?.is_verified && <VerifiedStar size={13} />}
         </Pressable>
         {shot.caption ? (
-          <Text style={styles.caption} numberOfLines={2}>
-            {shot.caption}
-          </Text>
+          <View>
+            {/* Measured at full length, unseen, to know whether one line
+                cuts it short — the web's scrollHeight test. */}
+            <Text
+              style={[styles.caption, styles.measure]}
+              onTextLayout={(e) => setCaptionLong(e.nativeEvent.lines.length > 1)}
+              aria-hidden
+            >
+              {shot.caption}
+            </Text>
+            <Text style={styles.caption} numberOfLines={captionOpen ? undefined : 1}>
+              {shot.caption}
+            </Text>
+            {captionLong && (
+              <Text
+                accessibilityRole="button"
+                style={styles.more}
+                onPress={() => setCaptionOpen((v) => !v)}
+              >
+                {captionOpen ? "less" : "more"}
+              </Text>
+            )}
+          </View>
         ) : null}
       </View>
 
-      {/* The notch, over the video rather than beside it — this tab has no
-          header, so nothing else reserves that space. */}
-      <View style={[styles.notch, { height: topInset }]} pointerEvents="none" />
+      {/* Playback: the web's 3px accent line on white/15 at the very bottom. */}
+      <View style={styles.track} pointerEvents="none">
+        <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
+      </View>
     </View>
   );
 }
 
+/** Writes to the player, outside the component: the compiler forbids writing to a hook's value. */
+function seek(player: VideoPlayer, t: number) {
+  player.currentTime = t;
+}
+function setMuted(player: VideoPlayer, on: boolean) {
+  player.muted = on;
+}
+
+/**
+ * The web's RailButton: min-h-11 column, gap-0.5, the count in 11px bold
+ * under the icon and left out when there are none.
+ */
+function RailButton({
+  label,
+  count,
+  selected,
+  busy,
+  onPress,
+  children,
+}: {
+  label: string;
+  count?: number;
+  selected?: boolean;
+  busy?: boolean;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  const shown = count && count > 0 ? formatCount(count) : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shown ? `${label}, ${shown}` : label}
+      accessibilityState={{ selected: !!selected, busy: !!busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [styles.railItem, pressed && styles.pressed]}
+    >
+      {children}
+      {shown ? <Text style={styles.railCount}>{shown}</Text> : null}
+    </Pressable>
+  );
+}
+
+const SHADOW = { textShadowColor: "rgba(0, 0, 0, 0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 };
+
 const styles = StyleSheet.create({
-  page: { width: "100%", backgroundColor: "#000000" },
-  video: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
-  // Behind the video: the player draws over it once a frame is ready.
-  poster: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: -1 },
-  notch: { position: "absolute", left: 0, right: 0, top: 0 },
+  page: { width: "100%", backgroundColor: "#000000", overflow: "hidden" },
+  fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
+  centre: { alignItems: "center", justifyContent: "center" },
+  playMark: { width: 64, height: 64, borderRadius: 32, backgroundColor: "rgba(0, 0, 0, 0.4)", alignItems: "center", justifyContent: "center" },
+  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "66.67%" },
+  roundButton: { position: "absolute", width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0, 0, 0, 0.4)", alignItems: "center", justifyContent: "center" },
 
-  rail: { position: "absolute", right: 10, alignItems: "center", gap: 18 },
-  railItem: { alignItems: "center", gap: 4 },
-  railCount: {
-    color: palette.foreground,
-    fontFamily: family.semibold,
-    fontSize: type.tiny,
-  },
+  rail: { position: "absolute", right: 12, bottom: 24, alignItems: "center", gap: 8 },
+  railItem: { minHeight: 44, alignItems: "center", justifyContent: "center", gap: 2 },
+  pressed: { transform: [{ scale: 0.9 }] },
+  railCount: { color: "#ffffff", fontFamily: family.bold, fontSize: 11, lineHeight: 11, fontVariant: ["tabular-nums"], ...SHADOW },
 
-  foot: { position: "absolute", left: 0, right: 64, bottom: 0, paddingHorizontal: 16 },
-  footRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  handle: {
-    color: palette.foreground,
-    fontFamily: family.bold,
-    fontSize: type.sm,
-    flexShrink: 1,
-  },
-  caption: {
-    marginTop: 6,
-    color: "rgba(255, 255, 255, 0.9)",
-    fontFamily: family.normal,
-    fontSize: type.sm,
-  },
+  words: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingRight: 64, gap: 8 },
+  author: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start" },
+  avatarShadow: { shadowColor: "#000000", shadowOpacity: 0.55, shadowRadius: 8, shadowOffset: { width: 0, height: 1 }, elevation: 6 },
+  handle: { color: "#ffffff", fontFamily: family.bold, fontSize: type.sm, flexShrink: 1, ...SHADOW },
+  caption: { color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: type.sm, ...SHADOW },
+  measure: { position: "absolute", left: 0, right: 0, opacity: 0 },
+  more: { marginTop: 2, color: "rgba(255, 255, 255, 0.8)", fontFamily: family.semibold, fontSize: type.sm },
+
+  track: { position: "absolute", left: 0, right: 0, bottom: 0, height: 3, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(255, 255, 255, 0.15)" },
+  trackFill: { height: "100%", borderRadius: 999, backgroundColor: palette.accent },
 
   gap: { marginTop: 10 },
   retry: {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { loadShotViewer } from "../apps/mobile/src/shots/viewer";
+import { loadShotViewer, noteShotShare, setShotSaved, shotLink } from "../apps/mobile/src/shots/viewer";
 
 /*
  * DEFECT (14 Dec 2026): the phone drew every Shot as un-hyped. Both the
@@ -87,6 +87,47 @@ describe("loadShotViewer", () => {
     const v = await loadShotViewer(f.client as never, "u1", ["s1"]);
     expect([...v.hyped]).toEqual(["s1"]);
     expect(v.saved.size + v.rehyped.size).toBe(0);
+  });
+});
+
+describe("setShotSaved — the web's persistSave", () => {
+  it("saves as a saved_shots row and unsaves by deleting yours", async () => {
+    const f = fake({});
+    expect(await setShotSaved(f.client as never, "u1", "s1", true)).toBe(true);
+    expect(await setShotSaved(f.client as never, "u1", "s1", false)).toBe(true);
+    expect(f.asked).toEqual([
+      `saved_shots.insert({"user_id":"u1","shot_id":"s1"})`,
+      `saved_shots.delete([]).eq(["user_id","u1"]).eq(["shot_id","s1"])`,
+    ]);
+  });
+
+  it("already saved is a save that worked; any other refusal is not", async () => {
+    const dup = fake({ saved_shots: { data: null, error: { message: "duplicate key value" } } });
+    expect(await setShotSaved(dup.client as never, "u1", "s1", true)).toBe(true);
+    // "Already there" is only good news for a save, never for an unsave.
+    expect(await setShotSaved(dup.client as never, "u1", "s1", false)).toBe(false);
+    const no = fake({ saved_shots: { data: null, error: { message: "denied" } } });
+    expect(await setShotSaved(no.client as never, "u1", "s1", true)).toBe(false);
+    expect(await setShotSaved(no.client as never, "u1", "s1", false)).toBe(false);
+  });
+
+  it("the web writes the same table and columns", () => {
+    const web = readFileSync("src/components/shots/ReelsFeed.tsx", "utf8");
+    expect(web).toContain(`.insert({ user_id: currentUserId, shot_id: reel.id })`);
+  });
+});
+
+describe("sharing a Shot", () => {
+  it("sends the web's /shots/<id> link", () => {
+    expect(shotLink("s1")).toBe("https://app.hypefy.chat/shots/s1");
+    expect(readFileSync("src/components/feed/ShareSheet.tsx", "utf8")).toContain("targetType === \"shot\" ? `/shots/${postId}`");
+  });
+
+  it("records a native share of a Shot, and a failed record is not a failed share", async () => {
+    const calls: unknown[] = [];
+    await noteShotShare({ rpc: (fn, args) => (calls.push([fn, args]), Promise.resolve({ error: null })) }, "s1");
+    expect(calls).toEqual([["record_share", { p_target_type: "shot", p_target_id: "s1", p_destination: "native" }]]);
+    await expect(noteShotShare({ rpc: () => Promise.reject(new Error("down")) }, "s1")).resolves.toBeUndefined();
   });
 });
 

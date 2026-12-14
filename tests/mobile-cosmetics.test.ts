@@ -192,7 +192,8 @@ describe("drawn where the web draws them", () => {
   const FRAMED: [string, RegExp][] = [
     ["app/u/[username].tsx", /<AvatarFrame wearer=\{p\} size=\{AVATAR\}>/],
     ["src/feed/FeedCard.tsx", /<AvatarFrame wearer=\{profile\} size=\{AVATAR\}>\s*<Avatar /],
-    ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{34\}>\s*<Avatar /],
+    // 38 since 14 Dec 2026, the web ReelCard's Avatar size (it was 34).
+    ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{38\}>\s*<Avatar /],
     ["app/post/[id]/comments.tsx", /<AvatarFrame wearer=\{profile\} size=\{reply \? 28 : 34\}>\s*<Avatar /],
     // 52 since 14 Dec 2026, the web inbox's size (it was 48).
     ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{52\}>\s*<Avatar /],
