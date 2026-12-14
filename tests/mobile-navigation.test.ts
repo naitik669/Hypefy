@@ -176,7 +176,8 @@ describe("the layout reads core rather than restating it", () => {
     const quoted = [...new Set([...layout().matchAll(/"(\/[a-z-]+)"/g)].map((m) => m[1]))].sort();
     // 14 Dec 2026: "/messages" joined — its header is turned off because the
     // screen draws the web's own Messages bar (a navigator reason, like Shots).
-    expect(quoted).toEqual(["/discover", "/messages", "/shots"]);
+    // And "/profile": the web's profile has no bar, its banner is the top.
+    expect(quoted).toEqual(["/discover", "/messages", "/profile", "/shots"]);
   });
 
   it("takes the bar's height from tokens, not a literal", () => {
@@ -226,7 +227,7 @@ describe("Discover is reachable at all", () => {
     // Messages added 14 Dec 2026: the web's Messages screen has its own
     // header (MessagesHeader), not Home's top bar.
     const layout = code(`${TABS_DIR}/_layout.tsx`);
-    expect(layout).toMatch(/headerShown:\s*d\.href\s*!==\s*"\/shots"\s*&&\s*d\.href\s*!==\s*"\/messages",/);
+    expect(layout).toMatch(/headerShown:\s*d\.href\s*!==\s*"\/shots"\s*&&\s*d\.href\s*!==\s*"\/messages"\s*&&\s*d\.href\s*!==\s*"\/profile",/);
   });
 
   it("and Shots is therefore the one screen padding for its own notch", () => {
@@ -250,6 +251,9 @@ describe("Discover is reachable at all", () => {
     // Exactly the tabs without the navigator's header: Shots, and since
     // 14 Dec 2026 Messages, which draws the web's MessagesHeader itself.
     expect(owners).toEqual(["messages", "shots"]);
+    // Profile is the third without a header; its body lives in
+    // u/[username].tsx, which starts the banner below the notch in the tab.
+    expect(code("apps/mobile/app/u/[username].tsx")).toMatch(/marginTop: inTab \? insets\.top \+ 8 : 8/);
   });
 });
 

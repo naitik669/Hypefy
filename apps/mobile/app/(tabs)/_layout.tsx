@@ -79,9 +79,10 @@ export default function TabsLayout() {
              *
              * Messages draws its own bar, the web's MessagesHeader (the
              * big "Messages" title and the new-chat squircle), so Home's
-             * "Hypefy." bar is not stacked on top of it.
+             * "Hypefy." bar is not stacked on top of it. Your profile has
+             * no bar on the web at all: its banner is the top of the page.
              */
-            headerShown: d.href !== "/shots" && d.href !== "/messages",
+            headerShown: d.href !== "/shots" && d.href !== "/messages" && d.href !== "/profile",
           }}
         />
       ))}

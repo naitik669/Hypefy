@@ -7,10 +7,11 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Lock, MoreHorizontal } from "lucide-react-native";
+import { ArrowLeft, Grid3x3, Lock, MoreHorizontal, Play, Repeat2, Zap } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { pronounLabel } from "@hypefy/core/profile";
 import {
@@ -23,7 +24,17 @@ import {
 import { bannerColors } from "@hypefy/core/banner-colors";
 import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
-import { loadUserPosts, type GridPost } from "@/profile/posts";
+import { firstMedia, loadUserPosts, type GridPost } from "@/profile/posts";
+import { startChat } from "@/messages/new-chat";
+import {
+  PROFILE_TABS,
+  loadUserRehypes,
+  loadUserShots,
+  profileEmpty,
+  type ProfileShot,
+  type ProfileTab,
+  type RehypeItem,
+} from "@/profile/grids";
 import { toHex, alphaOf } from "@/profile/css-color";
 import { bannerPhoto } from "@/profile/banner";
 import { Image as Photo } from "expo-image";
@@ -74,6 +85,7 @@ export function ProfileBody({
   ownActions?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const [view, setView] = useState<ProfileView | null>(null);
   const [posts, setPosts] = useState<GridPost[]>([]);
   const [missing, setMissing] = useState(false);
@@ -84,6 +96,12 @@ export function ProfileBody({
   const [followError, setFollowError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [messaging, setMessaging] = useState(false);
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("Posts");
+  const [shots, setShots] = useState<ProfileShot[] | null>(null);
+  const [rehypes, setRehypes] = useState<RehypeItem[] | null>(null);
+  const [tabError, setTabError] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -181,6 +199,40 @@ export function ProfileBody({
     })();
   }, [pending, view, state]);
 
+  /*
+   * Shots and Rehypes are read the first time their tab is opened, as the
+   * web's grids mount only when chosen. A refusal is said in the tab.
+   */
+  const profileId = view?.profile.id ?? null;
+  const locked = view?.locked ?? true;
+  useEffect(() => {
+    if (!profileId || locked) return;
+    if (tab === "Shots" && shots === null) {
+      loadUserShots(supabase as never, profileId).then(setShots, (e: unknown) =>
+        setTabError(e instanceof Error ? e.message : "Could not load Shots."),
+      );
+    }
+    if (tab === "Rehypes" && rehypes === null) {
+      loadUserRehypes(supabase as never, profileId).then(setRehypes, (e: unknown) =>
+        setTabError(e instanceof Error ? e.message : "Could not load rehypes."),
+      );
+    }
+  }, [tab, profileId, locked, shots, rehypes]);
+
+  /** MessageButton: get_or_create_dm, then the chat; a refusal shows in the button, as on the web. */
+  const message = useCallback(async () => {
+    if (messaging || !view) return;
+    setMessaging(true);
+    setMessageError(null);
+    const result = await startChat(supabase as never, [view.profile.id], "");
+    setMessaging(false);
+    if (result.ok) {
+      router.push({ pathname: "/messages/[id]", params: { id: result.id } });
+      return;
+    }
+    setMessageError(result.message);
+  }, [messaging, view]);
+
   if (missing) {
     return (
       <Shell insets={insets} back={!inTab} title="Profile">
@@ -229,30 +281,23 @@ export function ProfileBody({
   const colors = bannerColors(p.banner_id);
   const banner = bannerPhoto(p.banner_url, p.is_premium);
   const tags = p.profile_tags ?? [];
+  const tiles: TileData[] =
+    tab === "Posts"
+      ? posts.map((post) => ({ key: post.id, kind: "post", post }))
+      : tab === "Shots"
+        ? (shots ?? []).map((shot) => ({ key: shot.id, kind: "shot", shot }))
+        : (rehypes ?? []).map((item) => ({ key: `${item.kind}-${item.id}`, kind: "rehype", item }));
+  // GRID: px-1.5 each side and two gap-1.5 between three columns.
+  const tileWidth = (windowWidth - 6 * 2 - 6 * 2) / 3;
+  const tabLoading = (tab === "Shots" && shots === null) || (tab === "Rehypes" && rehypes === null);
+  const emptyCopy = profileEmpty(tab, view.isOwn, name, p.id);
 
   return (
     <Shell
       insets={insets}
       back={!inTab}
+      bar={!inTab}
       title={p.username ? `@${p.username}` : "Profile"}
-      right={
-        /*
-         * The web's overflow on someone else's profile: block or unblock,
-         * and report the account. Only the safety rows are ported; Hype
-         * buddies and mute sit beside them there and are not here yet.
-         */
-        view.isOwn || !viewerId ? undefined : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More options"
-            hitSlop={10}
-            onPress={() => setMenuOpen(true)}
-            style={styles.back}
-          >
-            <MoreHorizontal size={22} color={palette.foreground} />
-          </Pressable>
-        )
-      }
     >
       {!view.isOwn && viewerId && (
         <SafetyMenu
@@ -265,33 +310,25 @@ export function ProfileBody({
         />
       )}
       <FlatList
-        data={view.locked ? [] : posts}
-        keyExtractor={(post) => post.id}
+        data={view.locked ? [] : tiles}
+        keyExtractor={(t) => t.key}
         numColumns={3}
-        renderItem={({ item }) => (
-          <View style={styles.cell}>
-            {item.image_url ? (
-              <Image
-                source={{ uri: postThumbUrl(item.image_url) }}
-                style={styles.cellImage}
-                resizeMode="cover"
-                accessibilityLabel={`Post by ${name}`}
-              />
-            ) : (
-              /* A text-only post still takes a tile, with its words, rather
-                 than a blank square. */
-              <Text style={styles.cellText} numberOfLines={5}>
-                {item.caption}
-              </Text>
-            )}
-          </View>
-        )}
+        columnWrapperStyle={styles.gridRow}
+        renderItem={({ item }) => <Tile tile={item} name={name} width={tileWidth} />}
         ListHeaderComponent={
           <View>
-            {/* Banner — a photo when there is one, else its gradient's two
-                colours, drawn with SVG. expo-image, not Image, because a GIF
+            {/* The web's ProfileHeader. Banner: mx-2 mt-2, aspect 3/1,
+                rounded-card (16) — a photo when there is one, else its
+                gradient's two colours, with the preset's top sheen. On your
+                own tab there is no bar above it, as on the web, so it starts
+                below the status bar. expo-image, not Image, because a GIF
                 banner has to animate and Android's Image does not. */}
-            <View style={[styles.banner, { backgroundColor: colors.base }]}>
+            <View
+              style={[
+                styles.banner,
+                { backgroundColor: colors.base, marginTop: inTab ? insets.top + 8 : 8 },
+              ]}
+            >
               {banner ? (
                 <Photo
                   source={{ uri: banner }}
@@ -300,28 +337,42 @@ export function ProfileBody({
                   cachePolicy="memory-disk"
                   accessibilityElementsHidden
                 />
-              ) : colors.accent && (
-                <Gradient
-                  x2={0.6}
-                  y2={1}
-                  stops={[
-                    { offset: 0, color: toHex(colors.accent), opacity: alphaOf(colors.accent) },
-                    { offset: 0.55, color: toHex(colors.base), opacity: 0 },
-                    { offset: 1, color: toHex(colors.base), opacity: 0 },
-                  ]}
-                />
+              ) : (
+                <>
+                  {colors.accent && (
+                    <Gradient
+                      x2={0.6}
+                      y2={1}
+                      stops={[
+                        { offset: 0, color: toHex(colors.accent), opacity: alphaOf(colors.accent) },
+                        { offset: 0.55, color: toHex(colors.base), opacity: 0 },
+                        { offset: 1, color: toHex(colors.base), opacity: 0 },
+                      ]}
+                    />
+                  )}
+                  {/* bg-gradient-to-b from-white/[0.06] to-transparent */}
+                  <Gradient
+                    x2={0}
+                    y2={1}
+                    stops={[
+                      { offset: 0, color: "#ffffff", opacity: 0.06 },
+                      { offset: 1, color: "#ffffff", opacity: 0 },
+                    ]}
+                  />
+                </>
               )}
             </View>
 
             <View style={styles.body}>
+              {/* Avatar + stats: flex items-end gap-4. */}
               <View style={styles.topRow}>
-                {/* The frame is sized to the photo, as the web's is, with the
-                    ring drawn 4px outside it (ring-4 there; a border with a
-                    -4 margin here, since React Native has no outline). */}
+                {/* 84, rounded-[26px], ring-4 ring-background drawn OUTSIDE
+                    the photo (so the box is 92 and sits 4 out on every
+                    side), -mt-11 up into the banner, with its shadow. */}
                 <View style={styles.avatarSlot}>
                   <AvatarFrame wearer={p} size={AVATAR}>
                     <View style={styles.avatarRing}>
-                      <Avatar name={name} hue={view.hue} size={AVATAR} src={p.avatar_url} />
+                      <Avatar name={name} hue={view.hue} size={AVATAR} src={p.avatar_url} radius={26} />
                     </View>
                   </AvatarFrame>
                 </View>
@@ -332,14 +383,18 @@ export function ProfileBody({
                 </View>
               </View>
 
+              {/* Identity: mt-3, the name at text-base bold leading-tight. */}
               <View style={styles.nameRow}>
-                <DisplayName name={name} profile={p} size={19} style={styles.name} />
+                <DisplayName name={name} profile={p} size={type.base} style={styles.name} />
                 {p.is_verified && <VerifiedStar size={16} />}
               </View>
-              <Text style={styles.handle}>
-                @{p.username}
-                {pronouns ? ` · ${pronouns}` : ""}
-              </Text>
+              {(p.username || pronouns) && (
+                <Text style={styles.handle}>
+                  {p.username ? `@${p.username}` : ""}
+                  {p.username && pronouns ? <Text style={styles.dot}>{"  ·  "}</Text> : null}
+                  {pronouns ?? ""}
+                </Text>
+              )}
               {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
 
               {tags.length > 0 && (
@@ -352,61 +407,121 @@ export function ProfileBody({
                 </View>
               )}
 
-              {view.isOwn && ownActions ? <View style={styles.ownActions}>{ownActions}</View> : null}
+              {view.isOwn && ownActions ? <View style={styles.actions}>{ownActions}</View> : null}
 
-              {!view.isOwn && (
+              {!view.isOwn && viewerId && (
                 <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={followLabel(state)}
-                    accessibilityState={{ selected: state !== "none", busy: pending }}
-                    disabled={pending}
-                    onPress={toggleFollow}
-                    style={({ pressed }) => [
-                      styles.follow,
-                      state !== "none" && styles.followOn,
-                      pending && styles.followBusy,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={[styles.followText, state !== "none" && styles.followTextOn]}>
-                      {followLabel(state)}
-                    </Text>
-                  </Pressable>
+                  <View style={styles.actions}>
+                    {/* FollowButton's default: h-10 flex-1 rounded-xl text-sm
+                        bold; a raised chip (border white/14, bg-elevated)
+                        until you follow, then hollow and grey. */}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={followLabel(state)}
+                      accessibilityState={{ selected: state !== "none", busy: pending }}
+                      disabled={pending}
+                      onPress={toggleFollow}
+                      style={({ pressed }) => [
+                        styles.follow,
+                        state !== "none" && styles.followOn,
+                        pending && styles.followBusy,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={[styles.followText, state !== "none" && styles.followTextOn]}>
+                        {followLabel(state)}
+                      </Text>
+                    </Pressable>
+                    {/* MessageButton: opens (or makes) the DM. */}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Message"
+                      disabled={messaging}
+                      onPress={() => void message()}
+                      style={({ pressed }) => [styles.message, messaging && styles.followBusy, pressed && styles.pressed]}
+                    >
+                      {messaging ? (
+                        <ActivityIndicator size="small" color={palette.foreground} />
+                      ) : (
+                        <Text style={styles.messageText}>{messageError ?? "Message"}</Text>
+                      )}
+                    </Pressable>
+                    {/* The web's third square opens its "Add to…" sheet; here
+                        it opens report and block, which the web keeps in the
+                        same sheet. Hype buddies from here is still web-only. */}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="More options"
+                      onPress={() => setMenuOpen(true)}
+                      style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+                    >
+                      <MoreHorizontal size={18} color={palette.foreground} />
+                    </Pressable>
+                  </View>
                   {followError && <Text style={styles.followErrorText}>{followError}</Text>}
                 </>
               )}
 
               {view.locked && (
                 <View style={styles.locked}>
-                  <Lock size={22} color={palette.muted} />
+                  <View style={styles.lockedBadge}>
+                    <Lock size={24} color={palette.muted} />
+                  </View>
                   <Text style={styles.lockedTitle}>This account is private</Text>
                   <Text style={styles.lockedBody}>
                     {state === "requested"
                       ? "Your request is waiting to be accepted."
-                      : "Follow to see their posts."}
+                      : `Follow ${name} to see their posts and Shots.`}
                   </Text>
                 </View>
               )}
 
-              {/*
-                * Said rather than left as an unexplained mismatch: the
-                * Posts count includes Shots, as it does on the website,
-                * and this grid is posts only — so the number can be
-                * larger than the tiles below it.
-                */}
-              {!view.locked && posts.length > 0 && view.stats.posts > posts.length && (
-                <Text style={styles.gridNote}>
-                  Showing posts. The count includes Shots, which are not here yet.
-                </Text>
-              )}
             </View>
+
+            {/* The tab row: mt-2, border-y, each tab flex-1 py-3 text-sm
+                semibold with a 2px line beneath, lime under the one you
+                are on. The web pins it while the grid scrolls; here it
+                scrolls with the header. Studio, your own numbers, is still
+                on the web only. */}
+            {!view.locked && (
+              <View style={styles.tabBar}>
+                {PROFILE_TABS.map((t) => {
+                  const on = tab === t;
+                  const Icon = t === "Posts" ? Grid3x3 : t === "Shots" ? Zap : Repeat2;
+                  return (
+                    <Pressable
+                      key={t}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      onPress={() => {
+                        setTabError(null);
+                        setTab(t);
+                      }}
+                      style={[styles.tabItem, on && styles.tabItemOn]}
+                    >
+                      <Icon size={16} color={on ? palette.foreground : palette.muted} />
+                      <Text style={[styles.tabText, on && styles.tabTextOn]}>{t}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <View style={{ height: 12 }} />
           </View>
         }
         ListEmptyComponent={
-          view.locked ? undefined : (
+          view.locked ? undefined : tabError ? (
             <View style={styles.empty}>
-              <Text style={base.body}>Nothing posted yet.</Text>
+              <Text style={base.body}>{tabError}</Text>
+            </View>
+          ) : tabLoading ? (
+            <View style={styles.empty}>
+              <ActivityIndicator color={palette.muted} />
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{emptyCopy.title}</Text>
+              <Text style={styles.emptyText}>{emptyCopy.text}</Text>
             </View>
           )
         }
@@ -416,11 +531,111 @@ export function ProfileBody({
   );
 }
 
+type TileData =
+  | { key: string; kind: "post"; post: GridPost }
+  | { key: string; kind: "shot"; shot: ProfileShot }
+  | { key: string; kind: "rehype"; item: RehypeItem };
+
+/**
+ * One grid tile, as the web draws it. A post: square, its first photo (or
+ * its words), the gallery count. A Shot: 3/4, its poster, the Play mark. A
+ * rehype: square, the rehype mark top left and whose it is along the foot.
+ * Opening one from here is not on the phone yet: there is no single post
+ * screen, and the Shots reel only starts at a Shot it has loaded.
+ */
+function Tile({ tile, name, width }: { tile: TileData; name: string; width: number }) {
+  if (tile.kind === "post") {
+    const cover = firstMedia(tile.post);
+    const count = tile.post.image_urls?.length ?? 0;
+    return (
+      <View style={[styles.cell, { width }]}>
+        <Cover uri={cover} caption={tile.post.caption} label={tile.post.caption ?? `Post by ${name}`} />
+        {count > 1 && <CountBadge n={count} />}
+      </View>
+    );
+  }
+  if (tile.kind === "shot") {
+    return (
+      <View style={[styles.cell, styles.shotCell, { width }]}>
+        <ShotStill poster={tile.shot.poster_url} />
+        <PlayMark />
+      </View>
+    );
+  }
+  const it = tile.item;
+  return (
+    <View style={[styles.cell, { width }]}>
+      {it.kind === "post" ? (
+        <Cover uri={it.cover} caption={it.caption} label={it.caption ?? "Post"} />
+      ) : (
+        <ShotStill poster={it.poster} />
+      )}
+      <View style={styles.rehypeMark}>
+        <Repeat2 size={12} strokeWidth={2.6} color={palette.accent} />
+      </View>
+      {it.by ? (
+        <View style={styles.madeBy} pointerEvents="none">
+          <Gradient
+            x2={0}
+            y2={1}
+            stops={[
+              { offset: 0, color: "#000000", opacity: 0 },
+              { offset: 1, color: "#000000", opacity: 0.75 },
+            ]}
+          />
+          <Text style={styles.madeByText} numberOfLines={1}>
+            @{it.by}
+          </Text>
+        </View>
+      ) : null}
+      {it.kind === "post" && it.count > 1 && <CountBadge n={it.count} />}
+      {it.kind === "shot" && <PlayMark />}
+    </View>
+  );
+}
+
+function Cover({ uri, caption, label }: { uri: string | null; caption: string | null; label: string }) {
+  return uri ? (
+    <Image source={{ uri: postThumbUrl(uri) }} style={styles.cellImage} resizeMode="cover" accessibilityLabel={label} />
+  ) : (
+    // A post with no picture shows its words, as the web's tile does
+    // (bg-elevated p-2, 10px muted, four lines).
+    <View style={styles.cellWords}>
+      <Text style={styles.cellText} numberOfLines={4}>
+        {caption}
+      </Text>
+    </View>
+  );
+}
+
+/** ShotCover: the poster as a picture. With no poster the web asks the video for a frame; here it stays the tile's surface. */
+function ShotStill({ poster }: { poster: string | null }) {
+  return poster ? <Image source={{ uri: poster }} style={styles.cellImage} resizeMode="cover" /> : null;
+}
+
+function CountBadge({ n }: { n: number }) {
+  return (
+    <View style={styles.cellCount}>
+      <Text style={styles.cellCountText}>{n}</Text>
+    </View>
+  );
+}
+
+/** <Play size={14} className="fill-white" /> at right-1.5 top-1.5. */
+function PlayMark() {
+  return (
+    <View style={styles.play}>
+      <Play size={14} color="#fff" fill="#fff" />
+    </View>
+  );
+}
+
 function Shell({
   insets,
   back,
   title,
   right,
+  bar = true,
   children,
 }: {
   insets: { top: number };
@@ -429,8 +644,16 @@ function Shell({
   title: string;
   /** The bar's right seat; empty by default, to keep the title centred. */
   right?: React.ReactNode;
+  /**
+   * The web's profile has no bar at all: the banner is the top of the page.
+   * Your own profile, in its tab, matches that. A profile you opened keeps
+   * a thin bar with Back, because the web leans on the browser's back
+   * button and the phone has no browser chrome to lean on.
+   */
+  bar?: boolean;
   children: React.ReactNode;
 }) {
+  if (!bar) return <View style={base.screen}>{children}</View>;
   return (
     <View style={base.screen}>
       <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
@@ -457,6 +680,7 @@ function Shell({
   );
 }
 
+/** FollowStats: flex-1 columns, the count at text-xl extrabold, the label xs muted. */
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <View style={styles.stat}>
@@ -466,7 +690,8 @@ function Stat({ n, label }: { n: number; label: string }) {
   );
 }
 
-const AVATAR = 72;
+/** ProfileAvatar's size on the web. */
+const AVATAR = 84;
 
 const styles = StyleSheet.create({
   bar: {
@@ -477,7 +702,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  ownActions: { marginTop: 14, flexDirection: "row", gap: 8 },
+  actions: { marginTop: 12, flexDirection: "row", gap: 8 },
   barTitle: {
     flex: 1,
     textAlign: "center",
@@ -486,69 +711,107 @@ const styles = StyleSheet.create({
     fontSize: type.base,
   },
 
-  banner: { height: 120, width: "100%", overflow: "hidden" },
+  banner: { marginHorizontal: 8, aspectRatio: 3, borderRadius: 16, overflow: "hidden" },
   body: { paddingHorizontal: 16, paddingBottom: 12 },
 
-  topRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  avatarSlot: { marginTop: -32, marginLeft: 4, marginBottom: 4, width: AVATAR, height: AVATAR },
+  topRow: { flexDirection: "row", alignItems: "flex-end", gap: 16 },
+  // -mt-11 (44) up into the banner, the 4px ring taken back off the margins.
+  avatarSlot: {
+    marginTop: -44,
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: 26,
+    backgroundColor: palette.background,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
   avatarRing: {
     margin: -4,
-    borderRadius: 24,
+    borderRadius: 30,
     borderWidth: 4,
     borderColor: palette.background,
     overflow: "hidden",
   },
-  stats: { flexDirection: "row", gap: 18, paddingBottom: 4 },
-  stat: { alignItems: "center" },
-  statN: { color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
-  statL: { color: palette.muted, fontFamily: family.normal, fontSize: type.tiny },
+  // flex flex-1 translate-y-2.5 pb-1.
+  stats: { flex: 1, flexDirection: "row", paddingBottom: 4, transform: [{ translateY: 10 }] },
+  stat: { flex: 1, alignItems: "center", gap: 2 },
+  statN: { color: palette.foreground, fontFamily: family.extrabold, fontSize: type.xl, lineHeight: 22 },
+  statL: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
 
-  nameRow: { marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6 },
+  nameRow: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 4 },
   name: {
     color: palette.foreground,
     fontFamily: family.bold,
-    fontSize: 19,
+    fontSize: type.base,
     flexShrink: 1,
   },
-  handle: { color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
+  handle: { marginTop: 2, color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
+  dot: { color: palette.faint },
+  // mt-1.5 text-sm leading-snug.
   bio: {
-    marginTop: 8,
+    marginTop: 6,
     color: palette.foreground,
     fontFamily: family.normal,
     fontSize: type.sm,
-    lineHeight: 19.6,
+    lineHeight: 19.25,
   },
 
   tags: { marginTop: 10, flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium.
   tag: {
     borderRadius: 8,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: palette.elevated,
+    backgroundColor: palette.surface,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   tagText: { color: palette.foreground, fontFamily: family.medium, fontSize: type.xs },
 
   follow: {
-    marginTop: 14,
+    flex: 1,
     height: 40,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.pill,
-    backgroundColor: palette.accent,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
+    backgroundColor: palette.elevated,
   },
   // Following is a state you are already in, so it is quieter than Follow —
   // the web's own reasoning, and its own test says so.
   followOn: {
     backgroundColor: "transparent",
-    borderWidth: 1,
     borderColor: palette.border,
   },
   followBusy: { opacity: 0.6 },
   pressed: { transform: [{ scale: 0.98 }] },
-  followText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  followTextOn: { color: palette.foreground },
+  followText: { color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
+  followTextOn: { color: palette.muted },
+  message: {
+    flex: 1,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+  },
+  messageText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  more: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+  },
   followErrorText: {
     marginTop: 8,
     color: palette.danger,
@@ -556,12 +819,20 @@ const styles = StyleSheet.create({
     fontSize: type.xs,
   },
 
-  locked: { marginTop: 24, alignItems: "center", gap: 6, paddingBottom: 12 },
-  lockedTitle: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
+  locked: { marginTop: 40, alignItems: "center", gap: 8, paddingHorizontal: 8, paddingBottom: 24 },
+  lockedBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: palette.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lockedTitle: { color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
   lockedBody: {
     color: palette.muted,
     fontFamily: family.normal,
-    fontSize: type.sm,
+    fontSize: type.xs,
     textAlign: "center",
   },
 
@@ -572,18 +843,82 @@ const styles = StyleSheet.create({
     fontSize: type.tiny,
   },
 
-  cell: { flex: 1 / 3, aspectRatio: 1, padding: 1, backgroundColor: palette.background },
-  cellImage: { width: "100%", height: "100%", backgroundColor: palette.elevated },
+  // GRID: three columns, gap-1.5 inside px-1.5, square tiles,
+  // rounded-xl on bg-surface.
+  gridRow: { gap: 6, paddingHorizontal: 6, marginBottom: 6 },
+  // Its width is set from the window (a third of the row less the gaps),
+  // not flex: 1, so a short last row keeps its tiles the size of the rest,
+  // as a CSS grid does.
+  cell: { aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface },
+  cellImage: { width: "100%", height: "100%" },
+  cellWords: { flex: 1, padding: 8, backgroundColor: palette.elevated },
+  // rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] bold, top right.
+  cellCount: {
+    position: "absolute",
+    right: 6,
+    top: 6,
+    borderRadius: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  cellCountText: { color: "#fff", fontFamily: family.bold, fontSize: 9 },
   cellText: {
-    flex: 1,
-    padding: 8,
-    backgroundColor: palette.surface,
     color: palette.muted,
     fontFamily: family.normal,
     fontSize: type.tiny,
+    lineHeight: 13.75,
   },
 
-  empty: { paddingTop: 40, alignItems: "center" },
+  empty: { paddingTop: 40, paddingHorizontal: 24, alignItems: "center" },
+  emptyTitle: { color: palette.foreground, fontFamily: family.extrabold, fontSize: type.lg, textAlign: "center" },
+  emptyText: {
+    marginTop: 6,
+    color: palette.muted,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+    textAlign: "center",
+  },
+  tabBar: {
+    marginTop: 8,
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: "rgba(10,10,10,0.96)",
+  },
+  tabItem: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+    marginBottom: -1,
+  },
+  tabItemOn: { borderBottomColor: palette.accent },
+  tabText: { color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
+  tabTextOn: { color: palette.foreground },
+  // aspect-[3/4] rather than the post grid's square.
+  shotCell: { aspectRatio: 3 / 4 },
+  play: { position: "absolute", right: 6, top: 6 },
+  // h-5 w-5 rounded-full bg-black/55 text-accent, top left.
+  rehypeMark: {
+    position: "absolute",
+    left: 6,
+    top: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // inset-x-0 bottom-0, a black/75 fade, px-1.5 pb-1 pt-4, 10px bold white.
+  madeBy: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 6, paddingBottom: 4, paddingTop: 16 },
+  madeByText: { color: "#fff", fontFamily: family.bold, fontSize: type.tiny },
   gap: { marginTop: 10 },
   retry: {
     marginTop: 24,

@@ -22,6 +22,7 @@ import { toHex, alphaOf } from "../apps/mobile/src/profile/css-color";
  * not exist, a private one, and the viewer's own.
  */
 
+const WEB_FOLLOW = "src/components/profile/FollowButton.tsx";
 const WEB = "src/app/(app)/u/[username]/page.tsx";
 const WEB_BUTTON = "src/components/profile/FollowButton.tsx";
 const LOAD = "apps/mobile/src/profile/load.ts";
@@ -138,7 +139,8 @@ describe("a private account is locked until the follow is accepted", () => {
     expect(src).toMatch(/This account is private/);
     // And it says which of the two private states the viewer is in.
     expect(src).toMatch(/Your request is waiting to be accepted/);
-    expect(src).toMatch(/Follow to see their posts/);
+    // The web's words since 14 Dec 2026 ("Follow {name} to see their posts and Shots.").
+    expect(src).toMatch(/Follow \$\{name\} to see their posts and Shots\./);
   });
 });
 
@@ -177,14 +179,15 @@ describe("the counts are the website's counts", () => {
     expect([...src.matchAll(/count: "exact", head: true/g)].length).toBe(4);
   });
 
-  it("the grid says so when the count is larger than the tiles", () => {
+  it("the Shots are on the profile, so the count needs no footnote", () => {
     /*
-     * Because Posts includes Shots and the grid is posts only. Left
-     * unexplained it reads as a missing-posts bug.
+     * Posts includes Shots. The grid used to be posts only and said so
+     * under it ("count includes Shots"); since 14 Dec 2026 the profile has
+     * the web's Shots tab, so the note went and the Shots are one tap away.
      */
     const src = body(SCREEN);
-    expect(src).toMatch(/view\.stats\.posts > posts\.length/);
-    expect(src).toMatch(/count includes Shots/);
+    expect(src).not.toMatch(/count includes Shots/);
+    expect(src).toMatch(/loadUserShots\(supabase as never, profileId\)/);
   });
 });
 
@@ -381,9 +384,12 @@ describe("following writes through the website's own RPCs", () => {
      * The web has its own test saying so; this is the phone's.
      */
     const src = body(SCREEN);
+    // 14 Dec 2026: the web's FollowButton is a raised chip (bg-elevated,
+    // white text) to follow and hollow grey once following, not lime.
+    expect(code(WEB_FOLLOW)).toContain('"border border-white/[0.14] bg-elevated text-foreground hover:bg-border"');
     expect(src).toMatch(/followOn: \{\s*backgroundColor: "transparent"/);
-    expect(src).toMatch(/followText: \{ color: palette\.accentInk/);
-    expect(src).toMatch(/followTextOn: \{ color: palette\.foreground \}/);
+    expect(src).toMatch(/followText: \{ color: palette\.foreground/);
+    expect(src).toMatch(/followTextOn: \{ color: palette\.muted \}/);
   });
 });
 
@@ -454,7 +460,7 @@ describe("the screen can be reached, and left", () => {
 
   it("your own actions sit where Follow is, only on your own profile", () => {
     const screen = body(SCREEN);
-    expect(screen).toMatch(/\{view\.isOwn && ownActions \? <View style=\{styles\.ownActions\}>\{ownActions\}<\/View> : null\}/);
+    expect(screen).toMatch(/\{view\.isOwn && ownActions \? <View style=\{styles\.actions\}>\{ownActions\}<\/View> : null\}/);
     const tab = body(TAB);
     const actions = tab.slice(tab.indexOf("ownActions={"));
     expect(actions).toMatch(/router\.push\("\/settings\/profile"\)/);
@@ -530,7 +536,7 @@ describe("the four states this screen has that no earlier one did", () => {
     // A blank square reads as a broken image.
     const src = body(SCREEN);
     expect(src).toMatch(/cellText/);
-    expect(src).toMatch(/\{item\.caption\}/);
+    expect(src).toMatch(/<Text style=\{styles\.cellText\} numberOfLines=\{4\}>\s*\{caption\}/);
   });
 
   it("what is not ported is written down where someone will read it", () => {
