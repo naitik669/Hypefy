@@ -112,7 +112,10 @@ describe("saving", () => {
     const card = code("apps/mobile/src/feed/FeedCard.tsx");
     expect(card).toMatch(/setSavedState\(next\);\s*const ok = await setSaved\(supabase as never, viewerId, post\.id, next\);/);
     expect(card).toMatch(/if \(!ok\) setSavedState\(!next\);/);
-    expect(card).toMatch(/fill=\{saved \? palette\.foreground : "none"\}/);
+    // 14 Dec 2026: saved is the accent, as the web's Bookmark turns
+    // text-accent with fill="currentColor" (it was white here).
+    expect(readFileSync("src/components/feed/FeedCard.tsx", "utf8")).toMatch(/saved \? "text-accent" : ""/);
+    expect(card).toMatch(/color=\{saved \? palette\.accent : palette\.foreground\} fill=\{saved \? palette\.accent : "none"\}/);
     expect(code("apps/mobile/app/(tabs)/home.tsx")).toMatch(/saved=\{saved\.has\(item\.post\.id\)\}/);
   });
 });

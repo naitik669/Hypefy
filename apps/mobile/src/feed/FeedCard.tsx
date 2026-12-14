@@ -5,7 +5,9 @@ import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
-import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
+import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
+import { setRehype } from "@hypefy/core/rehype";
+import { followAction, followLabel, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { useHype } from "@/feed/useHype";
@@ -54,6 +56,7 @@ import { galleryHeight, noteShare, postLink, setSaved, slotsOf, stillOf } from "
 
 /** The web's icon sizes, which are deliberately uneven. */
 const HYPE = 23;
+const REHYPE = 23;
 const COMMENT = 22;
 const SHARE = 21;
 const SAVE = 21;
@@ -69,6 +72,8 @@ export function FeedCard({
   post,
   hyped = false,
   saved: savedAtFirst = false,
+  rehyped: rehypedAtFirst = false,
+  following: followingAtFirst = false,
   viewerId = null,
   onBlocked,
 }: {
@@ -76,6 +81,10 @@ export function FeedCard({
   hyped?: boolean;
   /** Whether the viewer had saved it when the feed was read. */
   saved?: boolean;
+  /** You have rehyped it: the mark arrives lit. */
+  rehyped?: boolean;
+  /** You follow its author: the chip says Following. */
+  following?: boolean;
   /** The signed-in user. Without it there is no menu: nobody to report as. */
   viewerId?: string | null;
   /** A block was written; the list drops this author's posts. */
@@ -93,6 +102,28 @@ export function FeedCard({
   const [page, setPage] = useState(0);
   const [saved, setSavedState] = useState(savedAtFirst);
   const [savePending, setSavePending] = useState(false);
+
+  const [rehyped, setRehypedState] = useState(rehypedAtFirst);
+  const [rehypeCount, setRehypeCount] = useState(post.repost_count ?? 0);
+  const [rehypePending, setRehypePending] = useState(false);
+
+  /** The web's toggleRehype: optimistic, then put back if refused. */
+  async function toggleRehype() {
+    if (!viewerId || rehypePending) return;
+    const prev = rehyped;
+    const prevCount = rehypeCount;
+    setRehypePending(true);
+    setRehypedState(!prev);
+    setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
+    const res = await setRehype(supabase as never, viewerId, "post", post.id, !prev, null);
+    setRehypePending(false);
+    if (res.ok) {
+      setRehypedState(res.rehyped);
+      return;
+    }
+    setRehypedState(prev);
+    setRehypeCount(prevCount);
+  }
 
   /** The web's persistSave: fill now, put it back if the write is refused. */
   async function toggleSave() {
@@ -169,6 +200,8 @@ export function FeedCard({
           {profile?.is_verified && <VerifiedStar size={14} />}
           <Text style={styles.when}>· {timeAgoShort(post.created_at)}</Text>
         </View>
+        {/* Follow, beside the ⋯; never on your own post. */}
+        {viewerId && viewerId !== post.user_id && <FollowChip targetId={post.user_id} following={followingAtFirst} />}
         {/*
          * Report and block, which Play's user-generated-content policy
          * requires on every post. Your own post has no menu: the web gives
@@ -288,10 +321,23 @@ export function FeedCard({
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <ShareIcon size={SHARE} color={palette.foreground} />
-            <Text style={styles.count}>{formatCount(post.share_count ?? 0)}</Text>
+            {(post.share_count ?? 0) > 0 && <Text style={styles.count}>{formatCount(post.share_count ?? 0)}</Text>}
           </Pressable>
         </View>
         <View style={styles.group}>
+          {/* Rehype sits with Save, as on the web: both pass the post on or keep it. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={rehyped ? "Rehyped. Tap to undo" : "Rehype"}
+            accessibilityState={{ selected: rehyped, busy: rehypePending }}
+            disabled={!viewerId}
+            hitSlop={8}
+            onPress={() => void toggleRehype()}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
+          >
+            <RehypeIcon size={REHYPE} active={rehyped} color={palette.foreground} />
+            {rehypeCount > 0 && <Text style={[styles.count, rehyped && styles.countRehyped]}>{formatCount(rehypeCount)}</Text>}
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={saved ? "Remove from Library" : "Save to Library"}
@@ -301,17 +347,13 @@ export function FeedCard({
             onPress={() => void toggleSave()}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
-            <Bookmark size={SAVE} color={palette.foreground} fill={saved ? palette.foreground : "none"} />
+            <Bookmark size={SAVE} strokeWidth={2.2} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
           </Pressable>
         </View>
       </View>
 
       {/* Caption */}
-      {post.caption ? (
-        <Text style={styles.caption} numberOfLines={4}>
-          {post.caption}
-        </Text>
-      ) : null}
+      {post.caption || post.body ? <Caption post={post} name={name} /> : null}
     </View>
   );
 }
@@ -354,7 +396,8 @@ const styles = StyleSheet.create({
     fontSize: type.sm, // text-sm
     flexShrink: 1,
   },
-  when: { color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
+  // ml-1 text-xs text-faint
+  when: { marginLeft: 4, color: palette.faint, fontFamily: family.normal, fontSize: type.xs },
   // -mr-1 h-10 w-10, centred
   menu: {
     marginRight: -4,
@@ -404,14 +447,113 @@ const styles = StyleSheet.create({
   },
   // text-hype once it is yours, as the web's count turns.
   countOn: { color: palette.hype },
+  countRehyped: { color: palette.accent },
+  busy: { opacity: 0.7 },
 
   // px-4 pt-2 text-sm leading-snug
+  captionBox: { paddingHorizontal: 16, paddingTop: 8 },
   caption: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
     color: palette.foreground,
     fontFamily: family.normal,
     fontSize: type.sm,
     lineHeight: 19.6, // leading-snug on 14px
   },
+  captionName: { fontFamily: family.semibold },
+  // mt-1 text-foreground/85
+  body: { marginTop: 4, color: "rgba(255, 255, 255, 0.85)" },
+  // mt-0.5 text-sm font-semibold text-muted
+  more: { marginTop: 2, color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
+
+  // FollowButton mini, hollow: rounded-[10px] px-3 py-1.5 text-[11.5px] font-extrabold -mr-0.5
+  chip: { marginRight: -2, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, alignItems: "center" },
+  chipHollow: { borderColor: "rgba(255, 255, 255, 0.62)" },
+  chipQuiet: { borderColor: palette.border },
+  chipPressed: { transform: [{ scale: 0.95 }] },
+  chipPending: { opacity: 0.6 },
+  chipText: { color: palette.muted, fontFamily: family.extrabold, fontSize: 11.5 },
+  // The words not being said still hold their width, as the web's invisible grid cells do.
+  chipHidden: { height: 0, opacity: 0 },
 });
+
+/**
+ * The caption, as the web's: "@username" in semibold, then the words, two
+ * lines then "more"; the body under it a shade lighter (text-foreground/85).
+ */
+function Caption({ post, name }: { post: FeedPost; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const username = post.profiles?.username;
+  const hasBoth = Boolean(post.caption) && Boolean(post.body);
+  return (
+    <View style={styles.captionBox}>
+      {post.caption ? (
+        <Text
+          style={styles.caption}
+          numberOfLines={open ? undefined : 2}
+          onTextLayout={(e) => {
+            if (!open && e.nativeEvent.lines.length > 2) setClamped(true);
+          }}
+        >
+          <Text style={styles.captionName} onPress={() => openProfile(username)}>
+            {username ? `@${username}` : name}
+          </Text>{" "}
+          {post.caption}
+        </Text>
+      ) : null}
+      {post.body && (open || !post.caption) ? (
+        <Text style={[styles.caption, styles.body]} numberOfLines={open ? undefined : 2}>
+          {post.body}
+        </Text>
+      ) : null}
+      {(clamped || open || hasBoth) && (
+        <Text style={styles.more} onPress={() => setOpen((v) => !v)} accessibilityRole="button">
+          {open ? "less" : "more"}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The web's FollowButton, variant "mini", hollow. Follow has a white/62
+ * border and muted text; Following and Requested the plain border. All
+ * three words are laid in the chip so it is one width whatever it says.
+ */
+function FollowChip({ targetId, following }: { targetId: string; following: boolean }) {
+  const [state, setState] = useState<FollowState>(following ? "following" : "none");
+  const [pending, setPending] = useState(false);
+  const label = followLabel(state);
+
+  async function toggle() {
+    if (pending) return;
+    const prev = state;
+    setPending(true);
+    setState(optimisticFollow(prev));
+    const action = followAction(prev);
+    const { data, error } = await supabase.rpc(action, { p_target: targetId });
+    setPending(false);
+    if (error) setState(prev);
+    else if (action === "follow_user") setState(settleFollow(data));
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={pending}
+      onPress={() => void toggle()}
+      style={({ pressed }) => [
+        styles.chip,
+        state === "none" ? styles.chipHollow : styles.chipQuiet,
+        pressed && styles.chipPressed,
+        pending && styles.chipPending,
+      ]}
+    >
+      {["Follow", "Following", "Requested"].map((w) => (
+        <Text key={w} style={[styles.chipText, w !== label && styles.chipHidden]} importantForAccessibility="no">
+          {w}
+        </Text>
+      ))}
+    </Pressable>
+  );
+}

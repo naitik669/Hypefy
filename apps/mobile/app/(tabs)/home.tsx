@@ -15,7 +15,7 @@ import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
-import { loadSaved } from "@/feed/post-view";
+import { loadRehyped, loadSaved } from "@/feed/post-view";
 import { FeedCard, isRenderable } from "@/feed/FeedCard";
 import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
@@ -49,6 +49,8 @@ export default function Home() {
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
   const [hyped, setHyped] = useState<Set<string>>(new Set());
   const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [rehyped, setRehyped] = useState<Set<string>>(new Set());
+  const [following, setFollowing] = useState<Set<string>>(new Set());
   /** Shots to mix in, best first; core placeShots decides how many and where. */
   const [shots, setShots] = useState<Shot[]>([]);
   /** The Shot most in view, which is the only one that plays. */
@@ -123,7 +125,7 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; shots: Shot[]; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
@@ -144,9 +146,15 @@ export default function Home() {
         console.warn("[feed] which posts are saved did not load", e);
         return new Set<string>();
       });
+      // Which you rehyped, so the mark arrives lit; a refused read leaves them
+      // unlit rather than failing the feed, as saved does.
+      const rehyped = await loadRehyped(supabase as never, data.user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+        console.warn("[feed] which posts are rehyped did not load", e);
+        return new Set<string>();
+      });
       // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
       const shots = await feedShots(supabase as never, data.user.id, context, Date.now(), refreshSeed());
-      return { kind: "posts", posts, hyped, saved, shots, viewerId: data.user.id };
+      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, viewerId: data.user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -180,6 +188,8 @@ export default function Home() {
        */
       setHyped(result.hyped);
       setSaved(result.saved);
+      setRehyped(result.rehyped);
+      setFollowing(result.following);
       setShots(result.shots);
     },
     [],
@@ -268,6 +278,8 @@ export default function Home() {
               post={item.post}
               hyped={hyped.has(item.post.id)}
               saved={saved.has(item.post.id)}
+              rehyped={rehyped.has(item.post.id)}
+              following={following.has(item.post.user_id)}
               viewerId={viewerId}
               onBlocked={dropAuthor}
             />

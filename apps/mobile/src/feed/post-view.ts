@@ -58,6 +58,14 @@ export async function loadSaved(client: FeedClient, userId: string, postIds: str
   return new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
 }
 
+/** Which of these you have rehyped, so the mark arrives lit (the web's initialRehyped). */
+export async function loadRehyped(client: FeedClient, userId: string, postIds: string[]): Promise<Set<string>> {
+  if (postIds.length === 0) return new Set();
+  const { data, error } = await client.from("reposts").select("post_id").eq("user_id", userId).in("post_id", postIds);
+  if (error) throw new Error(`reposts: ${error.message}`);
+  return new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+}
+
 /**
  * Save or unsave, as the web's persistSave: a row in saved_posts or none.
  * Already saved is what a save wanted, so a duplicate counts as done.

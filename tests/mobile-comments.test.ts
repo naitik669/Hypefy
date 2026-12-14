@@ -319,8 +319,9 @@ describe("the screen can be reached, and left", () => {
     expect(
       [...actions.matchAll(/onPress/g)].length,
       "an action gained a handler without being announced",
-      // 14 Dec: share and save gained handlers too (tests/mobile-feed-card-actions.test.ts).
-    ).toBe(4);
+      // 14 Dec: share and save gained handlers too (tests/mobile-feed-card-actions.test.ts),
+      // and later that day rehype, which the web's card has beside save.
+    ).toBe(5);
     expect(actions).toMatch(/onPress=\{hype\.toggle\}/);
   });
 

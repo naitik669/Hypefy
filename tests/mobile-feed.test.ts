@@ -362,19 +362,21 @@ describe("the card's measurements are the website's", () => {
 });
 
 describe("what the card's actions do", () => {
-  it("hype, comments, share and save are the ONLY actions with a press handler, each named", () => {
+  it("hype, comments, share, rehype and save are the ONLY actions with a press handler, each named", () => {
     /*
      * The count in this assertion has moved three times — "none", "one",
      * "two", now "four" — and each move was a real change in what the
-     * screen can do (14 Dec: share and save gained handlers). A test
+     * screen can do (14 Dec: share and save gained handlers; then rehype,
+     * which the web's card has beside save). A test
      * describing the actions has to be re-read when the screen gains a
      * capability, not just re-run, or it goes on passing while saying
      * something false.
      */
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
-    expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(4);
-    expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(4);
+    expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(5);
+    expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(5);
+    expect(actions, "rehype is no longer wired").toMatch(/onPress=\{\(\) => void toggleRehype\(\)\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{hype\.toggle\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
     expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => void share\(\)\}/);

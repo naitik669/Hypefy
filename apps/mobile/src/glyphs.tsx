@@ -1,4 +1,5 @@
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+import { palette } from "@/theme";
 
 /**
  * Hypefy's own icons, the ones that are not Lucide or Phosphor.
@@ -144,6 +145,23 @@ export function VerifiedStar({ size = 16 }: { size?: number }) {
         fill={`url(#${VERIFIED_LIT})`}
         fillRule="evenodd"
       />
+    </Svg>
+  );
+}
+
+/**
+ * The web's RehypeIcon (src/components/ui/RehypeIcon.tsx), path for path:
+ * two arrows passing on. Stroke 2.2, 0.4 heavier when it is yours, and the
+ * accent then. The web's tap animation is not drawn.
+ */
+export function RehypeIcon({ size = 22, active = false, color }: { size?: number; active?: boolean; color: string }) {
+  const stroke = active ? palette.accent : color;
+  const w = active ? 2.6 : 2.2;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {["M13 18H7a2 2 0 0 1-2-2V6", "m2 9 3-3 3 3", "M11 6h6a2 2 0 0 1 2 2v10", "m22 15-3 3-3-3"].map((d) => (
+        <Path key={d} d={d} stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
     </Svg>
   );
 }
