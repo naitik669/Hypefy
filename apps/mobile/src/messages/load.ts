@@ -59,6 +59,14 @@ export type ChatProfile = {
   avatar_hue: number | null;
   avatar_url: string | null;
   is_verified: boolean | null;
+  /** For the frame over the avatar (cosmetics/AvatarFrame). */
+  is_premium: boolean | null;
+  avatar_decoration: string | null;
+  /** For the name's face and glow (cosmetics/DisplayName). */
+  name_font: string | null;
+  name_glow: string | null;
+  /** Drawn behind their row in the Messages list (cosmetics/Nameplate). */
+  nameplate: string | null;
 };
 
 export type InboxRow = {
@@ -141,7 +149,7 @@ export async function loadInbox(
     supabase
       .from("conversation_members")
       .select(
-        "conversation_id, user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified)",
+        "conversation_id, user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, nameplate)",
       )
       .in("conversation_id", ids)
       // Everyone but me: the row is about who I am talking to.
@@ -247,18 +255,28 @@ export async function loadThread(
   return rows<ChatMessage>(res, "messages").slice().reverse();
 }
 
+/**
+ * Whose frame, face and glow a conversation row wears: the other person in
+ * a one-to-one chat, nobody in a group (the web's load-rows does the same,
+ * `cosmetics: isGroup ? null : …`), so a group's name is never drawn in
+ * whichever member happened to come first.
+ */
+export function wearerOf(type: string | null | undefined, other: ChatProfile | null): ChatProfile | null {
+  return type === "group" ? null : other;
+}
+
 /** The other person in a one-to-one chat, for the thread's header. */
 export async function loadThreadHeader(
   supabase: Queryable,
   conversationId: string,
   userId: string,
-): Promise<{ title: string; other: ChatProfile | null }> {
+): Promise<{ title: string; other: ChatProfile | null; wearer: ChatProfile | null }> {
   const [convRes, memberRes] = await Promise.all([
     supabase.from("conversations").select("type, title").eq("id", conversationId).maybeSingle(),
     supabase
       .from("conversation_members")
       .select(
-        "user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified)",
+        "user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, nameplate)",
       )
       .eq("conversation_id", conversationId)
       .neq("user_id", userId)
@@ -270,7 +288,7 @@ export async function loadThreadHeader(
   const other = member ? one<ChatProfile>(member.profiles) : null;
   const title =
     conv?.title?.trim() || other?.display_name || other?.username || "Conversation";
-  return { title, other };
+  return { title, other, wearer: wearerOf(conv?.type, other) };
 }
 
 /**

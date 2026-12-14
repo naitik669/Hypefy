@@ -283,12 +283,13 @@ function Row({ group: g }: { group: Group }) {
                   name={a.display_name ?? a.username ?? "?"}
                   hue={a.avatar_hue ?? 280}
                   size={i === 0 ? 34 : 22}
+                  src={a.avatar_url}
                 />
               </View>
             ))}
           </View>
         ) : (
-          <Avatar name={name} hue={g.actors[0]?.avatar_hue ?? 280} size={44} />
+          <Avatar name={name} hue={g.actors[0]?.avatar_hue ?? 280} size={44} src={g.actors[0]?.avatar_url} />
         )}
         {!g.isRead && <View style={styles.dot} />}
       </View>

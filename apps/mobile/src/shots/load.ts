@@ -42,7 +42,7 @@ export const SHOT_LIMIT = 80;
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
   "save_count, duration_secs, trim_start, trim_end, " +
-  "profiles(id, display_name, username, avatar_hue, avatar_url, is_verified)";
+  "profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
   id: string;
@@ -51,6 +51,9 @@ export type ShotProfile = {
   avatar_hue: number | null;
   avatar_url: string | null;
   is_verified: boolean | null;
+  /** For the frame over the avatar (cosmetics/AvatarFrame). */
+  is_premium: boolean | null;
+  avatar_decoration: string | null;
 };
 
 export type Shot = {

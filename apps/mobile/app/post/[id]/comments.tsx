@@ -25,6 +25,7 @@ import {
   type Comment,
 } from "@/comments/load";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { VerifiedStar, HypeIcon } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
 import { SafetyMenu } from "@/safety/SafetyMenu";
@@ -306,7 +307,9 @@ function Row({
       delayLongPress={350}
       style={[styles.row, reply && styles.rowReply]}
     >
-      <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={reply ? 28 : 34} />
+      <AvatarFrame wearer={profile} size={reply ? 28 : 34}>
+            <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={reply ? 28 : 34} src={profile?.avatar_url} />
+          </AvatarFrame>
       <View style={styles.rowBody}>
         <View style={styles.rowHead}>
           <Text style={styles.rowName} numberOfLines={1}>

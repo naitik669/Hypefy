@@ -240,9 +240,13 @@ describe("the lookup is the website's lookup", () => {
         new RegExp(`(^|[ ,])${column}[,\\s]`),
       );
     }
-    expect(PROFILE_COLUMNS, "the cosmetic columns are being pulled for nothing").not.toMatch(
-      /name_font|name_glow|avatar_decoration|nameplate/,
-    );
+    // The screen draws the frame and the name's face and glow now
+    // (cosmetics/AvatarFrame, cosmetics/DisplayName), so it asks for those;
+    // a nameplate is only ever drawn in the Messages list, so not that.
+    for (const column of ["is_premium", "avatar_decoration", "name_font", "name_glow"]) {
+      expect(PROFILE_COLUMNS, `${column} is not asked for`).toMatch(new RegExp(`(^|[ ,])${column}[,\\s]`));
+    }
+    expect(PROFILE_COLUMNS, "the nameplate is being pulled for nothing").not.toMatch(/nameplate/);
   });
 
   it("the grid asks for one author, newest first", () => {

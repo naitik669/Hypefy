@@ -14,8 +14,13 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
-import { loadInbox, inboxTitle, previewOf, type InboxRow } from "@/messages/load";
+import { loadInbox, inboxTitle, previewOf, wearerOf, type InboxRow } from "@/messages/load";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
+import { DisplayName } from "@/cosmetics/DisplayName";
+import { Nameplate } from "@/cosmetics/Nameplate";
+import { PLATE_FADE_PX } from "@/cosmetics/nameplate-geometry";
+import { visibleNameplate } from "@hypefy/core/nameplates";
 import { VerifiedStar } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -154,6 +159,8 @@ export default function Messages() {
 function Row({ row }: { row: InboxRow }) {
   const title = inboxTitle(row);
   const other = row.other;
+  const wearer = wearerOf(row.type, other);
+  const plate = wearer ? visibleNameplate(wearer) : null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -165,12 +172,15 @@ function Row({ row }: { row: InboxRow }) {
       }
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} />
+      {/* Their nameplate, behind the row, as on the web (inset-x-2
+          inset-y-1 rounded-2xl, fading out before the time on the right). */}
+      {plate && <Nameplate id={plate} fadeRight={PLATE_FADE_PX} style={styles.plate} />}
+      <AvatarFrame wearer={wearer} size={48}>
+            <Avatar name={title} hue={other?.avatar_hue ?? 200} size={48} src={other?.avatar_url} />
+          </AvatarFrame>
       <View style={styles.text}>
         <View style={styles.titleRow}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
+          <DisplayName name={title} profile={wearer} size={type.sm} style={styles.title} />
           {other?.is_verified && <VerifiedStar size={13} />}
           {row.lastAt && <Text style={styles.when}>· {timeAgoShort(row.lastAt)}</Text>}
         </View>
@@ -196,6 +206,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   pressed: { opacity: 0.7 },
+  plate: { left: 8, right: 8, top: 4, bottom: 4, borderRadius: 16 },
   text: { flex: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   title: {

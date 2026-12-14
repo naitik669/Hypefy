@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { palette, family } from "@/theme";
 import { avatarStops, STOP_MID } from "./avatar-color";
+import { photoUri } from "./avatar-photo";
 
 /**
  * The gradient-and-initial avatar, for a user with no picture.
@@ -21,19 +24,49 @@ import { avatarStops, STOP_MID } from "./avatar-color";
  *
  * The colour arithmetic lives in avatar-color.ts, where a Node test can
  * call it; see that file for why.
+ *
+ * With a `src`, the photo covers the box instead, as the web's does. It is
+ * drawn with expo-image rather than React Native's Image because that keeps
+ * a disk cache: a face seen on the feed is not fetched again for the
+ * comments, the chat list and the profile, which matters on a free-tier
+ * egress budget. Where the web shows the browser's broken-image box for a
+ * photo that fails, this falls back to the initial (as the web's AvatarImg
+ * does), because React Native has no broken-image box to show.
  */
 export function Avatar({
   name,
   hue = 200,
   size = 40,
+  src,
 }: {
   name: string;
   hue?: number;
   size?: number;
+  src?: string | null;
 }) {
+  const uri = photoUri(src);
+  // Which url failed, not whether one did: a new photo gets a fresh try, and
+  // a row recycled for someone else does not inherit the last person's failure.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = failedUri !== null && failedUri === uri;
   const initial = name?.trim()?.[0]?.toUpperCase() ?? "?";
   const [from, mid, to] = avatarStops(hue);
   const id = `av${hue}`;
+  if (uri && !failed) {
+    return (
+      <View style={[styles.box, { width: size, height: size, borderRadius: size * 0.3 }]}>
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={uri}
+          accessibilityLabel={name}
+          onError={() => setFailedUri(uri)}
+        />
+      </View>
+    );
+  }
   return (
     <View
       style={[

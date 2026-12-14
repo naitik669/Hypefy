@@ -50,6 +50,9 @@ function publicConfig(): { url: string; anonKey: string } {
 
 const { url, anonKey } = publicConfig();
 
+/** The project url, for building public storage urls (frames, for one). */
+export const supabaseUrl = url;
+
 export const supabase = createClient(url, anonKey, {
   auth: {
     storage: secureSessionStore,

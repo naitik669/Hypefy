@@ -25,6 +25,8 @@ import {
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
+import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -60,7 +62,7 @@ export default function Thread() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
-  const [header, setHeader] = useState<{ title: string; other: ChatProfile | null } | null>(null);
+  const [header, setHeader] = useState<{ title: string; other: ChatProfile | null; wearer: ChatProfile | null } | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -196,10 +198,10 @@ export default function Thread() {
             }
             style={styles.who}
           >
-            <Avatar name={header.title} hue={header.other?.avatar_hue ?? 200} size={30} />
-            <Text style={styles.title} numberOfLines={1}>
-              {header.title}
-            </Text>
+            <AvatarFrame wearer={header.wearer} size={30}>
+            <Avatar name={header.title} hue={header.other?.avatar_hue ?? 200} size={30} src={header.other?.avatar_url} />
+          </AvatarFrame>
+            <DisplayName name={header.title} profile={header.wearer} size={type.sm} style={styles.title} />
             {header.other?.is_verified && <VerifiedStar size={13} />}
           </Pressable>
         )}

@@ -17,6 +17,7 @@ import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { loadShots, trimOf, type Shot } from "@/shots/load";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
 import { useHype } from "@/feed/useHype";
 import { MoreHorizontal } from "lucide-react-native";
@@ -391,7 +392,9 @@ function Reel({
           }
           style={styles.footRow}
         >
-          <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={34} />
+          <AvatarFrame wearer={profile} size={34}>
+            <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={34} src={profile?.avatar_url} />
+          </AvatarFrame>
           <Text style={styles.handle} numberOfLines={1}>
             @{profile?.username ?? name}
           </Text>

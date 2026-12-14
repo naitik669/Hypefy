@@ -25,7 +25,11 @@ import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { loadUserPosts, type GridPost } from "@/profile/posts";
 import { toHex, alphaOf } from "@/profile/css-color";
+import { bannerPhoto } from "@/profile/banner";
+import { Image as Photo } from "expo-image";
 import { Avatar } from "@/avatar";
+import { AvatarFrame } from "@/cosmetics/AvatarFrame";
+import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { Gradient } from "@/onboarding/motion";
 import { SafetyMenu } from "@/safety/SafetyMenu";
@@ -191,6 +195,7 @@ export default function ProfileScreen() {
   const name = p.display_name || p.username || "Someone";
   const pronouns = pronounLabel(p.pronouns);
   const colors = bannerColors(p.banner_id);
+  const banner = bannerPhoto(p.banner_url, p.is_premium);
   const tags = p.profile_tags ?? [];
 
   return (
@@ -250,9 +255,19 @@ export default function ProfileScreen() {
         )}
         ListHeaderComponent={
           <View>
-            {/* Banner — its gradient's two colours, drawn with SVG. */}
+            {/* Banner — a photo when there is one, else its gradient's two
+                colours, drawn with SVG. expo-image, not Image, because a GIF
+                banner has to animate and Android's Image does not. */}
             <View style={[styles.banner, { backgroundColor: colors.base }]}>
-              {colors.accent && (
+              {banner ? (
+                <Photo
+                  source={{ uri: banner }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  accessibilityElementsHidden
+                />
+              ) : colors.accent && (
                 <Gradient
                   x2={0.6}
                   y2={1}
@@ -267,8 +282,15 @@ export default function ProfileScreen() {
 
             <View style={styles.body}>
               <View style={styles.topRow}>
-                <View style={styles.avatarRing}>
-                  <Avatar name={name} hue={view.hue} size={AVATAR} />
+                {/* The frame is sized to the photo, as the web's is, with the
+                    ring drawn 4px outside it (ring-4 there; a border with a
+                    -4 margin here, since React Native has no outline). */}
+                <View style={styles.avatarSlot}>
+                  <AvatarFrame wearer={p} size={AVATAR}>
+                    <View style={styles.avatarRing}>
+                      <Avatar name={name} hue={view.hue} size={AVATAR} src={p.avatar_url} />
+                    </View>
+                  </AvatarFrame>
                 </View>
                 <View style={styles.stats}>
                   <Stat n={view.stats.posts} label="Posts" />
@@ -278,9 +300,7 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {name}
-                </Text>
+                <DisplayName name={name} profile={p} size={19} style={styles.name} />
                 {p.is_verified && <VerifiedStar size={16} />}
               </View>
               <Text style={styles.handle}>
@@ -427,8 +447,9 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingBottom: 12 },
 
   topRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  avatarSlot: { marginTop: -32, marginLeft: 4, marginBottom: 4, width: AVATAR, height: AVATAR },
   avatarRing: {
-    marginTop: -36,
+    margin: -4,
     borderRadius: 24,
     borderWidth: 4,
     borderColor: palette.background,
