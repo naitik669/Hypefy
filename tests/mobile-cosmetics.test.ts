@@ -194,7 +194,7 @@ describe("drawn where the web draws them", () => {
     ["src/feed/FeedCard.tsx", /<AvatarFrame wearer=\{profile\} size=\{AVATAR\}>\s*<Avatar /],
     ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{34\}>\s*<Avatar /],
     ["app/post/[id]/comments.tsx", /<AvatarFrame wearer=\{profile\} size=\{reply \? 28 : 34\}>\s*<Avatar /],
-    ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearerOf\(row\.type, other\)\} size=\{48\}>\s*<Avatar /],
+    ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{48\}>\s*<Avatar /],
     ["app/messages/[id].tsx", /<AvatarFrame wearer=\{header\.wearer\} size=\{30\}>\s*<Avatar /],
   ];
   it.each(FRAMED)("%s frames its avatar", (rel, shape) => {
@@ -203,7 +203,7 @@ describe("drawn where the web draws them", () => {
 
   const NAMED: [string, RegExp][] = [
     ["app/u/[username].tsx", /<DisplayName name=\{name\} profile=\{p\} size=\{19\}/],
-    ["app/(tabs)/messages.tsx", /<DisplayName name=\{title\} profile=\{wearerOf\(row\.type, other\)\}/],
+    ["app/(tabs)/messages.tsx", /<DisplayName name=\{title\} profile=\{wearer\}/],
     ["app/messages/[id].tsx", /<DisplayName name=\{header\.title\} profile=\{header\.wearer\}/],
   ];
   it.each(NAMED)("%s styles the name", (rel, shape) => {
@@ -212,6 +212,10 @@ describe("drawn where the web draws them", () => {
 
   it("the feed card's name stays plain, as the web's does", () => {
     expect(code("src/feed/FeedCard.tsx")).not.toMatch(/<DisplayName/);
+  });
+
+  it("the list row's wearer is wearerOf, not the raw member", () => {
+    expect(code("app/(tabs)/messages.tsx")).toMatch(/const wearer = wearerOf\(row\.type, other\);/);
   });
 
   it("the header's wearer is wearerOf, not the raw member", () => {

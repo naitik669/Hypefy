@@ -65,6 +65,8 @@ export type ChatProfile = {
   /** For the name's face and glow (cosmetics/DisplayName). */
   name_font: string | null;
   name_glow: string | null;
+  /** Drawn behind their row in the Messages list (cosmetics/Nameplate). */
+  nameplate: string | null;
 };
 
 export type InboxRow = {
@@ -147,7 +149,7 @@ export async function loadInbox(
     supabase
       .from("conversation_members")
       .select(
-        "conversation_id, user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow)",
+        "conversation_id, user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, nameplate)",
       )
       .in("conversation_id", ids)
       // Everyone but me: the row is about who I am talking to.
@@ -274,7 +276,7 @@ export async function loadThreadHeader(
     supabase
       .from("conversation_members")
       .select(
-        "user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow)",
+        "user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, nameplate)",
       )
       .eq("conversation_id", conversationId)
       .neq("user_id", userId)
