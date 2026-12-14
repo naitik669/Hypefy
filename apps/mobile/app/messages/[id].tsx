@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, Sticker as StickerIcon } from "lucide-react-native";
+import type { Sticker } from "@hypefy/core/stickers";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
 import {
@@ -29,6 +30,8 @@ import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
+import { StickerDrawer } from "@/stickers/StickerDrawer";
+import { loadShelves, sendStickerTo, type Shelves } from "@/stickers/store";
 import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -71,6 +74,9 @@ export default function Thread() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [shelves, setShelves] = useState<Shelves | null>(null);
+  const [shelvesError, setShelvesError] = useState<string | null>(null);
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -170,6 +176,30 @@ export default function Thread() {
     // adding it as well is how a message appears twice.
   }, [draft, sending, id]);
 
+  /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
+  const openDrawer = useCallback(async () => {
+    setDrawerOpen(true);
+    setShelvesError(null);
+    if (!me) return;
+    const read = await loadShelves(supabase as never, me);
+    if (read.ok) setShelves(read.value);
+    else setShelvesError("Your stickers didn't load. Close this and try again.");
+  }, [me]);
+
+  const sendSticker = useCallback(
+    async (sticker: Sticker) => {
+      setDrawerOpen(false);
+      if (sending) return;
+      setSending(true);
+      setSendError(null);
+      const sent = await sendStickerTo(supabase as never, id, sticker);
+      setSending(false);
+      // As with text, the row arrives through the channel.
+      if (!sent.ok) setSendError("Couldn't send sticker.");
+    },
+    [sending, id],
+  );
+
   const rows = messages ? [...messages].reverse() : [];
 
   return (
@@ -257,6 +287,15 @@ export default function Thread() {
       <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
         <View style={styles.composerRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stickers"
+            disabled={sending}
+            onPress={() => void openDrawer()}
+            style={({ pressed }) => [styles.stickerButton, pressed && styles.pressed]}
+          >
+            <StickerIcon size={22} color={palette.muted} />
+          </Pressable>
           <TextInput
             accessibilityLabel="Write a message"
             placeholder="Message…"
@@ -283,6 +322,13 @@ export default function Thread() {
           </Pressable>
         </View>
       </View>
+      <StickerDrawer
+        open={drawerOpen}
+        shelves={shelves}
+        error={shelvesError}
+        onClose={() => setDrawerOpen(false)}
+        onPick={(s) => void sendSticker(s)}
+      />
       {reporting && (
         <SafetyMenu
           open
@@ -416,6 +462,7 @@ const styles = StyleSheet.create({
     borderTopColor: palette.border,
   },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  stickerButton: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
     minHeight: 44,

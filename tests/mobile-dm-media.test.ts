@@ -138,8 +138,11 @@ describe("the bubbles", () => {
   });
 
   it("stickers tilt by core's stickerTilt and fit core's box", () => {
-    expect(MEDIA).toMatch(/fitInBox\(sticker, STICKER_BOX\)/);
-    expect(MEDIA.match(/rotate: `\$\{stickerTilt\(messageId\)\}deg`/g)).toHaveLength(2);
+    expect(MEDIA).toMatch(/box = STICKER_BOX,/);
+    expect(MEDIA).toMatch(/fitInBox\(sticker, box\)/);
+    expect(MEDIA).toMatch(/const tilt = messageId \? stickerTilt\(messageId\) : 0;/);
+    expect(MEDIA).toMatch(/rotate: `\$\{stickerTilt\(messageId\)\}deg`/);
+    expect(code("apps/mobile/app/messages/[id].tsx")).toMatch(/<StickerPicture sticker=\{drawn\.sticker\} messageId=\{message\.id\} \/>/);
   });
 
   it("a photo loads through chatMediaUrl and opens full screen; a GIF is badged", () => {

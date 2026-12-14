@@ -32,11 +32,21 @@ const OFFSETS = [
  * for. The same outline is drawn here as four white silhouettes of the
  * picture (tintColor) offset by the same 3px, under the picture itself.
  */
-export function StickerPicture({ sticker, messageId }: { sticker: Sticker; messageId: string }) {
-  const size = fitInBox(sticker, STICKER_BOX);
+export function StickerPicture({
+  sticker,
+  messageId,
+  box = STICKER_BOX,
+}: {
+  sticker: Sticker;
+  /** In a thread: tilts it by stickerTilt. The drawer passes none, so tiles stay level, as on the web. */
+  messageId?: string;
+  box?: { width: number; height: number };
+}) {
+  const size = fitInBox(sticker, box);
   const uri = stickerUrl(supabaseUrl, sticker.path);
+  const tilt = messageId ? stickerTilt(messageId) : 0;
   return (
-    <View style={[size, { transform: [{ rotate: `${stickerTilt(messageId)}deg` }] }]} accessibilityLabel="Sticker">
+    <View style={[size, { transform: [{ rotate: `${tilt}deg` }] }]} accessibilityLabel="Sticker">
       {sticker.edge === "stroke" &&
         OFFSETS.map(([x, y]) => (
           <Image
