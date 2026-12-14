@@ -58,14 +58,21 @@ export async function preparePhoto(photo: Picked, render: Render): Promise<Prepa
     }
   }
 
-  let hash: string | null = null;
+  return { full, thumb, hash: await hashOf(photo.uri, render) };
+}
+
+/**
+ * The web's perceptual hash of a picture, or null for "we do not know".
+ * Used for a photo and for a Shot's poster alike, as the web does.
+ */
+export async function hashOf(uri: string, render: Render): Promise<string | null> {
   try {
-    const png = decodePng(new Uint8Array(await render(photo.uri, { width: HASH_W, height: HASH_H }, "png", 1)));
-    if (png && png.width === HASH_W && png.height === HASH_H) hash = dhash(toGrayscale(new Uint8ClampedArray(png.rgba.buffer, png.rgba.byteOffset, png.rgba.byteLength)));
+    const png = decodePng(new Uint8Array(await render(uri, { width: HASH_W, height: HASH_H }, "png", 1)));
+    if (!png || png.width !== HASH_W || png.height !== HASH_H) return null;
+    return dhash(toGrayscale(new Uint8ClampedArray(png.rgba.buffer, png.rgba.byteOffset, png.rgba.byteLength)));
   } catch {
-    hash = null;
+    return null;
   }
-  return { full, thumb, hash };
 }
 
 /**
