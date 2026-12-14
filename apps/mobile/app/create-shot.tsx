@@ -25,6 +25,8 @@ import { acceptCaptionEdit, tagCounter, TAG_LIMIT_MESSAGE } from "@hypefy/core/c
 import { MAX_SHOT_SECS, clampTrim, defaultTrim, fmtSecs, type Trim } from "@hypefy/core/shot-trim";
 import { clampCoverTime } from "@hypefy/core/cover-time";
 import type { ShowAudience } from "@hypefy/core/show-audience";
+import { tolerate } from "@hypefy/core/query";
+import type { Session } from "@supabase/supabase-js";
 import { supabase, supabaseAnonKey } from "@/supabase";
 import type { Render } from "@/create/photo-prep";
 import {
@@ -77,7 +79,8 @@ const grab: GrabFrame = async (uri, secs) => {
  */
 const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
   try {
-    const { data } = await supabase.auth.getSession();
+    // Without a session the signed URL still works; the header is a courtesy.
+    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
     const res = await FileSystem.uploadAsync(signedUrl, uri, {
       httpMethod: "PUT",
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
@@ -86,7 +89,7 @@ const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
         "x-upsert": "false",
         "cache-control": "max-age=3600",
         apikey: supabaseAnonKey,
-        ...(data.session ? { authorization: `Bearer ${data.session.access_token}` } : {}),
+        ...(session ? { authorization: `Bearer ${session.access_token}` } : {}),
       },
     });
     if (res.status >= 200 && res.status < 300) return { ok: true };
