@@ -15,3 +15,12 @@ export const GIF_CATEGORIES: GifCategory[] = [
   { id: "sports",    emoji: null, label: "Sports",    query: "sports" },
   { id: "movies",    emoji: null, label: "Movies",    query: "movie" },
 ];
+
+/** The site route that asks GIPHY, so the key never leaves the server. Both clients call it. */
+export const GIFS_PATH = "/api/gifs";
+
+/** The route for a search, or for trending when the query is blank. */
+export function gifsQueryPath(query: string): string {
+  const q = query.trim();
+  return q ? `${GIFS_PATH}?q=${encodeURIComponent(q)}` : GIFS_PATH;
+}

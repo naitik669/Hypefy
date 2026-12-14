@@ -17,21 +17,23 @@ import type { Sticker } from "@hypefy/core/stickers";
 import { StickerPicture } from "@/messages/MessageMedia";
 import { family, palette, type } from "@/theme";
 import { phoneEmptyText, type Shelves } from "./store";
+import { GifPane } from "./GifPane";
+import type { PhoneGif, searchGifs } from "./gifs";
 
 /**
  * The sticker drawer, as the web's (StickerDrawer, 13 Dec "one scrolling
  * drawer"): one scroll through Recent, Favourites, Yours and each pack,
  * each section under its name; a row of icons above it that jumps to a
  * section and lights the one in view. Selected is light grey, never lime
- * (Naitik, 27 Nov). Tapping a tile sends it.
+ * (Naitik, 27 Nov). Tapping a tile sends it. Above it all, the web's
+ * Stickers | GIFs switch; the GIFs tab is GifPane.
  *
  * What the web's drawer has and this does not, each because the phone
  * cannot yet do it, not by choice:
  *  - Create, which opens the cutter: the cutter is WASM in the browser and
  *    Expo cannot run it (see the project's cutout notes). So "Yours" here
  *    says to make one on the web instead of pointing at a Create tile.
- *  - The GIFs tab and GIPHY search: both go through the web's /api/gifs,
- *    which this app does not call yet.
+ *  - The GIPHY stickers shelf (search of GIPHY's cut-outs).
  *  - Holding a tile for Favourite / Add to pack, and making or sharing packs.
  */
 
@@ -58,6 +60,8 @@ export function StickerDrawer({
   error,
   onClose,
   onPick,
+  askGifs,
+  onGif,
 }: {
   open: boolean;
   /** Null while loading. */
@@ -65,11 +69,14 @@ export function StickerDrawer({
   error: string | null;
   onClose: () => void;
   onPick: (s: Sticker) => void;
+  askGifs: (query: string) => ReturnType<typeof searchGifs>;
+  onGif: (gif: PhoneGif) => void;
 }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [tops, setTops] = useState<Record<string, number>>({});
   const [active, setActive] = useState<Shelf>(FIRST_SHELF);
+  const [tab, setTab] = useState<"stickers" | "gifs">("stickers");
   const sections = shelves ? drawerSections(shelves.packs) : [];
 
   // Always opens at Recent, never where it was left (Naitik, 27 Nov).
@@ -82,6 +89,23 @@ export function StickerDrawer({
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close stickers" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.grab} />
+        <View accessibilityRole="tablist" accessibilityLabel="Stickers and GIFs" style={styles.tabs}>
+          {(["stickers", "gifs"] as const).map((t) => (
+            <Pressable
+              key={t}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === t }}
+              onPress={() => setTab(t)}
+              style={[styles.tab, tab === t && styles.tabOn]}
+            >
+              <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t === "stickers" ? "Stickers" : "GIFs"}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {tab === "gifs" ? (
+          <GifPane ask={askGifs} onPick={onGif} />
+        ) : (
+        <>
         {shelves && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
             {sections.map((shelf, i) => {
@@ -170,6 +194,8 @@ export function StickerDrawer({
             })}
           </ScrollView>
         )}
+        </>
+        )}
       </View>
     </Modal>
   );
@@ -192,6 +218,11 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: palette.border, marginVertical: 8 },
+  tabs: { flexDirection: "row", gap: 2, marginHorizontal: 12, marginBottom: 8, padding: 3, borderRadius: 14, backgroundColor: palette.surface },
+  tab: { flex: 1, height: 30, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  tabOn: { backgroundColor: palette.elevated },
+  tabText: { color: palette.muted, fontFamily: family.semibold, fontSize: type.xs },
+  tabTextOn: { color: palette.foreground },
   rail: { paddingHorizontal: 10, gap: 4, alignItems: "center" },
   railGroup: { flexDirection: "row", alignItems: "center", gap: 4 },
   railButton: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
