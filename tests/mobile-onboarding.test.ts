@@ -30,6 +30,12 @@ function read(path: string): string {
 }
 
 /** Source with comments gone — the trap that keeps reappearing in this repo. */
+/** One entry of a StyleSheet.create block, by key. */
+function styleBlock(src: string, key: string): string {
+  const m = src.match(new RegExp(`\\n\\s*${key}: \\{([^}]*)\\}`));
+  return m ? m[1] : "";
+}
+
 function code(path: string): string {
   return read(path)
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -1000,6 +1006,25 @@ describe("the discover slide's constellation matches the website's", () => {
     // faces slowly tumbling.
     expect([...native().matchAll(/duration=\{ORBIT_MS\}/g)].length).toBe(2);
     expect(native()).toMatch(/<Orbit reverse duration=\{ORBIT_MS\}>/);
+  });
+
+  it("the turning ring IS the 300 square, so the faces circle the hub (device, 14 Dec)", () => {
+    /*
+     * Defect seen on Naitik's phone, 14 Dec 2026: "the images orbiting
+     * around the icon were just floating anywhere on screen". The web turns
+     * `absolute inset-0 animate-orbit` — the rotating element is the whole
+     * box, so it turns about the hub. The phone's Orbit was an
+     * Animated.View with no size, wrapping an absolutely placed ring: an
+     * empty box, so every face's percentage position resolved against
+     * nothing and the turn pivoted on the top-left corner.
+     */
+    const src = native();
+    expect(src).toMatch(/<Orbit duration=\{ORBIT_MS\} style=\{styles\.ring\}>/);
+    // And Orbit hands that style to the view that turns, with the turn.
+    const motion = code("apps/mobile/src/onboarding/motion.tsx");
+    const body = motion.slice(motion.indexOf("export function Orbit("));
+    expect(body).toMatch(/<Animated\.View style=\{\[style, \{ transform: \[\{ rotate \}\] \}\]\}>/);
+    expect(styleBlock(src, "ring")).toMatch(/position: "absolute", left: 0, right: 0, top: 0, bottom: 0/);
   });
 
   it("and a full turn each way, as the web's keyframes do", () => {

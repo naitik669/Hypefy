@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Animated, Easing, StyleSheet } from "react-native";
+import { Animated, Easing, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 /**
@@ -305,10 +305,13 @@ export function RadialFill({
 export function Orbit({
   reverse = false,
   duration,
+  style,
   children,
 }: {
   reverse?: boolean;
   duration: number;
+  /** The turning view's own box. The ring passes its fill, so it turns about the centre. */
+  style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const [v] = useState(() => new Animated.Value(0));
@@ -330,5 +333,5 @@ export function Orbit({
     inputRange: [0, 1],
     outputRange: ["0deg", reverse ? "-360deg" : "360deg"],
   });
-  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
+  return <Animated.View style={[style, { transform: [{ rotate }] }]}>{children}</Animated.View>;
 }
