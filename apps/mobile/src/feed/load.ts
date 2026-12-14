@@ -44,7 +44,7 @@ import { rows, row, count } from "../query";
 
 /** What the feed needs from a post, and nothing more. */
 export const POST_COLUMNS =
-  "id, user_id, caption, image_url, image_urls, created_at, hype_count, comment_count, save_count, share_count, hashtags, " +
+  "id, user_id, caption, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, hashtags, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 /** The web's two windows: guaranteed follows, then a wider firehose. */
@@ -71,6 +71,10 @@ export type FeedPost = {
   caption: string | null;
   image_url: string | null;
   image_urls: string[] | null;
+  /** The post's slots (photos and clips), read through core postSlots. */
+  media: unknown;
+  /** Width over height, as the composer framed it. */
+  aspect_ratio: number | null;
   created_at: string;
   hype_count: number | null;
   comment_count: number | null;
