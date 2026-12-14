@@ -98,7 +98,9 @@ describe("Avatar draws the photo", () => {
   });
 
   it("falls back to the initial when the photo fails", () => {
-    expect(avatar).toMatch(/onError=\{\(\) => setFailed\(true\)\}/);
+    expect(avatar).toMatch(/onError=\{\(\) => setFailedUri\(uri\)\}/);
+    expect(avatar).toMatch(/const failed = failedUri !== null && failedUri === uri;/);
+    expect(avatar).toMatch(/if \(uri && !failed\)/);
   });
 
   it("every Avatar that has a person behind it passes src", () => {

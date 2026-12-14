@@ -32,10 +32,8 @@ export function useFrameCatalog(): FrameCatalog {
 export function useNameFaces(wanted: boolean): boolean {
   const [ready, setReady] = useState(faces === "ready");
   useEffect(() => {
-    if (faces === "ready") {
-      setReady(true);
-      return;
-    }
+    // Already loaded: the initial state said so.
+    if (faces === "ready") return;
     const done = () => setReady(true);
     faceWaiters.add(done);
     if (wanted && faces === "idle") {

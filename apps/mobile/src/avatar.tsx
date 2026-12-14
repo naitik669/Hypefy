@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -45,10 +45,10 @@ export function Avatar({
   src?: string | null;
 }) {
   const uri = photoUri(src);
-  const [failed, setFailed] = useState(false);
-  // A new photo gets a fresh try; a row recycled for someone else must not
-  // inherit the last person's failure.
-  useEffect(() => setFailed(false), [uri]);
+  // Which url failed, not whether one did: a new photo gets a fresh try, and
+  // a row recycled for someone else does not inherit the last person's failure.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = failedUri !== null && failedUri === uri;
   const initial = name?.trim()?.[0]?.toUpperCase() ?? "?";
   const [from, mid, to] = avatarStops(hue);
   const id = `av${hue}`;
@@ -62,7 +62,7 @@ export function Avatar({
           cachePolicy="memory-disk"
           recyclingKey={uri}
           accessibilityLabel={name}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUri(uri)}
         />
       </View>
     );

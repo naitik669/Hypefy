@@ -65,6 +65,10 @@ const person = (over: Partial<NonNullable<InboxRow["other"]>> = {}) => ({
   avatar_hue: 200,
   avatar_url: null,
   is_verified: false,
+  is_premium: null,
+  avatar_decoration: null,
+  name_font: null,
+  name_glow: null,
   ...over,
 });
 
