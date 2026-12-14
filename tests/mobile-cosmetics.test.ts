@@ -203,7 +203,8 @@ describe("drawn where the web draws them", () => {
   });
 
   const NAMED: [string, RegExp][] = [
-    ["app/u/[username].tsx", /<DisplayName name=\{name\} profile=\{p\} size=\{19\}/],
+    // text-base since 14 Dec 2026, the web's ProfileHeader size (was 19).
+    ["app/u/[username].tsx", /<DisplayName name=\{name\} profile=\{p\} size=\{type\.base\}/],
     ["app/(tabs)/messages.tsx", /<DisplayName name=\{title\} profile=\{wearer\}/],
     ["app/messages/[id].tsx", /<DisplayName name=\{header\.title\} profile=\{header\.wearer\}/],
   ];
