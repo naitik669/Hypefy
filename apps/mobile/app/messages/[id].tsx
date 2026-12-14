@@ -12,7 +12,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Sticker as StickerIcon } from "lucide-react-native";
+import { ArrowLeft, ImageIcon, Sticker as StickerIcon, X } from "lucide-react-native";
+import * as ImagePicker from "expo-image-picker";
+import { Image as ExpoImage } from "expo-image";
+import { uuid } from "expo";
 import type { Sticker } from "@hypefy/core/stickers";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
@@ -31,6 +34,9 @@ import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
+import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
+import { renderWithManipulator } from "@/create/render";
+import type { Picked } from "@/create/photo-prep";
 import { loadShelves, sendStickerTo, type Shelves } from "@/stickers/store";
 import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { base, palette, type, family, radius } from "@/theme";
@@ -75,6 +81,8 @@ export default function Thread() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** A photo picked to go with the next Send, the draft as its caption. */
+  const [photo, setPhoto] = useState<Picked | null>(null);
   const [shelves, setShelves] = useState<Shelves | null>(null);
   const [shelvesError, setShelvesError] = useState<string | null>(null);
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
@@ -158,7 +166,39 @@ export default function Thread() {
     };
   }, [id]);
 
+  /** Pick one photo from the gallery; Send sends it, the draft as its caption. */
+  const pickPhoto = useCallback(async () => {
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const a = picked.canceled ? null : picked.assets[0];
+    if (a) setPhoto({ uri: a.uri, width: a.width, height: a.height });
+  }, []);
+
   const send = useCallback(async () => {
+    if (photo) {
+      if (sending || !me) return;
+      setSending(true);
+      setSendError(null);
+      const result = await sendChatPhoto({
+        client: supabase as never,
+        bucket: supabase.storage.from("chat-media") as never,
+        render: renderWithManipulator,
+        newId: () => uuid.v4(),
+        userId: me,
+        conversationId: id,
+        photo,
+        caption: draft,
+      });
+      setSending(false);
+      if (!result.ok) {
+        // The photo and the words both stay, to send again.
+        setSendError(result.error);
+        return;
+      }
+      setPhoto(null);
+      if (result.captionFailed) setSendError(CAPTION_FAILED);
+      else setDraft("");
+      return;
+    }
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
@@ -174,7 +214,7 @@ export default function Thread() {
     setDraft("");
     // The row arrives through the channel, so nothing is added here —
     // adding it as well is how a message appears twice.
-  }, [draft, sending, id]);
+  }, [draft, sending, id, photo, me]);
 
   /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
   const openDrawer = useCallback(async () => {
@@ -286,7 +326,31 @@ export default function Thread() {
 
       <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
+        {photo && (
+          <View style={styles.attached}>
+            <ExpoImage source={{ uri: photo.uri }} alt="Photo to send" contentFit="cover" style={styles.attachedImage} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove photo"
+              disabled={sending}
+              hitSlop={8}
+              onPress={() => setPhoto(null)}
+              style={styles.attachedRemove}
+            >
+              <X size={14} color="#fff" />
+            </Pressable>
+          </View>
+        )}
         <View style={styles.composerRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Photo"
+            disabled={sending}
+            onPress={() => void pickPhoto()}
+            style={({ pressed }) => [styles.stickerButton, pressed && styles.pressed]}
+          >
+            <ImageIcon size={22} color={palette.muted} />
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Stickers"
@@ -462,7 +526,21 @@ const styles = StyleSheet.create({
     borderTopColor: palette.border,
   },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  stickerButton: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
+  stickerButton: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
+  // The web's attachment preview: h-16 w-16 rounded-lg, a dark x in its corner.
+  attached: { width: 64, height: 64, marginBottom: 8 },
+  attachedImage: { width: 64, height: 64, borderRadius: 8 },
+  attachedRemove: {
+    position: "absolute",
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   input: {
     flex: 1,
     minHeight: 44,
