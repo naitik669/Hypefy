@@ -10,12 +10,12 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect, router } from "expo-router";
+import { useFocusEffect, router, useLocalSearchParams } from "expo-router";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
-import { loadShots, trimOf, type Shot } from "@/shots/load";
+import { loadShots, startAt, trimOf, type Shot } from "@/shots/load";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar } from "@/glyphs";
@@ -51,6 +51,8 @@ export default function Shots() {
   const [shots, setShots] = useState<Shot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
+  /** The Shot a feed card was tapped on, which the reel opens at. */
+  const { start } = useLocalSearchParams<{ start?: string }>();
   const [focused, setFocused] = useState(true);
   const [viewerId, setViewerId] = useState<string | null>(null);
 
@@ -196,7 +198,9 @@ export default function Shots() {
   return (
     <View style={base.screen}>
       <FlatList
-        data={shots}
+        // A new start remounts the list at its top, where that Shot now is.
+        key={start ?? "reel"}
+        data={startAt(shots, start)}
         keyExtractor={(s) => s.id}
         renderItem={({ item, index }) => (
           <Reel

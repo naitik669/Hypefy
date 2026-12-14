@@ -494,7 +494,8 @@ describe("the list is built for a phone", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/<FlatList/);
     expect(src, "the feed is a mapped ScrollView").not.toMatch(/ScrollView/);
-    expect(src).toMatch(/keyExtractor=\{\(p\) => p\.id\}/);
+    // Posts and Shots share the list now (tests/mobile-feed-shots): a post keys by its id.
+    expect(src).toMatch(/keyExtractor=\{\(i\) => \(i\.kind === "post" \? i\.post\.id : `shot:\$\{i\.shot\.id\}`\)\}/);
   });
 
   it("and leaves the tab bar's room by the shared arithmetic", () => {
@@ -715,7 +716,7 @@ describe("hyping is one rule for both clients", () => {
      * assertions were about the list, not about what it hands each row.
      */
     const src = body(SCREEN);
-    expect(src).toMatch(/hyped=\{hyped\.has\(item\.id\)\}/);
+    expect(src).toMatch(/hyped=\{hyped\.has\(item\.post\.id\)\}/);
     expect(src, "the loaded set is never stored").toMatch(/setHyped\(result\.hyped\)/);
     expect(src, "the set is never loaded").toMatch(/loadHyped\(/);
   });

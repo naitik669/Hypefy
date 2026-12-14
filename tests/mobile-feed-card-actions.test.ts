@@ -113,7 +113,7 @@ describe("saving", () => {
     expect(card).toMatch(/setSavedState\(next\);\s*const ok = await setSaved\(supabase as never, viewerId, post\.id, next\);/);
     expect(card).toMatch(/if \(!ok\) setSavedState\(!next\);/);
     expect(card).toMatch(/fill=\{saved \? palette\.foreground : "none"\}/);
-    expect(code("apps/mobile/app/(tabs)/home.tsx")).toMatch(/saved=\{saved\.has\(item\.id\)\}/);
+    expect(code("apps/mobile/app/(tabs)/home.tsx")).toMatch(/saved=\{saved\.has\(item\.post\.id\)\}/);
   });
 });
 
