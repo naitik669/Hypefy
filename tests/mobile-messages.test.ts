@@ -54,7 +54,12 @@ const row = (over: Partial<InboxRow> & { id: string }): InboxRow => ({
   lastKind: null,
   lastAt: null,
   lastSenderId: null,
+  lastMine: false,
+  lastSenderName: null,
   unread: 0,
+  isRequest: false,
+  muted: false,
+  pinned: false,
   ...over,
 });
 
@@ -133,10 +138,14 @@ describe("the inbox query avoids the trap the web already paid for", () => {
       [...src.matchAll(/\.neq\("user_id", userId\)/g)].length,
       "a membership query stopped excluding the reader",
     ).toBe(2);
-    expect(
-      [...src.matchAll(/\.eq\("user_id", userId\)/g)].length,
-      "a membership query now asks for the reader instead",
-    ).toBe(0);
+    // One query asks for the reader, on purpose (14 Dec 2026): your own
+    // row's request/block/mute/pin flags, as the web's loader reads them.
+    // It must be that query and only that one.
+    const mine = [...src.matchAll(/\.eq\("user_id", userId\)/g)];
+    expect(mine.length, "a membership query now asks for the reader instead").toBe(1);
+    expect(src.slice(0, mine[0].index).split(".from(").pop()).toMatch(
+      /^"conversation_members"\)\s*\.select\("conversation_id, request_accepted, blocked_at, muted_at, pinned_at"\)\s*\.in\("conversation_id", ids\)\s*$/,
+    );
     expect(code(WEB_ROWS)).toMatch(/\.neq\("user_id", userId\)/);
   });
 });
@@ -161,35 +170,31 @@ describe("what a row says", () => {
     expect(inboxTitle(row({ id: "c" }))).toBe("Conversation");
   });
 
-  it("a chat with no messages says so", () => {
-    expect(previewOf(row({ id: "c" }))).toBe("No messages yet");
+  /*
+   * Changed 14 Dec 2026: the phone's preview line was its own ("No messages
+   * yet", "Sent a voice") and now IS the web's, from core inbox-preview —
+   * "pixel to pixel" includes the words. These assert the web's wording.
+   */
+  it("a chat with no messages says what the web says", () => {
+    expect(previewOf(row({ id: "c" }))).toBe("Say hi 👋");
+    expect(previewOf(row({ id: "c", type: "group" }))).toBe("New group");
   });
 
-  it("a message this app cannot draw names its kind", () => {
-    /*
-     * A photo or a voice note has no body, so the preview would be
-     * blank — and a blank preview reads as a failure rather than as a
-     * kind of message.
-     */
-    expect(previewOf(row({ id: "c", lastAt: "2026-11-19T11:00:00.000Z", lastKind: "photo" }))).toBe(
-      "Sent a photo",
-    );
-    expect(previewOf(row({ id: "c", lastAt: "2026-11-19T11:00:00.000Z", lastKind: "voice" }))).toBe(
-      "Sent a voice",
-    );
-  });
-
-  it("a text message is its words", () => {
+  it("a message with no words gets the web's verb, with You: when it is yours", () => {
+    const at = "2026-11-19T11:00:00.000Z";
+    expect(previewOf(row({ id: "c", lastAt: at, lastKind: "voice" }))).toBe("Sent a voice note");
+    expect(previewOf(row({ id: "c", lastAt: at, lastKind: "image", lastMine: true }))).toBe("You: sent a photo");
     expect(
-      previewOf(row({ id: "c", lastAt: "2026-11-19T11:00:00.000Z", lastKind: "text", lastBody: "hello" })),
-    ).toBe("hello");
+      previewOf(row({ id: "c", type: "group", lastAt: at, lastKind: "sticker", lastSenderName: "Dev" })),
+    ).toBe("Dev: sent a sticker");
   });
 
-  it("and an empty body still gets a line rather than nothing", () => {
-    // An unsent message leaves its row behind with no body.
-    expect(
-      previewOf(row({ id: "c", lastAt: "2026-11-19T11:00:00.000Z", lastKind: "text", lastBody: "  " })),
-    ).toBe("Message");
+  it("a text message is its words, with You: when it is yours", () => {
+    const at = "2026-11-19T11:00:00.000Z";
+    expect(previewOf(row({ id: "c", lastAt: at, lastKind: "text", lastBody: "hello" }))).toBe("hello");
+    expect(previewOf(row({ id: "c", lastAt: at, lastKind: "text", lastBody: "hi", lastMine: true }))).toBe(
+      "You: hi",
+    );
   });
 });
 
@@ -391,7 +396,10 @@ describe("what is absent, and said to be", () => {
   it("the empty inbox tells someone what to do", () => {
     const src = body(INBOX);
     expect(src).toMatch(/No messages yet/);
-    expect(src).toMatch(/profile on the web/);
+    // 14 Dec 2026: the phone can start a chat now (the + in the header), so
+    // the empty inbox points there instead of at the web.
+    expect(src).toMatch(/Tap \+ to start a chat/);
+    expect(src).toMatch(/router\.push\("\/messages\/new"\)/);
   });
 
   it("and the rest is written where someone will read it", () => {

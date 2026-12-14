@@ -155,7 +155,9 @@ describe("what a sticker is called where it cannot be drawn", () => {
   });
 
   it("the inbox and the in-app toast both say sent a sticker", () => {
-    for (const f of ["src/components/messages/MessagesInbox.tsx", "src/components/messages/InAppNotifier.tsx"]) {
+    // The inbox's verbs moved to core (inbox-preview, shared with the phone);
+    // the file the line is read from moved with them, nothing else did.
+    for (const f of ["packages/core/src/inbox-preview.ts", "src/components/messages/InAppNotifier.tsx"]) {
       expect(strip(read(f))).toMatch(/\n\s*sticker: "sent a sticker",/);
     }
   });
@@ -1483,7 +1485,7 @@ describe("a pack card in the thread", () => {
 
   it("is called a sticker pack wherever it can't be drawn", () => {
     expect(msgSnippet({ kind: "sticker_pack", body: null })).toBe("Sticker pack");
-    expect(read("src/components/messages/MessagesInbox.tsx")).toMatch(/sticker_pack: "sent a sticker pack"/);
+    expect(read("packages/core/src/inbox-preview.ts")).toMatch(/sticker_pack: "sent a sticker pack"/);
     expect(read("src/components/messages/InAppNotifier.tsx")).toMatch(/sticker_pack: "sent a sticker pack"/);
   });
 

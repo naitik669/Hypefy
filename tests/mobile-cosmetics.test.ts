@@ -194,7 +194,8 @@ describe("drawn where the web draws them", () => {
     ["src/feed/FeedCard.tsx", /<AvatarFrame wearer=\{profile\} size=\{AVATAR\}>\s*<Avatar /],
     ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{34\}>\s*<Avatar /],
     ["app/post/[id]/comments.tsx", /<AvatarFrame wearer=\{profile\} size=\{reply \? 28 : 34\}>\s*<Avatar /],
-    ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{48\}>\s*<Avatar /],
+    // 52 since 14 Dec 2026, the web inbox's size (it was 48).
+    ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{52\}>\s*<Avatar /],
     ["app/messages/[id].tsx", /<AvatarFrame wearer=\{header\.wearer\} size=\{30\}>\s*<Avatar /],
   ];
   it.each(FRAMED)("%s frames its avatar", (rel, shape) => {

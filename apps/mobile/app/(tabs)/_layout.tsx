@@ -76,8 +76,12 @@ export default function TabsLayout() {
              * Shots is full-bleed video and takes the whole screen, as it
              * does on the web. A chrome bar sitting over it would cover
              * the top of every clip.
+             *
+             * Messages draws its own bar, the web's MessagesHeader (the
+             * big "Messages" title and the new-chat squircle), so Home's
+             * "Hypefy." bar is not stacked on top of it.
              */
-            headerShown: d.href !== "/shots",
+            headerShown: d.href !== "/shots" && d.href !== "/messages",
           }}
         />
       ))}
