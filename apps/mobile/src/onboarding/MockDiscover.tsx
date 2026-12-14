@@ -88,8 +88,10 @@ export function MockDiscover() {
 
       {/* The ring. Positions travel; the faces inside counter-rotate. */}
       <View style={styles.ring} pointerEvents="none">
-        <Orbit duration={ORBIT_MS}>
-          <View style={styles.ring}>
+        {/* The turning view IS the square, as the web's inset-0 is: an
+            unsized one turned about its own top-left corner and gave the
+            faces' percentages nothing to resolve against (device, 14 Dec). */}
+        <Orbit duration={ORBIT_MS} style={styles.ring}>
             {BUBBLES.map((b) => {
               const a = (b.deg * Math.PI) / 180;
               return (
@@ -126,7 +128,6 @@ export function MockDiscover() {
                 </View>
               );
             })}
-          </View>
         </Orbit>
       </View>
 

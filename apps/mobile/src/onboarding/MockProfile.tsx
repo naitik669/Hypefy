@@ -141,14 +141,20 @@ const styles = StyleSheet.create({
 
   // flex items-end justify-between
   topRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  // -mt-9 h-[68px] w-[68px] rounded-[22px] ring-4 ring-surface. The web's
+  // ring is a box-shadow OUTSIDE the 68 and takes no room, so the border is
+  // added around it and taken back off the margins: the photo stays 68 and
+  // the row lays out as if the ring were not there.
   avatar: {
-    marginTop: -36, // -mt-9
-    width: AVATAR,
-    height: AVATAR,
-    borderRadius: 22, // rounded-[22px]
+    marginTop: -36 - 4,
+    marginLeft: -4,
+    marginBottom: -4,
+    width: AVATAR + 8,
+    height: AVATAR + 8,
+    borderRadius: 22 + 4,
     overflow: "hidden",
-    borderWidth: 4, // ring-4
-    borderColor: palette.surface, // ring-surface
+    borderWidth: 4,
+    borderColor: palette.surface,
   },
   stats: { flexDirection: "row", gap: 16, paddingBottom: 2 }, // gap-4 pb-0.5
   stat: { alignItems: "center" },

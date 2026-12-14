@@ -38,12 +38,16 @@ export function Avatar({
   hue = 200,
   size = 40,
   src,
+  radius,
 }: {
   name: string;
   hue?: number;
   size?: number;
   src?: string | null;
+  /** A fixed corner where the web gives one (the bottom bar's rounded-[9px]); else 30%. */
+  radius?: number;
 }) {
+  const corner = radius ?? size * 0.3;
   const uri = photoUri(src);
   // Which url failed, not whether one did: a new photo gets a fresh try, and
   // a row recycled for someone else does not inherit the last person's failure.
@@ -54,7 +58,7 @@ export function Avatar({
   const id = `av${hue}`;
   if (uri && !failed) {
     return (
-      <View style={[styles.box, { width: size, height: size, borderRadius: size * 0.3 }]}>
+      <View style={[styles.box, { width: size, height: size, borderRadius: corner }]}>
         <Image
           source={{ uri }}
           style={StyleSheet.absoluteFill}
@@ -72,7 +76,7 @@ export function Avatar({
       style={[
         styles.box,
         // rounded-[30%]
-        { width: size, height: size, borderRadius: size * 0.3 },
+        { width: size, height: size, borderRadius: corner },
       ]}
     >
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>

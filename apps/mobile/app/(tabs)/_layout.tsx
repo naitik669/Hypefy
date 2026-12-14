@@ -1,12 +1,8 @@
-import { Tabs, router } from "expo-router";
-import { Pressable, StyleSheet } from "react-native";
-import { Plus } from "lucide-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Tabs } from "expo-router";
 import { bottomBarDestinations, DESTINATIONS } from "@hypefy/core/navigation";
-import { layout } from "@hypefy/tokens";
-import { palette, type, family } from "@/theme";
-import { DestinationIcon } from "@/icons";
 import { TopBar } from "@/TopBar";
+import { BottomBar } from "@/nav/BottomBar";
+import { palette } from "@/theme";
 
 /**
  * The app's navigation, built from the same list the web reads.
@@ -43,53 +39,18 @@ function routeName(href: string): string {
  */
 const OFF_BAR = DESTINATIONS.filter((d) => !d.bottomBar && d.href === "/discover");
 
-/**
- * The create button, raised out of the bar.
- *
- * Not a destination — it is not in @hypefy/core's DESTINATIONS, and the
- * web does not treat it as one either: its bottom bar renders a button
- * between the destinations rather than a nav item, because creating is
- * an action and the others are places.
- *
- * It sits in the `tabBarButton` of a screen registered with `href: null`,
- * which is how a tab navigator takes a control that is not a tab. The
- * raised look and the accent fill are the web's.
- */
-function CreateButton() {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Create"
-      onPress={() => router.push("/create")}
-      style={({ pressed }) => [createStyles.button, pressed && createStyles.pressed]}
-    >
-      <Plus size={26} color={palette.accentInk} strokeWidth={2.6} />
-    </Pressable>
-  );
-}
-
-const createStyles = StyleSheet.create({
-  button: {
-    height: 44,
-    width: 68,
-    // -translate-y-1.5 on the web: it lifts out of the bar so it reads as
-    // an action rather than a fifth destination.
-    marginTop: -6,
-    alignSelf: "center",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 20,
-    backgroundColor: palette.accent,
-  },
-  pressed: { transform: [{ scale: 0.9 }] },
-});
-
 export default function TabsLayout() {
-  const insets = useSafeAreaInsets();
   const bar = bottomBarDestinations();
 
   return (
     <Tabs
+      /*
+       * The bar itself is the web's BottomNav, drawn by BottomBar in the
+       * web's order (Home, Messages, +, Shots, your photo) with no labels.
+       * The screens below are still registered from core's list, which is
+       * what makes them routes; BottomBar decides how the bar looks.
+       */
+      tabBar={(props) => <BottomBar {...props} />}
       screenOptions={{
         /*
          * A custom `header` rather than a title and `headerShown`. React
@@ -102,28 +63,6 @@ export default function TabsLayout() {
         headerShown: true,
         header: () => <TopBar />,
         sceneStyle: { backgroundColor: palette.background },
-        tabBarActiveTintColor: palette.accent,
-        tabBarInactiveTintColor: palette.faint,
-        tabBarStyle: {
-          backgroundColor: palette.background,
-          borderTopColor: palette.border,
-          // Density-aware: one physical pixel, not 0.5 logical ones.
-          borderTopWidth: StyleSheet.hairlineWidth,
-          // The bar's own height from tokens, plus the device's inset. The
-          // web expresses the same sum as calc() in globals.css; navSpace()
-          // in tokens is the shared statement of it, and Placeholder uses
-          // that side so the two cannot drift apart unnoticed.
-          height: layout.navHeight + Math.max(0, insets.bottom),
-          paddingBottom: Math.max(0, insets.bottom),
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontFamily: family.medium,
-          fontSize: type.tiny,
-          // The label sits tight under the icon rather than floating; the
-          // web's bar does the same.
-          marginTop: 2,
-        },
       }}
     >
       {bar.map((d) => (
@@ -139,17 +78,6 @@ export default function TabsLayout() {
              * the top of every clip.
              */
             headerShown: d.href !== "/shots",
-            // `color` is nullable in the navigator's own types, so the
-            // inactive tint stands in rather than passing null through to
-            // a component that would render it as the platform default.
-            tabBarIcon: ({ focused, color, size }) => (
-              <DestinationIcon
-                href={d.href}
-                focused={focused}
-                color={typeof color === "string" ? color : palette.faint}
-                size={size}
-              />
-            ),
           }}
         />
       ))}
@@ -167,7 +95,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="create-slot"
         options={{
-          tabBarButton: () => <CreateButton />,
+          // Off the bar: BottomBar draws the create button itself.
+          href: null,
           // No header: the slot is never displayed, and a header flashing
           // during a redirect is visible.
           headerShown: false,

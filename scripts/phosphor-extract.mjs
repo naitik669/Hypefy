@@ -21,8 +21,8 @@ import { resolve } from "node:path";
 
 export const PHOSPHOR_VIEW_BOX = "0 0 256 256";
 
-/** The weights the web's nav actually uses: active and inactive. */
-export const WEIGHTS = ["fill", "regular"];
+/** The weights the web's nav uses: active and inactive, and bold for the create button's Plus. */
+export const WEIGHTS = ["fill", "regular", "bold"];
 
 /**
  * The icons the web's BottomNav draws. Add here, regenerate, commit.
@@ -34,7 +34,7 @@ export const WEIGHTS = ["fill", "regular"];
  * it could not fail. The data moved here so the test can read the list
  * without rewriting the thing it is checking.
  */
-export const ICONS = ["House", "Lightning", "Chat"];
+export const ICONS = ["House", "Lightning", "Chat", "Plus"];
 
 function collectPaths(node, out) {
   if (node === null || node === undefined || typeof node !== "object") return out;

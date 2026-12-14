@@ -110,10 +110,13 @@ describe("the tabs use the icons the website's bottom bar uses", () => {
   it("active is filled and inactive is not, as the web decides it", () => {
     const src = bottomNav();
     expect(src).toMatch(/weight=\{\s*active\s*\?\s*"fill"\s*:\s*"regular"\s*\}/);
-    // Both weights are therefore the ones that must be bundled.
+    // Both weights are therefore the ones that must be bundled, and bold
+    // too since 14 Dec 2026: the web's create button is <Plus weight="bold">,
+    // which the phone's bar now draws from the same paths.
+    expect(src).toMatch(/<Plus size=\{26\} weight="bold"/);
     for (const icon of GENERATED_ICONS) {
       const entry = PHOSPHOR_PATHS[icon as keyof typeof PHOSPHOR_PATHS];
-      expect(Object.keys(entry).sort()).toEqual(["fill", "regular"]);
+      expect(Object.keys(entry).sort()).toEqual(["bold", "fill", "regular"]);
     }
   });
 });

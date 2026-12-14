@@ -44,7 +44,7 @@ import { rows, row, count } from "../query";
 
 /** What the feed needs from a post, and nothing more. */
 export const POST_COLUMNS =
-  "id, user_id, caption, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, hashtags, " +
+  "id, user_id, caption, body, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, repost_count, hashtags, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 /** The web's two windows: guaranteed follows, then a wider firehose. */
@@ -69,6 +69,8 @@ export type FeedPost = {
   id: string;
   user_id: string;
   caption: string | null;
+  /** The words under the caption, drawn a shade lighter (the web's liveBody). */
+  body?: string | null;
   image_url: string | null;
   image_urls: string[] | null;
   /** The post's slots (photos and clips), read through core postSlots. */
@@ -80,6 +82,8 @@ export type FeedPost = {
   comment_count: number | null;
   save_count: number | null;
   share_count: number | null;
+  /** How many have rehyped it: the count beside the rehype mark. */
+  repost_count?: number | null;
   hashtags: string[] | null;
   profiles: FeedProfile | null;
 };

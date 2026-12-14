@@ -43,7 +43,7 @@ export function ShowsRow({ own, bubbles }: { own: OwnBubble | null; bubbles: Rin
           >
             {own ? (
               <Ring colour={!own.hasActiveShow ? null : ownSeen ? SEEN : palette.accent}>
-                <Avatar name={own.name} hue={own.hue} size={56} src={own.avatarUrl} />
+                <Avatar name={own.name} hue={own.hue} size={56} src={own.avatarUrl} radius={18} />
               </Ring>
             ) : (
               <View style={styles.empty}>
@@ -78,7 +78,7 @@ export function ShowsRow({ own, bubbles }: { own: OwnBubble | null; bubbles: Rin
           >
             <View>
               <Ring colour={seen ? SEEN : b.restricted ? palette.hype : palette.accent}>
-                <Avatar name={b.name} hue={b.hue} size={56} src={b.avatar_url} />
+                <Avatar name={b.name} hue={b.hue} size={56} src={b.avatar_url} radius={18} />
               </Ring>
               {b.shared && (
                 <View style={styles.shared}>
@@ -115,26 +115,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // h-6 w-6 at -bottom-1 -right-1, with ring-4: the web's ring is drawn
+  // OUTSIDE the 24 (a box-shadow), so here the border adds 4 each side and
+  // the box moves out by the same 4. It was inside, leaving a 16 dot.
   add: {
     position: "absolute",
-    right: -4,
-    bottom: -4,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    right: -4 - 4,
+    bottom: -4 - 4,
+    width: 24 + 8,
+    height: 24 + 8,
+    borderRadius: 16,
     backgroundColor: palette.accent,
     borderWidth: 4,
     borderColor: palette.background,
     alignItems: "center",
     justifyContent: "center",
   },
+  // h-5 w-5 at -0.5 with ring-2, outside the box as above.
   shared: {
     position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    right: -2 - 2,
+    bottom: -2 - 2,
+    width: 20 + 4,
+    height: 20 + 4,
+    borderRadius: 12,
     backgroundColor: palette.elevated,
     borderWidth: 2,
     borderColor: palette.background,
