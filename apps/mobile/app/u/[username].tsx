@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Lock, MoreHorizontal } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { pronounLabel } from "@hypefy/core/profile";
@@ -54,8 +54,26 @@ import { postThumbUrl } from "@hypefy/core/post-thumbs";
  * by @hypefy/core/banner-colors rather than retyped.
  */
 export default function ProfileScreen() {
-  const insets = useSafeAreaInsets();
   const { username } = useLocalSearchParams<{ username: string }>();
+  return <ProfileBody username={username} />;
+}
+
+/**
+ * The profile itself, shared by this route and the Profile tab, which shows
+ * your own with `inTab` (no back control: a tab is not somewhere you came
+ * from) and `ownActions` in the seat Follow takes on someone else's — Edit
+ * profile and Settings, as the web's /profile puts them there.
+ */
+export function ProfileBody({
+  username,
+  inTab = false,
+  ownActions,
+}: {
+  username: string;
+  inTab?: boolean;
+  ownActions?: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
   const [view, setView] = useState<ProfileView | null>(null);
   const [posts, setPosts] = useState<GridPost[]>([]);
   const [missing, setMissing] = useState(false);
@@ -119,6 +137,20 @@ export default function ProfileScreen() {
     };
   }, [fetchAll, apply]);
 
+  // In the tab, coming back from Edit profile shows what was saved: the
+  // tab stays mounted, so without this it would keep the old profile.
+  const focusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!inTab) return;
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      void fetchAll().then(apply);
+    }, [inTab, fetchAll, apply]),
+  );
+
   const toggleFollow = useCallback(() => {
     if (pending || !view) return;
     const before = state;
@@ -151,7 +183,7 @@ export default function ProfileScreen() {
 
   if (missing) {
     return (
-      <Shell insets={insets} title="Profile">
+      <Shell insets={insets} back={!inTab} title="Profile">
         <View style={base.centre}>
           <Text style={base.title}>No such profile</Text>
           <Text style={[base.body, styles.gap]}>
@@ -164,7 +196,7 @@ export default function ProfileScreen() {
 
   if (error) {
     return (
-      <Shell insets={insets} title="Profile">
+      <Shell insets={insets} back={!inTab} title="Profile">
         <View style={base.centre}>
           <Text style={base.title}>Could not load this profile</Text>
           <Text style={[base.body, styles.gap]}>{error}</Text>
@@ -183,7 +215,7 @@ export default function ProfileScreen() {
 
   if (!view) {
     return (
-      <Shell insets={insets} title="Profile">
+      <Shell insets={insets} back={!inTab} title="Profile">
         <View style={base.centre}>
           <ActivityIndicator color={palette.accent} />
         </View>
@@ -201,6 +233,7 @@ export default function ProfileScreen() {
   return (
     <Shell
       insets={insets}
+      back={!inTab}
       title={p.username ? `@${p.username}` : "Profile"}
       right={
         /*
@@ -319,6 +352,8 @@ export default function ProfileScreen() {
                 </View>
               )}
 
+              {view.isOwn && ownActions ? <View style={styles.ownActions}>{ownActions}</View> : null}
+
               {!view.isOwn && (
                 <>
                   <Pressable
@@ -383,11 +418,14 @@ export default function ProfileScreen() {
 
 function Shell({
   insets,
+  back,
   title,
   right,
   children,
 }: {
   insets: { top: number };
+  /** A back control in the left seat; off in the Profile tab. */
+  back: boolean;
   title: string;
   /** The bar's right seat; empty by default, to keep the title centred. */
   right?: React.ReactNode;
@@ -396,15 +434,19 @@ function Shell({
   return (
     <View style={base.screen}>
       <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={10}
-          onPress={() => router.back()}
-          style={styles.back}
-        >
-          <ArrowLeft size={22} color={palette.foreground} />
-        </Pressable>
+        {back ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={10}
+            onPress={() => router.back()}
+            style={styles.back}
+          >
+            <ArrowLeft size={22} color={palette.foreground} />
+          </Pressable>
+        ) : (
+          <View style={styles.back} />
+        )}
         <Text style={styles.barTitle} numberOfLines={1}>
           {title}
         </Text>
@@ -435,6 +477,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  ownActions: { marginTop: 14, flexDirection: "row", gap: 8 },
   barTitle: {
     flex: 1,
     textAlign: "center",
