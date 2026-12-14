@@ -179,14 +179,15 @@ describe("the counts are the website's counts", () => {
     expect([...src.matchAll(/count: "exact", head: true/g)].length).toBe(4);
   });
 
-  it("the grid says so when the count is larger than the tiles", () => {
+  it("the Shots are on the profile, so the count needs no footnote", () => {
     /*
-     * Because Posts includes Shots and the grid is posts only. Left
-     * unexplained it reads as a missing-posts bug.
+     * Posts includes Shots. The grid used to be posts only and said so
+     * under it ("count includes Shots"); since 14 Dec 2026 the profile has
+     * the web's Shots tab, so the note went and the Shots are one tap away.
      */
     const src = body(SCREEN);
-    expect(src).toMatch(/view\.stats\.posts > posts\.length/);
-    expect(src).toMatch(/count includes Shots/);
+    expect(src).not.toMatch(/count includes Shots/);
+    expect(src).toMatch(/loadUserShots\(supabase as never, profileId\)/);
   });
 });
 
@@ -535,7 +536,7 @@ describe("the four states this screen has that no earlier one did", () => {
     // A blank square reads as a broken image.
     const src = body(SCREEN);
     expect(src).toMatch(/cellText/);
-    expect(src).toMatch(/\{item\.caption\}/);
+    expect(src).toMatch(/<Text style=\{styles\.cellText\} numberOfLines=\{4\}>\s*\{caption\}/);
   });
 
   it("what is not ported is written down where someone will read it", () => {

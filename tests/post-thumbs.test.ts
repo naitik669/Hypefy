@@ -180,6 +180,10 @@ describe("tiles draw the copy; anything bigger keeps the photo", () => {
     );
   });
   it("the phone app's profile grid, so both clients draw the same file", () => {
-    expect(code("apps/mobile/app/u/[username].tsx")).toContain("source={{ uri: postThumbUrl(item.image_url) }}");
+    // Since 14 Dec 2026 the tile's picture is drawn by Cover (posts and
+    // rehyped posts alike), from the gallery's first photo.
+    const src = code("apps/mobile/app/u/[username].tsx");
+    expect(src).toContain("source={{ uri: postThumbUrl(uri) }}");
+    expect(src).toMatch(/const cover = firstMedia\(tile\.post\);[\s\S]*<Cover uri=\{cover\}/);
   });
 });

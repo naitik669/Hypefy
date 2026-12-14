@@ -85,13 +85,42 @@ describe("the post grid is the web's", () => {
     expect(GRID).toContain('"px-1.5');
     expect(GRIDS).toContain('className="relative block h-full overflow-hidden rounded-xl bg-surface"');
     expect(styleBlock(PHONE, "gridRow")).toMatch(/gap: 6, paddingHorizontal: 6, marginBottom: 6/);
-    expect(styleBlock(PHONE, "cell")).toMatch(/flex: 1, aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette\.surface/);
+    expect(styleBlock(PHONE, "cell")).toMatch(/aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette\.surface/);
+    // A third of the row less the gaps, so a short last row keeps its size.
+    expect(PHONE).toMatch(/const tileWidth = \(windowWidth - 6 \* 2 - 6 \* 2\) \/ 3;/);
   });
 
   it("the first photo is the cover, and a gallery says how many", () => {
     expect(GRIDS).toContain("const cover = p.image_urls?.[0] ?? p.image_url ?? null;");
-    expect(PHONE).toMatch(/const cover = firstMedia\(item\);/);
+    expect(PHONE).toMatch(/const cover = firstMedia\(tile\.post\);/);
     expect(GRIDS).toContain("{count > 1 && (");
-    expect(PHONE).toMatch(/\{count > 1 && \(\s*<View style=\{styles\.cellCount\}>/);
+    expect(PHONE).toMatch(/\{count > 1 && <CountBadge n=\{count\} \/>\}/);
+  });
+});
+
+describe("the tabs are the web's", () => {
+  const TABS = code("src/components/profile/PublicProfileTabs.tsx");
+  const RE = code("src/components/profile/RehypesGrid.tsx");
+
+  it("Posts, Shots, Rehypes; a lime 2px line under the one you are on", () => {
+    expect(TABS).toContain('const tabs: Tab[] = ["Posts", "Shots", "Rehypes"];');
+    expect(TABS).toContain("flex flex-1 items-center justify-center gap-1.5 border-b-2 py-3 text-sm font-semibold");
+    expect(PHONE).toMatch(/\{PROFILE_TABS\.map\(\(t\) => \{/);
+    expect(styleBlock(PHONE, "tabItem")).toMatch(/flex: 1,[\s\S]*paddingVertical: 12,\s*borderBottomWidth: 2/);
+    expect(styleBlock(PHONE, "tabItemOn")).toMatch(/borderBottomColor: palette\.accent/);
+  });
+
+  it("a Shot tile is 3/4 with the Play mark; a rehype carries its mark and maker", () => {
+    expect(GRIDS).toContain('"relative block aspect-[3/4] overflow-hidden rounded-xl bg-surface"');
+    expect(styleBlock(PHONE, "shotCell")).toMatch(/aspectRatio: 3 \/ 4/);
+    expect(RE).toContain("absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-accent");
+    expect(styleBlock(PHONE, "rehypeMark")).toMatch(/left: 6,\s*top: 6,\s*width: 20,\s*height: 20,\s*borderRadius: 10,\s*backgroundColor: "rgba\(0,0,0,0\.55\)"/);
+    expect(RE).toContain("px-1.5 pb-1 pt-4 text-[10px] font-bold text-white");
+    expect(styleBlock(PHONE, "madeBy")).toMatch(/paddingHorizontal: 6, paddingBottom: 4, paddingTop: 16/);
+  });
+
+  it("each tab's grid is read only when it is opened", () => {
+    expect(PHONE).toMatch(/if \(tab === "Shots" && shots === null\) \{\s*loadUserShots\(supabase as never, profileId\)/);
+    expect(PHONE).toMatch(/if \(tab === "Rehypes" && rehypes === null\) \{\s*loadUserRehypes\(supabase as never, profileId\)/);
   });
 });

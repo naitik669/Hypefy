@@ -7,10 +7,11 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Lock, MoreHorizontal } from "lucide-react-native";
+import { ArrowLeft, Grid3x3, Lock, MoreHorizontal, Play, Repeat2, Zap } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { pronounLabel } from "@hypefy/core/profile";
 import {
@@ -25,6 +26,15 @@ import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { firstMedia, loadUserPosts, type GridPost } from "@/profile/posts";
 import { startChat } from "@/messages/new-chat";
+import {
+  PROFILE_TABS,
+  loadUserRehypes,
+  loadUserShots,
+  profileEmpty,
+  type ProfileShot,
+  type ProfileTab,
+  type RehypeItem,
+} from "@/profile/grids";
 import { toHex, alphaOf } from "@/profile/css-color";
 import { bannerPhoto } from "@/profile/banner";
 import { Image as Photo } from "expo-image";
@@ -75,6 +85,7 @@ export function ProfileBody({
   ownActions?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const [view, setView] = useState<ProfileView | null>(null);
   const [posts, setPosts] = useState<GridPost[]>([]);
   const [missing, setMissing] = useState(false);
@@ -87,6 +98,10 @@ export function ProfileBody({
   const [menuOpen, setMenuOpen] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("Posts");
+  const [shots, setShots] = useState<ProfileShot[] | null>(null);
+  const [rehypes, setRehypes] = useState<RehypeItem[] | null>(null);
+  const [tabError, setTabError] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -184,6 +199,26 @@ export function ProfileBody({
     })();
   }, [pending, view, state]);
 
+  /*
+   * Shots and Rehypes are read the first time their tab is opened, as the
+   * web's grids mount only when chosen. A refusal is said in the tab.
+   */
+  const profileId = view?.profile.id ?? null;
+  const locked = view?.locked ?? true;
+  useEffect(() => {
+    if (!profileId || locked) return;
+    if (tab === "Shots" && shots === null) {
+      loadUserShots(supabase as never, profileId).then(setShots, (e: unknown) =>
+        setTabError(e instanceof Error ? e.message : "Could not load Shots."),
+      );
+    }
+    if (tab === "Rehypes" && rehypes === null) {
+      loadUserRehypes(supabase as never, profileId).then(setRehypes, (e: unknown) =>
+        setTabError(e instanceof Error ? e.message : "Could not load rehypes."),
+      );
+    }
+  }, [tab, profileId, locked, shots, rehypes]);
+
   /** MessageButton: get_or_create_dm, then the chat; a refusal shows in the button, as on the web. */
   const message = useCallback(async () => {
     if (messaging || !view) return;
@@ -246,6 +281,16 @@ export function ProfileBody({
   const colors = bannerColors(p.banner_id);
   const banner = bannerPhoto(p.banner_url, p.is_premium);
   const tags = p.profile_tags ?? [];
+  const tiles: TileData[] =
+    tab === "Posts"
+      ? posts.map((post) => ({ key: post.id, kind: "post", post }))
+      : tab === "Shots"
+        ? (shots ?? []).map((shot) => ({ key: shot.id, kind: "shot", shot }))
+        : (rehypes ?? []).map((item) => ({ key: `${item.kind}-${item.id}`, kind: "rehype", item }));
+  // GRID: px-1.5 each side and two gap-1.5 between three columns.
+  const tileWidth = (windowWidth - 6 * 2 - 6 * 2) / 3;
+  const tabLoading = (tab === "Shots" && shots === null) || (tab === "Rehypes" && rehypes === null);
+  const emptyCopy = profileEmpty(tab, view.isOwn, name, p.id);
 
   return (
     <Shell
@@ -265,39 +310,11 @@ export function ProfileBody({
         />
       )}
       <FlatList
-        data={view.locked ? [] : posts}
-        keyExtractor={(post) => post.id}
+        data={view.locked ? [] : tiles}
+        keyExtractor={(t) => t.key}
         numColumns={3}
         columnWrapperStyle={styles.gridRow}
-        renderItem={({ item }) => {
-          const cover = firstMedia(item);
-          const count = item.image_urls?.length ?? 0;
-          return (
-            <View style={styles.cell}>
-              {cover ? (
-                <Image
-                  source={{ uri: postThumbUrl(cover) }}
-                  style={styles.cellImage}
-                  resizeMode="cover"
-                  accessibilityLabel={item.caption ?? `Post by ${name}`}
-                />
-              ) : (
-                // A post with no picture shows its words, as the web's tile
-                // does (bg-elevated p-2, 10px muted, four lines).
-                <View style={styles.cellWords}>
-                  <Text style={styles.cellText} numberOfLines={4}>
-                    {item.caption}
-                  </Text>
-                </View>
-              )}
-              {count > 1 && (
-                <View style={styles.cellCount}>
-                  <Text style={styles.cellCountText}>{count}</Text>
-                </View>
-              )}
-            </View>
-          );
-        }}
+        renderItem={({ item }) => <Tile tile={item} name={name} width={tileWidth} />}
         ListHeaderComponent={
           <View>
             {/* The web's ProfileHeader. Banner: mx-2 mt-2, aspect 3/1,
@@ -459,24 +476,157 @@ export function ProfileBody({
                 </View>
               )}
 
-              {!view.locked && posts.length > 0 && view.stats.posts > posts.length && (
-                <Text style={styles.gridNote}>
-                  Showing posts. The count includes Shots, which are not here yet.
-                </Text>
-              )}
             </View>
+
+            {/* The tab row: mt-2, border-y, each tab flex-1 py-3 text-sm
+                semibold with a 2px line beneath, lime under the one you
+                are on. The web pins it while the grid scrolls; here it
+                scrolls with the header. Studio, your own numbers, is still
+                on the web only. */}
+            {!view.locked && (
+              <View style={styles.tabBar}>
+                {PROFILE_TABS.map((t) => {
+                  const on = tab === t;
+                  const Icon = t === "Posts" ? Grid3x3 : t === "Shots" ? Zap : Repeat2;
+                  return (
+                    <Pressable
+                      key={t}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      onPress={() => {
+                        setTabError(null);
+                        setTab(t);
+                      }}
+                      style={[styles.tabItem, on && styles.tabItemOn]}
+                    >
+                      <Icon size={16} color={on ? palette.foreground : palette.muted} />
+                      <Text style={[styles.tabText, on && styles.tabTextOn]}>{t}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <View style={{ height: 12 }} />
           </View>
         }
         ListEmptyComponent={
-          view.locked ? undefined : (
+          view.locked ? undefined : tabError ? (
             <View style={styles.empty}>
-              <Text style={base.body}>Nothing posted yet.</Text>
+              <Text style={base.body}>{tabError}</Text>
+            </View>
+          ) : tabLoading ? (
+            <View style={styles.empty}>
+              <ActivityIndicator color={palette.muted} />
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{emptyCopy.title}</Text>
+              <Text style={styles.emptyText}>{emptyCopy.text}</Text>
             </View>
           )
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       />
     </Shell>
+  );
+}
+
+type TileData =
+  | { key: string; kind: "post"; post: GridPost }
+  | { key: string; kind: "shot"; shot: ProfileShot }
+  | { key: string; kind: "rehype"; item: RehypeItem };
+
+/**
+ * One grid tile, as the web draws it. A post: square, its first photo (or
+ * its words), the gallery count. A Shot: 3/4, its poster, the Play mark. A
+ * rehype: square, the rehype mark top left and whose it is along the foot.
+ * Opening one from here is not on the phone yet: there is no single post
+ * screen, and the Shots reel only starts at a Shot it has loaded.
+ */
+function Tile({ tile, name, width }: { tile: TileData; name: string; width: number }) {
+  if (tile.kind === "post") {
+    const cover = firstMedia(tile.post);
+    const count = tile.post.image_urls?.length ?? 0;
+    return (
+      <View style={[styles.cell, { width }]}>
+        <Cover uri={cover} caption={tile.post.caption} label={tile.post.caption ?? `Post by ${name}`} />
+        {count > 1 && <CountBadge n={count} />}
+      </View>
+    );
+  }
+  if (tile.kind === "shot") {
+    return (
+      <View style={[styles.cell, styles.shotCell, { width }]}>
+        <ShotStill poster={tile.shot.poster_url} />
+        <PlayMark />
+      </View>
+    );
+  }
+  const it = tile.item;
+  return (
+    <View style={[styles.cell, { width }]}>
+      {it.kind === "post" ? (
+        <Cover uri={it.cover} caption={it.caption} label={it.caption ?? "Post"} />
+      ) : (
+        <ShotStill poster={it.poster} />
+      )}
+      <View style={styles.rehypeMark}>
+        <Repeat2 size={12} strokeWidth={2.6} color={palette.accent} />
+      </View>
+      {it.by ? (
+        <View style={styles.madeBy} pointerEvents="none">
+          <Gradient
+            x2={0}
+            y2={1}
+            stops={[
+              { offset: 0, color: "#000000", opacity: 0 },
+              { offset: 1, color: "#000000", opacity: 0.75 },
+            ]}
+          />
+          <Text style={styles.madeByText} numberOfLines={1}>
+            @{it.by}
+          </Text>
+        </View>
+      ) : null}
+      {it.kind === "post" && it.count > 1 && <CountBadge n={it.count} />}
+      {it.kind === "shot" && <PlayMark />}
+    </View>
+  );
+}
+
+function Cover({ uri, caption, label }: { uri: string | null; caption: string | null; label: string }) {
+  return uri ? (
+    <Image source={{ uri: postThumbUrl(uri) }} style={styles.cellImage} resizeMode="cover" accessibilityLabel={label} />
+  ) : (
+    // A post with no picture shows its words, as the web's tile does
+    // (bg-elevated p-2, 10px muted, four lines).
+    <View style={styles.cellWords}>
+      <Text style={styles.cellText} numberOfLines={4}>
+        {caption}
+      </Text>
+    </View>
+  );
+}
+
+/** ShotCover: the poster as a picture. With no poster the web asks the video for a frame; here it stays the tile's surface. */
+function ShotStill({ poster }: { poster: string | null }) {
+  return poster ? <Image source={{ uri: poster }} style={styles.cellImage} resizeMode="cover" /> : null;
+}
+
+function CountBadge({ n }: { n: number }) {
+  return (
+    <View style={styles.cellCount}>
+      <Text style={styles.cellCountText}>{n}</Text>
+    </View>
+  );
+}
+
+/** <Play size={14} className="fill-white" /> at right-1.5 top-1.5. */
+function PlayMark() {
+  return (
+    <View style={styles.play}>
+      <Play size={14} color="#fff" fill="#fff" />
+    </View>
   );
 }
 
@@ -696,7 +846,10 @@ const styles = StyleSheet.create({
   // GRID: three columns, gap-1.5 inside px-1.5, square tiles,
   // rounded-xl on bg-surface.
   gridRow: { gap: 6, paddingHorizontal: 6, marginBottom: 6 },
-  cell: { flex: 1, aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface },
+  // Its width is set from the window (a third of the row less the gaps),
+  // not flex: 1, so a short last row keeps its tiles the size of the rest,
+  // as a CSS grid does.
+  cell: { aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface },
   cellImage: { width: "100%", height: "100%" },
   cellWords: { flex: 1, padding: 8, backgroundColor: palette.elevated },
   // rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] bold, top right.
@@ -717,7 +870,55 @@ const styles = StyleSheet.create({
     lineHeight: 13.75,
   },
 
-  empty: { paddingTop: 40, alignItems: "center" },
+  empty: { paddingTop: 40, paddingHorizontal: 24, alignItems: "center" },
+  emptyTitle: { color: palette.foreground, fontFamily: family.extrabold, fontSize: type.lg, textAlign: "center" },
+  emptyText: {
+    marginTop: 6,
+    color: palette.muted,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+    textAlign: "center",
+  },
+  tabBar: {
+    marginTop: 8,
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: "rgba(10,10,10,0.96)",
+  },
+  tabItem: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+    marginBottom: -1,
+  },
+  tabItemOn: { borderBottomColor: palette.accent },
+  tabText: { color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
+  tabTextOn: { color: palette.foreground },
+  // aspect-[3/4] rather than the post grid's square.
+  shotCell: { aspectRatio: 3 / 4 },
+  play: { position: "absolute", right: 6, top: 6 },
+  // h-5 w-5 rounded-full bg-black/55 text-accent, top left.
+  rehypeMark: {
+    position: "absolute",
+    left: 6,
+    top: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // inset-x-0 bottom-0, a black/75 fade, px-1.5 pb-1 pt-4, 10px bold white.
+  madeBy: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 6, paddingBottom: 4, paddingTop: 16 },
+  madeByText: { color: "#fff", fontFamily: family.bold, fontSize: type.tiny },
   gap: { marginTop: 10 },
   retry: {
     marginTop: 24,
