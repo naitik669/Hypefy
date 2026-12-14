@@ -14,8 +14,8 @@ import { reelProgress } from "../apps/mobile/src/shots/load";
 
 function code(p: string): string {
   return readFileSync(p, "utf8")
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\{\s*\}/g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 

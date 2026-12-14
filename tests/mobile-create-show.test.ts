@@ -274,6 +274,6 @@ describe("the screen", () => {
   });
 
   it("and the camera screen leads to it", () => {
-    expect(code("apps/mobile/app/create.tsx")).toMatch(/router\.replace\("\/create-show"\)/);
+    expect(code("apps/mobile/app/create/post.tsx")).toMatch(/router\.replace\("\/create-show"\)/);
   });
 });

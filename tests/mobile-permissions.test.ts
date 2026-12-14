@@ -82,7 +82,9 @@ function appUses(pattern: RegExp): string[] {
  * Play, DECLARED_AHEAD must be empty: either a recorder exists, or the
  * microphone comes back out.
  */
-const DECLARED_AHEAD: string[] = ["microphone"];
+// Emptied 14 Dec 2026: the create screen records Shots (app/create/index.tsx,
+// recordAsync), so the microphone is used, not declared ahead.
+const DECLARED_AHEAD: string[] = [];
 
 describe("the microphone: declared for voice notes and Shot sound", () => {
   const recorders = () => appUses(/recordAsync|useAudioRecorder|AudioRecorder|requestRecordingPermissionsAsync/);

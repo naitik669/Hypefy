@@ -155,7 +155,7 @@ describe("the keystore secret is the shell's alone", () => {
       "apps/mobile/app/(tabs)/shots.tsx",
       "apps/mobile/app/(tabs)/messages.tsx",
       "apps/mobile/app/notifications.tsx",
-      "apps/mobile/app/create.tsx",
+      "apps/mobile/app/create/post.tsx",
       "apps/mobile/app/signin.tsx",
     ]) {
       expect(existsSync(p), `${p} is missing, so the shell is not redundant yet`).toBe(true);
