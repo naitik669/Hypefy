@@ -54,9 +54,16 @@ export function TopBar() {
         </Pressable>
       </View>
 
-      <Text style={styles.mark} accessibilityRole="header">
-        Hypefy<Text style={styles.markDot}>.</Text>
-      </Text>
+      {/*
+        * The web hangs the accent dot past the word (absolute left-full
+        * top-0) so that the WORD, not word-plus-dot, sits on the centre line.
+        * Nested inside the word's Text it would sit in the flow and push
+        * "Hypefy" about 3px left, so it is a sibling here.
+        */}
+      <View style={styles.markBox} accessibilityRole="header" accessibilityLabel="Hypefy">
+        <Text style={styles.mark}>Hypefy</Text>
+        <Text style={styles.markDot} importantForAccessibility="no">.</Text>
+      </View>
 
       {/*
         * The right flank, the same width as the left so the wordmark sits
@@ -81,9 +88,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    backgroundColor: palette.background,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border,
+    // chrome-bar on a touch screen (the web blurs only where there is a
+    // mouse), and border-b border-border/60: 1px of #2a2a2a at 60%.
+    backgroundColor: "rgba(10,10,10,0.96)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(42,42,42,0.6)",
   },
   flank: {
     width: FLANK,
@@ -98,11 +107,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 20,
   },
+  markBox: { position: "relative" },
+  // text-xl font-extrabold tracking-tight: 20px, -0.025em.
   mark: {
     color: palette.foreground,
     fontFamily: family.extrabold,
-    fontSize: type.lg,
-    letterSpacing: -0.6,
+    fontSize: type.xl,
+    letterSpacing: -0.5,
   },
-  markDot: { color: palette.accent },
+  markDot: { position: "absolute", left: "100%", top: 0, color: palette.accent, fontFamily: family.extrabold, fontSize: type.xl },
 });
