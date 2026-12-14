@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { MEDIA_W } from "@/lib/chat-thread";
+import { readMediaSize, type MediaSize } from "@hypefy/core/chat-media";
 
 /**
  * A photo, video or GIF in a chat, with its shape known before it loads.
@@ -16,29 +17,11 @@ import { MEDIA_W } from "@/lib/chat-thread";
  * drawn exactly as before.
  */
 
-export type MediaSize = { w: number; h: number };
+export type { MediaSize } from "@hypefy/core/chat-media";
+export { readMediaSize, sizeMeta } from "@hypefy/core/chat-media";
 
 /** The widest a media bubble is drawn. */
 const MAX_W = MEDIA_W;
-/** The bounds send_message clamps to; anything outside is not a size. */
-const MAX_SIDE = 10000;
-
-function side(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= MAX_SIDE ? Math.floor(v) : null;
-}
-
-/** The size a message carries, or null when it carries none that is usable. */
-export function readMediaSize(meta: { w?: unknown; h?: unknown } | null | undefined): MediaSize | null {
-  const w = side(meta?.w);
-  const h = side(meta?.h);
-  return w && h ? { w, h } : null;
-}
-
-/** What send_message is given: the size when there is one, else nothing. */
-export function sizeMeta(size: MediaSize | null | undefined): { w: number; h: number } | Record<string, never> {
-  const s = readMediaSize(size);
-  return s ? { w: s.w, h: s.h } : {};
-}
 
 /**
  * The bubble's box.

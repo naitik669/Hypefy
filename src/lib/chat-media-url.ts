@@ -24,7 +24,9 @@ import { createClient } from "@/lib/supabase/client";
  * reload of the tab so reopening a chat is instant.
  */
 
-type Bucket = "chat-media" | "voice-notes";
+import { needsSigning, parseChatMediaUrl, type ChatMediaBucket as Bucket } from "@hypefy/core/chat-media";
+
+export { needsSigning, parseChatMediaUrl };
 
 /** How long a signed link lives. */
 const TTL_SECONDS = 60 * 60;
@@ -35,24 +37,6 @@ const BATCH_WINDOW_MS = 8;
 /** Storage's own limit on paths per signing call is generous; stay well inside it. */
 const MAX_PER_CALL = 100;
 const STORE_KEY = "hypefy:chat-media-links:v1";
-
-const PUBLIC_URL = /\/storage\/v1\/object\/public\/(chat-media|voice-notes)\/([^?#]+)/;
-
-/** Where in storage a chat-media URL points, or null for anything else. */
-export function parseChatMediaUrl(url: string): { bucket: Bucket; path: string } | null {
-  const m = PUBLIC_URL.exec(url);
-  if (!m) return null;
-  try {
-    return { bucket: m[1] as Bucket, path: decodeURIComponent(m[2]) };
-  } catch {
-    return null;
-  }
-}
-
-/** Is this a URL that needs signing before it can be shown? */
-export function needsSigning(url: string | null | undefined): boolean {
-  return !!url && parseChatMediaUrl(url) !== null;
-}
 
 /** The slice of the storage client this needs. */
 type Signer = {
