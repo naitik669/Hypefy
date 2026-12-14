@@ -1,7 +1,7 @@
 {
   "src/app/(app)/admin/reports/page.tsx": 12,
   "src/app/(app)/calls/page.tsx": 1,
-  "src/app/(app)/discover/page.tsx": 20,
+  "src/app/(app)/discover/page.tsx": 16,
   "src/app/(app)/explore/page.tsx": 3,
   "src/app/(app)/home/page.tsx": 27,
   "src/app/(app)/messages/[threadId]/page.tsx": 23,
