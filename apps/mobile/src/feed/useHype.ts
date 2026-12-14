@@ -30,6 +30,8 @@ export function useHype(
   postId: string,
   ownerId: string,
   initial: HypeState,
+  /** What is being hyped: `hypes` and toggle_hype serve posts, Shots and Shows alike. */
+  targetType: "post" | "shot" = "post",
 ): {
   state: HypeState;
   pending: boolean;
@@ -51,7 +53,7 @@ export function useHype(
     void (async () => {
       try {
         const { data, error } = await supabase.rpc("toggle_hype", {
-          p_target_type: "post",
+          p_target_type: targetType,
           p_target_id: postId,
           p_owner_id: ownerId,
         });
@@ -64,7 +66,7 @@ export function useHype(
         setPending(false);
       }
     })();
-  }, [pending, state, postId, ownerId]);
+  }, [pending, state, postId, ownerId, targetType]);
 
   return { state, pending, failed, toggle };
 }

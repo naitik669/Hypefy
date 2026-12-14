@@ -340,7 +340,9 @@ describe("the screen can be reached, and what it does not do", () => {
   it("comments open the comments screen", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    expect(src).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id \}/);
+    // As a Shot: without kind the screen read post_id and wrote through
+    // create_comment, so a Shot's comments never showed (tests/mobile-shot-comments).
+    expect(src).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id, kind: "shot" \}/);
   });
 
   it("sharing is a count, not a button", () => {

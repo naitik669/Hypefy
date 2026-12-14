@@ -494,7 +494,8 @@ describe("the list is built for a phone", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/<FlatList/);
     expect(src, "the feed is a mapped ScrollView").not.toMatch(/ScrollView/);
-    expect(src).toMatch(/keyExtractor=\{\(p\) => p\.id\}/);
+    // Posts and Shots share the list now (tests/mobile-feed-shots): a post keys by its id.
+    expect(src).toMatch(/keyExtractor=\{\(i\) => \(i\.kind === "post" \? i\.post\.id : `shot:\$\{i\.shot\.id\}`\)\}/);
   });
 
   it("and leaves the tab bar's room by the shared arithmetic", () => {
@@ -652,8 +653,11 @@ describe("hyping is one rule for both clients", () => {
     }
     expect(web).toMatch(/rpc\("toggle_hype"/);
     expect(hook).toMatch(/rpc\("toggle_hype"/);
-    // "post", not a Shot or a Show: `hypes` is shared across all three.
-    expect(hook).toMatch(/p_target_type: "post"/);
+    // "post" unless told otherwise: `hypes` is shared across posts, Shots
+    // and Shows, and the Shots tab passes "shot" (tests/mobile-shot-hype).
+    // This used to pin the literal "post", which is what hid the Shots tab
+    // hyping its Shots as posts.
+    expect(hook).toMatch(/targetType: "post" \| "shot" = "post"/);
   });
 
   it("one tap at a time, and a failure restores what was there before", () => {
@@ -712,7 +716,7 @@ describe("hyping is one rule for both clients", () => {
      * assertions were about the list, not about what it hands each row.
      */
     const src = body(SCREEN);
-    expect(src).toMatch(/hyped=\{hyped\.has\(item\.id\)\}/);
+    expect(src).toMatch(/hyped=\{hyped\.has\(item\.post\.id\)\}/);
     expect(src, "the loaded set is never stored").toMatch(/setHyped\(result\.hyped\)/);
     expect(src, "the set is never loaded").toMatch(/loadHyped\(/);
   });

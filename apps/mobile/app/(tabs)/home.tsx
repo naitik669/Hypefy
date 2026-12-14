@@ -17,6 +17,11 @@ import { supabase } from "@/supabase";
 import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
 import { loadSaved } from "@/feed/post-view";
 import { FeedCard, isRenderable } from "@/feed/FeedCard";
+import { ShotFeedCard } from "@/feed/ShotFeedCard";
+import { feedShots, mixFeed } from "@/feed/shots-mix";
+import type { FeedContext } from "@/feed/load";
+import type { Shot } from "@/shots/load";
+import { refreshSeed } from "@hypefy/core/feed-rank";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
 import { base, palette, type, family, radius } from "@/theme";
@@ -44,10 +49,42 @@ export default function Home() {
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
   const [hyped, setHyped] = useState<Set<string>>(new Set());
   const [saved, setSaved] = useState<Set<string>>(new Set());
+  /** Shots to mix in, best first; core placeShots decides how many and where. */
+  const [shots, setShots] = useState<Shot[]>([]);
+  /** The Shot most in view, which is the only one that plays. */
+  const [playingShot, setPlayingShot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
+  const [focused, setFocused] = useState(true);
+
+  /*
+   * A Shot plays only while Home is the screen in front: a tab keeps its
+   * scene mounted, so without this the clip goes on under the Shots tab.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+
+  /*
+   * Which Shot plays: the one at least 60% in view (the web's PLAY_RATIO),
+   * none when no Shot is. Lazy useState, not a ref, for the same reasons as
+   * the Shots tab: FlatList needs a stable handler and the compiler forbids
+   * reading .current in render.
+   */
+  type Viewable = NonNullable<React.ComponentProps<typeof FlatList>["onViewableItemsChanged"]>;
+  const [onViewable] = useState<Viewable>(
+    (): Viewable =>
+      ({ viewableItems }) => {
+        const shot = viewableItems.find((v) => (v.item as { kind?: string } | null)?.kind === "shot");
+        setPlayingShot(shot ? (shot.item as { shot: Shot }).shot.id : null);
+      },
+  );
+  const [viewabilityConfig] = useState(() => ({ itemVisiblePercentThreshold: 60 }));
 
   /*
    * The Shows row, read on its own and again whenever Home comes back into
@@ -86,12 +123,13 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; shots: Shot[]; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) return { kind: "signed-out" };
-      const posts = await loadFeed(supabase as never, data.user.id);
+      const context: FeedContext = {};
+      const posts = await loadFeed(supabase as never, data.user.id, context);
       const hyped = await loadHyped(
         supabase as never,
         data.user.id,
@@ -106,7 +144,9 @@ export default function Home() {
         console.warn("[feed] which posts are saved did not load", e);
         return new Set<string>();
       });
-      return { kind: "posts", posts, hyped, saved, viewerId: data.user.id };
+      // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
+      const shots = await feedShots(supabase as never, data.user.id, context, Date.now(), refreshSeed());
+      return { kind: "posts", posts, hyped, saved, shots, viewerId: data.user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -140,6 +180,7 @@ export default function Home() {
        */
       setHyped(result.hyped);
       setSaved(result.saved);
+      setShots(result.shots);
     },
     [],
   );
@@ -197,29 +238,41 @@ export default function Home() {
 
   const rows = posts.filter(isRenderable);
 
+
   /*
    * A block takes every post of theirs off the screen at once, as the web's
    * refresh after a block does. The next load leaves them out anyway,
    * because the feed's blocked set is read both ways.
    */
-  const dropAuthor = (userId: string) =>
+  const dropAuthor = (userId: string) => {
     setPosts((prev) => prev?.filter((p) => p.user_id !== userId) ?? prev);
+    setShots((prev) => prev.filter((s) => s.user_id !== userId));
+  };
+
+  /** Posts with Shots placed among them, as the web's For You feed. */
+  const items = mixFeed(rows, shots);
 
   return (
     <View style={base.screen}>
       <FlatList
-        data={rows}
-        keyExtractor={(p) => p.id}
+        data={items}
+        keyExtractor={(i) => (i.kind === "post" ? i.post.id : `shot:${i.shot.id}`)}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={viewabilityConfig}
         ListHeaderComponent={<ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />}
-        renderItem={({ item }) => (
-          <FeedCard
-            post={item}
-            hyped={hyped.has(item.id)}
-            saved={saved.has(item.id)}
-            viewerId={viewerId}
-            onBlocked={dropAuthor}
-          />
-        )}
+        renderItem={({ item }) =>
+          item.kind === "shot" ? (
+            <ShotFeedCard shot={item.shot} active={focused && playingShot === item.shot.id} />
+          ) : (
+            <FeedCard
+              post={item.post}
+              hyped={hyped.has(item.post.id)}
+              saved={saved.has(item.post.id)}
+              viewerId={viewerId}
+              onBlocked={dropAuthor}
+            />
+          )
+        }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
         refreshControl={
           <RefreshControl

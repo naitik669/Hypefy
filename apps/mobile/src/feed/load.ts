@@ -227,9 +227,17 @@ export async function loadHyped(
   return new Set(rows<{ target_id: string }>(result, "hypes").map((r) => r.target_id));
 }
 
+/**
+ * What the feed learned while loading, for the Shots mixed into it
+ * (shots-mix.ts): who you follow, who is left out, which Shots you hid.
+ * Filled in when passed, so the Shots need no second round of the same reads.
+ */
+export type FeedContext = { following?: Set<string>; blocked?: Set<string>; hiddenShots?: Set<string> };
+
 export async function loadFeed(
   supabase: Queryable,
   userId: string,
+  context?: FeedContext,
 ): Promise<FeedPost[]> {
   const following = await followingOf(supabase, userId);
   // The web guarantees followed authors a slot even when the firehose has
@@ -255,6 +263,11 @@ export async function loadFeed(
   ]);
 
   for (const id of quiet.muted) blocked.add(id);
+  if (context) {
+    context.following = following;
+    context.blocked = blocked;
+    context.hiddenShots = quiet.shots;
+  }
 
   const candidates = [
     ...rows<Record<string, unknown>>(followed, "followed posts"),

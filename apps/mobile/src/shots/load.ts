@@ -188,3 +188,15 @@ export async function loadShots(supabase: Queryable, userId: string): Promise<Sh
     },
   );
 }
+
+/**
+ * The reel opened at one Shot, as the web's /shots/<id> opens: that Shot
+ * first, the rest in their order after it. An id the reel does not hold
+ * (expired, removed, past the window) leaves the reel as it was.
+ */
+export function startAt<T extends { id: string }>(shots: T[], id: string | null | undefined): T[] {
+  if (!id) return shots;
+  const at = shots.findIndex((s) => s.id === id);
+  if (at <= 0) return shots;
+  return [shots[at], ...shots.slice(0, at), ...shots.slice(at + 1)];
+}

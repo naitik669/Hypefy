@@ -51,7 +51,9 @@ import { safetyRows } from "@/safety/menu";
  */
 export default function Comments() {
   const insets = useSafeAreaInsets();
-  const { id, owner } = useLocalSearchParams<{ id: string; owner?: string }>();
+  const { id, owner, kind } = useLocalSearchParams<{ id: string; owner?: string; kind?: string }>();
+  /** A Shot's comments, or a post's: the Shots tab says which. */
+  const target = kind === "shot" ? "shot" : "post";
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function Comments() {
   > => {
     try {
       const [page, auth] = await Promise.all([
-        loadComments(supabase as never, id),
+        loadComments(supabase as never, id, target),
         supabase.auth.getUser(),
       ]);
       return {
@@ -83,7 +85,7 @@ export default function Comments() {
         message: e instanceof Error ? e.message : "Could not load the comments.",
       };
     }
-  }, [id]);
+  }, [id, target]);
 
   /** Applies a result. Never called synchronously from an effect body. */
   const apply = useCallback(
@@ -130,6 +132,7 @@ export default function Comments() {
       postId: id,
       ownerId: owner,
       body: body.trim(),
+      kind: target,
     });
     setSending(false);
     if ("error" in result) {
@@ -144,7 +147,7 @@ export default function Comments() {
      */
     setBody("");
     apply(await fetchAll());
-  }, [body, owner, id, apply, fetchAll]);
+  }, [body, owner, id, target, apply, fetchAll]);
 
   const rows = comments ? thread(comments) : [];
 

@@ -105,11 +105,13 @@ export function normaliseComment(raw: Record<string, unknown>): Comment {
 export async function loadComments(
   supabase: Queryable,
   postId: string,
+  /** A Shot's comments are keyed by shot_id, a post's by post_id (the web's CommentsSheet). */
+  kind: "post" | "shot" = "post",
 ): Promise<{ comments: Comment[]; more: boolean }> {
   const result = await supabase
     .from("comments")
     .select(COMMENT_COLUMNS)
-    .eq("post_id", postId)
+    .eq(kind === "shot" ? "shot_id" : "post_id", postId)
     .is("deleted_at", null)
     .order("created_at", { ascending: true })
     .limit(PAGE);
@@ -136,13 +138,21 @@ export function thread(comments: readonly Comment[]) {
  */
 export async function createComment(
   supabase: Queryable,
-  args: { postId: string; ownerId: string; body: string },
+  args: { postId: string; ownerId: string; body: string; kind?: "post" | "shot" },
 ): Promise<{ id: string } | { error: string }> {
-  const { data, error } = await supabase.rpc("create_comment", {
-    p_post_id: args.postId,
-    p_body: args.body,
-    p_owner_id: args.ownerId,
-  });
+  // A Shot's go through create_shot_comment, as the web's sheet sends them.
+  const { data, error } =
+    args.kind === "shot"
+      ? await supabase.rpc("create_shot_comment", {
+          p_shot_id: args.postId,
+          p_body: args.body,
+          p_owner_id: args.ownerId,
+        })
+      : await supabase.rpc("create_comment", {
+          p_post_id: args.postId,
+          p_body: args.body,
+          p_owner_id: args.ownerId,
+        });
   if (error || !data) {
     /*
      * Postgres already names the cause, and the web's own note says why
