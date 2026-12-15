@@ -81,15 +81,16 @@ describe("the writes behind the new buttons", () => {
   });
 
   it("save writes saved_shots through setShotSaved and puts the mark back when refused", () => {
-    const body = REEL.slice(REEL.indexOf("async function toggleSave"), REEL.indexOf("async function share"));
+    const body = REEL.slice(REEL.indexOf("async function toggleSave"), REEL.indexOf("const [shareOpen, setShareOpen]"));
     expect(body).toMatch(/const ok = await setShotSaved\(supabase as never, viewerId, shot\.id, next\);/);
     expect(body).toMatch(/if \(!ok\) setSavedState\(!next\);/);
   });
 
-  it("share sends the Shot's web link and records only a share that happened", () => {
-    const body = REEL.slice(REEL.indexOf("async function share"), REEL.indexOf("const profile = shot.profiles"));
-    expect(body).toMatch(/Share\.share\(\{ message: shotLink\(shot\.id\), url: shotLink\(shot\.id\) \}\)/);
-    expect(body).toMatch(/if \(result\.action === Share\.sharedAction\) void noteShotShare\(/);
+  // 15 Dec 2026: Share opens the web's Send to sheet now, not the system
+  // sheet straight away; the system sheet is its "More" (mobile-share-sheet).
+  it("share opens the Send to sheet for this Shot", () => {
+    expect(REEL).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>/);
+    expect(REEL).toMatch(/\{shareOpen && <ShareSheet open=\{shareOpen\} onClose=\{\(\) => setShareOpen\(false\)\} kind="shot" id=\{shot\.id\} \/>\}/);
   });
 
   it("the reel hands each Shot what you had already saved and rehyped", () => {

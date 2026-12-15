@@ -354,13 +354,14 @@ describe("the screen can be reached, and what it does not do", () => {
      * 14 Dec 2026: Share was a count with no handler. It now opens the
      * system share sheet with the Shot's link (the web's ShareButton opens
      * its own sheet, not ported). The rail is the web's five plus More.
+     * 15 Dec 2026: it now opens the web's Send to sheet (mobile-share-sheet).
      */
     const src = body(SCREEN);
     const rail = src.slice(src.indexOf("<View style={styles.rail}>"), src.indexOf("<SafetyMenu"));
     expect(rail.length, "the rail block could not be found").toBeGreaterThan(0);
     expect([...rail.matchAll(/<RailButton/g)].length).toBe(6);
     expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
-    expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => void share\(\)\}>\s*<ShareIcon/);
+    expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>\s*<ShareIcon/);
     expect(rail).toMatch(/onPress=\{\(\) => setMenuOpen\(true\)\}/);
   });
 

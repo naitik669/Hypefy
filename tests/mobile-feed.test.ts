@@ -379,7 +379,8 @@ describe("what the card's actions do", () => {
     expect(actions, "rehype is no longer wired").toMatch(/onPress=\{\(\) => void toggleRehype\(\)\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{hype\.toggle\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
-    expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => void share\(\)\}/);
+    // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
+    expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
     expect(actions, "save is no longer wired").toMatch(/onPress=\{\(\) => void toggleSave\(\)\}/);
   });
 

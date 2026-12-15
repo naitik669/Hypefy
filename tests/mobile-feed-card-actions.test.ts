@@ -134,9 +134,11 @@ describe("sharing", () => {
     await expect(noteShare(boom as never, "abc")).resolves.toBeUndefined();
   });
 
-  it("only a completed share is recorded", () => {
-    expect(code("apps/mobile/src/feed/FeedCard.tsx")).toMatch(
-      /if \(result\.action === Share\.sharedAction\) void noteShare\(supabase as never, post\.id\);/,
-    );
+  // 15 Dec 2026: Share opens the web's Send to sheet; the system sheet is
+  // its "More", where only a completed share is recorded (mobile-share-sheet).
+  it("share opens the Send to sheet with every still and the one on screen", () => {
+    const card = code("apps/mobile/src/feed/FeedCard.tsx");
+    expect(card).toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
+    expect(card).toMatch(/kind="post"\s*id=\{post\.id\}\s*imageUrls=\{slots\.map\(\(slot\) => stillOf\(slot\) \?\? ""\)\}\s*initialSlide=\{page\}/);
   });
 });

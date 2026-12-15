@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, Image, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { MoreHorizontal, Bookmark, Play } from "lucide-react-native";
 import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
@@ -15,7 +15,8 @@ import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
 import { supabase } from "@/supabase";
-import { galleryHeight, noteShare, postLink, setSaved, slotsOf, stillOf } from "@/feed/post-view";
+import { galleryHeight, setSaved, slotsOf, stillOf } from "@/feed/post-view";
+import { ShareSheet } from "@/share/ShareSheet";
 
 /**
  * One post in the feed, ported from the web's FeedCard.
@@ -31,10 +32,8 @@ import { galleryHeight, noteShare, postLink, setSaved, slotsOf, stillOf } from "
  *
  * **All four actions work.** Hype (useHype), comments (their screen),
  * save (saved_posts, as the web's persistSave) and share. Share opens the
- * phone's own share sheet with the post's /p/ link and records it as the
- * web's "native" destination. The web's in-app sheet (send to a DM, ghost
- * share, WhatsApp) is not ported yet; the system sheet already reaches
- * WhatsApp and every other app, so it is the web's "share elsewhere".
+ * web's Send to sheet (src/share/ShareSheet), with every still of the post
+ * and the one on screen, as the web's FeedCard passes them (15 Dec 2026).
  *
  * The media is the web's gallery: every slot of the post, swiped, at the
  * post's own shape (feedRatio), with the web's dots. A video slot draws
@@ -136,15 +135,7 @@ export function FeedCard({
     if (!ok) setSavedState(!next);
   }
 
-  /** The phone's share sheet, as the web's shareElsewhere. A dismissed sheet is not a share. */
-  async function share() {
-    try {
-      const result = await Share.share({ message: postLink(post.id), url: postLink(post.id) });
-      if (result.action === Share.sharedAction) void noteShare(supabase as never, post.id);
-    } catch {
-      /* the sheet could not open; nothing was shared */
-    }
-  }
+  const [shareOpen, setShareOpen] = useState(false);
 
   const target = {
     type: "post" as const,
@@ -317,7 +308,7 @@ export function FeedCard({
             accessibilityRole="button"
             accessibilityLabel="Share"
             hitSlop={8}
-            onPress={() => void share()}
+            onPress={() => setShareOpen(true)}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <ShareIcon size={SHARE} color={palette.foreground} />
@@ -354,6 +345,17 @@ export function FeedCard({
 
       {/* Caption */}
       {post.caption || post.body ? <Caption post={post} name={name} /> : null}
+
+      {shareOpen && (
+        <ShareSheet
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          kind="post"
+          id={post.id}
+          imageUrls={slots.map((slot) => stillOf(slot) ?? "")}
+          initialSlide={page}
+        />
+      )}
     </View>
   );
 }

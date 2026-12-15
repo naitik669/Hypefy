@@ -5,7 +5,6 @@ import {
   FlatList,
   Image,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -20,7 +19,8 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
-import { loadShotViewer, NO_SHOT_VIEWER, noteShotShare, setShotSaved, shotLink, type ShotViewer } from "@/shots/viewer";
+import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, type ShotViewer } from "@/shots/viewer";
+import { ShareSheet } from "@/share/ShareSheet";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { HypeIcon, CommentIcon, ShareIcon, RehypeIcon } from "@/glyphs";
@@ -375,15 +375,8 @@ function Reel({
     if (!ok) setSavedState(!next);
   }
 
-  /** The phone's share sheet, as the post card's. A dismissed sheet is not a share. */
-  async function share() {
-    try {
-      const result = await Share.share({ message: shotLink(shot.id), url: shotLink(shot.id) });
-      if (result.action === Share.sharedAction) void noteShotShare(supabase as never, shot.id);
-    } catch {
-      // The sheet could not open; nothing was shared, so nothing to record.
-    }
-  }
+  /** The web's Send to sheet, as the web's ReelCard opens it. */
+  const [shareOpen, setShareOpen] = useState(false);
 
   const profile = shot.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
@@ -497,10 +490,7 @@ function Reel({
           <CommentIcon size={28} color="#ffffff" />
         </RailButton>
 
-        {/* The web's ShareButton opens its own sheet (DMs, Ghost Share);
-            the phone has not got that sheet yet, so this is the system's,
-            with the Shot's link, as the feed card's Share is. */}
-        <RailButton label="Share" onPress={() => void share()}>
+        <RailButton label="Share" onPress={() => setShareOpen(true)}>
           <ShareIcon size={27} color="#ffffff" strokeWidth={2.5} />
         </RailButton>
 
@@ -591,6 +581,8 @@ function Reel({
       <View style={styles.track} pointerEvents="none">
         <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
       </View>
+
+      {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}
     </View>
   );
 }
