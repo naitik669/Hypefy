@@ -331,10 +331,14 @@ describe("every surface the phone shows content on has the menu, wired", () => {
   });
 
   it("a comment opens it on a long press", () => {
+    /*
+     * Changed 15 Dec: holding a comment opens the web's held menu, whose
+     * Report row opens the safety menu for that comment.
+     */
     const comments = body("apps/mobile/app/post/[id]/comments.tsx");
-    expect(comments).toMatch(/onLongPress=\{\(\) => onHold\(node\)\}/);
-    expect(comments).toMatch(/onHold=\{hold\}/);
-    expect(comments).toMatch(/type: "comment",\s*id: held\.id,\s*authorId: held\.user_id,/);
+    expect(comments).toMatch(/onLongPress=\{\(\) => onHold\(node, threadId\)\}/);
+    expect(comments).toMatch(/else if \(key === "report"\) setReporting\(node\);/);
+    expect(comments).toMatch(/type: "comment", id: reporting\.id, authorId: reporting\.user_id,/);
   });
 });
 

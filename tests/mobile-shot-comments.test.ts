@@ -71,7 +71,8 @@ describe("comments on a Shot", () => {
     expect(tab).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id, kind: "shot" \}/);
     const screen = readFileSync("apps/mobile/app/post/[id]/comments.tsx", "utf8");
     expect(screen).toMatch(/const target = kind === "shot" \? "shot" : "post";/);
-    expect(screen).toMatch(/loadComments\(supabase as never, id, target\)/);
+    // 15 Dec: with the reader passed too, for which comments they hyped.
+    expect(screen).toMatch(/loadComments\(supabase as never, id, target, \{ viewerId: me \}\)/);
     expect(screen).toMatch(/kind: target,/);
   });
 });

@@ -1,54 +1,99 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
-import { commentProblem, MAX_COMMENT } from "@hypefy/core/comments";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import * as Clipboard from "expo-clipboard";
+import { uuid } from "expo";
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Copy,
+  CornerUpLeft,
+  Flag,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react-native";
+import type { Session } from "@supabase/supabase-js";
+import { commentProblem, mediaBody, MAX_COMMENT } from "@hypefy/core/comments";
+import { wasEdited } from "@hypefy/core/post-controls";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
+import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import {
+  commentsOff as readCommentsOff,
+  countComments,
   createComment,
+  deleteComment,
+  editComment,
+  fetchComment,
+  flipHype,
+  hypeComment,
   loadComments,
-  PAGE,
+  pinComment,
   thread,
+  withPin,
+  without,
   type Comment,
 } from "@/comments/load";
+import { heldActions, undoable, uploadCommentPhoto, type HeldKey } from "@/comments/actions";
+import { renderWithManipulator } from "@/create/render";
+import type { Picked } from "@/create/photo-prep";
+import { GifPane } from "@/stickers/GifPane";
+import { searchGifs, type GifFetch, type PhoneGif } from "@/stickers/gifs";
+import { NoticeStrip } from "@/settings/controls";
+import { useNotice } from "@/settings/notice";
+import { siteOrigin } from "@/site";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { VerifiedStar, HypeIcon } from "@/glyphs";
-import { base, palette, type, family, radius } from "@/theme";
+import { base, palette, type, family } from "@/theme";
 import { SafetyMenu } from "@/safety/SafetyMenu";
-import { safetyRows } from "@/safety/menu";
 
 /**
- * A post's comments — the first screen that is not a tab, and the first
- * write that creates a ROW rather than toggling one.
+ * A post's or a Shot's comments — the web's CommentsSheet, top to bottom:
+ * "Comments · N", threads with their replies folded under "N replies", a
+ * hype star and Reply on every comment, ⋯ and a hold for the rest (Reply,
+ * Copy, Pin, Edit, Report, Delete with Undo), "Load more comments", and the
+ * composer with a photo button, GIF, a reply banner and the lime send key.
  *
- * On the web this is a BottomSheet over the feed. Here it is a route, for
- * two reasons: the sheet and its gesture are not ported, and a route gets
- * the platform's own back — the system gesture and the hardware button —
- * for free. A sheet that only closes by tapping a small X is the kind of
- * thing that feels wrong on Android without anyone being able to say why.
- *
- * Reached from a post's comment button, and left by Back or the arrow.
- * Both are asserted, per the rule that came out of #78: a screen can
- * match the website perfectly and still be unreachable.
- *
- * The thread is one level deep, as the web renders it, and the threading
- * comes from @hypefy/core/comments — so a reply written on the website
- * appears here under its root even though this screen cannot write one.
+ * Where this differs from the web, and why:
+ *  - **A screen, not a sheet.** On the web this is a BottomSheet over the
+ *    feed. Here it is a route, so the system back gesture and the hardware
+ *    button close it; the surface is the sheet's own (elevated), and the
+ *    title is the sheet's title.
+ *  - **No Forward** in the held menu: it opens the share-to-DM sheet, which
+ *    the phone does not have yet.
+ *  - **No @/# suggestions** under the composer, and a tapped photo does not
+ *    open full screen: neither the dropdown nor the zoom viewer is ported.
+ *  - **Notices** ("Comment deleted · Undo", failures) are a strip at the
+ *    foot, not a toast: the phone has no app-wide toast.
  */
+
+type Held = { node: Comment; threadId: string };
+
 export default function Comments() {
   const insets = useSafeAreaInsets();
   const { id, owner, kind } = useLocalSearchParams<{ id: string; owner?: string; kind?: string }>();
@@ -56,51 +101,57 @@ export default function Comments() {
   const target = kind === "shot" ? "shot" : "post";
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  const [off, setOff] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  /** The comment being reported, held down to open the menu as on the web. */
-  const [held, setHeld] = useState<Comment | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [replyTo, setReplyTo] = useState<{ id: string; username: string } | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
+  const [reporting, setReporting] = useState<Comment | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [undo, setUndo] = useState<{ cancel: () => void; flush: () => void; restore: Comment[] } | null>(null);
+  const [notice, say] = useNotice();
+  /** The keyset cursor: created_at of the newest comment loaded. */
+  const cursor = useRef<string | null>(null);
+  /** A delete still inside its Undo window, run when the screen closes. */
+  const pendingDelete = useRef<{ flush: () => void } | null>(null);
 
-  const fetchAll = useCallback(async (): Promise<
-    | { kind: "ok"; comments: Comment[]; more: boolean; viewerId: string | null }
-    | { kind: "failed"; message: string }
-  > => {
+  type Loaded =
+    | { kind: "ok"; comments: Comment[]; more: boolean; viewerId: string | null; total: number | null; off: boolean }
+    | { kind: "failed"; message: string };
+
+  const fetchAll = useCallback(async (): Promise<Loaded> => {
     try {
-      const [page, auth] = await Promise.all([
-        loadComments(supabase as never, id, target),
-        supabase.auth.getUser(),
+      const auth = await supabase.auth.getUser();
+      const me = auth.data.user?.id ?? null;
+      const [page, count, isOff] = await Promise.all([
+        loadComments(supabase as never, id, target, { viewerId: me }),
+        countComments(supabase as never, id, target),
+        readCommentsOff(supabase as never, id, target),
       ]);
-      return {
-        kind: "ok",
-        comments: page.comments,
-        more: page.more,
-        viewerId: auth.data.user?.id ?? null,
-      };
+      return { kind: "ok", comments: page.comments, more: page.more, viewerId: me, total: count, off: isOff };
     } catch (e) {
-      return {
-        kind: "failed",
-        message: e instanceof Error ? e.message : "Could not load the comments.",
-      };
+      return { kind: "failed", message: e instanceof Error ? e.message : "Could not load the comments." };
     }
   }, [id, target]);
 
   /** Applies a result. Never called synchronously from an effect body. */
-  const apply = useCallback(
-    (result: Awaited<ReturnType<typeof fetchAll>>) => {
-      if (result.kind === "failed") {
-        setError(result.message);
-        return;
-      }
-      setError(null);
-      setViewerId(result.viewerId);
-      setComments(result.comments);
-      setMore(result.more);
-    },
-    [],
-  );
+  const apply = useCallback((result: Loaded) => {
+    if (result.kind === "failed") {
+      setError(result.message);
+      return;
+    }
+    setError(null);
+    setViewerId(result.viewerId);
+    setComments(result.comments);
+    setMore(result.more);
+    setTotal(result.total);
+    setOff(result.off);
+    cursor.current = result.comments[result.comments.length - 1]?.created_at ?? null;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,60 +161,169 @@ export default function Comments() {
     })();
     return () => {
       cancelled = true;
+      // Leaving inside the Undo window still deletes, as the web's pagehide flush.
+      pendingDelete.current?.flush();
     };
   }, [fetchAll, apply]);
 
-  const send = useCallback(async () => {
-    const problem = commentProblem(body);
-    if (problem) {
-      setSendError(problem);
+  const loadMore = useCallback(async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadComments(supabase as never, id, target, { after: cursor.current, viewerId });
+      cursor.current = page.comments[page.comments.length - 1]?.created_at ?? cursor.current;
+      setComments((prev) => [...(prev ?? []), ...page.comments]);
+      if (!page.more) setMore(false);
+    } catch {
+      say("Couldn't load more comments.", "error");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, id, target, viewerId, say]);
+
+  const patch = useCallback((cid: string, fn: (n: Comment) => Comment) => {
+    setComments((prev) => (prev ?? []).map((n) => (n.id === cid ? fn(n) : n)));
+  }, []);
+
+  const hype = useCallback(
+    async (node: Comment) => {
+      if (!viewerId) return;
+      patch(node.id, flipHype);
+      const res = await hypeComment(supabase as never, node.id);
+      if ("error" in res) {
+        patch(node.id, flipHype); // undo
+        say(res.error, "error");
+      }
+    },
+    [viewerId, patch, say],
+  );
+
+  const remove = useCallback(
+    (cid: string) => {
+      const restore = comments ?? [];
+      setComments(without(restore, cid));
+      setTotal((t) => (t === null ? t : Math.max(0, t - 1)));
+      const job = undoable(async () => {
+        pendingDelete.current = null;
+        setUndo(null);
+        if (!(await deleteComment(supabase as never, cid))) {
+          say("Couldn't delete that comment.", "error");
+          setComments(restore);
+          setTotal((t) => (t === null ? t : t + 1));
+        }
+      });
+      pendingDelete.current?.flush();
+      pendingDelete.current = job;
+      setUndo({ ...job, restore });
+    },
+    [comments, say],
+  );
+
+  const takeBack = useCallback(() => {
+    if (!undo) return;
+    undo.cancel();
+    pendingDelete.current = null;
+    setComments(undo.restore);
+    setTotal((t) => (t === null ? t : t + 1));
+    setUndo(null);
+  }, [undo]);
+
+  const pin = useCallback(
+    async (node: Comment) => {
+      const next = !node.pinned_at;
+      if (!(await pinComment(supabase as never, node.id, next))) {
+        say("Couldn't pin that comment.", "error");
+        return;
+      }
+      setComments((prev) => withPin(prev ?? [], node.id, next));
+      say(next ? "Pinned to the top" : "Unpinned", "plain");
+    },
+    [say],
+  );
+
+  const saveEdit = useCallback(async () => {
+    if (!editing) return;
+    const text = editing.text.trim();
+    if (!text) {
+      say("A comment can't be empty.", "error");
       return;
     }
-    if (!owner) {
-      // Without the post's author there is nobody to notify, and
-      // create_comment writes that notification. Guessing would send it to
-      // the wrong person, which is worse than refusing.
-      setSendError("Could not tell who to notify. Go back and try again.");
+    setSavingEdit(true);
+    const ok = await editComment(supabase as never, editing.id, text);
+    setSavingEdit(false);
+    if (!ok) {
+      say("Couldn't save that change.", "error");
       return;
     }
-    setSending(true);
-    setSendError(null);
-    const result = await createComment(supabase as never, {
-      postId: id,
-      ownerId: owner,
-      body: body.trim(),
-      kind: target,
+    patch(editing.id, (n) => ({ ...n, body: text, updated_at: new Date().toISOString() }));
+    setEditing(null);
+  }, [editing, patch, say]);
+
+  /** Posts one comment, a reply when there is a reply target; true when it went. */
+  const submit = useCallback(
+    async (body: string, imageUrl: string | null = null): Promise<boolean> => {
+      if (!owner) {
+        // Without the post's author there is nobody to notify, and
+        // create_comment writes that notification. Guessing would send it to
+        // the wrong person, which is worse than refusing.
+        say("Could not tell who to notify. Go back and try again.", "error");
+        return false;
+      }
+      const parentId = replyTo?.id ?? null;
+      const result = await createComment(supabase as never, { postId: id, ownerId: owner, body, kind: target, parentId, imageUrl });
+      if ("error" in result) {
+        // Postgres names the cause: a rate limit reads very differently from a dead session.
+        say(result.error, "error");
+        return false;
+      }
+      const row = await fetchComment(supabase as never, result.id);
+      if (row) {
+        setComments((prev) => [...(prev ?? []), row]);
+        setTotal((t) => (t === null ? t : t + 1));
+        if (parentId) setExpanded((prev) => new Set(prev).add(parentId));
+      }
+      setReplyTo(null);
+      return true;
+    },
+    [owner, replyTo, id, target, say],
+  );
+
+  const toggleReplies = useCallback((rid: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(rid)) next.delete(rid);
+      else next.add(rid);
+      return next;
     });
-    setSending(false);
-    if ("error" in result) {
-      // Postgres names the cause, and a rate limit reads very differently
-      // from a dead session.
-      setSendError(result.error);
-      return;
-    }
-    /*
-     * Cleared only on success. The web's own note: clearing
-     * unconditionally threw away what you had written on every failure.
-     */
-    setBody("");
-    apply(await fetchAll());
-  }, [body, owner, id, target, apply, fetchAll]);
+  }, []);
 
-  const rows = comments ? thread(comments) : [];
+  const threads = useMemo(() => (comments ? thread(comments) : []), [comments]);
 
-  /** Opens the menu only when it has something in it: never on your own. */
-  const hold = (node: Comment) => {
-    const target = { type: "comment" as const, id: node.id, authorId: node.user_id };
-    if (safetyRows(target, viewerId).length > 0) setHeld(node);
-  };
-  const total = comments?.length ?? 0;
+  const runHeld = useCallback(
+    (key: HeldKey) => {
+      if (!held) return;
+      const { node, threadId } = held;
+      setHeld(null);
+      if (key === "reply" && node.profiles?.username) setReplyTo({ id: threadId, username: node.profiles.username });
+      else if (key === "copy") void Clipboard.setStringAsync(node.body);
+      else if (key === "pin" || key === "unpin") void pin(node);
+      else if (key === "edit") setEditing({ id: node.id, text: node.body });
+      else if (key === "report") setReporting(node);
+      else if (key === "delete") remove(node.id);
+    },
+    [held, pin, remove],
+  );
+
+  const askGifs = useCallback(async (query: string) => {
+    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
+    return searchGifs({ fetch: fetch as unknown as GifFetch, origin: siteOrigin(), token: session?.access_token ?? null, query });
+  }, []);
+
+  const shown = total ?? comments?.length ?? 0;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -171,12 +331,9 @@ export default function Comments() {
           onPress={() => router.back()}
           style={styles.back}
         >
-          <ArrowLeft size={22} color={palette.foreground} />
+          <ChevronLeft size={24} color={palette.foreground} />
         </Pressable>
-        <Text style={styles.title}>
-          {comments === null ? "Comments" : `${formatCount(total)} comments`}
-        </Text>
-        <View style={styles.back} />
+        <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
       </View>
 
       {error ? (
@@ -193,254 +350,653 @@ export default function Comments() {
           </Pressable>
         </View>
       ) : comments === null ? (
-        <View style={base.centre}>
-          <ActivityIndicator color={palette.accent} />
+        <View style={styles.loading}>
+          <ActivityIndicator color={palette.muted} />
         </View>
       ) : (
         <FlatList
-          data={rows}
-          keyExtractor={(r) => r.root.id}
+          data={threads}
+          keyExtractor={(t) => t.root.id}
           renderItem={({ item }) => (
-            <View>
-              <Row node={item.root} onHold={hold} />
-              {item.replies.map((reply) => (
-                <Row key={reply.id} node={reply} reply onHold={hold} />
-              ))}
-            </View>
+            <Thread
+              root={item.root}
+              replies={item.replies}
+              open={expanded.has(item.root.id)}
+              onToggle={toggleReplies}
+              onHype={(n) => void hype(n)}
+              onReply={(threadId, username) => setReplyTo({ id: threadId, username })}
+              onHold={(node, threadId) => setHeld({ node, threadId })}
+              editing={editing}
+              onEditChange={(text) => setEditing((e) => (e ? { ...e, text: text.slice(0, 1000) } : e))}
+              onEditSave={() => void saveEdit()}
+              onEditCancel={() => setEditing(null)}
+              savingEdit={savingEdit}
+            />
           )}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={base.title}>No comments yet</Text>
-              <Text style={[base.body, styles.gap]}>Be the first to say something.</Text>
-            </View>
-          }
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={styles.empty}>Quiet so far. Drop the first take.</Text>}
           ListFooterComponent={
-            /*
-             * Said rather than silently truncated: the web pages on
-             * scroll, and until this does, a thread longer than a page
-             * would otherwise look complete.
-             *
-             * `undefined` rather than `null` when there is nothing to say —
-             * the prop's type takes an element or nothing, and `null` is
-             * neither.
-             */
             more ? (
-              <Text style={styles.truncated}>
-                Showing the first {PAGE}. Open this post on the web to read the rest.
-              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={loadingMore}
+                onPress={() => void loadMore()}
+                style={[styles.more, loadingMore && styles.moreBusy]}
+              >
+                {loadingMore ? <ActivityIndicator size="small" color={palette.muted} /> : null}
+                <Text style={styles.moreText}>Load more comments</Text>
+              </Pressable>
             ) : undefined
           }
           initialNumToRender={12}
         />
       )}
 
-      {/*
-       * Report, as the web's held-comment actions offer it — and only
-       * Report: block lives on posts, Shots and profiles there too. Your
-       * own comment gets no menu, so holding it does nothing.
-       */}
-      {held && (
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
+        {off && viewerId !== owner ? (
+          <Text style={styles.offText}>Comments are off for this one.</Text>
+        ) : (
+          <Composer
+            replyTo={replyTo}
+            viewerId={viewerId}
+            onCancelReply={() => setReplyTo(null)}
+            onSubmit={submit}
+            askGifs={askGifs}
+            onProblem={(m) => say(m, "error")}
+          />
+        )}
+      </View>
+
+      {held ? (
+        <HeldMenu
+          node={held.node}
+          actions={heldActions(held.node, viewerId, owner ?? null)}
+          onPick={runHeld}
+          onClose={() => setHeld(null)}
+        />
+      ) : null}
+
+      {reporting ? (
         <SafetyMenu
           open
-          onClose={() => setHeld(null)}
-          target={{
-            type: "comment",
-            id: held.id,
-            authorId: held.user_id,
-            username: held.profiles?.username,
+          onClose={() => {
+            setReporting(null);
           }}
+          target={{ type: "comment", id: reporting.id, authorId: reporting.user_id, username: reporting.profiles?.username }}
           viewerId={viewerId}
         />
-      )}
+      ) : null}
 
-      <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
-        {sendError && <Text style={styles.sendError}>{sendError}</Text>}
-        <View style={styles.composerRow}>
-          <TextInput
-            accessibilityLabel="Write a comment"
-            placeholder="Add a comment…"
-            placeholderTextColor={palette.faint}
-            value={body}
-            onChangeText={setBody}
-            editable={!sending}
-            multiline
-            maxLength={MAX_COMMENT}
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Post comment"
-            accessibilityState={{ disabled: sending, busy: sending }}
-            disabled={sending}
-            onPress={() => void send()}
-            style={({ pressed }) => [
-              styles.send,
-              sending && styles.sendOff,
-              pressed && styles.pressed,
-            ]}
-          >
-            {sending ? (
-              <ActivityIndicator color={palette.accentInk} />
-            ) : (
-              <Text style={styles.sendText}>Post</Text>
-            )}
+      {undo ? (
+        <View style={[styles.undoBar, { bottom: insets.bottom + 84 }]}>
+          <Text style={styles.undoText}>Comment deleted</Text>
+          <Pressable accessibilityRole="button" onPress={takeBack} hitSlop={8}>
+            <Text style={styles.undoAction}>Undo</Text>
           </Pressable>
         </View>
-      </View>
+      ) : (
+        <NoticeStrip text={notice} bottom={insets.bottom + 84} />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
+/* --- Thread ---------------------------------------------------------------- */
+
+type RowHandlers = {
+  onHype: (n: Comment) => void;
+  onReply: (threadId: string, username: string) => void;
+  onHold: (n: Comment, threadId: string) => void;
+  editing: { id: string; text: string } | null;
+  onEditChange: (text: string) => void;
+  onEditSave: () => void;
+  onEditCancel: () => void;
+  savingEdit: boolean;
+};
+
+/** A root, the "N replies" toggle under it, and the replies on a rule when open. */
+function Thread({
+  root,
+  replies,
+  open,
+  onToggle,
+  ...handlers
+}: { root: Comment; replies: Comment[]; open: boolean; onToggle: (id: string) => void } & RowHandlers) {
+  return (
+    <View style={styles.thread}>
+      <Row node={root} threadId={root.id} {...handlers} />
+      {replies.length > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => onToggle(root.id)} style={styles.toggle}>
+          <View style={open ? styles.flipped : undefined}>
+            <ChevronDown size={14} color={palette.accent} />
+          </View>
+          <Text style={styles.toggleText}>
+            {open ? "Hide replies" : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+          </Text>
+        </Pressable>
+      ) : null}
+      {open && replies.length > 0 ? (
+        <View style={styles.replies}>
+          {replies.map((r) => (
+            <Row key={r.id} node={r} threadId={root.id} compact {...handlers} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Hold to act, as the web's HOLD_MS. */
+const HOLD_MS = 400;
+
 function Row({
   node,
-  reply = false,
+  threadId,
+  compact = false,
+  onHype,
+  onReply,
   onHold,
+  editing,
+  onEditChange,
+  onEditSave,
+  onEditCancel,
+  savingEdit,
+}: { node: Comment; threadId: string; compact?: boolean } & RowHandlers) {
+  const profile = node.profiles;
+  const name = profile?.display_name ?? profile?.username ?? "User";
+  const username = profile?.username ?? null;
+  const size = compact ? 28 : 34;
+  const media = node.image_url ?? mediaBody(node.body);
+  const words = !mediaBody(node.body) && node.body.trim() !== "";
+  const count = node.hype_count ?? 0;
+
+  return (
+    <View style={styles.row}>
+      {/* Their face takes you to them, as on the web. */}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${name}'s profile`}
+        disabled={!username}
+        onPress={() => username && router.push({ pathname: "/u/[username]", params: { username } })}
+      >
+        <AvatarFrame wearer={profile} size={size}>
+          <Avatar name={name} hue={profile?.avatar_hue ?? 280} size={size} src={profile?.avatar_url} />
+        </AvatarFrame>
+      </Pressable>
+
+      <View style={styles.rowBody}>
+        <Pressable
+          accessibilityHint="Hold for options"
+          onLongPress={() => onHold(node, threadId)}
+          delayLongPress={HOLD_MS}
+        >
+          <View style={styles.rowHead}>
+            <Text style={styles.rowName} numberOfLines={1}>
+              {name}
+            </Text>
+            {profile?.is_verified ? <VerifiedStar size={12} /> : null}
+            <Text style={styles.rowWhen} numberOfLines={1}>
+              · {timeAgoShort(node.created_at)}
+              {wasEdited(node.created_at, node.updated_at) ? " · edited" : ""}
+            </Text>
+            {node.pinned_at ? (
+              <View style={styles.pinned}>
+                <Pin size={9} color={palette.accent} fill={palette.accent} strokeWidth={0} />
+                <Text style={styles.pinnedText}>Pinned</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {media ? (
+            <View style={styles.media}>
+              <Image
+                source={{ uri: media }}
+                accessibilityLabel={node.image_url ? "Photo in a comment" : "GIF"}
+                style={styles.mediaImage}
+                contentFit="cover"
+              />
+            </View>
+          ) : null}
+
+          {editing?.id === node.id ? (
+            <View style={styles.editRow}>
+              <TextInput
+                autoFocus
+                value={editing.text}
+                onChangeText={onEditChange}
+                accessibilityLabel="Edit your comment"
+                style={styles.editInput}
+                placeholderTextColor={palette.faint}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save"
+                disabled={savingEdit || !editing.text.trim()}
+                onPress={onEditSave}
+                style={[styles.editSave, (savingEdit || !editing.text.trim()) && styles.dim]}
+              >
+                {savingEdit ? <ActivityIndicator size="small" color={palette.accentInk} /> : <Check size={16} strokeWidth={2.6} color={palette.accentInk} />}
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onEditCancel} style={styles.editCancel}>
+                <X size={16} color={palette.muted} />
+              </Pressable>
+            </View>
+          ) : words ? (
+            <Text style={styles.rowText} numberOfLines={4}>
+              {node.body}
+            </Text>
+          ) : null}
+        </Pressable>
+
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={node.hyped ? "Remove hype" : "Hype"}
+            accessibilityState={{ selected: !!node.hyped }}
+            hitSlop={8}
+            onPress={() => onHype(node)}
+            style={styles.action}
+          >
+            <HypeIcon
+              size={13}
+              color={node.hyped ? palette.hype : palette.faint}
+              fill={node.hyped ? palette.hype : "none"}
+            />
+            {count > 0 ? (
+              <Text style={[styles.actionText, { color: node.hyped ? palette.hype : palette.faint }]}>{formatCount(count)}</Text>
+            ) : null}
+          </Pressable>
+          {username ? (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onReply(threadId, username)}>
+              <Text style={styles.actionText}>Reply</Text>
+            </Pressable>
+          ) : null}
+          {node.reported ? (
+            <View style={styles.action}>
+              <Flag size={11} color={palette.accent} />
+              <Text style={[styles.actionText, { color: palette.accent }]}>Reported</Text>
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Comment options"
+            hitSlop={8}
+            onPress={() => onHold(node, threadId)}
+            style={styles.options}
+          >
+            <MoreHorizontal size={15} color={palette.faint} />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/* --- Held menu ------------------------------------------------------------- */
+
+const HELD: Record<HeldKey, { label: string; icon: LucideIcon; danger?: boolean }> = {
+  reply: { label: "Reply", icon: CornerUpLeft },
+  copy: { label: "Copy", icon: Copy },
+  pin: { label: "Pin", icon: Pin },
+  unpin: { label: "Unpin", icon: PinOff },
+  edit: { label: "Edit", icon: Pencil },
+  report: { label: "Report", icon: Flag },
+  delete: { label: "Delete", icon: Trash2, danger: true },
+};
+
+/** The web's HeldCommentMenu: the comment lifted onto a card, its actions under it. */
+function HeldMenu({
+  node,
+  actions,
+  onPick,
+  onClose,
 }: {
   node: Comment;
-  reply?: boolean;
-  onHold: (node: Comment) => void;
+  actions: HeldKey[];
+  onPick: (key: HeldKey) => void;
+  onClose: () => void;
 }) {
-  const profile = node.profiles;
-  const name = profile?.display_name || profile?.username || "Someone";
+  const name = node.profiles?.display_name || node.profiles?.username || "Someone";
+  const body = node.body.trim();
   return (
-    <Pressable
-      accessibilityHint="Hold for options"
-      onLongPress={() => onHold(node)}
-      delayLongPress={350}
-      style={[styles.row, reply && styles.rowReply]}
-    >
-      <AvatarFrame wearer={profile} size={reply ? 28 : 34}>
-            <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={reply ? 28 : 34} src={profile?.avatar_url} />
-          </AvatarFrame>
-      <View style={styles.rowBody}>
-        <View style={styles.rowHead}>
-          <Text style={styles.rowName} numberOfLines={1}>
-            {name}
-          </Text>
-          {profile?.is_verified && <VerifiedStar size={12} />}
-          <Text style={styles.rowWhen}>· {timeAgoShort(node.created_at)}</Text>
-          {node.pinned_at && <Text style={styles.pinned}>Pinned</Text>}
-        </View>
-        <Text style={styles.rowText}>{node.body}</Text>
-        {/* The star is a count, not a button: hyping a comment is a write
-            of its own and is not ported. */}
-        {(node.hype_count ?? 0) > 0 && (
-          <View style={styles.rowHype}>
-            <HypeIcon size={13} color={palette.muted} />
-            <Text style={styles.rowHypeCount}>{formatCount(node.hype_count ?? 0)}</Text>
+    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.heldWrap}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.heldScrim} />
+        <View style={styles.heldColumn}>
+          <View style={styles.heldCard}>
+            <View style={styles.heldHead}>
+              <Avatar name={name} hue={node.profiles?.avatar_hue ?? 200} src={node.profiles?.avatar_url} size={30} />
+              <Text style={styles.heldName} numberOfLines={1}>
+                {name}
+              </Text>
+            </View>
+            {node.image_url ? <Image source={{ uri: node.image_url }} style={styles.heldImage} contentFit="cover" /> : null}
+            {body !== "" ? (
+              <Text style={styles.heldBody} numberOfLines={12}>
+                {body}
+              </Text>
+            ) : !node.image_url ? (
+              <View style={styles.heldPicture}>
+                <ImageIcon size={15} color={palette.faint} />
+                <Text style={styles.heldPictureText}>A picture</Text>
+              </View>
+            ) : null}
           </View>
-        )}
+          <View>
+            {actions.map((key) => {
+              const a = HELD[key];
+              const Icon = a.icon;
+              const colour = a.danger ? palette.danger : "rgba(255, 255, 255, 0.9)";
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  onPress={() => onPick(key)}
+                  style={({ pressed }) => [styles.heldTile, pressed && styles.heldPressed]}
+                >
+                  <Icon size={21} strokeWidth={2.1} color={colour} />
+                  <Text style={[styles.heldLabel, { color: colour }]}>{a.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       </View>
-    </Pressable>
+    </Modal>
+  );
+}
+
+/* --- Composer -------------------------------------------------------------- */
+
+function Composer({
+  replyTo,
+  viewerId,
+  onCancelReply,
+  onSubmit,
+  askGifs,
+  onProblem,
+}: {
+  replyTo: { id: string; username: string } | null;
+  viewerId: string | null;
+  onCancelReply: () => void;
+  onSubmit: (body: string, imageUrl?: string | null) => Promise<boolean>;
+  askGifs: (query: string) => ReturnType<typeof searchGifs>;
+  onProblem: (message: string) => void;
+}) {
+  const input = useRef<TextInputInstance>(null);
+  const [text, setText] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [photo, setPhoto] = useState<Picked | null>(null);
+  const [lastReply, setLastReply] = useState<string | null>(null);
+
+  // A reply starts with the name it answers, as on the web.
+  if ((replyTo?.id ?? null) !== lastReply) {
+    setLastReply(replyTo?.id ?? null);
+    if (replyTo) setText(`@${replyTo.username} `);
+  }
+
+  useEffect(() => {
+    if (!replyTo) return;
+    const t = setTimeout(() => input.current?.focus(), 60);
+    return () => clearTimeout(t);
+  }, [replyTo]);
+
+  async function pick() {
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const a = picked.canceled ? null : picked.assets[0];
+    if (a) {
+      setPhoto({ uri: a.uri, width: a.width, height: a.height });
+      setGifOpen(false);
+      input.current?.focus();
+    }
+  }
+
+  async function send() {
+    const body = text.trim();
+    if ((!body && !photo) || posting || !viewerId) return;
+    const problem = body ? commentProblem(body) : null;
+    if (problem) {
+      onProblem(problem);
+      return;
+    }
+    setPosting(true);
+    let imageUrl: string | null = null;
+    if (photo) {
+      imageUrl = await uploadCommentPhoto({
+        bucket: supabase.storage.from("comment-images") as never,
+        render: renderWithManipulator,
+        newId: () => uuid.v4(),
+        userId: viewerId,
+        photo,
+      });
+      if (!imageUrl) {
+        setPosting(false);
+        onProblem("Couldn't upload that picture");
+        return;
+      }
+    }
+    const ok = await onSubmit(body, imageUrl);
+    setPosting(false);
+    // Cleared only on success: clearing always threw away what you wrote.
+    if (ok) {
+      setText("");
+      setPhoto(null);
+    }
+  }
+
+  async function sendGif(gif: PhoneGif) {
+    if (posting) return;
+    setPosting(true);
+    const ok = await onSubmit(gif.gifUrl);
+    setPosting(false);
+    setGifOpen(!ok);
+  }
+
+  const canSend = (!!text.trim() || !!photo) && !posting;
+
+  return (
+    <View>
+      {gifOpen ? (
+        <View style={styles.gifs}>
+          <GifPane ask={askGifs} onPick={(g) => void sendGif(g)} />
+        </View>
+      ) : null}
+
+      {replyTo ? (
+        <View style={styles.replying}>
+          <CornerUpLeft size={13} color={palette.faint} />
+          <Text style={styles.replyingText}>
+            Replying to <Text style={styles.replyingName}>@{replyTo.username}</Text>
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel reply"
+            hitSlop={8}
+            onPress={() => {
+              onCancelReply();
+              setText("");
+            }}
+            style={styles.replyingClose}
+          >
+            <Text style={styles.replyingX}>×</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {photo ? (
+        <View style={styles.picked}>
+          <View>
+            <Image source={{ uri: photo.uri }} accessibilityLabel="Selected photo" style={styles.pickedImage} contentFit="cover" />
+            <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} style={styles.pickedRemove}>
+              <X size={12} color={palette.foreground} />
+            </Pressable>
+          </View>
+          <Text style={styles.pickedText}>Add something to say, or send it on its own.</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.composerRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a photo"
+          disabled={!viewerId}
+          onPress={() => void pick()}
+          style={[styles.tool, !viewerId && styles.faded]}
+        >
+          <ImageIcon size={17} color={palette.muted} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: gifOpen }}
+          onPress={() => setGifOpen((v) => !v)}
+          style={[styles.tool, styles.gifTool, gifOpen && styles.toolOn]}
+        >
+          <Text style={[styles.gifText, { color: gifOpen ? palette.accentInk : palette.muted }]}>GIF</Text>
+        </Pressable>
+        <TextInput
+          ref={input}
+          accessibilityLabel="Write a comment"
+          value={text}
+          onChangeText={setText}
+          placeholder={replyTo ? `Reply to @${replyTo.username}...` : photo ? "Say something about it..." : "Add a comment..."}
+          placeholderTextColor={palette.faint}
+          maxLength={MAX_COMMENT}
+          returnKeyType="send"
+          onSubmitEditing={() => void send()}
+          style={styles.input}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Post comment"
+          accessibilityState={{ disabled: !canSend, busy: posting }}
+          disabled={!canSend}
+          onPress={() => void send()}
+          style={({ pressed }) => [styles.send, !canSend && styles.faded, pressed && styles.pressed]}
+        >
+          {posting ? <ActivityIndicator size="small" color={palette.accentInk} /> : <ArrowUp size={16} strokeWidth={2.6} color={palette.accentInk} />}
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
+  // The web's sheet surface: bg-elevated.
+  screen: { flex: 1, backgroundColor: palette.elevated },
 
-  bar: {
+  head: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingBottom: 8 },
+  back: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  title: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
+
+  loading: { alignItems: "center", paddingVertical: 40 },
+  list: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, gap: 20 },
+  empty: { paddingVertical: 32, textAlign: "center", color: palette.faint, fontFamily: family.normal, fontSize: type.sm },
+  gap: { marginTop: 10 },
+
+  more: {
+    alignSelf: "center",
+    marginTop: 20,
+    height: 36,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 8,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border,
-  },
-  back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  title: {
-    color: palette.foreground,
-    fontFamily: family.bold,
-    fontSize: type.base,
-  },
-
-  list: { paddingVertical: 8 },
-  empty: { paddingTop: 60, paddingHorizontal: 24, alignItems: "center" },
-  gap: { marginTop: 10 },
-  truncated: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    color: palette.muted,
-    fontFamily: family.normal,
-    fontSize: type.xs,
-    textAlign: "center",
-  },
-
-  row: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
-  // One level deep, indented under its root, as the web renders it.
-  rowReply: { paddingLeft: 48 },
-  rowBody: { flex: 1 },
-  rowHead: { flexDirection: "row", alignItems: "center", gap: 4 },
-  rowName: {
-    color: palette.foreground,
-    fontFamily: family.semibold,
-    fontSize: type.sm,
-    flexShrink: 1,
-  },
-  rowWhen: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  pinned: {
-    marginLeft: 2,
-    color: palette.accent,
-    fontFamily: family.medium,
-    fontSize: type.tiny,
-  },
-  rowText: {
-    marginTop: 2,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.sm,
-    lineHeight: 19.6,
-  },
-  rowHype: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 4 },
-  rowHypeCount: { color: palette.muted, fontFamily: family.medium, fontSize: type.tiny },
-
-  composer: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.border,
-    backgroundColor: palette.background,
-  },
-  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  input: {
-    flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    borderRadius: radius.card,
+    gap: 8,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: palette.surface,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.sm,
-  },
-  send: {
-    minHeight: 44,
-    minWidth: 64,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.pill,
-    backgroundColor: palette.accent,
     paddingHorizontal: 16,
   },
-  sendOff: { opacity: 0.6 },
-  pressed: { transform: [{ scale: 0.96 }] },
-  sendText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  sendError: {
-    paddingBottom: 8,
-    color: palette.danger,
-    fontFamily: family.normal,
-    fontSize: type.xs,
+  moreBusy: { opacity: 0.6 },
+  moreText: { color: palette.muted, fontFamily: family.bold, fontSize: type.xs },
+
+  thread: {},
+  toggle: { marginTop: 8, marginLeft: 52, flexDirection: "row", alignItems: "center", gap: 6 },
+  flipped: { transform: [{ rotate: "180deg" }] },
+  toggleText: { color: palette.accent, fontFamily: family.semibold, fontSize: type.xs },
+  // ml-[17px] border-l-2 border-border/60 pl-5, gap-4.
+  replies: { marginTop: 8, marginLeft: 17, borderLeftWidth: 2, borderLeftColor: "rgba(42, 42, 42, 0.6)", paddingLeft: 20, gap: 16 },
+
+  row: { flexDirection: "row", gap: 12 },
+  rowBody: { flex: 1, minWidth: 0 },
+  rowHead: { flexDirection: "row", alignItems: "center", gap: 4 },
+  rowName: { flexShrink: 1, color: palette.foreground, fontFamily: family.semibold, fontSize: 13 },
+  rowWhen: { flexShrink: 0, color: palette.faint, fontFamily: family.normal, fontSize: type.xs },
+  pinned: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, backgroundColor: "rgba(163, 230, 53, 0.15)", paddingHorizontal: 6, paddingVertical: 1 },
+  pinnedText: { color: palette.accent, fontFamily: family.bold, fontSize: 10 },
+  media: { marginTop: 6, maxWidth: 240, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  mediaImage: { width: 240, height: 180 },
+  rowText: { marginTop: 2, color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: type.sm, lineHeight: 19 },
+  editRow: { marginTop: 4, flexDirection: "row", alignItems: "center", gap: 6 },
+  editInput: { flex: 1, minWidth: 0, height: 36, borderRadius: 12, backgroundColor: palette.surface, paddingHorizontal: 12, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
+  editSave: { width: 36, height: 36, borderRadius: 12, backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" },
+  editCancel: { width: 36, height: 36, borderRadius: 12, backgroundColor: palette.surface, alignItems: "center", justifyContent: "center" },
+  dim: { opacity: 0.6 },
+
+  actions: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 16 },
+  action: { flexDirection: "row", alignItems: "center", gap: 4 },
+  actionText: { color: palette.faint, fontFamily: family.medium, fontSize: type.xs },
+  options: { marginLeft: "auto", width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+
+  // border-t border-border bg-elevated px-5 pt-2, safe-area + 10 below.
+  footer: { borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: palette.elevated, paddingHorizontal: 20, paddingTop: 8 },
+  offText: { paddingVertical: 14, textAlign: "center", color: palette.muted, fontFamily: family.semibold, fontSize: type.xs },
+
+  gifs: { marginBottom: 8, height: 300 },
+  replying: { marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  replyingText: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  replyingName: { color: palette.foreground, fontFamily: family.semibold },
+  replyingClose: { marginLeft: "auto" },
+  replyingX: { color: palette.faint, fontSize: type.sm },
+  picked: { marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  pickedImage: { width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: palette.border },
+  pickedRemove: { position: "absolute", right: -6, top: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: palette.background, borderWidth: 1, borderColor: palette.border, alignItems: "center", justifyContent: "center" },
+  pickedText: { flexShrink: 1, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+
+  composerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tool: { width: 36, height: 36, borderRadius: 8, backgroundColor: palette.surface, alignItems: "center", justifyContent: "center" },
+  gifTool: { width: undefined, paddingHorizontal: 8 },
+  toolOn: { backgroundColor: palette.accent },
+  gifText: { fontFamily: family.black, fontSize: 11, letterSpacing: 0.275 },
+  input: { flex: 1, minWidth: 0, height: 40, borderRadius: 999, backgroundColor: palette.surface, paddingHorizontal: 16, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
+  send: { width: 40, height: 40, borderRadius: 13, backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" },
+  faded: { opacity: 0.4 },
+  pressed: { transform: [{ scale: 0.9 }] },
+
+  heldWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
+  heldScrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0, 0, 0, 0.7)" },
+  heldColumn: { width: "100%", maxWidth: 440, gap: 16 },
+  heldCard: { borderRadius: 20, backgroundColor: palette.elevated, padding: 16, shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 18 },
+  heldHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heldName: { flexShrink: 1, color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
+  heldImage: { marginTop: 12, width: "100%", height: 220, borderRadius: 14 },
+  heldBody: { marginTop: 10, color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: 15, lineHeight: 24 },
+  heldPicture: { marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6 },
+  heldPictureText: { color: palette.faint, fontFamily: family.normal, fontStyle: "italic", fontSize: 15 },
+  heldTile: { flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 12 },
+  heldPressed: { transform: [{ scale: 0.98 }] },
+  heldLabel: { fontFamily: family.semibold, fontSize: 15 },
+
+  undoBar: {
+    position: "absolute",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    borderRadius: 999,
+    backgroundColor: palette.elevated,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
+  undoText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.xs },
+  undoAction: { color: palette.accent, fontFamily: family.bold, fontSize: type.xs },
 
   retry: {
     marginTop: 24,
     backgroundColor: palette.accent,
-    borderRadius: radius.pill,
+    borderRadius: 999,
     paddingHorizontal: 22,
     minHeight: 44,
     minWidth: 120,
