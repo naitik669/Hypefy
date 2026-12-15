@@ -89,3 +89,58 @@ export function searchScope(query: string): SearchScope {
 export function searchFailed(asked: ReadonlyArray<{ error: unknown }>): boolean {
   return asked.length > 0 && asked.every((r) => Boolean(r.error));
 }
+
+/**
+ * The tags a page of post results carries, most used first, each with how
+ * many of these posts carry it. With a filter, only tags containing it —
+ * a plain search offers the tags that match the words, a #search offers
+ * every tag on the posts it found.
+ *
+ * Moved from the web's search page so the phone carves its Tags section out
+ * of the same rows the same way.
+ */
+export function tagsFrom(
+  rows: ReadonlyArray<{ hashtags?: readonly string[] | null }>,
+  filter?: string,
+): { tag: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const p of rows) {
+    for (const raw of (p.hashtags ?? []) as string[]) {
+      const tag = raw.replace(/^#/, "").toLowerCase();
+      if (!tag) continue;
+      if (filter && !tag.includes(filter)) continue;
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([tag, count]) => ({ tag, count }));
+}
+
+/**
+ * Browsable categories, shown before anyone types.
+ *
+ * Curated and hardcoded on purpose. Categories derived from whatever people
+ * have posted are circular — a young app has four hashtags, so the derived
+ * categories would be those four, and nobody discovers anything they were not
+ * already going to find. These are the shape of the app someone is joining,
+ * and each one runs a real search, so none of them is a dead end.
+ *
+ * The label IS the query. No mapping table to drift out of sync, and the
+ * search itself matches captions, bodies and the tag, so "music" finds the
+ * #music posts and the ones that only talk about it.
+ *
+ * Moved from the web's SearchDiscovery so both clients offer the same ten.
+ */
+export const SEARCH_CATEGORIES = [
+  "Music",
+  "Art",
+  "Gaming",
+  "Food",
+  "Fashion",
+  "Travel",
+  "Fitness",
+  "Photography",
+  "Tech",
+  "Memes",
+] as const;

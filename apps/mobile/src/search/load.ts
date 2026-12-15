@@ -1,4 +1,5 @@
-import { searchScope, searchFailed, type SearchScope } from "@hypefy/core/search-run";
+import { searchScope, searchFailed, tagsFrom, type SearchScope } from "@hypefy/core/search-run";
+import { tolerate } from "@hypefy/core/query";
 import { rows } from "../query";
 
 /**
@@ -17,24 +18,30 @@ import { rows } from "../query";
  * except people, and `@` returning posts would put a stranger's
  * photograph above the person being looked for.
  *
+ * Shots (search_shots), Tags carved out of the post rows (core tagsFrom),
+ * "did you mean" (search_suggestions), the topic cards and the tag
+ * follows are here too since 15 Dec, as the web's page has them. Blocked
+ * accounts are dropped from every section, as the web drops them.
+ *
  * **What the web's page has and this does not:**
  *
- *  - **Shots.** Not rendered anywhere yet, so not asked for.
- *  - **Suggestions** when the results are thin (`search_suggestions`).
- *  - **Tags as results**, which the web carves out of the post rows.
  *  - **Recent searches.** They live behind the key-value store, and this
  *    app installs none — a synchronous Kv on a phone wants MMKV, a native
  *    module. `loadRecentSearches` would return nothing every time, so the
  *    row would look broken rather than empty. Left out until there is a
  *    store to put them in.
+ *  - **People to follow** under Browse, and holding a tile to peek.
  */
 
 export const PEOPLE_LIMIT = 20;
 export const POST_LIMIT = 24;
+export const SHOT_LIMIT = 18;
+export const SUGGESTION_LIMIT = 3;
+export const TOPIC_LIMIT = 12;
 
 /** The columns a result row renders. */
 export const SEARCH_POST_COLUMNS =
-  "id, caption, image_url, image_urls, created_at, user_id, hype_count, comment_count, " +
+  "id, caption, body, hashtags, image_url, image_urls, created_at, user_id, hype_count, comment_count, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified)";
 
 export type SearchProfile = {
@@ -44,11 +51,15 @@ export type SearchProfile = {
   avatar_hue: number | null;
   avatar_url: string | null;
   is_verified: boolean | null;
+  /** search_people's own count, shown beside the handle as on the web. */
+  followers?: number | null;
 };
 
 export type SearchPost = {
   id: string;
   caption: string | null;
+  body?: string | null;
+  hashtags?: string[] | null;
   image_url: string | null;
   image_urls: string[] | null;
   created_at: string;
@@ -58,10 +69,22 @@ export type SearchPost = {
   profiles: SearchProfile | null;
 };
 
+/** A Shot that matched: search_shots' own columns, as the web's ShotResult. */
+export type SearchShot = {
+  id: string;
+  user_id: string;
+  media_url: string;
+  poster_url: string | null;
+  caption: string | null;
+};
+
 export type SearchResults = {
   scope: SearchScope;
   people: SearchProfile[];
   posts: SearchPost[];
+  shots: SearchShot[];
+  /** Carved out of the posts, as the web does (core tagsFrom). */
+  tags: { tag: string; count: number }[];
   /** Every part that was asked for came back an error. */
   failed: boolean;
 };
@@ -92,10 +115,17 @@ export const NO_RESULTS: SearchResults = {
   scope: searchScope(""),
   people: [],
   posts: [],
+  shots: [],
+  tags: [],
   failed: false,
 };
 
-export async function search(supabase: Queryable, query: string): Promise<SearchResults> {
+export async function search(
+  supabase: Queryable,
+  query: string,
+  /** Accounts this person blocked: dropped from every section, as on the web. */
+  blocked: ReadonlySet<string> = new Set(),
+): Promise<SearchResults> {
   const scope = searchScope(query);
   if (!scope.term) return NO_RESULTS;
 
@@ -105,10 +135,11 @@ export async function search(supabase: Queryable, query: string): Promise<Search
    * wait. The web says the same.
    */
   const skipped: Answer = { data: [], error: null };
-  const [peopleRes, postsRes] = await Promise.all([
+  const [peopleRes, shotsRes, postsRes] = await Promise.all([
     scope.people
       ? supabase.rpc("search_people", { p_q: scope.term, p_limit: PEOPLE_LIMIT })
       : skipped,
+    scope.shots ? supabase.rpc("search_shots", { p_q: scope.term, p_limit: SHOT_LIMIT }) : skipped,
     scope.posts
       ? supabase.rpc("search_posts", { p_q: scope.term, p_limit: POST_LIMIT }).select(
           SEARCH_POST_COLUMNS,
@@ -122,14 +153,18 @@ export async function search(supabase: Queryable, query: string): Promise<Search
    * point: "nothing matched" sends someone away believing their friend is
    * not on Hypefy; "search is not working" sends them back in a minute.
    */
-  const asked = [scope.people ? peopleRes : null, scope.posts ? postsRes : null].filter(
+  const asked = [
+    scope.people ? peopleRes : null,
+    scope.shots ? shotsRes : null,
+    scope.posts ? postsRes : null,
+  ].filter(
     (r): r is Answer => r !== null,
   );
   const failed = searchFailed(asked);
 
   // On a total failure the rows are not read at all — `rows` would throw,
   // and the screen has a better thing to say than a Postgres message.
-  if (failed) return { scope, people: [], posts: [], failed: true };
+  if (failed) return { scope, people: [], posts: [], shots: [], tags: [], failed: true };
 
   /*
    * A PART that failed contributes nothing, and the other part is still
@@ -143,14 +178,73 @@ export async function search(supabase: Queryable, query: string): Promise<Search
    */
   const ok = (answer: Answer) => !answer.error;
 
-  return {
-    scope,
-    people:
-      scope.people && ok(peopleRes) ? rows<SearchProfile>(peopleRes, "search people") : [],
-    posts:
-      scope.posts && ok(postsRes)
-        ? rows<Record<string, unknown>>(postsRes, "search posts").map(normaliseSearchPost)
-        : [],
-    failed: false,
-  };
+  const people = (
+    scope.people && ok(peopleRes) ? rows<SearchProfile>(peopleRes, "search people") : []
+  ).filter((p) => !blocked.has(p.id));
+  const shots = (scope.shots && ok(shotsRes) ? rows<SearchShot>(shotsRes, "search shots") : []).filter(
+    (s) => !blocked.has(s.user_id),
+  );
+  const posts = (
+    scope.posts && ok(postsRes)
+      ? rows<Record<string, unknown>>(postsRes, "search posts").map(normaliseSearchPost)
+      : []
+  ).filter((p) => !blocked.has(p.user_id));
+  // A plain search offers the tags that contain its words; a #search every
+  // tag on what it found; an @search none — the web's three cases. The
+  // third needs no branch here: an @search asks for no posts, so there is
+  // nothing to carve (a branch for it survived mutation as dead code).
+  const term = scope.term.replace(/^[#@]/, "").toLowerCase();
+  const tags = tagsFrom(posts, scope.kind === "tag" ? undefined : term);
+
+  return { scope, people, posts, shots, tags, failed: false };
+}
+
+/**
+ * "Did you mean …", asked on every search as the web asks it, shown only
+ * when the results are thin. A suggestion that cannot be read is no
+ * suggestion: logged, not shown as an error.
+ */
+export async function suggestions(supabase: Queryable, query: string): Promise<{ term: string; kind: string }[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const data = tolerate(await supabase.rpc("search_suggestions", { p_q: q, p_limit: SUGGESTION_LIMIT }), "search suggestions");
+  return ((data ?? []) as { term: string; kind: string }[]).map((r) => ({ term: r.term, kind: r.kind }));
+}
+
+/** A topic card before anyone types, as the web's SearchDiscovery reads it. */
+export type TopicCard = { tag: string; post_count: number; recent_count: number; cover_url: string | null };
+
+export async function topicCards(supabase: Queryable): Promise<TopicCard[]> {
+  const data = tolerate(await supabase.rpc("get_topic_cards", { p_limit: TOPIC_LIMIT }), "topic cards");
+  return (data ?? []) as TopicCard[];
+}
+
+type TableQueryable = {
+  from(table: string): { select(columns: string): { eq(column: string, value: string): PromiseLike<Answer> } };
+};
+
+/**
+ * The tags this person follows and the accounts they blocked, read once
+ * when Search opens, as the web reads them. Either failing leaves that part
+ * empty and says so in the log: a Follow button that says Follow to a tag
+ * you follow is the cost, not a broken search.
+ */
+export async function loadSearchViewer(
+  supabase: TableQueryable,
+  userId: string,
+): Promise<{ followedTags: Set<string>; blocked: Set<string> }> {
+  const [tags, blocks] = await Promise.all([
+    supabase.from("hashtag_follows").select("tag").eq("user_id", userId),
+    supabase.from("blocked_users").select("blocked_id").eq("blocker_id", userId),
+  ]);
+  const t = (tolerate(tags, "followed tags") ?? []) as { tag: string }[];
+  const b = (tolerate(blocks, "blocked accounts") ?? []) as { blocked_id: string }[];
+  return { followedTags: new Set(t.map((r) => r.tag)), blocked: new Set(b.map((r) => r.blocked_id)) };
+}
+
+/** Follow or unfollow a tag; the web's toggle_hashtag_follow, by its bare name. */
+export async function toggleTagFollow(supabase: Queryable, tag: string): Promise<{ ok: true } | { error: string }> {
+  const t = tag.replace(/^#/, "").toLowerCase();
+  const { error } = await supabase.rpc("toggle_hashtag_follow", { p_tag: t });
+  return error ? { error: "Couldn't update that topic" } : { ok: true };
 }

@@ -14,7 +14,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { type FeedPost } from "@/components/feed/FeedCard";
 import { PostResultsGrid } from "@/components/search/PostResultsGrid";
 import { ShotResultsGrid, type ShotResult } from "@/components/search/ShotResultsGrid";
-import { LEGACY_RECENT_KEY, latestOnly, recentSearchKey, searchScope, searchFailed } from "@/lib/search-run";
+import { LEGACY_RECENT_KEY, latestOnly, recentSearchKey, searchScope, searchFailed, tagsFrom } from "@/lib/search-run";
 import { ListRowSkeleton } from "@/components/skeletons/Skeletons";
 import { SearchDiscovery } from "@/components/search/SearchDiscovery";
 import Link from "next/link";
@@ -187,21 +187,6 @@ export default function SearchPage() {
       ...p,
       profiles: Array.isArray(p.profiles) ? p.profiles[0] ?? null : p.profiles,
     })) as FeedPost[];
-  }
-
-  function tagsFrom(rows: FeedPost[], filter?: string) {
-    const counts = new Map<string, number>();
-    for (const p of rows) {
-      for (const raw of ((p as any).hashtags ?? []) as string[]) {
-        const tag = raw.replace(/^#/, "").toLowerCase();
-        if (!tag) continue;
-        if (filter && !tag.includes(filter)) continue;
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([tag, count]) => ({ tag, count }));
   }
 
   async function runSearch(q: string) {
