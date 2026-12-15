@@ -173,6 +173,7 @@ function fakeClient(opts: {
   posterFails?: boolean;
   insertError?: unknown;
   claimThrows?: boolean;
+  commentsRefused?: "error" | "throw";
 } = {}) {
   const order: string[] = [];
   const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
@@ -183,6 +184,8 @@ function fakeClient(opts: {
       order.push(fn);
       rpcs.push({ fn, args });
       if (fn === "claim_media" && opts.claimThrows) throw new Error("down");
+      if (fn === "set_comments_off" && opts.commentsRefused === "throw") throw new Error("down");
+      if (fn === "set_comments_off" && opts.commentsRefused === "error") return { data: null, error: { message: "no" } };
       return { data: fn === "check_media" ? !!opts.blocked : null, error: null };
     },
     storage: {
@@ -368,6 +371,43 @@ describe("a Shot, start to finish", () => {
   it("a claim that fails does not fail a Shot that is already live", async () => {
     const f = fakeClient({ claimThrows: true });
     expect(await publishShot(f.client, { ...base(), upload: uploader().upload })).toEqual({ ok: true, id: "shot-1" });
+  });
+
+  // 15 Dec 2026: the details page gained the web's Comments switch and More
+  // settings, so the row and the call after it change with them.
+  it("More settings go in the row only where they differ, as the web's shotSettingsRow", async () => {
+    const f = fakeClient();
+    await publishShot(f.client, {
+      ...base({ settings: { hideHypeCount: true, hideShareCount: false, allowRehype: false } }),
+      upload: uploader().upload,
+    });
+    expect(f.rows[0].hide_hype_count).toBe(true);
+    expect(f.rows[0].allow_rehype).toBe(false);
+    expect("hide_share_count" in f.rows[0]).toBe(false);
+    const plain = fakeClient();
+    await publishShot(plain.client, { ...base({ settings: null }), upload: uploader().upload });
+    for (const col of ["hide_hype_count", "hide_share_count", "allow_rehype"]) expect(col in plain.rows[0]).toBe(false);
+  });
+
+  it("comments closed go through set_comments_off once the Shot exists, never in the row", async () => {
+    const f = fakeClient();
+    const out = await publishShot(f.client, { ...base({ commentsOff: true }), upload: uploader().upload });
+    expect(out).toEqual({ ok: true, id: "shot-1" });
+    const off = f.rpcs.find((r) => r.fn === "set_comments_off")!;
+    expect(off.args).toEqual({ p_kind: "shot", p_id: "shot-1", p_off: true });
+    expect(f.order.indexOf("set_comments_off")).toBeGreaterThan(f.order.indexOf("insert"));
+    expect("comments_off" in f.rows[0]).toBe(false);
+    const open = fakeClient();
+    await publishShot(open.client, { ...base(), upload: uploader().upload });
+    expect(open.rpcs.some((r) => r.fn === "set_comments_off")).toBe(false);
+  });
+
+  it("a refusal to close comments is a notice on a live Shot, not a failure", async () => {
+    for (const how of ["error", "throw"] as const) {
+      const f = fakeClient({ commentsRefused: how });
+      const out = await publishShot(f.client, { ...base({ commentsOff: true }), upload: uploader().upload });
+      expect(out).toEqual({ ok: true, id: "shot-1", notice: "Posted, but comments could not be turned off." });
+    }
   });
 
   it("a refused insert is reported, not swallowed", async () => {
