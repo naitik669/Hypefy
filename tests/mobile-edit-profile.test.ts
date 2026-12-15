@@ -56,6 +56,10 @@ const FORM: EditForm = {
   pronouns: "she/her",
   avatarHue: 150,
   avatarUrl: "https://x/avatars/u1/avatar-1-s384.jpg",
+  bannerId: "lime-pulse",
+  bannerUrl: null,
+  accentId: "violet",
+  interests: ["Music"],
 };
 
 describe("saveProfileEdit (the web's updateProfile)", () => {
@@ -70,8 +74,14 @@ describe("saveProfileEdit (the web's updateProfile)", () => {
       bio: null,
       profile_tags: ["Artist"],
       pronouns: "she/her",
+      // Since 15 Dec 2026 the phone edits everything the web's form does,
+      // so the update carries the web action's other four columns too.
+      interests: ["Music"],
+      accent_id: "violet",
       avatar_hue: 150,
       avatar_url: "https://x/avatars/u1/avatar-1-s384.jpg",
+      banner_id: "lime-pulse",
+      banner_url: null,
     });
   });
 
@@ -116,13 +126,20 @@ describe("loadEditable", () => {
       data: {
         display_name: "Maya", username: "maya", bio: null, profile_tags: null,
         pronouns: "retired", avatar_hue: null, avatar_url: null,
+        banner_id: null, banner_url: null, accent_id: null, interests: null, is_premium: null,
       },
     });
     const res = await loadEditable(client, "u1");
     expect(calls[0]).toMatchObject({ op: "select", arg: EDIT_COLUMNS, filters: [["id", "u1"]] });
     expect(res).toEqual({
       ok: true,
-      form: { displayName: "Maya", username: "maya", bio: "", tags: [], pronouns: null, avatarHue: 200, avatarUrl: null },
+      // Banner, accent and interests read since 15 Dec 2026; an unset
+      // banner is the web's default preset, as getProfile gives it.
+      form: {
+        displayName: "Maya", username: "maya", bio: "", tags: [], pronouns: null, avatarHue: 200, avatarUrl: null,
+        bannerId: "lime-pulse", bannerUrl: null, accentId: null, interests: [],
+      },
+      isPremium: false,
     });
   });
 
@@ -213,7 +230,9 @@ describe("the screen", () => {
   });
 
   it("saves through saveProfileEdit and goes back only when it worked", () => {
-    expect(screen).toMatch(/const result = await saveProfileEdit\(supabase as never, userId, form\);[\s\S]*?if \(!result\.ok\) \{\s*setError\(result\.error\);\s*return;\s*\}\s*router\.back\(\);/);
+    // 15 Dec 2026: between saving and leaving, the replaced files are removed
+    // (the web's order) — still only after a save that worked.
+    expect(screen).toMatch(/const result = await saveProfileEdit\(supabase as never, userId, form\);[\s\S]*?if \(!result\.ok\) \{\s*setError\(result\.error\);\s*return;\s*\}\s*for \(const stale of staleFiles\(replaced\.current, form, userId\)\) \{[\s\S]*?\}\s*replaced\.current = \[\];\s*router\.back\(\);/);
   });
 
   it("a refused load shows the reason and a retry, never the form", () => {

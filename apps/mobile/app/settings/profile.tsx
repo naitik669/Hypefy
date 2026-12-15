@@ -12,12 +12,20 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Camera } from "lucide-react-native";
+import { Image as Photo } from "expo-image";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Camera, Check, X } from "lucide-react-native";
+import { BANNERS } from "@hypefy/core/profile";
+import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
+import { bannerColors } from "@hypefy/core/banner-colors";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
+import { hslToHex } from "@/avatar-color";
 import { SettingsHeader } from "@/settings/Header";
+import { Gradient } from "@/onboarding/motion";
+import { toHex, alphaOf } from "@/profile/css-color";
+import { bannerPhoto } from "@/profile/banner";
 import {
-  HUES,
   MAX_BIO,
   MAX_NAME,
   PROFILE_TAGS,
@@ -27,63 +35,90 @@ import {
   type UsernameStatus,
 } from "@/onboarding/setup";
 import {
+  EDIT_HUES,
+  INTERESTS,
   MAX_EDIT_TAGS,
   PRONOUNS,
   loadEditable,
+  replacedFiles,
   saveProfileEdit,
+  staleFiles,
+  swatchStops,
   toggleEditTag,
+  toggleInterest,
   togglePronouns,
   type EditForm,
+  type Replaced,
 } from "@/profile/edit";
-import { uploadPhoneAvatar, type Render } from "@/profile/avatar-upload";
+import { uploadPhoneAvatar, uploadPhoneBanner, type Render, type RenderWide } from "@/profile/avatar-upload";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
- * Edit profile: the web's /settings/profile (EditProfileForm), reached from
- * the Profile tab's Edit profile button, as on the web.
+ * Edit profile: the web's /settings/profile (EditProfileForm), drawn as the
+ * web draws it — the banner-and-photo preview card, the photo pills, avatar
+ * colours, the banner's upload and presets, name, username (checked as you
+ * type), bio, tags, pronouns, accent, interests, and the Save button held
+ * at the foot of the screen.
  *
- * Ported: photo, avatar colour, display name, username (checked as you
- * type), bio, tags (up to five), pronouns. Not yet, and left as the web set
- * them because the save sends only these columns: banner, accent, interests.
+ * **Where this differs from the web, and why**
+ *  - The photo and banner are cropped by the system picker (allowsEditing,
+ *    1:1 and 3:1) rather than the web's ImageCropper, which is a browser
+ *    canvas component; they are written at the web's sizes (1080 square,
+ *    1080 × 360).
+ *  - No GIF banners: the picker's crop writes a still image, and the web
+ *    uploads a GIF uncropped. The note under Banner is the web's.
+ *  - No Profile card row under the title: the card is a web page the phone
+ *    does not have yet.
+ *  - No hover: the web darkens the photo with a camera on hover; a phone has
+ *    no hover, so the camera shows only while a photo uploads.
  *
- * The photo is the platform's to crop: the system picker's own square crop
- * stands in for the web's ImageCropper, because a web crop component cannot
- * run here. A replaced photo's old files are left in storage, as the web
- * leaves them until Save; the phone does not remove them yet.
+ * Files replaced during the edit are removed only once Save has worked, as
+ * on the web, so leaving without saving never blanks the profile.
  */
 
 /** A photo rendered square at `edge` px, as JPEG bytes. */
-const render: Render = async (uri, edge) => {
+const render: Render = async (uri, edge) => renderSized(uri, edge, edge, 0.85);
+
+/** A banner rendered at the web's 1080 × 360, as JPEG bytes (the web's cropper writes 0.9). */
+const renderWide: RenderWide = async (uri, width, height) => renderSized(uri, width, height, 0.9);
+
+async function renderSized(uri: string, width: number, height: number, compress: number): Promise<ArrayBuffer> {
   const context = ImageManipulator.manipulate(uri);
-  context.resize({ width: edge, height: edge });
+  context.resize({ width, height });
   const image = await context.renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress });
   const res = await fetch(saved.uri);
   return res.arrayBuffer();
-};
+}
 
 export default function EditProfile() {
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
+  const [isPremium, setIsPremium] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [uStatus, setUStatus] = useState<UsernameStatus>("idle");
   const [original, setOriginal] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [bannerUploading, setBannerUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef("");
+  /** Files replaced during this edit, removed after a successful Save only. */
+  const replaced = useRef<Replaced[]>([]);
 
   /** Who is signed in and their editable profile; no state set here. */
   async function fetchEditable(): Promise<
-    { kind: "signed-out" } | { kind: "failed"; error: string } | { kind: "ok"; userId: string; form: EditForm }
+    | { kind: "signed-out" }
+    | { kind: "failed"; error: string }
+    | { kind: "ok"; userId: string; form: EditForm; isPremium: boolean }
   > {
     const { data, error: authError } = await supabase.auth.getUser();
     if (authError || !data.user) return { kind: "signed-out" };
     const result = await loadEditable(supabase as never, data.user.id);
     if (!result.ok) return { kind: "failed", error: result.error };
-    return { kind: "ok", userId: data.user.id, form: result.form };
+    return { kind: "ok", userId: data.user.id, form: result.form, isPremium: result.isPremium };
   }
 
   function apply(result: Awaited<ReturnType<typeof fetchEditable>>) {
@@ -97,6 +132,7 @@ export default function EditProfile() {
     }
     setUserId(result.userId);
     setForm(result.form);
+    setIsPremium(result.isPremium);
     setOriginal(result.form.username);
     latest.current = result.form.username;
   }
@@ -139,7 +175,7 @@ export default function EditProfile() {
   }
 
   async function pickPhoto() {
-    if (!userId || uploading) return;
+    if (!userId || !form || uploading) return;
     setError(null);
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -148,6 +184,7 @@ export default function EditProfile() {
       quality: 1,
     });
     if (picked.canceled || !picked.assets[0]) return;
+    const previous = replacedFiles("avatar", form.avatarUrl, userId);
     setUploading(true);
     const result = await uploadPhoneAvatar({
       bucket: supabase.storage.from("avatars") as never,
@@ -156,13 +193,44 @@ export default function EditProfile() {
       render,
     });
     setUploading(false);
-    if (result.ok) set("avatarUrl", result.url);
-    else setError(result.message);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    set("avatarUrl", result.url);
+    if (previous) replaced.current.push(previous);
+  }
+
+  async function pickBanner() {
+    if (!userId || !form || bannerUploading) return;
+    setError(null);
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [3, 1],
+      quality: 1,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const previous = replacedFiles("banner", form.bannerUrl, userId);
+    setBannerUploading(true);
+    const result = await uploadPhoneBanner({
+      bucket: supabase.storage.from("banners") as never,
+      userId,
+      uri: picked.assets[0].uri,
+      render: renderWide,
+    });
+    setBannerUploading(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    set("bannerUrl", result.url);
+    if (previous) replaced.current.push(previous);
   }
 
   async function save() {
     if (!form || !userId || pending) return;
-    if (uStatus === "taken" || uStatus === "checking" || uStatus === "invalid") {
+    if (!form.displayName.trim() || uStatus === "taken" || uStatus === "checking" || uStatus === "invalid") {
       setError("Add a display name and a valid, available username.");
       return;
     }
@@ -174,6 +242,11 @@ export default function EditProfile() {
       setError(result.error);
       return;
     }
+    // Saved, so the replaced files are no longer anyone's.
+    for (const stale of staleFiles(replaced.current, form, userId)) {
+      await supabase.storage.from(stale.bucket).remove(stale.paths);
+    }
+    replaced.current = [];
     router.back();
   }
 
@@ -207,162 +280,361 @@ export default function EditProfile() {
     );
   }
 
-  const name = form.displayName || form.username || "?";
+  const name = form.displayName || "U";
+  const formValid =
+    form.displayName.trim().length > 0 && uStatus !== "taken" && uStatus !== "checking" && uStatus !== "invalid";
+  const accent = form.accentId ?? DEFAULT_ACCENT_ID;
+
   return (
     <View style={base.screen}>
       <SettingsHeader title="Edit profile" />
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 128 }}
       >
-        <View style={styles.photoRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Change profile picture"
-            onPress={() => void pickPhoto()}
-            style={styles.photo}
-          >
-            <Avatar name={name} hue={form.avatarHue} size={84} src={form.avatarUrl} />
-            <View style={styles.camera}>
-              {uploading ? (
-                <ActivityIndicator size="small" color={palette.accentInk} />
-              ) : (
-                <Camera size={14} color={palette.accentInk} />
-              )}
-            </View>
-          </Pressable>
-          {form.avatarUrl ? (
-            <Pressable accessibilityRole="button" onPress={() => set("avatarUrl", null)} hitSlop={8}>
-              <Text style={styles.remove}>Remove photo</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <Field label="Avatar color">
-          <View style={styles.swatches}>
-            {HUES.map((h) => (
+        <Text style={styles.lead}>Update how you appear on Hypefy.</Text>
+        <View style={styles.body}>
+          {/* Banner + avatar preview: overflow-hidden rounded-2xl border. */}
+          <View style={styles.preview}>
+            <BannerArt bannerId={form.bannerId} bannerUrl={form.bannerUrl} isPremium={isPremium} />
+            <View style={styles.previewRow}>
               <Pressable
-                key={h}
                 accessibilityRole="button"
-                accessibilityLabel={`Color ${h}`}
-                accessibilityState={{ selected: form.avatarHue === h }}
-                onPress={() => set("avatarHue", h)}
-                style={[styles.swatchWrap, form.avatarHue === h && styles.swatchOn]}
+                accessibilityLabel="Change profile picture"
+                onPress={() => void pickPhoto()}
+                style={styles.photoRing}
               >
-                <Avatar name={name} hue={h} size={32} src={null} />
+                <View style={styles.photo}>
+                  <Avatar name={name} hue={form.avatarHue} size={80} src={form.avatarUrl} radius={24} />
+                  {uploading && (
+                    <View style={styles.photoBusy}>
+                      <ActivityIndicator color="#fff" />
+                    </View>
+                  )}
+                </View>
               </Pressable>
-            ))}
+              <View style={styles.pills}>
+                <Pill label={form.avatarUrl ? "Change photo" : "Upload photo"} onPress={() => void pickPhoto()} />
+                {form.avatarUrl && <Pill label="Remove" icon="x" quiet onPress={() => set("avatarUrl", null)} />}
+              </View>
+            </View>
           </View>
-        </Field>
 
-        <Field label="Display name">
-          <TextInput
-            value={form.displayName}
-            onChangeText={(v) => set("displayName", v.slice(0, MAX_NAME))}
-            maxLength={MAX_NAME}
-            placeholder="What people call you"
-            placeholderTextColor={palette.faint}
-            accessibilityLabel="Display name"
-            style={styles.input}
-          />
-        </Field>
-
-        <Field label="Username">
-          <View style={styles.userRow}>
-            <Text style={styles.prefix}>@</Text>
-            <TextInput
-              value={form.username}
-              onChangeText={onUsernameChange}
-              placeholder="username"
-              placeholderTextColor={palette.faint}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              accessibilityLabel="Username"
-              style={styles.userInput}
-            />
-          </View>
-          {uStatus === "taken" && <Text style={styles.taken}>That username is taken.</Text>}
-          {uStatus === "available" && <Text style={styles.free}>Available.</Text>}
-          {uStatus === "invalid" && (
-            <Text style={styles.hint}>3–20 characters: letters, numbers, . and _</Text>
+          {/* Avatar colour, the fallback when there is no photo. */}
+          {!form.avatarUrl && (
+            <Field label="Avatar color">
+              <View style={styles.swatches}>
+                {EDIT_HUES.map((h) => {
+                  const on = form.avatarHue === h;
+                  const { from, to } = swatchStops(h);
+                  return (
+                    <Pressable
+                      key={h}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Color ${h}`}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => set("avatarHue", h)}
+                      style={[styles.swatchRing, on && styles.swatchRingOn]}
+                    >
+                      <Svg width={40} height={40}>
+                        <Defs>
+                          <LinearGradient id={`sw${h}`} x1="0.18" y1="0.12" x2="0.82" y2="0.88">
+                            <Stop offset="0" stopColor={hslToHex(from.h, from.s, from.l)} />
+                            <Stop offset="1" stopColor={hslToHex(to.h, to.s, to.l)} />
+                          </LinearGradient>
+                        </Defs>
+                        <Rect width={40} height={40} rx={14} ry={14} fill={`url(#sw${h})`} />
+                      </Svg>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Field>
           )}
-        </Field>
 
-        <Field label="Bio">
-          <TextInput
-            value={form.bio}
-            onChangeText={(v) => set("bio", v.slice(0, MAX_BIO))}
-            maxLength={MAX_BIO}
-            multiline
-            placeholder="Tell people what you're about."
-            placeholderTextColor={palette.faint}
-            accessibilityLabel="Bio"
-            style={[styles.input, styles.bio]}
+          <Field label="Banner">
+            <View style={styles.bannerActions}>
+              <Pill
+                label={form.bannerUrl ? "Change image" : "Upload image"}
+                icon={bannerUploading ? "busy" : "camera"}
+                disabled={bannerUploading}
+                onPress={() => void pickBanner()}
+              />
+              {form.bannerUrl && <Pill label="Use a preset" icon="x" quiet onPress={() => set("bannerUrl", null)} />}
+            </View>
+            <Text style={styles.bannerNote}>
+              {isPremium ? "Premium: GIF banners play on your profile." : "GIF banners come with Premium."}
+            </Text>
+            {!form.bannerUrl && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets}>
+                {BANNERS.map((b) => {
+                  const on = form.bannerId === b.id;
+                  return (
+                    <Pressable
+                      key={b.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={b.label}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => set("bannerId", b.id)}
+                      style={styles.preset}
+                    >
+                      <View style={[styles.presetArt, on && styles.presetOn]}>
+                        <BannerFill bannerId={b.id} />
+                      </View>
+                      <Text style={[styles.presetLabel, on && styles.presetLabelOn]}>{b.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </Field>
+
+          <Field label="Display name">
+            <TextInput
+              value={form.displayName}
+              onChangeText={(v) => set("displayName", v.slice(0, MAX_NAME))}
+              maxLength={MAX_NAME}
+              placeholder="What people call you"
+              placeholderTextColor={palette.faint}
+              accessibilityLabel="Display name"
+              style={styles.input}
+            />
+          </Field>
+
+          <Field label="Username">
+            <View style={styles.userRow}>
+              <Text style={styles.prefix}>@</Text>
+              <TextInput
+                value={form.username}
+                onChangeText={onUsernameChange}
+                placeholder="username"
+                placeholderTextColor={palette.faint}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                accessibilityLabel="Username"
+                style={styles.userInput}
+              />
+              {uStatus === "checking" && <ActivityIndicator size="small" color={palette.muted} />}
+              {uStatus === "available" && <Check size={16} color={palette.accent} />}
+            </View>
+            {uStatus === "taken" && <Text style={styles.taken}>That username is taken.</Text>}
+            {uStatus === "invalid" && <Text style={styles.hint}>3–20 characters: a–z, 0–9, dot, underscore.</Text>}
+          </Field>
+
+          <Field label="Bio">
+            <TextInput
+              value={form.bio}
+              onChangeText={(v) => set("bio", v.slice(0, MAX_BIO))}
+              maxLength={MAX_BIO}
+              multiline
+              numberOfLines={2}
+              placeholder="Tell people what you're about."
+              placeholderTextColor={palette.faint}
+              accessibilityLabel="Bio"
+              style={[styles.input, styles.bio]}
+            />
+            <Text style={styles.count}>
+              {form.bio.length}/{MAX_BIO}
+            </Text>
+          </Field>
+
+          <Field label="Tags" sub={`What do you do? Pick up to ${MAX_EDIT_TAGS}.`}>
+            <View style={styles.chips}>
+              {PROFILE_TAGS.map((tag) => {
+                const on = form.tags.includes(tag);
+                return (
+                  <Pressable
+                    key={tag}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => set("tags", toggleEditTag(form.tags, tag))}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{tag}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+
+          <Field label="Pronouns" sub="Shown beside your name. Leave it off if you would rather not say.">
+            <View style={styles.chips}>
+              {PRONOUNS.map((p) => {
+                const on = form.pronouns === p;
+                return (
+                  <Pressable
+                    key={p}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => set("pronouns", togglePronouns(form.pronouns, p))}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{p}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+
+          <Field label="Accent" sub="Colours your profile and card for everyone who visits.">
+            <View style={styles.accents}>
+              {ACCENTS.map((a) => {
+                const on = a.id === accent;
+                return (
+                  <Pressable
+                    key={a.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={a.label}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => set("accentId", a.id)}
+                    style={[styles.accentRing, on && styles.accentRingOn]}
+                  >
+                    <View style={[styles.accentDot, { backgroundColor: a.color }]}>
+                      {on && <Check size={16} color={a.ink} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+
+          <Field label="Interests" sub="Topics you want more of. These shape your feed.">
+            <View style={styles.chips}>
+              {INTERESTS.map((interest) => {
+                const on = form.interests.includes(interest);
+                return (
+                  <Pressable
+                    key={interest}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => set("interests", toggleInterest(form.interests, interest))}
+                    style={[styles.interest, on && styles.chipOn]}
+                  >
+                    <Text style={[styles.interestText, on && styles.chipTextOn]}>{interest}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+        </View>
+      </ScrollView>
+
+      {/* Sticky save: the foot of the screen, over a fade from the background. */}
+      <View style={[styles.saveBar, { paddingBottom: insets.bottom + 12 }]} pointerEvents="box-none">
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Gradient
+            x2={0}
+            y2={1}
+            stops={[
+              { offset: 0, color: palette.background, opacity: 0 },
+              { offset: 0.5, color: palette.background, opacity: 1 },
+              { offset: 1, color: palette.background, opacity: 1 },
+            ]}
           />
-          <Text style={styles.count}>
-            {form.bio.length}/{MAX_BIO}
-          </Text>
-        </Field>
-
-        <Field label="Tags" sub={`What do you do? Pick up to ${MAX_EDIT_TAGS}.`}>
-          <View style={styles.chips}>
-            {PROFILE_TAGS.map((tag) => {
-              const on = form.tags.includes(tag);
-              return (
-                <Pressable
-                  key={tag}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => set("tags", toggleEditTag(form.tags, tag))}
-                  style={[styles.chip, on && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{tag}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Field>
-
-        <Field label="Pronouns" sub="Shown beside your name. Leave it off if you would rather not say.">
-          <View style={styles.chips}>
-            {PRONOUNS.map((p) => {
-              const on = form.pronouns === p;
-              return (
-                <Pressable
-                  key={p}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => set("pronouns", togglePronouns(form.pronouns, p))}
-                  style={[styles.chip, on && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{p}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Field>
-
+        </View>
         {error && <Text style={styles.error}>{error}</Text>}
-
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ busy: pending, disabled: pending || uploading }}
-          disabled={pending || uploading}
+          accessibilityState={{ busy: pending, disabled: pending || uploading || bannerUploading || !formValid }}
+          disabled={pending || uploading || bannerUploading || !formValid}
           onPress={() => void save()}
-          style={({ pressed }) => [styles.save, (pending || uploading) && styles.busy, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.save,
+            (pending || uploading || bannerUploading || !formValid) && styles.busy,
+            pressed && styles.pressed,
+          ]}
         >
-          <Text style={styles.saveText}>{pending ? "Saving…" : "Save"}</Text>
+          {pending ? (
+            <>
+              <ActivityIndicator size="small" color={palette.accentInk} />
+              <Text style={styles.saveText}>Saving…</Text>
+            </>
+          ) : (
+            <Text style={styles.saveText}>Save changes</Text>
+          )}
         </Pressable>
-      </ScrollView>
+      </View>
     </View>
+  );
+}
+
+/** The web's ProfileBanner: aspect 3/1, the photo, else the preset's colours and top sheen. */
+function BannerArt({ bannerId, bannerUrl, isPremium }: { bannerId: string; bannerUrl: string | null; isPremium: boolean }) {
+  const photo = bannerPhoto(bannerUrl, isPremium);
+  return (
+    <View style={[styles.bannerArt, { backgroundColor: bannerColors(bannerId).base }]}>
+      {photo ? (
+        <Photo source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+      ) : (
+        <BannerFill bannerId={bannerId} />
+      )}
+    </View>
+  );
+}
+
+/** A preset's gradient as the profile draws it: the tint, then the white/6 sheen. */
+function BannerFill({ bannerId }: { bannerId: string }) {
+  const colors = bannerColors(bannerId);
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.base }]}>
+      {colors.accent && (
+        <Gradient
+          x2={0.6}
+          y2={1}
+          stops={[
+            { offset: 0, color: toHex(colors.accent), opacity: alphaOf(colors.accent) },
+            { offset: 0.55, color: toHex(colors.base), opacity: 0 },
+            { offset: 1, color: toHex(colors.base), opacity: 0 },
+          ]}
+        />
+      )}
+      <Gradient
+        x2={0}
+        y2={1}
+        stops={[
+          { offset: 0, color: "#ffffff", opacity: 0.06 },
+          { offset: 1, color: "#ffffff", opacity: 0 },
+        ]}
+      />
+    </View>
+  );
+}
+
+/** rounded-pill border border-border bg-surface px-3 py-1.5 text-xs font-semibold */
+function Pill({
+  label,
+  icon,
+  quiet,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  icon?: "x" | "camera" | "busy";
+  quiet?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const colour = quiet ? palette.muted : palette.foreground;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.pill, disabled && styles.pillDisabled, pressed && styles.pillPressed]}
+    >
+      {icon === "x" && <X size={12} color={colour} />}
+      {icon === "camera" && <Camera size={13} color={colour} />}
+      {icon === "busy" && <ActivityIndicator size="small" color={colour} />}
+      <Text style={[styles.pillText, { color: colour }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 function Field({ label, sub, children }: { label: string; sub?: string; children: React.ReactNode }) {
   return (
-    <View style={styles.field}>
+    <View>
       <Text style={styles.label}>{label}</Text>
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
       {children}
@@ -371,7 +643,10 @@ function Field({ label, sub, children }: { label: string; sub?: string; children
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 8 },
+  // px-5 pb-1 pt-1 text-sm text-muted
+  lead: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 4, color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
+  // flex flex-col gap-6 px-5 pt-4
+  body: { paddingHorizontal: 20, paddingTop: 16, gap: 24 },
   gap: { marginTop: 10 },
   retry: {
     marginTop: 16,
@@ -383,46 +658,101 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   retryText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
-  photoRow: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 8 },
-  photo: { width: 84, height: 84 },
-  camera: {
-    position: "absolute",
-    right: -4,
-    bottom: -4,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: palette.accent,
+
+  preview: { overflow: "hidden", borderRadius: 16, borderWidth: 1, borderColor: palette.border },
+  bannerArt: { aspectRatio: 3, overflow: "hidden" },
+  // flex items-center gap-3 px-3 pb-3
+  previewRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingBottom: 12 },
+  // h-20 w-20 -mt-7 rounded-[24px] ring-4 ring-background: the ring is drawn
+  // outside the 80px box on the web, so here the box grows by 8 and moves
+  // up and left by 4 to keep the picture where the web puts it.
+  photoRing: {
+    width: 88,
+    height: 88,
+    marginTop: -32,
+    marginLeft: -4,
+    marginRight: -4,
+    borderRadius: 28,
+    borderWidth: 4,
+    borderColor: palette.background,
+    backgroundColor: palette.background,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  photo: { width: 80, height: 80, borderRadius: 24, overflow: "hidden" },
+  photoBusy: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.35)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: palette.background,
   },
-  remove: { color: palette.muted, fontFamily: family.semibold, fontSize: type.sm },
-  field: { marginTop: 20 },
-  label: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm, marginBottom: 6 },
-  sub: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs, marginBottom: 8 },
-  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  swatchWrap: { borderRadius: 14, borderWidth: 3, borderColor: "transparent" },
-  swatchOn: { borderColor: palette.accent },
-  input: {
-    minHeight: 48,
-    borderRadius: 12,
+  pills: { flexDirection: "row", gap: 8, paddingTop: 4 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: palette.border,
     backgroundColor: palette.surface,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  pillDisabled: { opacity: 0.6 },
+  pillPressed: { backgroundColor: palette.elevated },
+  pillText: { fontFamily: family.semibold, fontSize: type.xs },
+
+  // mb-1.5 block text-sm font-semibold
+  label: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm, marginBottom: 6 },
+  // mb-2 -mt-0.5 text-xs text-muted
+  sub: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs, marginTop: -2, marginBottom: 8 },
+
+  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  // ring-2 ring-accent ring-offset-2: outside the 40px box, so a 2px border
+  // and 2px gap round it, pulled back by 4 so the row does not move.
+  swatchRing: { margin: -4, padding: 2, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
+  swatchRingOn: { borderColor: palette.accent },
+
+  bannerActions: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  bannerNote: { marginTop: -4, marginBottom: 12, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  presets: { gap: 12, paddingBottom: 4 },
+  preset: { alignItems: "center", gap: 6 },
+  // h-16 w-28 rounded-xl border-2
+  presetArt: { width: 112, height: 64, overflow: "hidden", borderRadius: 12, borderWidth: 2, borderColor: palette.border },
+  presetOn: {
+    borderColor: palette.accent,
+    shadowColor: "#a3e635",
+    shadowOpacity: 0.6,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  presetLabel: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  presetLabelOn: { color: palette.foreground, fontFamily: family.semibold },
+
+  // .input: min-height 3rem, radius 1rem, border, surface, 0.75rem 1rem, text-sm
+  input: {
+    minHeight: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     color: palette.foreground,
     fontFamily: family.normal,
-    fontSize: type.base,
+    fontSize: type.sm,
   },
-  bio: { minHeight: 88, paddingTop: 12, textAlignVertical: "top", fontSize: type.sm },
+  bio: { minHeight: 68, textAlignVertical: "top" },
   count: { marginTop: 4, textAlign: "right", color: palette.faint, fontFamily: family.normal, fontSize: type.xs },
+  // flex items-center gap-2 rounded-xl border border-border bg-surface px-3
   userRow: {
     height: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: palette.border,
@@ -430,11 +760,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   prefix: { color: palette.faint, fontFamily: family.normal, fontSize: type.sm },
-  userInput: { flex: 1, minWidth: 0, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
-  taken: { marginTop: 6, color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
-  free: { marginTop: 6, color: palette.accent, fontFamily: family.normal, fontSize: type.xs },
-  hint: { marginTop: 6, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  userInput: { flex: 1, minWidth: 0, height: 48, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
+  taken: { marginTop: 4, color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
+  hint: { marginTop: 4, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // rounded-lg border px-3 py-1.5 text-xs font-semibold
   chip: {
     borderRadius: 8,
     borderWidth: 1,
@@ -446,16 +777,42 @@ const styles = StyleSheet.create({
   chipOn: { borderColor: palette.accent, backgroundColor: palette.accent },
   chipText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.xs },
   chipTextOn: { color: palette.accentInk },
-  error: { marginTop: 16, color: palette.danger, fontFamily: family.normal, fontSize: type.sm },
+  // rounded-pill border px-3.5 py-1.5 text-sm font-medium, muted until picked
+  interest: { borderRadius: 999, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 14, paddingVertical: 6 },
+  interestText: { color: palette.muted, fontFamily: family.medium, fontSize: type.sm },
+
+  accents: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  // outline 3px foreground, offset 2px: outside the 40px circle.
+  accentRing: { margin: -5, padding: 2, borderRadius: 999, borderWidth: 3, borderColor: "transparent" },
+  accentRingOn: { borderColor: palette.foreground },
+  accentDot: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+
+  // fixed inset-x-0 bottom px-5 pb-3 pt-4, over a fade from the background
+  saveBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 16 },
+  // mb-2 rounded-lg bg-danger/10 px-3 py-2 text-center text-xs text-danger
+  error: {
+    marginBottom: 8,
+    overflow: "hidden",
+    borderRadius: 8,
+    backgroundColor: "rgba(255,69,69,0.1)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    textAlign: "center",
+    color: palette.danger,
+    fontFamily: family.normal,
+    fontSize: type.xs,
+  },
+  // h-13 w-full rounded-pill bg-accent py-4 text-base font-bold
   save: {
-    marginTop: 24,
-    minHeight: 48,
+    height: 52,
+    flexDirection: "row",
+    gap: 8,
     borderRadius: radius.pill,
     backgroundColor: palette.accent,
     alignItems: "center",
     justifyContent: "center",
   },
-  busy: { opacity: 0.6 },
+  busy: { opacity: 0.5 },
   pressed: { transform: [{ scale: 0.98 }] },
-  saveText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
+  saveText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.base },
 });
