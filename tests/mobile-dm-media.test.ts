@@ -152,14 +152,19 @@ describe("the bubbles", () => {
   });
 
   it("the thread asks for metadata and draws through drawnAs, never for a removed message", () => {
-    expect(readFileSync("apps/mobile/src/messages/load.ts", "utf8")).toMatch(/removed_at, metadata";/);
+    // metadata is still asked for; the select goes on past it since 15 Dec
+    // 2026 (reply_to_id, pinned_at, edited_at for the web's quote, label, "edited").
+    expect(readFileSync("apps/mobile/src/messages/load.ts", "utf8")).toMatch(/removed_at, metadata, reply_to_id, pinned_at, edited_at";/);
     expect(THREAD).toMatch(/const drawn = gone \? null : drawnAs\(message\);/);
     expect(THREAD).toMatch(/!gone && !drawn && message\.kind && message\.kind !== "text"/);
   });
 
-  it("a drawn message can still be reported by a long press", () => {
-    expect(THREAD).toMatch(/<MediaPicture[^>]*onLongPress=\{onReport\}/);
+  it("a drawn message can still be held, which is where Report is", () => {
+    // 15 Dec 2026: the long press opens the web's hold menu (onHold), whose
+    // last row is Report on someone else's message; it used to go straight
+    // to the report sheet. tests/mobile-safety.test.ts follows it on.
+    expect(THREAD).toMatch(/<MediaPicture[^>]*onLongPress=\{onHold\}/);
     const sticker = THREAD.slice(THREAD.indexOf("if (drawn) {"));
-    expect(sticker.slice(0, sticker.indexOf("</Pressable>"))).toMatch(/onLongPress=\{onReport\}/);
+    expect(sticker.slice(0, sticker.indexOf("</Pressable>"))).toMatch(/onLongPress=\{onHold\}/);
   });
 });

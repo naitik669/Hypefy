@@ -407,14 +407,17 @@ describe("reporting a DM", () => {
     expect(canReportMessage(m, null)).toBe(false);
   });
 
-  it("the thread opens the sheet on a long press, for a reportable message only", () => {
+  it("the thread opens the sheet from the hold menu, for a reportable message only", () => {
     const src = body("apps/mobile/app/messages/[id].tsx");
-    // The gate and the target, in the renderItem that draws each bubble.
+    // 15 Dec 2026: a long press opens the web's hold menu, not the sheet.
+    // Report is offered only where canReportMessage allows it…
+    expect(src).toMatch(/\.filter\(\(a\) => a !== "report" \|\| canReportMessage\(held\.message, me\)\)/);
+    // …and picking it checks again, then opens the sheet for that message.
     expect(src).toMatch(
-      /onReport=\{\s*canReportMessage\(item, me\)\s*\?\s*\(\)\s*=>\s*setReporting\(\{\s*type: "message",\s*id: item\.id,\s*authorId: item\.sender_id,/,
+      /action === "report" && canReportMessage\(m, me\)\) \{\s*setReporting\(\{\s*type: "message",\s*id: m\.id,\s*authorId: m\.sender_id,/,
     );
-    // The bubble hands the long press to it.
-    expect(src).toMatch(/onLongPress=\{onReport\}/);
+    // The bubble hands the long press to the menu.
+    expect(src).toMatch(/onLongPress=\{onHold\}/);
     // And the sheet is drawn for that target.
     expect(src).toMatch(/<SafetyMenu\s+open\s+onClose=\{\(\) => setReporting\(null\)\}\s+target=\{reporting\}\s+viewerId=\{me\}/);
   });

@@ -134,16 +134,26 @@ describe("the inbox query avoids the trap the web already paid for", () => {
      * talking to. Mutation M7 found it.
      */
     const src = body(LOAD);
+    // Once, the inbox's (15 Dec 2026: was twice). The thread's header now
+    // reads every member, you included, as the web's thread page does: your
+    // own row carries muted_at, and the others are split off in code —
+    // tests/mobile-dm-thread-web.test.ts runs that split.
     expect(
       [...src.matchAll(/\.neq\("user_id", userId\)/g)].length,
       "a membership query stopped excluding the reader",
-    ).toBe(2);
+    ).toBe(1);
+    expect(src.slice(src.indexOf("export async function loadInbox"), src.indexOf("export function inboxTitle"))).toMatch(
+      /\.neq\("user_id", userId\)/,
+    );
     // One query asks for the reader, on purpose (14 Dec 2026): your own
     // row's request/block/mute/pin flags, as the web's loader reads them.
     // It must be that query and only that one.
-    const mine = [...src.matchAll(/\.eq\("user_id", userId\)/g)];
+    // Reads only: setMuted (15 Dec 2026) WRITES your own row, which is
+    // what it is for, and is driven in tests/mobile-dm-thread-web.test.ts.
+    const reads = src.slice(0, src.indexOf("export async function setMuted")) + src.slice(src.indexOf("export async function blockChat"));
+    const mine = [...reads.matchAll(/\.eq\("user_id", userId\)/g)];
     expect(mine.length, "a membership query now asks for the reader instead").toBe(1);
-    expect(src.slice(0, mine[0].index).split(".from(").pop()).toMatch(
+    expect(reads.slice(0, mine[0].index).split(".from(").pop()).toMatch(
       /^"conversation_members"\)\s*\.select\("conversation_id, request_accepted, blocked_at, muted_at, pinned_at"\)\s*\.in\("conversation_id", ids\)\s*$/,
     );
     expect(code(WEB_ROWS)).toMatch(/\.neq\("user_id", userId\)/);
@@ -280,7 +290,10 @@ describe("realtime, the first subscription the phone makes", () => {
      */
     const src = body(THREAD);
     expect(src).toMatch(/if \(prev\.some\(\(m\) => m\.id === next\.id\)\) return prev;/);
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const rows ="));
+    // To the next function: the slice used to run to the list, and now the
+    // reaction, unsend and edit handlers (which DO change rows locally, as
+    // the web's do) sit between (15 Dec 2026).
+    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
     expect(send, "the message is added locally as well as echoed").not.toMatch(/setMessages\(/);
   });
 });
@@ -312,7 +325,10 @@ describe("sending", () => {
      * one failure they cannot undo.
      */
     const src = body(THREAD);
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const rows ="));
+    // To the next function: the slice used to run to the list, and now the
+    // reaction, unsend and edit handlers (which DO change rows locally, as
+    // the web's do) sit between (15 Dec 2026).
+    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
     const errorAt = send.indexOf("setSendError(result.error)");
     const clearAt = send.indexOf('setDraft("")');
     expect(errorAt).toBeGreaterThan(-1);
@@ -407,6 +423,8 @@ describe("what is absent, and said to be", () => {
     for (const absent of ["Nicknames", "Reactions as the preview", "E2EE"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
-    expect(read(THREAD)).toMatch(/read receipts/);
+    // Read receipts are drawn since 15 Dec 2026 (core chat-receipts); typing
+    // indicators are the absent thing the thread now names.
+    expect(read(THREAD)).toMatch(/typing indicators/);
   });
 });
