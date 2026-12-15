@@ -204,7 +204,9 @@ describe("the reel a bubble opens", () => {
     expect(REEL_COLUMNS).toContain("profiles!shows_user_id_fkey(");
   });
 
-  it("a row becomes a Show with its author and how many layers it carries", () => {
+  // 15 Dec 2026: the Show carries its layers, not a count of them, because the
+  // phone now draws them (src/shows/LayerStack.tsx).
+  it("a row becomes a Show with its author and the layers it carries", () => {
     const s = toReelShow({
       id: "s",
       user_id: "a",
@@ -213,7 +215,7 @@ describe("the reel a bubble opens", () => {
       layers: [{ id: "l", type: "text", x: 0.5, y: 0.5, scale: 1, rotation: 0, look: 0, payload: { text: "hi" } }],
     });
     expect(s.author).toEqual({ name: "ana", username: "ana", hue: 7, avatarUrl: "https://x/a.jpg" });
-    expect(s.layerCount).toBe(1);
+    expect(s.layers.map((l) => [l.id, l.type, l.payload])).toEqual([["l", "text", { text: "hi" }]]);
   });
 });
 
@@ -278,8 +280,11 @@ describe("the screens", () => {
     expect(viewer).toMatch(/<SafetyMenu/);
   });
 
-  it("a Show with layers says it carries more than is drawn", () => {
-    expect(viewer).toMatch(/show\.layerCount > 0 \?/);
+  // 15 Dec 2026: only a layer the phone cannot draw yet earns the note now;
+  // the drawn kinds are drawn (tests/mobile-show-layers.test.ts).
+  it("a Show with a layer the phone can't draw says so", () => {
+    expect(viewer).toMatch(/const undrawn = hasUndrawn\(show\.layers\);/);
+    expect(viewer).toMatch(/\{undrawn \? \(\s*<Text style=\{styles\.note\}>/);
   });
 
   it("the last Show in a reel leaves, as the web's does", () => {

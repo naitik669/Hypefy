@@ -23,6 +23,8 @@ import { Avatar } from "@/avatar";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
+import { LayerStack } from "@/shows/LayerStack";
+import { hasUndrawn } from "@/shows/layers";
 import { markWatched } from "@/shows/ring";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -37,9 +39,13 @@ import { base, palette, type, family, radius } from "@/theme";
  * A view is recorded as the web records it (viewers only, once each), and
  * the bubble on Home greys when you come back.
  *
- * Not ported yet, and said here rather than hidden: the words, stickers,
- * polls and other layers drawn over the picture (a Show that carries some
- * says so at the foot), the song, Hype, replies, the author's menu
+ * What was arranged on the picture is drawn over it, above the gesture
+ * surface and below the chrome, as the web's is: words, emoji, songs,
+ * mentions, tags, links, places and times (src/shows/LayerStack.tsx).
+ *
+ * Not ported yet, and said here rather than hidden: polls, questions and
+ * the other layers that answer back (a Show that carries one says so at
+ * the foot), the song playing, Hype, replies, the author's menu
  * (viewers, delete, keep on a Showcase) and the view count. Report and
  * Block are here, since a Show is the easiest thing to misuse and the
  * hardest to moderate after the fact.
@@ -150,9 +156,12 @@ function OneShow({
   const [progress, setProgress] = useState(0);
   const [held, setHeld] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
+  const width = frame.width;
+  const [calloutOpen, setCalloutOpen] = useState(false);
   const [clipSecs, setClipSecs] = useState<number | null>(null);
-  const paused = held || menuOpen;
+  const paused = held || menuOpen || calloutOpen;
+  const undrawn = hasUndrawn(show.layers);
   const video = showMediaKind(show.media_url) === "video";
 
   // Seen, here and on the server, the moment it is on screen.
@@ -200,7 +209,9 @@ function OneShow({
   const hasMenu = safetyRows(target, viewerId).length > 0;
 
   return (
-    <View style={styles.full} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.full} onLayout={(e: LayoutChangeEvent) =>
+        setFrame({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
+      }>
       <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
         {video ? (
           <ShowClip show={show} paused={paused} onLength={setClipSecs} />
@@ -213,6 +224,10 @@ function OneShow({
           />
         )}
       </View>
+
+      {/* What was arranged on the picture: above the surface, so a press on
+          a sticker is the sticker's, and below the chrome. */}
+      <LayerStack layers={show.layers} frame={frame} onHold={setCalloutOpen} />
 
       {/* Progress bars */}
       <View pointerEvents="none" style={[styles.bars, { top: insets.top + 12 }]}>
@@ -252,10 +267,10 @@ function OneShow({
         </Pressable>
       </View>
 
-      {(show.caption || show.layerCount > 0) && (
+      {(show.caption || undrawn) && (
         <View pointerEvents="none" style={[styles.foot, { paddingBottom: insets.bottom + 20 }]}>
           {show.caption ? <Text style={styles.caption}>{show.caption}</Text> : null}
-          {show.layerCount > 0 ? (
+          {undrawn ? (
             <Text style={styles.note}>{"This Show has stickers the app can't show yet. Open it on the web to see everything."}</Text>
           ) : null}
         </View>
