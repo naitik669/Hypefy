@@ -90,7 +90,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     minHeight: 44,
   },
-  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+  // divide-y divide-border/70: one pixel, the border colour at 70%.
+  rule: { borderTopWidth: 1, borderTopColor: "rgba(42, 42, 42, 0.7)" },
   pressed: { backgroundColor: "rgba(255,255,255,0.05)" },
   glyph: {
     width: 36,

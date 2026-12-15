@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { ChevronLeft, Hash, Play, Search as SearchIcon, X } from "lucide-react-native";
@@ -79,8 +79,11 @@ const HAIRLINE = "rgba(42, 42, 42, 0.6)";
 
 export default function Search() {
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<SearchTab>("Top");
+  // A tag opened from elsewhere (Settings → Topics you follow) arrives as
+  // ?q=#tag: the phone has no /tag page, so it lands on that tag's search.
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const [query, setQuery] = useState(typeof q === "string" ? q : "");
+  const [tab, setTab] = useState<SearchTab>(typeof q === "string" && q.startsWith("#") ? "Tags" : "Top");
   const [results, setResults] = useState<SearchResults>(NO_RESULTS);
   const [suggested, setSuggested] = useState<{ term: string; kind: string }[]>([]);
   const [busy, setBusy] = useState(false);

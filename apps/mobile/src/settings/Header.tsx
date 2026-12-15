@@ -1,27 +1,28 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
-import { palette, type, family } from "@/theme";
+import { ChevronLeft } from "lucide-react-native";
+import { palette, family } from "@/theme";
 
 /**
- * The web's `<PageHeader title=… showBack />`, for the settings screens: a
- * back control as well as the system gesture, and the title beside it.
+ * The web's `<PageHeader title=… showBack />`, for the settings screens:
+ * 56px under the notch on the chrome bar, a 24px chevron in a 40px button,
+ * the 17px extrabold title beside it, and the border/60 rule beneath — the
+ * same header Discover, Search and Activity draw.
  */
 export function SettingsHeader({ title }: { title: string }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.bar, { paddingTop: insets.top, height: 56 + insets.top }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
-        hitSlop={10}
-        onPress={() => router.back()}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
         style={styles.action}
       >
-        <ArrowLeft size={22} color={palette.foreground} />
+        <ChevronLeft size={24} color={palette.foreground} />
       </Pressable>
-      <Text style={styles.heading} accessibilityRole="header">
+      <Text style={styles.heading} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>
     </View>
@@ -32,11 +33,19 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 4,
     paddingHorizontal: 8,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border,
+    backgroundColor: "rgba(10, 10, 10, 0.96)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(42, 42, 42, 0.6)",
   },
-  action: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  heading: { flex: 1, color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
+  action: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  heading: {
+    flex: 1,
+    paddingHorizontal: 4,
+    color: palette.foreground,
+    fontFamily: family.extrabold,
+    fontSize: 17,
+    letterSpacing: -0.425,
+  },
 });
