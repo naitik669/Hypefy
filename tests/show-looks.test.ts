@@ -15,7 +15,8 @@ import { lookCount, lookFor, lookName, looksAgree } from "@/lib/show-looks";
  */
 
 const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
-const looks = read("src/lib/show-looks.ts");
+// The file moved to core on 15 Dec 2026; the source read follows it.
+const looks = read("packages/core/src/show-looks.ts");
 const view = read("src/components/shows/LayerView.tsx");
 
 /** Relative luminance, so contrast can be asserted rather than eyeballed. */
