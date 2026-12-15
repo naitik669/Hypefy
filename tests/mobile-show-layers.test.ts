@@ -182,15 +182,31 @@ describe("what a tap opens", () => {
 
 describe("which Shows still say 'open it on the web'", () => {
   // 15 Dec 2026: polls and questions are drawn and answered now
-  // (tests/mobile-show-answers.test.ts).
-  it("the kinds drawn are exactly these ten", () => {
-    expect([...DRAWN].sort()).toEqual(["hashtag", "link", "location", "mention", "music", "poll", "question", "sticker", "text", "time"]);
+  // (tests/mobile-show-answers.test.ts), then quizzes, sliders and
+  // countdowns (tests/mobile-show-live-stickers.test.ts).
+  it("the kinds drawn are exactly these thirteen", () => {
+    expect([...DRAWN].sort()).toEqual([
+      "countdown",
+      "hashtag",
+      "link",
+      "location",
+      "mention",
+      "music",
+      "poll",
+      "question",
+      "quiz",
+      "slider",
+      "sticker",
+      "text",
+      "time",
+    ]);
     expect(hasUndrawn([layer("time", { at: "2026-12-15T10:00:00Z" })])).toBe(false);
   });
 
   it("only one with a kind the phone does not draw", () => {
     expect(hasUndrawn([layer("text", { text: "a" }), layer("music", {})])).toBe(false);
-    expect(hasUndrawn([layer("text", { text: "a" }), layer("quiz", {})])).toBe(true);
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("addyours", {})])).toBe(true);
+    expect(hasUndrawn([layer("quiz", {}), layer("slider", {}), layer("countdown", {})])).toBe(false);
     expect(hasUndrawn([layer("poll", {}), layer("question", {})])).toBe(false);
     expect(hasUndrawn([])).toBe(false);
   });
