@@ -6,6 +6,7 @@ import {
   toggleReaction,
   unsendMessage,
   editMessage,
+  markRead,
   setMuted,
   blockChat,
   leaveChat,
@@ -202,10 +203,11 @@ describe("every write the thread makes", () => {
     expect(await toggleReaction(no.client as never, "m1", "😂")).toEqual({ ok: false, error: "Couldn't react to that." });
   });
 
-  it("unsend, edit, block and leave each call the web's function and report a refusal", async () => {
+  it("unsend, edit, read, block and leave each call the web's function and report a refusal", async () => {
     const cases: [string, (c: never) => Promise<boolean>, string, unknown][] = [
       ["unsend", (c) => unsendMessage(c, "m1"), "unsend_message", { p_message_id: "m1" }],
       ["edit", (c) => editMessage(c, "m1", "new"), "edit_message", { p_message_id: "m1", p_body: "new" }],
+      ["read", (c) => markRead(c, "c1"), "mark_conversation_read", { p_conversation_id: "c1" }],
       ["block", (c) => blockChat(c, "c1"), "block_message_request", { p_conversation_id: "c1" }],
       ["leave", (c) => leaveChat(c, "c1"), "leave_conversation", { p_conversation_id: "c1" }],
     ];
@@ -393,6 +395,12 @@ describe("the server's changes reach an open chat", () => {
     expect(src).toMatch(/event: "UPDATE", schema: "public", table: "messages", filter: `conversation_id=eq\.\$\{id\}`/);
     expect(src).toMatch(/event: "UPDATE", schema: "public", table: "conversation_members", filter: `conversation_id=eq\.\$\{id\}`/);
     expect(src).toMatch(/setMessages\(\(prev\) => \(prev \? mergeUpdate\(prev, next\) : prev\)\)/);
+  });
+
+  it("opening a chat marks it read, and so does someone else's message arriving", () => {
+    const src = code(SCREEN);
+    expect(src).toMatch(/apply\(result\);\s*if \(result\.kind === "ok"\) await markRead\(supabase as never, id\);/);
+    expect(src).toMatch(/if \(meRef\.current && next\.sender_id !== meRef\.current\) void markRead\(supabase as never, id\);/);
   });
 
   it("a refused reaction is put back and said, not swallowed", () => {

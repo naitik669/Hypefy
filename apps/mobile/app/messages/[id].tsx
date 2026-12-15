@@ -56,6 +56,7 @@ import {
   loadReactions,
   loadThread,
   loadThreadHeader,
+  markRead,
   sendMessage,
   setMuted,
   toggleReaction,
@@ -179,7 +180,7 @@ export default function Thread() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [reactionSheet, setReactionSheet] = useState<string | null>(null);
   const [notice, say] = useNotice();
-  /** Read inside the reaction toggle, which outlives a render. */
+  /** Read inside the realtime handler and the reaction toggle, which outlive a render. */
   const meRef = useRef<string | null>(null);
   const reactionsRef = useRef<ReactionRow[]>([]);
   useEffect(() => {
@@ -227,12 +228,16 @@ export default function Thread() {
     let cancelled = false;
     void (async () => {
       const result = await fetchAll();
-      if (!cancelled) apply(result);
+      if (cancelled) return;
+      apply(result);
+      // Read up to here, as the web does on opening a chat: the inbox's
+      // unread count and the other person's "Seen" both come from this.
+      if (result.kind === "ok") await markRead(supabase as never, id);
     })();
     return () => {
       cancelled = true;
     };
-  }, [fetchAll, apply]);
+  }, [fetchAll, apply, id]);
 
   useEffect(() => {
     /*
@@ -261,6 +266,8 @@ export default function Thread() {
             if (prev.some((m) => m.id === next.id)) return prev;
             return [...prev, next];
           });
+          // Somebody else's, arriving while the chat is open: read.
+          if (meRef.current && next.sender_id !== meRef.current) void markRead(supabase as never, id);
         },
       )
       .on(

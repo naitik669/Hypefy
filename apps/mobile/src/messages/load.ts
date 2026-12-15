@@ -462,6 +462,16 @@ export async function editMessage(supabase: Queryable, messageId: string, body: 
   return !error;
 }
 
+/**
+ * You have read this chat up to now. The inbox's unread count and the other
+ * person's "Seen" both come from this; the phone never called it before, so
+ * a chat read on the phone stayed unread everywhere.
+ */
+export async function markRead(supabase: Queryable, conversationId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("mark_conversation_read", { p_conversation_id: conversationId });
+  return !error;
+}
+
 /** Mute or unmute this chat for you: your own conversation_members row. */
 export async function setMuted(
   supabase: Queryable,
