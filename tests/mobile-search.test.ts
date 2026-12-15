@@ -9,6 +9,7 @@ import {
   SEARCH_POST_COLUMNS,
   PEOPLE_LIMIT,
   POST_LIMIT,
+  SHOT_LIMIT,
   type SearchResults,
 } from "../apps/mobile/src/search/load";
 
@@ -124,19 +125,30 @@ describe("a failed search is not an empty one", () => {
     expect(src).toMatch(/searchFailed\(asked\)/);
   });
 
-  it("the screen says which of the two it is", () => {
+  it("the screen says which of the two it is, in the web's words", () => {
+    /*
+     * Changed 15 Dec: the phone used its own words ("Search is not
+     * working", "Nothing matched"). The parity pass puts the web's here —
+     * the distinction is unchanged, only the wording is the web's.
+     */
     const src = body(SCREEN);
-    expect(src).toMatch(/Search is not working/);
-    expect(src).toMatch(/Nothing matched/);
+    expect(src).toMatch(/Search didn’t go through/);
+    expect(src).toMatch(/Nothing&apos;s biting/);
     expect(src).toMatch(/results\.failed/);
+    expect(code(WEB)).toMatch(/Search didn&rsquo;t go through/);
+    expect(code(WEB)).toMatch(/Nothing's biting/);
   });
 
-  it("and the empty message fits what was asked", () => {
-    // "No account with that name" under `@`, not "try a different word".
+  it("and the empty state is the web's one, with its way out", () => {
+    /*
+     * Changed 15 Dec: the phone had a message per prefix; the web has one
+     * ("Try another name or #tag.") and a Clear search button, so the
+     * phone now has those.
+     */
     const src = body(SCREEN);
-    expect(src).toMatch(/No account with that name/);
-    expect(src).toMatch(/Nothing posted with that tag yet/);
-    expect(src).toMatch(/results\.scope\.kind === "user"/);
+    expect(src).toMatch(/Try another name or #tag\./);
+    expect(src).toMatch(/Clear search/);
+    expect(code(WEB)).toMatch(/Try another name or #tag\./);
   });
 });
 
@@ -219,10 +231,11 @@ describe("what search actually asks for, by running it", () => {
     expect(out).toEqual(NO_RESULTS);
   });
 
-  it("a plain query asks for people and posts", async () => {
+  it("a plain query asks for people, Shots and posts", async () => {
+    // Shots added 15 Dec: the screen draws them now, as the web does.
     const { client, calls } = stub();
     await search(client as never, "maya");
-    expect(calls.map((c) => c.fn).sort()).toEqual(["search_people", "search_posts"]);
+    expect(calls.map((c) => c.fn).sort()).toEqual(["search_people", "search_posts", "search_shots"]);
     expect(calls[0].args).toEqual({ p_q: "maya", p_limit: PEOPLE_LIMIT });
   });
 
@@ -234,17 +247,12 @@ describe("what search actually asks for, by running it", () => {
     expect(calls[0].args).toEqual({ p_q: "@maya", p_limit: PEOPLE_LIMIT });
   });
 
-  it("# asks for posts and NOT people", async () => {
+  it("# asks for Shots and posts and NOT people", async () => {
     const { client, calls } = stub();
     await search(client as never, "#art");
-    expect(calls.map((c) => c.fn)).toEqual(["search_posts"]);
-    expect(calls[0].args).toEqual({ p_q: "#art", p_limit: POST_LIMIT });
-  });
-
-  it("never asks for Shots, because nothing renders one", async () => {
-    const { client, calls } = stub();
-    await search(client as never, "art");
-    expect(calls.map((c) => c.fn)).not.toContain("search_shots");
+    expect(calls.map((c) => c.fn)).toEqual(["search_shots", "search_posts"]);
+    expect(calls[0].args).toEqual({ p_q: "#art", p_limit: SHOT_LIMIT });
+    expect(calls[1].args).toEqual({ p_q: "#art", p_limit: POST_LIMIT });
   });
 
   it("every part failing is a failed search, with no rows read", async () => {
@@ -257,6 +265,7 @@ describe("what search actually asks for, by running it", () => {
      */
     const { client } = stub({
       search_people: { error: { message: "boom" } },
+      search_shots: { error: { message: "boom" } },
       search_posts: { error: { message: "boom" } },
     });
     const out = await search(client as never, "maya");
@@ -422,13 +431,14 @@ describe("the rows the screen builds", () => {
     const onlyPeople = buildSections(results({ people: [person("a")] }));
     expect(onlyPeople.map((r: SearchRow) => r.kind)).toEqual(["heading", "person"]);
     const onlyPosts = buildSections(results({ posts: [post("x")] }));
-    expect(onlyPosts.map((r: SearchRow) => r.kind)).toEqual(["heading", "post"]);
+    // Changed 15 Dec: posts are the web's three-across grid, a row of up to three.
+    expect(onlyPosts.map((r: SearchRow) => r.kind)).toEqual(["heading", "posts"]);
     expect(buildSections(NO_RESULTS)).toEqual([]);
   });
 
   it("people before posts, as the web orders them", () => {
     const both = buildSections(results({ people: [person("a")], posts: [post("x")] }));
-    expect(both.map((r: SearchRow) => r.kind)).toEqual(["heading", "person", "heading", "post"]);
+    expect(both.map((r: SearchRow) => r.kind)).toEqual(["heading", "person", "heading", "posts"]);
   });
 
   it("and every key says which kind of row it is", () => {
@@ -445,7 +455,8 @@ describe("the rows the screen builds", () => {
     const keys = both.map((r: SearchRow) => r.key);
     expect(new Set(keys).size).toBe(keys.length);
     for (const row of both) {
-      const prefix = row.kind === "heading" ? "h-" : row.kind === "person" ? "p-" : "o-";
+      const prefix =
+        row.kind === "heading" ? "h-" : row.kind === "person" ? "p-" : row.kind === "posts" ? "o-" : row.kind === "shots" ? "s-" : "t-";
       expect(row.key.startsWith(prefix), `${row.kind} key "${row.key}" is not prefixed`).toBe(
         true,
       );
@@ -531,17 +542,16 @@ describe("what is not ported, and why", () => {
     expect(read(LOAD)).toMatch(/Recent searches/);
   });
 
-  it("Shots are not asked for, because nothing renders one", () => {
-    const src = body(LOAD);
-    expect(src, "Shots are searched but cannot be shown").not.toMatch(/search_shots/);
-    expect(code(WEB), "the web no longer searches Shots").toMatch(/search_shots/);
-    expect(read(LOAD)).toMatch(/Shots/);
-  });
-
   it("and the rest is written down where someone will read it", () => {
+    /*
+     * Changed 15 Dec: Shots, suggestions and tags are ported now (see
+     * tests/mobile-search-web.test.ts), so what is left absent is People
+     * to follow and the peek, written in load.ts and the screen.
+     */
     const src = read(LOAD);
-    for (const absent of ["Suggestions", "Tags as results"]) {
+    for (const absent of ["People to follow", "peek"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
+    expect(read(SCREEN)).toMatch(/Where this differs from the web, and why/);
   });
 });
