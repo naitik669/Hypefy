@@ -20,6 +20,9 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { scheduleUndoable } from "@/lib/undoable";
 import { TuneSheet } from "@/components/notifications/TuneSheet";
 import { InterestCard } from "@/components/notifications/InterestCard";
+import { ActivityDetailPane } from "@/components/notifications/ActivityDetailPane";
+import { ACTIVITY_FILTERS, filterCounts, passesFilter, type ActivityFilter } from "@/lib/activity-filter";
+import { useWideShots } from "@/lib/wide-shots";
 import { needsYou, sectionOf, spotlightDecision, type ActivityPrefs } from "@/lib/activity-prefs";
 import { parsePrivateProfile } from "@/lib/profile";
 import {
@@ -167,6 +170,14 @@ export default function NotificationsPage() {
   /** The Tune sheet's choices, mirrored so the screen matches the server. */
   const [prefs, setPrefs] = useState<ActivityPrefs>({});
   const [tuneOpen, setTuneOpen] = useState(false);
+  /**
+   * Desktop only (his pick AY2, 15 Dec): two panes, the list left with
+   * filter chips, the picked notification right (ActivityDetailPane). The
+   * phone never sees the chips or the pane, so it never sets either.
+   */
+  const wide = useWideShots();
+  const [filter, setFilter] = useState<ActivityFilter>("all");
+  const [picked, setPicked] = useState<string | null>(null);
   /** Answered the Spotlight question on this visit: keeps the card, with Undo. */
   const [answered, setAnswered] = useState<"yes" | "no" | null>(null);
   /** Where I stand with each follow row's actor, as looked up NOW. Missing
@@ -377,7 +388,11 @@ export default function NotificationsPage() {
 
   const spotlight = spotlightDecision(prefs);
   const visible = useMemo(() => shownNotifs(notifs, prefs), [notifs, prefs]);
-  const groups = useMemo(() => groupNotifs(visible), [visible]);
+  const allGroups = useMemo(() => groupNotifs(visible), [visible]);
+  const counts = useMemo(() => filterCounts(allGroups.map((g) => g.type)), [allGroups]);
+  const groups = useMemo(() => allGroups.filter((g) => passesFilter(g.type, filter)), [allGroups, filter]);
+  /** The picked row, looked up afresh so a cleared one closes the pane. */
+  const pickedGroup = picked ? groups.find((g) => g.key === picked) ?? null : null;
   // What needs an answer first, then the rest by when it happened.
   const needs = groups.filter((g) => needsYou(g.type, g.isRead));
   const rest = groups.filter((g) => !needsYou(g.type, g.isRead));
@@ -513,6 +528,25 @@ export default function NotificationsPage() {
 
       <PushNudge />
 
+      {wide && (
+        <div role="group" aria-label="Filter Activity" data-activity-chips className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 pt-1">
+          {ACTIVITY_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`h-8 shrink-0 rounded-pill px-3.5 text-xs font-bold transition-colors ${
+                filter === f.id ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:text-foreground"
+              }`}
+            >
+              {f.label}
+              {f.id !== "all" && counts[f.id] > 0 && <span className="ml-1.5 opacity-60">{counts[f.id]}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
       <PullToRefresh onRefresh={() => load({ silent: true })}>
 
       {loading ? (
@@ -555,6 +589,8 @@ export default function NotificationsPage() {
                     group={g}
                     index={i}
                     surface
+                    picked={picked === g.key}
+                    onPick={wide ? () => setPicked(g.key) : undefined}
                     followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
@@ -584,6 +620,8 @@ export default function NotificationsPage() {
                     key={g.key}
                     group={g}
                     index={needs.length + i}
+                    picked={picked === g.key}
+                    onPick={wide ? () => setPicked(g.key) : undefined}
                     followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onMute={g.actorId && g.actors.length === 1 && !MUTE_EXEMPT.has(g.type) ? () => muteActor(g) : undefined}
@@ -600,6 +638,14 @@ export default function NotificationsPage() {
         </div>
       )}
       </PullToRefresh>
+
+      {wide && (
+        <ActivityDetailPane
+          group={pickedGroup}
+          href={pickedGroup?.href ?? null}
+          followState={pickedGroup?.actorId ? followStates[pickedGroup.actorId] : undefined}
+        />
+      )}
 
       <TuneSheet open={tuneOpen} onClose={() => setTuneOpen(false)} prefs={prefs} onChange={setPrefs} />
     </>
@@ -645,11 +691,17 @@ function NotifRow({
   index = 0,
   followState,
   surface = false,
+  picked = false,
+  onPick,
   onClear,
   onMute,
   onResolveRequest,
 }: {
   group: Group;
+  /** Desktop: this row is the one open in the right-hand pane. */
+  picked?: boolean;
+  /** Desktop: a click opens the row in the pane instead of navigating. */
+  onPick?: () => void;
   index?: number;
   /** Where I stand with this row's actor now; undefined while unknown. */
   followState?: FollowState;
@@ -797,8 +849,14 @@ function NotifRow({
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        onClick={(e) => { if (dragX !== 0) e.preventDefault(); }}
-        className={`relative flex items-center gap-3 ${surface ? "bg-surface" : "bg-background"} py-3 pl-4 pr-4 transition-colors hover:bg-white/[0.03] ${
+        aria-current={picked ? "true" : undefined}
+        onClick={(e) => {
+          if (dragX !== 0) { e.preventDefault(); return; }
+          // Desktop two panes: open it beside the list. A modified click
+          // (new tab, new window) still follows the link.
+          if (onPick && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onPick(); }
+        }}
+        className={`relative flex items-center gap-3 ${surface ? "bg-surface" : "bg-background"} py-3 pl-4 pr-4 transition-colors hover:bg-white/[0.03] ${picked ? "!bg-white/[0.06]" : ""} ${
           !g.isRead ? "bg-accent/[0.04] before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-r-full before:bg-accent before:content-['']" : ""
         }`}
         style={{

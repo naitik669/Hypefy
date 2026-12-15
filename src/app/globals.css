@@ -304,6 +304,33 @@
 }
 
 /*
+  Activity in two panes on the desktop (his pick AY2, 15 Dec), the same
+  shape as Messages: the list pinned beside the rail with its own scroll,
+  and the picked notification filling the rest (ActivityDetailPane, which
+  is only mounted with a mouse and room, so this rule only fires then).
+  Phones and tablets keep Activity as one list. Web only; the Expo app has
+  no desktop shape.
+*/
+:root {
+  --activity-list-w: 480px;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:has([data-activity-split]) [data-desktop-page] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: var(--sidenav-w);
+    width: var(--activity-list-w);
+    max-width: none;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff24 transparent;
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 

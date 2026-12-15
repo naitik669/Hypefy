@@ -25,7 +25,9 @@ const ASIDE_ROUTES = [
   "/marketplace",
   "/shop",
   "/activity",
-  "/notifications",
+  // Not /notifications: from 15 Dec (his pick AY2) desktop Activity is two
+  // panes of its own, list left and the picked notification right
+  // (ActivityDetailPane), which cover the whole window beside the rail.
   "/people",
   "/hypers",
 ] as const;
