@@ -16,11 +16,16 @@ import {
   type TimePayload,
   type PollPayload,
   type QuestionPayload,
+  type QuizPayload,
+  type SliderPayload,
+  type CountdownPayload,
 } from "@hypefy/core/show-layers";
+import type { StickerState } from "@hypefy/core/show-stickers";
 import { lookFor, type Look } from "@hypefy/core/show-looks";
 import { family } from "@/theme";
 import { Plate, ink } from "@/shows/plate";
 import { ShowPoll, ShowQuestion } from "@/shows/PollSticker";
+import { ShowCountdown, ShowQuiz, ShowSlider } from "@/shows/LiveSticker";
 import type { PollState } from "@/shows/answer";
 import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
 
@@ -43,8 +48,9 @@ import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLaye
  * - Android draws no shadow under a view without a fill, so the Bare
  *   emoji's drop shadow and the boxes' glows show on iOS only.
  *
- * Polls and questions are answered in place (PollSticker.tsx), with what
- * the viewer loaded for them in `live`.
+ * Polls and questions (PollSticker.tsx), quizzes, Hype sliders and
+ * countdowns (LiveSticker.tsx) are answered in place, with what the viewer
+ * loaded for them in `live`.
  *
  * Not ported yet: the other answering kinds, and the song itself playing.
  */
@@ -54,7 +60,12 @@ export type LiveState = {
   showId: string;
   polls: Record<string, PollState>;
   answers: Record<string, string>;
+  /** Sliders, reminders (show_sticker_state). */
+  stickers: StickerState;
   isAuthor: boolean;
+  /** Whether you hyped this Show, and how to, for the Hype meter. */
+  hyped: boolean;
+  onHype: () => void;
 };
 
 const DESIGN_BOX = DESIGN_WIDTH * 2;
@@ -265,6 +276,42 @@ export function LayerBody({
           isAuthor={live.isAuthor}
           mine={live.answers[layer.id]}
           onTyping={onTyping}
+        />
+      );
+    case "quiz":
+      return (
+        <ShowQuiz
+          showId={live.showId}
+          layerId={layer.id}
+          quiz={layer.payload as QuizPayload}
+          look={look}
+          state={live.polls[layer.id]}
+          isAuthor={live.isAuthor}
+        />
+      );
+    case "slider":
+      return (
+        <ShowSlider
+          showId={live.showId}
+          layerId={layer.id}
+          slider={layer.payload as SliderPayload}
+          look={look}
+          state={live.stickers.sliders[layer.id]}
+          isAuthor={live.isAuthor}
+          hyped={live.hyped}
+          onHype={live.onHype}
+          onDragging={onTyping}
+        />
+      );
+    case "countdown":
+      return (
+        <ShowCountdown
+          showId={live.showId}
+          layerId={layer.id}
+          countdown={layer.payload as CountdownPayload}
+          look={look}
+          reminded={live.stickers.reminders.includes(layer.id)}
+          isAuthor={live.isAuthor}
         />
       );
     default:

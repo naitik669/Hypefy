@@ -16,10 +16,9 @@ import {
  */
 
 /**
- * The kinds the phone draws. The rest (quizzes, sliders, countdowns, Add
- * yours, embedded posts, Shots, Spotlight pages and Hype cards) are not
- * ported yet; a Show that carries one still says "open it on the web", for
- * those alone.
+ * The kinds the phone draws. The rest (Add yours, embedded posts, Shots,
+ * Spotlight pages and Hype cards) are not ported yet; a Show that carries
+ * one still says "open it on the web", for those alone.
  */
 export const DRAWN: ReadonlySet<LayerType> = new Set<LayerType>([
   "text",
@@ -32,10 +31,13 @@ export const DRAWN: ReadonlySet<LayerType> = new Set<LayerType>([
   "time",
   "poll",
   "question",
+  "quiz",
+  "slider",
+  "countdown",
 ]);
 
 /** The kinds you answer in place: they take a finger, and send what you do to the server. */
-export const ANSWERED: ReadonlySet<LayerType> = new Set<LayerType>(["poll", "question"]);
+export const ANSWERED: ReadonlySet<LayerType> = new Set<LayerType>(["poll", "question", "quiz", "slider", "countdown"]);
 
 /** Whether a Show has a layer the phone cannot draw yet. */
 export function hasUndrawn(layers: readonly ShowLayer[]): boolean {
