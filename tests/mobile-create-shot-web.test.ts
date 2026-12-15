@@ -23,7 +23,8 @@ function code(path: string): string {
 }
 
 const PHONE_RAW = readFileSync("apps/mobile/app/create-shot.tsx", "utf8");
-const PHONE = code("apps/mobile/app/create-shot.tsx");
+// The editor moved to src/create/ShotEditor.tsx (15 Dec 2026); the screen is read with it.
+const PHONE = code("apps/mobile/app/create-shot.tsx") + "\n" + code("apps/mobile/src/create/ShotEditor.tsx");
 const EDITOR = code("src/components/create/ShotEditor.tsx");
 const DETAILS = code("src/components/create/ShotPreview.tsx");
 
