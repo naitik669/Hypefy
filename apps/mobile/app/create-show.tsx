@@ -18,10 +18,11 @@ import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
-import { Clock, Globe, X } from "lucide-react-native";
+import { ChevronLeft, Clock, Globe } from "lucide-react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SHOW_LIFETIMES, type ShowAudience, type ShowLifetime } from "@hypefy/core/show-audience";
 import { MAX_SHOW_SECS } from "@hypefy/core/shot-trim";
-import { acceptCaptionEdit, TAG_LIMIT_MESSAGE } from "@hypefy/core/caption-tags";
+import { acceptCaptionEdit, captionTagsOk, tagCounter, TAG_LIMIT_MESSAGE } from "@hypefy/core/caption-tags";
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
@@ -37,8 +38,22 @@ import { base, palette, type, family, radius } from "@/theme";
  * it stays up, and one of the web's two share buttons, Your Show or Hype
  * buddies. The web's ShotPreview in Show mode, in the same words.
  *
- * What the web has that this does not yet is listed in create/show.ts.
+ * Drawn as the web's Show preview (15 Dec 2026): a black screen with the
+ * picture in a rounded frame, a back chevron over it, the caption at its
+ * foot over a dark scrim, the 24h/48h chips under it, then the two share
+ * buttons, each a dark icon tile and the words.
+ *
+ * What the web has that this does not yet is listed in create/show.ts,
+ * and with it two things on this screen: the Hide from chooser beside the
+ * share buttons, and the song chip at the top, which both wait on the
+ * phone having those features. The web runs a video Show through its
+ * editor to choose which 30 seconds play; here it plays from the start.
+ * The back chevron goes back a screen, to the Create screen that handed
+ * the picture over, as the web's goes back to its camera.
  */
+
+/** The web's caption cap (the textarea's maxLength). */
+const MAX_CAPTION = 280;
 
 const render: Render = async (uri, size, format, quality) => {
   const context = ImageManipulator.manipulate(uri);
@@ -101,6 +116,8 @@ export default function CreateShow() {
   const [lifetime, setLifetime] = useState<ShowLifetime>(24);
   const [busy, setBusy] = useState<ShowAudience | null>(null);
   const [error, setError] = useState<string | null>(handedProblem);
+  /** Set when a 7th hashtag was just refused; cleared by the next edit that goes in. */
+  const [tagRefused, setTagRefused] = useState(false);
 
   /** A photo or clip for the Show, from the gallery or handed over by the create screen. */
   const accept = useCallback((next: Picked) => {
@@ -132,7 +149,7 @@ export default function CreateShow() {
   const onCaption = useCallback((next: string) => {
     setCaption((prev) => {
       const { text, refused } = acceptCaptionEdit(prev, next);
-      setError(refused ? TAG_LIMIT_MESSAGE : null);
+      setTagRefused(refused);
       return text;
     });
   }, []);
@@ -149,6 +166,11 @@ export default function CreateShow() {
   const publish = useCallback(
     async (room: ShowAudience) => {
       if (!picked || busy) return;
+      // The box already refuses a 7th tag; this covers one that got past it.
+      if (!captionTagsOk(caption)) {
+        setTagRefused(true);
+        return;
+      }
       setBusy(room);
       setError(null);
       try {
@@ -213,79 +235,101 @@ export default function CreateShow() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.full} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {picked.isVideo ? (
-        <ShowClip uri={picked.uri} />
-      ) : (
-        <Image source={{ uri: picked.uri }} style={styles.full} resizeMode="cover" accessibilityLabel="Your Show" />
-      )}
-
-      <View style={[styles.topRow, { paddingTop: insets.top + 8 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Choose another"
-          hitSlop={10}
-          disabled={!!busy}
-          onPress={() => void pick()}
-          style={styles.round}
-        >
-          <X size={22} color={palette.foreground} />
-        </Pressable>
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingTop: Math.max(8, insets.top), paddingBottom: Math.max(12, insets.bottom) }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      {/* The picture as people will see it: rounded, the caption over a scrim. */}
+      <View style={styles.frame}>
+        {picked.isVideo ? (
+          <ShowClip uri={picked.uri} />
+        ) : (
+          <Image source={{ uri: picked.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
+        )}
+        <Svg style={styles.scrim} pointerEvents="none">
+          <Defs>
+            <LinearGradient id="showScrim" x1="0" y1="1" x2="0" y2="0">
+              <Stop offset="0" stopColor="#000" stopOpacity={0.7} />
+              <Stop offset="1" stopColor="#000" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#showScrim)" />
+        </Svg>
+        <View style={styles.topRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to editing"
+            disabled={!!busy}
+            onPress={() => router.back()}
+            style={styles.back}
+          >
+            <ChevronLeft size={28} strokeWidth={2.6} color="#fff" style={styles.backGlyph} />
+          </Pressable>
+        </View>
+        <View style={styles.bottom}>
+          {error && <Text style={styles.error}>{error}</Text>}
+          {(tagRefused || !captionTagsOk(caption)) && (
+            <Text style={styles.tagLimit}>
+              {TAG_LIMIT_MESSAGE} {tagCounter(caption)}
+            </Text>
+          )}
+          <TextInput
+            value={caption}
+            onChangeText={onCaption}
+            placeholder="Say something… use #hashtags"
+            placeholderTextColor="rgba(255,255,255,0.45)"
+            multiline
+            maxLength={MAX_CAPTION}
+            editable={!busy}
+            style={styles.caption}
+            accessibilityLabel="Caption"
+          />
+        </View>
       </View>
 
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-        {error && <Text style={styles.error}>{error}</Text>}
-        <TextInput
-          value={caption}
-          onChangeText={onCaption}
-          placeholder="Say something… use #hashtags"
-          placeholderTextColor="rgba(255,255,255,0.45)"
-          multiline
-          editable={!busy}
-          style={styles.caption}
-          accessibilityLabel="Caption"
-        />
-
-        {/* How long it stays up; expires_at is computed from this by a trigger. */}
-        <View style={styles.lifetimes}>
-          <Clock size={13} color="rgba(255,255,255,0.4)" />
-          {SHOW_LIFETIMES.map((h) => (
-            <Pressable
-              key={h}
-              accessibilityRole="button"
-              accessibilityState={{ selected: lifetime === h }}
-              accessibilityLabel={`Stays up ${h} hours`}
-              disabled={!!busy}
-              onPress={() => setLifetime(h)}
-              style={[styles.lifetime, lifetime === h ? styles.lifetimeOn : styles.lifetimeOff]}
-            >
-              <Text style={[styles.lifetimeText, lifetime === h && styles.lifetimeTextOn]}>{h}h</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.share}>
+      {/* How long it stays up; expires_at is computed from this by a trigger. */}
+      <View style={styles.lifetimes}>
+        <Clock size={13} color="rgba(255,255,255,0.4)" />
+        {SHOW_LIFETIMES.map((h) => (
           <Pressable
+            key={h}
             accessibilityRole="button"
-            accessibilityLabel="Your Show"
+            accessibilityState={{ selected: lifetime === h }}
+            accessibilityLabel={`Stays up ${h} hours`}
             disabled={!!busy}
-            onPress={() => void publish("everyone")}
-            style={[styles.shareButton, styles.shareWhite, !!busy && styles.dim]}
+            onPress={() => setLifetime(h)}
+            style={[styles.lifetime, lifetime === h ? styles.lifetimeOn : styles.lifetimeOff]}
           >
-            <Globe size={15} color="#000" />
-            <Text style={styles.shareTextDark}>{busy === "everyone" ? "Posting…" : "Your Show"}</Text>
+            <Text style={[styles.lifetimeText, lifetime === h && styles.lifetimeTextOn]}>{h}h</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Hype buddies"
-            disabled={!!busy}
-            onPress={() => void publish("hypers")}
-            style={[styles.shareButton, styles.shareLime, !!busy && styles.dim]}
-          >
-            <HypeIcon size={15} color="#000" fill="#000" />
-            <Text style={styles.shareTextDark}>{busy === "hypers" ? "Posting…" : "Hype buddies"}</Text>
-          </Pressable>
-        </View>
+        ))}
+      </View>
+
+      <View style={styles.share}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Your Show"
+          disabled={!!busy}
+          onPress={() => void publish("everyone")}
+          style={[styles.shareButton, styles.shareWhite, !!busy && styles.dim]}
+        >
+          <View style={styles.shareTile}>
+            <Globe size={15} color="#fff" />
+          </View>
+          <Text style={styles.shareText}>{busy === "everyone" ? "Posting…" : "Your Show"}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Hype buddies"
+          disabled={!!busy}
+          onPress={() => void publish("hypers")}
+          style={[styles.shareButton, styles.shareLime, !!busy && styles.dim]}
+        >
+          <View style={styles.shareTile}>
+            <HypeIcon size={15} color={palette.accent} fill={palette.accent} />
+          </View>
+          <Text style={styles.shareText}>{busy === "hypers" ? "Posting…" : "Hype buddies"}</Text>
+        </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
@@ -304,37 +348,22 @@ function ShowClip({ uri }: { uri: string }) {
     }, 250);
     return () => clearInterval(timer);
   }, [player]);
-  return <VideoView player={player} style={styles.full} contentFit="cover" nativeControls={false} />;
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
 }
 
 const styles = StyleSheet.create({
-  full: { flex: 1, backgroundColor: "#000" },
-  topRow: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    paddingHorizontal: 16,
-  },
-  round: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  bottom: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 16,
-    paddingTop: 24,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    gap: 10,
-  },
+  // fixed inset-0 bg-black px-2, the safe areas above and below.
+  screen: { flex: 1, backgroundColor: "#000", paddingHorizontal: 8 },
+  // relative flex-1 overflow-hidden rounded-[26px] bg-neutral-900
+  frame: { flex: 1, overflow: "hidden", borderRadius: 26, backgroundColor: "#171717" },
+  // h-40 bg-gradient-to-t from-black/70 to-transparent
+  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 160 },
+  topRow: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", padding: 8 },
+  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  // The web's drop-shadow filter, as near as a glyph gets.
+  backGlyph: { shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 1.5, shadowOffset: { width: 0, height: 1 } },
+  bottom: { position: "absolute", left: 12, right: 12, bottom: 12, gap: 8 },
+  // rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm
   caption: {
     borderRadius: 16,
     borderWidth: 1,
@@ -342,31 +371,54 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    color: palette.foreground,
+    color: "#fff",
     fontSize: type.sm,
     fontFamily: family.normal,
     maxHeight: 120,
   },
-  lifetimes: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 },
+  tagLimit: {
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    color: palette.danger,
+    fontSize: type.xs,
+    fontFamily: family.semibold,
+  },
+  lifetimes: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4, marginTop: 12 },
   lifetime: { height: 28, paddingHorizontal: 10, borderRadius: radius.pill, justifyContent: "center" },
   lifetimeOn: { backgroundColor: "#fff" },
   lifetimeOff: { borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   lifetimeText: { fontSize: 11, fontFamily: family.bold, color: "rgba(255,255,255,0.7)" },
   lifetimeTextOn: { color: "#000" },
-  share: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+  share: { flexDirection: "row", justifyContent: "flex-end", gap: 8, paddingHorizontal: 4, marginTop: 8 },
+  // h-11 rounded-[15px] pl-1.5 pr-3.5 text-[13px] font-extrabold text-black
   shareButton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 16,
-    borderRadius: radius.pill,
+    gap: 8,
+    height: 44,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderRadius: 15,
   },
+  // h-8 w-8 rounded-[11px] bg-black
+  shareTile: { width: 32, height: 32, borderRadius: 11, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
   shareWhite: { backgroundColor: "#fff" },
   shareLime: { backgroundColor: palette.accent },
-  shareTextDark: { color: "#000", fontSize: type.sm, fontFamily: family.bold },
-  dim: { opacity: 0.6 },
-  error: { color: palette.danger, fontSize: type.sm, fontFamily: family.normal, textAlign: "center" },
+  shareText: { color: "#000", fontSize: 13, fontFamily: family.extrabold },
+  dim: { opacity: 0.5 },
+  error: {
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,69,69,0.15)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    color: palette.danger,
+    fontSize: type.xs,
+    fontFamily: family.normal,
+  },
   retry: {
     marginTop: 16,
     paddingVertical: 12,
