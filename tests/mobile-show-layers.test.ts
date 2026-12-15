@@ -181,14 +181,17 @@ describe("what a tap opens", () => {
 });
 
 describe("which Shows still say 'open it on the web'", () => {
-  it("the kinds drawn are exactly these eight", () => {
-    expect([...DRAWN].sort()).toEqual(["hashtag", "link", "location", "mention", "music", "sticker", "text", "time"]);
+  // 15 Dec 2026: polls and questions are drawn and answered now
+  // (tests/mobile-show-answers.test.ts).
+  it("the kinds drawn are exactly these ten", () => {
+    expect([...DRAWN].sort()).toEqual(["hashtag", "link", "location", "mention", "music", "poll", "question", "sticker", "text", "time"]);
     expect(hasUndrawn([layer("time", { at: "2026-12-15T10:00:00Z" })])).toBe(false);
   });
 
   it("only one with a kind the phone does not draw", () => {
     expect(hasUndrawn([layer("text", { text: "a" }), layer("music", {})])).toBe(false);
-    expect(hasUndrawn([layer("text", { text: "a" }), layer("poll", {})])).toBe(true);
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("quiz", {})])).toBe(true);
+    expect(hasUndrawn([layer("poll", {}), layer("question", {})])).toBe(false);
     expect(hasUndrawn([])).toBe(false);
   });
 });
@@ -245,8 +248,9 @@ describe("the sizes are the web's", () => {
     expect(PHONE).toMatch(/alignItems: "center",\s*justifyContent: "center",/);
   });
 
-  it("only the kinds that open something take a finger", () => {
-    expect(PHONE).toMatch(/pointerEvents=\{tap \? "box-none" : "none"\}/);
+  // 15 Dec 2026: and the kinds you answer in place.
+  it("only the kinds that open or answer something take a finger", () => {
+    expect(PHONE).toMatch(/pointerEvents=\{tap \|\| ANSWERED\.has\(layer\.type\) \? "box-none" : "none"\}/);
   });
 });
 
@@ -255,7 +259,7 @@ describe("the viewer draws them", () => {
 
   it("above the gesture surface and below the bars", () => {
     const surface = VIEWER.indexOf("{...pan.panHandlers}");
-    const stack = VIEWER.indexOf("<LayerStack layers={show.layers} frame={frame} onHold={setCalloutOpen} />");
+    const stack = VIEWER.indexOf("<LayerStack\n        layers={show.layers}\n        frame={frame}");
     const bars = VIEWER.indexOf("styles.bars");
     expect(surface).toBeGreaterThan(-1);
     expect(stack).toBeGreaterThan(surface);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
@@ -14,11 +14,15 @@ import {
   type MentionPayload,
   type HashtagPayload,
   type TimePayload,
+  type PollPayload,
+  type QuestionPayload,
 } from "@hypefy/core/show-layers";
-import { lookFor, type Look, type LookStyle } from "@hypefy/core/show-looks";
+import { lookFor, type Look } from "@hypefy/core/show-looks";
 import { family } from "@/theme";
-import { boxStyle, textStyle } from "@/shows/look-style";
-import { DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
+import { Plate, ink } from "@/shows/plate";
+import { ShowPoll, ShowQuestion } from "@/shows/PollSticker";
+import type { PollState } from "@/shows/answer";
+import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
 
 /**
  * The words, emoji, songs, mentions, tags, links, places and times drawn
@@ -39,9 +43,19 @@ import { DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLab
  * - Android draws no shadow under a view without a fill, so the Bare
  *   emoji's drop shadow and the boxes' glows show on iOS only.
  *
- * Not ported yet: the other kinds (polls and the rest answer back to the
- * server), and the song itself playing.
+ * Polls and questions are answered in place (PollSticker.tsx), with what
+ * the viewer loaded for them in `live`.
+ *
+ * Not ported yet: the other answering kinds, and the song itself playing.
  */
+
+/** What the answering stickers need from the viewer. */
+export type LiveState = {
+  showId: string;
+  polls: Record<string, PollState>;
+  answers: Record<string, string>;
+  isAuthor: boolean;
+};
 
 const DESIGN_BOX = DESIGN_WIDTH * 2;
 const DESIGN_BOX_HEIGHT = 1600;
@@ -50,22 +64,25 @@ const WHITE = "#ffffff";
 export function LayerStack({
   layers,
   frame,
+  live,
   onHold,
 }: {
   layers: ShowLayer[];
   frame: { width: number; height: number };
+  live: LiveState;
   /** A callout is open: hold the Show, as the web does while one has focus. */
   onHold?: (held: boolean) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [typing, setTyping] = useState(false);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const hold = useRef(onHold);
   useEffect(() => {
     hold.current = onHold;
   });
   useEffect(() => {
-    hold.current?.(open !== null);
-  }, [open]);
+    hold.current?.(open !== null || typing);
+  }, [open, typing]);
 
   if (frame.width <= 0 || frame.height <= 0) return null;
   const drawn = layers.filter((layer) => DRAWN.has(layer.type));
@@ -78,7 +95,7 @@ export function LayerStack({
         const at = placeLayer(layer, frame);
         const tap = calloutFor(layer);
         const look = lookFor(layer.type, layer.look, layer.tint);
-        const body = <LayerBody layer={layer} look={look} />;
+        const body = <LayerBody layer={layer} look={look} live={live} onTyping={setTyping} />;
         if (!body) return null;
         return (
           <View
@@ -90,7 +107,7 @@ export function LayerStack({
             ]}
           >
             <View
-              pointerEvents={tap ? "box-none" : "none"}
+              pointerEvents={tap || ANSWERED.has(layer.type) ? "box-none" : "none"}
               style={{ transform: [{ rotate: at.rotate }, { scale: at.scale }] }}
               onLayout={(e: LayoutChangeEvent) => {
                 const h = e.nativeEvent.layout.height;
@@ -135,56 +152,18 @@ export function LayerStack({
   );
 }
 
-/** The font for a weight: the family has one face per weight. */
-function face(weight: number | undefined): string {
-  if (weight === 800) return family.extrabold;
-  if (weight === 700) return family.bold;
-  return family.normal;
-}
-
-/** A look's words, as native text, white where the look leaves it to the screen. */
-function ink(css: LookStyle, size: number, extra?: object): object {
-  return { color: WHITE, fontFamily: face(css.fontWeight), fontSize: size, ...textStyle(css), ...extra };
-}
-
-/** A look's box: its fill (or gradient), border, corner, padding and shadow. */
-function Plate({ css, style, children }: { css: LookStyle; style?: object; children: ReactNode }) {
-  const native = boxStyle(css);
-  const id = useId().replace(/:/g, "");
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const needsSize = native.gradient !== null || native.radiusShare !== null;
-  const shared = native.radiusShare !== null && size ? native.radiusShare * Math.min(size.w, size.h) : null;
-  const corner = shared ?? (typeof native.style.borderRadius === "number" ? native.style.borderRadius : 0);
-  return (
-    <View
-      onLayout={
-        needsSize
-          ? (e: LayoutChangeEvent) => {
-              const { width: w, height: h } = e.nativeEvent.layout;
-              setSize((was) => (was && was.w === w && was.h === h ? was : { w, h }));
-            }
-          : undefined
-      }
-      style={[native.style, shared !== null && { borderRadius: shared }, native.gradient && { overflow: "hidden" }, style]}
-    >
-      {native.gradient && size && (
-        <Svg width={size.w} height={size.h} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={native.gradient.from} />
-              <Stop offset="1" stopColor={native.gradient.to} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={size.w} height={size.h} rx={corner} fill={`url(#g${id})`} />
-        </Svg>
-      )}
-      {children}
-    </View>
-  );
-}
-
 /** One layer's own appearance, with no place of its own (web LayerBody). */
-export function LayerBody({ layer, look }: { layer: ShowLayer; look: Look }): ReactNode {
+export function LayerBody({
+  layer,
+  look,
+  live,
+  onTyping,
+}: {
+  layer: ShowLayer;
+  look: Look;
+  live: LiveState;
+  onTyping?: (typing: boolean) => void;
+}): ReactNode {
   switch (layer.type) {
     case "text": {
       const { text } = layer.payload as TextPayload;
@@ -265,6 +244,29 @@ export function LayerBody({ layer, look }: { layer: ShowLayer; look: Look }): Re
         </Plate>
       );
     }
+    case "poll":
+      return (
+        <ShowPoll
+          showId={live.showId}
+          layerId={layer.id}
+          poll={layer.payload as PollPayload}
+          look={look}
+          state={live.polls[layer.id]}
+          isAuthor={live.isAuthor}
+        />
+      );
+    case "question":
+      return (
+        <ShowQuestion
+          showId={live.showId}
+          layerId={layer.id}
+          question={layer.payload as QuestionPayload}
+          look={look}
+          isAuthor={live.isAuthor}
+          mine={live.answers[layer.id]}
+          onTyping={onTyping}
+        />
+      );
     default:
       return null;
   }
