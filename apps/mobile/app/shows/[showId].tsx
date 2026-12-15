@@ -25,6 +25,7 @@ import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
 import { LayerStack } from "@/shows/LayerStack";
 import { hasUndrawn } from "@/shows/layers";
+import { hasQuestion, hasTallied, loadMyAnswers, loadTallies, type PollState } from "@/shows/answer";
 import { markWatched } from "@/shows/ring";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -162,6 +163,29 @@ function OneShow({
   const [clipSecs, setClipSecs] = useState<number | null>(null);
   const paused = held || menuOpen || calloutOpen;
   const undrawn = hasUndrawn(show.layers);
+
+  /*
+   * What the server knows about this Show's polls, and what you answered
+   * its questions: one call each, and none for a Show that carries neither,
+   * as the web's viewer does.
+   */
+  const [polls, setPolls] = useState<Record<string, PollState>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let dropped = false;
+    void (async () => {
+      const [tallies, mine] = await Promise.all([
+        hasTallied(show.layers) ? loadTallies(supabase as never, show.id) : Promise.resolve({}),
+        hasQuestion(show.layers) ? loadMyAnswers(supabase as never, show.id, viewerId) : Promise.resolve({}),
+      ]);
+      if (dropped) return;
+      setPolls(tallies);
+      setAnswers(mine);
+    })();
+    return () => {
+      dropped = true;
+    };
+  }, [show.id, show.layers, viewerId]);
   const video = showMediaKind(show.media_url) === "video";
 
   // Seen, here and on the server, the moment it is on screen.
@@ -227,7 +251,12 @@ function OneShow({
 
       {/* What was arranged on the picture: above the surface, so a press on
           a sticker is the sticker's, and below the chrome. */}
-      <LayerStack layers={show.layers} frame={frame} onHold={setCalloutOpen} />
+      <LayerStack
+        layers={show.layers}
+        frame={frame}
+        live={{ showId: show.id, polls, answers, isAuthor: viewerId === show.user_id }}
+        onHold={setCalloutOpen}
+      />
 
       {/* Progress bars */}
       <View pointerEvents="none" style={[styles.bars, { top: insets.top + 12 }]}>
