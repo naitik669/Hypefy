@@ -3,11 +3,10 @@ import { NOTIF_TARGET_KINDS, type NotifTarget } from "@hypefy/core/notif-target"
 /**
  * Which places a notification can name that this app can actually open.
  *
- * The web answers every target with a path. This app has three of the
- * fifteen, plus Activity itself: a profile, a conversation, and a post’s
- * comments. There is no
- * post screen, no single-Shot route, no Shows, no Settings and no Library
- * here yet.
+ * The web answers every target with a path. This app has four of the
+ * fifteen, plus Activity itself: a profile, a conversation, a post’s
+ * comments and a Show. There is no post screen, no single-Shot route, no
+ * Show answers, no Settings beyond Account and no Library here yet.
  *
  * **A row whose place this app lacks is NOT made tappable.** That is the
  * whole reason core answers with a place rather than a path: a path would
@@ -25,6 +24,7 @@ export type MobileRoute =
   | { pathname: "/u/[username]"; params: { username: string } }
   | { pathname: "/messages/[id]"; params: { id: string } }
   | { pathname: "/post/[id]/comments"; params: { id: string } }
+  | { pathname: "/shows/[showId]"; params: { showId: string } }
   | { pathname: "/notifications"; params?: undefined };
 
 export function mobileRoute(t: NotifTarget): MobileRoute | null {
@@ -38,6 +38,11 @@ export function mobileRoute(t: NotifTarget): MobileRoute | null {
       // one comment the way the web's post page does — the thread opens at
       // the top — so the comment is found rather than landed on.
       return { pathname: "/post/[id]/comments", params: { id: t.postId } };
+    case "show":
+      // The Show viewer (app/shows/[showId].tsx, 14 Dec) opens the author's
+      // live reel at this Show. One that has expired says so there, as the
+      // web's Show page does.
+      return { pathname: "/shows/[showId]", params: { showId: t.id } };
     case "activity":
       // Where a push lands when its subject has no screen here. This app has
       // Activity, so that fallback works on both clients.
@@ -47,9 +52,8 @@ export function mobileRoute(t: NotifTarget): MobileRoute | null {
     // ported, not an oversight in the mapping:
     case "post": // no post screen — the feed is the only place a post renders
     case "shot": // the Shots tab is a pager; there is no route to one Shot
-    case "show":
-    case "show-answers":
-    case "show-collab": // Shows are not ported at all
+    case "show-answers": // the answers list is not ported
+    case "show-collab": // nor is a collab invite
     case "calls": // calls are web-only by decision, not by omission
     case "diary":
     case "spotlight":
@@ -73,8 +77,8 @@ export function elsewhere(t: NotifTarget): boolean {
   return t.kind !== "none" && mobileRoute(t) === null;
 }
 
-/** This app has three of the fifteen places, plus Activity itself. */
-export const REACHABLE = ["profile", "conversation", "post-comment", "activity"] as const;
+/** This app has four of the fifteen places, plus Activity itself. */
+export const REACHABLE = ["profile", "conversation", "post-comment", "show", "activity"] as const;
 
 /** Every kind core can produce, for the exhaustiveness test. */
 export const TARGET_KINDS = NOTIF_TARGET_KINDS;
