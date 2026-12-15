@@ -331,6 +331,35 @@
 }
 
 /*
+  Pages across the width on the desktop: Discover (his pick DX3, 15 Dec:
+  topics down the left, a four-column grid beside them, search on top) and
+  the Marketplace front (MZ2: a featured banner, then a shelf per kind), from
+  the rail towards the window's edge rather than in the 520 reading box.
+  Only while a page has drawn [data-desktop-wide], which they do only with
+  a mouse and room. The fixed surfaces that draw themselves as the column
+  (.fixed.app-column) keep their width. No right-hand column here (desktop-aside.ts); the empty
+  one kept for spacing is dropped, and --col-shift goes back to half the
+  rail so anything fixed still centres on the column. Phones and tablets
+  keep the phone Discover. Web only; the Expo app has no desktop shape.
+*/
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:has([data-desktop-wide]) .app-column:not(.fixed) {
+    max-width: none;
+  }
+  :root:has([data-desktop-wide]) [data-desktop-page] {
+    max-width: 1280px;
+  }
+  :root:has([data-desktop-wide]) [data-desktop-aside] {
+    display: none;
+  }
+}
+@media (min-width: 1280px) {
+  :root:has([data-sidenav-rail]):has([data-desktop-wide]) {
+    --col-shift: calc(var(--sidenav-w) / 2);
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 

@@ -9,6 +9,7 @@ import { Play } from "lucide-react";
 import { ShotPreview } from "@/components/shots/ShotPreview";
 import { clampRatio, distribute, pinHeight } from "@/lib/masonry";
 import { mixShots, mixShotsSplit, type Mixed } from "@/lib/discover-mix";
+import { useWideShots } from "@/lib/wide-shots";
 
 export type Pin = {
   id: string;
@@ -69,7 +70,9 @@ const STEP = 24;
  * take in a whole screen of them at a glance — the point of browsing — and
  * big enough that a picture is still a picture.
  */
+/** Three across on a phone; four on a desktop (his pick DX3, 15 Dec). */
 const COLUMNS = 3;
+const WIDE_COLUMNS = 4;
 
 const imageOf = (p: Pin) => p.image_urls?.[0] ?? p.image_url ?? null;
 const textOf = (p: Pin) => (p.caption ?? p.body ?? "").trim();
@@ -77,7 +80,8 @@ const textOf = (p: Pin) => (p.caption ?? p.body ?? "").trim();
 /**
  * A Pinterest-style feed of posts.
  *
- * Three columns on every screen (see COLUMNS). Tiles are placed by
+ * Three columns on a phone, four on a wide window with a mouse (COLUMNS,
+ * WIDE_COLUMNS). Tiles are placed by
  * `distribute`, shortest column first, which is what keeps a tile where it
  * is when more load beneath it.
  *
@@ -102,6 +106,7 @@ export function PinFeed({
   endless?: { cursor: string | null; blockedIds: string[] };
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const wide = useWideShots();
   const [extra, setExtra] = useState<Pin[]>([]);
   const [shown, setShown] = useState(endless ? STEP : Infinity);
   const [loading, setLoading] = useState(false);
@@ -131,12 +136,12 @@ export function PinFeed({
   );
   const columns = useMemo(
     () =>
-      distribute(visible, COLUMNS, (t) =>
+      distribute(visible, wide ? WIDE_COLUMNS : COLUMNS, (t) =>
         t.kind === "shot"
           ? SHOT_HEIGHT
           : pinHeight({ aspect_ratio: t.item.aspect_ratio, hasImage: !!imageOf(t.item) })
       ),
-    [visible]
+    [visible, wide]
   );
 
   // A ref so the observer's callback always sees the latest state without
@@ -236,9 +241,9 @@ export function PinFeed({
           corner while 8px gaps took another from every side — the grid was
           mostly frame. Still curved, because that is Hypefy's hand; just a
           touch, so the pictures get the room. */}
-      <div className="flex items-start gap-1 px-1">
+      <div className={wide ? "flex items-start gap-3" : "flex items-start gap-1 px-1"}>
         {columns.map((col, c) => (
-          <div key={c} className="flex min-w-0 flex-1 flex-col gap-1">
+          <div key={c} className={`flex min-w-0 flex-1 flex-col ${wide ? "gap-3" : "gap-1"}`}>
             {col.map((t) =>
               t.kind === "shot" ? (
                 <ShotTile key={`shot-${t.item.id}`} shot={t.item} currentUserId={currentUserId} />

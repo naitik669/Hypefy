@@ -43,7 +43,7 @@ export const BROWSE: { id: string; icon: Icon }[] = [
 ];
 
 /** Discover's topics (see CATEGORY_DEFS on the page), each with its own mark. */
-const TOPIC_ICONS: Record<string, Icon> = {
+export const TOPIC_ICONS: Record<string, Icon> = {
   Technology: Cpu,
   Gaming: GameController,
   "Art & Design": PaintBrush,

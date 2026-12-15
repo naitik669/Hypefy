@@ -11,7 +11,8 @@
  */
 const ASIDE_ROUTES = [
   "/home",
-  "/discover",
+  // Not /discover: from 15 Dec (his pick DX3) desktop Discover runs its
+  // topics and four-column grid across the width, with nothing beside it.
   "/explore",
   "/search",
   "/profile",
@@ -22,7 +23,8 @@ const ASIDE_ROUTES = [
   "/saved",
   "/collections",
   "/favourites",
-  "/marketplace",
+  // Not /marketplace: from 15 Dec (his pick MZ2) its front is a shop window
+  // across the width; its kinds' pages have nothing to put beside them.
   "/shop",
   "/activity",
   // Not /notifications: from 15 Dec (his pick AY2) desktop Activity is two

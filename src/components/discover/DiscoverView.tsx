@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { DiscoverFilter } from "@/components/discover/DiscoverFilter";
+import { DiscoverTopics } from "@/components/discover/DiscoverTopics";
+import { useWideShots } from "@/lib/wide-shots";
 import { ShotPreview } from "@/components/shots/ShotPreview";
 import { GridPeek } from "@/components/feed/GridPeek";
 import { UserSuggestionCard } from "@/components/discover/UserSuggestionCard";
@@ -99,6 +101,13 @@ export function DiscoverView({
   const headerHidden = useHideOnScroll();
   const router = useRouter();
   const [cat, setCat] = useState<string>("For You");
+  /**
+   * Desktop (his pick DX3, 15 Dec): the topics as a list down the left, the
+   * grid four across beside them, search on top, across the width beside the
+   * rail (globals.css widens the page while [data-desktop-wide] is here).
+   * Phones keep the search row with the filter button.
+   */
+  const wide = useWideShots();
   /** Bumped by Refresh at the end of the feed. Also the shuffle seed: asking
    *  the server again returns the same ranking, so without this the feed came
    *  back in exactly the order you had just scrolled through. */
@@ -144,15 +153,20 @@ export function DiscoverView({
           They used to be a scrolling row of chips under the search bar: ten
           of them, most off the right edge, taking a band of every screen to
           say what you are looking at — which is almost always "For You". */}
-      <div style={underHeaderStyle(headerHidden)} className="sticky z-10 chrome-bar flex items-center gap-2 px-4 py-2.5">
+      <div data-desktop-wide={wide ? "" : undefined} className={wide ? "flex items-start gap-6 px-6" : undefined}>
+      {wide && <DiscoverTopics value={cat} topics={categoryRails.map((c) => c.label)} onChange={setCat} />}
+      <div className={wide ? "min-w-0 flex-1" : undefined}>
+      <div style={underHeaderStyle(headerHidden)} className={wide ? "sticky z-10 chrome-bar flex items-center gap-2 py-2.5" : "sticky z-10 chrome-bar flex items-center gap-2 px-4 py-2.5"}>
         <div className="min-w-0 flex-1">
           <SearchBar placeholder="Search people, posts, #tags" href="/search" />
         </div>
-        <DiscoverFilter
-          value={cat}
-          topics={categoryRails.map((c) => c.label)}
-          onChange={setCat}
-        />
+        {!wide && (
+          <DiscoverFilter
+            value={cat}
+            topics={categoryRails.map((c) => c.label)}
+            onChange={setCat}
+          />
+        )}
       </div>
 
       <div key={cat} className="animate-fade-swap pb-6">
@@ -199,7 +213,7 @@ export function DiscoverView({
         {cat === "Shots" &&
           (trendingShots.length > 0 ? (
             <Section title="Shots">
-              <div className="grid grid-cols-3 gap-1 px-1">
+              <div className={`grid gap-1 px-1 ${wide ? "grid-cols-4" : "grid-cols-3"}`}>
                 {trendingShots.map((s) => (
                   <ShotTile key={s.id} shot={s} currentUserId={currentUserId} />
                 ))}
@@ -264,6 +278,8 @@ export function DiscoverView({
           ) : (
             <EmptyState icon={Hash} title="No tags trending" text="Throw #tags on your posts and start a wave." />
           ))}
+      </div>
+      </div>
       </div>
     </PullToRefresh>
   );
