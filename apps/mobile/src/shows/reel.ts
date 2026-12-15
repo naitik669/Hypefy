@@ -1,5 +1,5 @@
 import { rows } from "@hypefy/core/query";
-import { readLayers } from "@hypefy/core/show-layers";
+import { readLayers, type ShowLayer } from "@hypefy/core/show-layers";
 
 /**
  * The Shows that play together when one is opened, as the web's
@@ -26,8 +26,8 @@ export type ReelShow = {
   trim_end: number | null;
   caption: string | null;
   created_at: string;
-  /** How many layers this Show carries; the phone does not draw them yet. */
-  layerCount: number;
+  /** What was arranged on the picture, read as the web reads it (readLayers). */
+  layers: ShowLayer[];
   author: { name: string; username: string | null; hue: number; avatarUrl: string | null };
 };
 
@@ -62,7 +62,7 @@ export function toReelShow(raw: Record<string, unknown>): ReelShow {
     trim_end: typeof raw.trim_end === "number" ? raw.trim_end : null,
     caption: (raw.caption as string | null) ?? null,
     created_at: String(raw.created_at ?? ""),
-    layerCount: readLayers(raw.layers).length,
+    layers: readLayers(raw.layers),
     author: {
       name: (p.display_name as string) || (p.username as string) || "User",
       username: (p.username as string) ?? null,
