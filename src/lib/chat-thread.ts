@@ -19,6 +19,8 @@ import { isEncrypted } from "@/lib/e2ee/chat";
 import { musicSnippet } from "@/lib/music-message";
 import { one } from "@/lib/supabase/typed";
 
+export { QUICK, showsFace, TIME_BELOW, faceLift, timeLabel, sameDay, dayLabel } from "@hypefy/core/chat-rows";
+
 export type PostPreview = {
   id: string;
   /** Whose post it is — read so a forwarded comment's label can say "your post". */
@@ -201,7 +203,6 @@ export type GroupMember = { id: string; name: string; username: string | null; h
 export type GroupMeta = { title: string; memberCount: number; avatarUrl?: string | null; members?: GroupMember[]; myRole?: string };
 
 export const REPORT_REASONS = ["Spam", "Harassment", "Hate or abuse", "Scam", "Inappropriate content", "Other"];
-export const QUICK = ["❤️", "🥰", "😂", "👍", "😮", "😢"];
 
 /** Document mimes the chat-media bucket accepts (0034_chat_documents.sql).
  *  Kept in sync with that migration's allowlist — html/svg are deliberately
@@ -253,61 +254,3 @@ export function mapMessageRow(m: any): ChatMsg {
   };
 }
 
-/**
- * Does this message carry its sender's face?
- *
- * Only someone else's, and only the LAST of a run of theirs: one face at the
- * foot of what a person said, not one on every bubble. A run ends when the
- * next message is from someone else, is a notice from the thread itself, or
- * is on another day. Exported for tests.
- */
-export function showsFace(
-  m: { sender_id: string; kind: string; created_at: string },
-  next: { sender_id: string; kind: string; created_at: string } | undefined,
-  currentUserId: string,
-): boolean {
-  if (m.sender_id === currentUserId || m.kind === "system") return false;
-  return !next || next.kind === "system" || next.sender_id !== m.sender_id || !sameDay(next.created_at, m.created_at);
-}
-
-/** Kinds whose time is written under the card, not inside the bubble. */
-export const TIME_BELOW = new Set(["voice", "document", "album", "page_reply", "post", "shot"]);
-
-/**
- * How far to raise the face so it sits level with the bubble's bottom edge,
- * in pixels.
- *
- * The face is lined up with the bottom of everything a message draws, and
- * two things can hang under the bubble: a reaction chip, which bites into
- * the bubble's edge and hangs 11px below it (21px tall, overlapping by 10), and, for cards, a
- * line with the time. Left alone, the face dropped beside those instead of
- * beside the words. Exported for tests.
- */
-export function faceLift(m: { kind: string }, hasReactions: boolean, showTime: boolean): number {
-  const REACTION = 11;
-  const TIME_LINE = 17;
-  return (hasReactions ? REACTION : 0) + (showTime && TIME_BELOW.has(m.kind) ? TIME_LINE : 0);
-}
-
-export function timeLabel(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-export function sameDay(a: string, b: string) {
-  const x = new Date(a), y = new Date(b);
-  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
-}
-export function dayLabel(iso: string) {
-  const d = new Date(iso), now = new Date();
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((start(now) - start(d)) / 86400000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
-  if (diff === -1) return "Tomorrow";
-  if (diff > 1 && diff < 7)
-    return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  return d.toLocaleDateString([], {
-    month: "short",
-    day: "numeric",
-    ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
-}

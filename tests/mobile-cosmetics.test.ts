@@ -198,7 +198,8 @@ describe("drawn where the web draws them", () => {
     ["app/post/[id]/comments.tsx", /<AvatarFrame wearer=\{profile\} size=\{size\}>\s*<Avatar /],
     // 52 since 14 Dec 2026, the web inbox's size (it was 48).
     ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{52\}>\s*<Avatar /],
-    ["app/messages/[id].tsx", /<AvatarFrame wearer=\{header\.wearer\} size=\{30\}>\s*<Avatar /],
+    // size 36 since 15 Dec 2026: the web's chat header (was 30).
+    ["app/messages/[id].tsx", /<AvatarFrame wearer=\{header\.wearer\} size=\{36\}>\s*<Avatar /],
   ];
   it.each(FRAMED)("%s frames its avatar", (rel, shape) => {
     expect(code(rel)).toMatch(shape);
@@ -223,6 +224,8 @@ describe("drawn where the web draws them", () => {
   });
 
   it("the header's wearer is wearerOf, not the raw member", () => {
-    expect(code("src/messages/load.ts")).toMatch(/return \{ title, other, wearer: wearerOf\(conv\?\.type, other\) \};/);
+    // The header returns more since 15 Dec 2026 (members, readers, muted);
+    // the wearer is still wearerOf.
+    expect(code("src/messages/load.ts")).toMatch(/return \{\s*title,\s*other,\s*wearer: wearerOf\(conv\?\.type, other\),/);
   });
 });

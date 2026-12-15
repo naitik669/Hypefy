@@ -7,7 +7,7 @@ import { GRID_COLUMNS } from "../apps/mobile/src/profile/posts";
 import { DISCOVER_POST_COLUMNS } from "../apps/mobile/src/discover/load";
 import { SEARCH_POST_COLUMNS } from "../apps/mobile/src/search/load";
 import { SHOT_COLUMNS } from "../apps/mobile/src/shots/load";
-import { MESSAGE_COLUMNS } from "../apps/mobile/src/messages/load";
+import { MESSAGE_COLUMNS, REACTION_COLUMNS } from "../apps/mobile/src/messages/load";
 import {
   NOTIF_COLUMNS,
   POST_THUMB_COLUMNS,
@@ -85,6 +85,7 @@ const SELECTS: ReadonlyArray<readonly [string, string, string]> = [
   ["search", "posts", SEARCH_POST_COLUMNS],
   ["the reel", "shots", SHOT_COLUMNS],
   ["a thread", "messages", MESSAGE_COLUMNS],
+  ["a thread's reactions", "message_reactions", REACTION_COLUMNS],
   ["activity", "notifications", NOTIF_COLUMNS],
   // Activity's four thumbnail reads, each naming a different table's
   // picture column — which is precisely the mix-up this file exists for.

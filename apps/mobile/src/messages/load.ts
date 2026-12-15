@@ -52,7 +52,10 @@ export const THREAD_PAGE = 50;
  * the phone makes gets an entry there.
  */
 export const MESSAGE_COLUMNS =
-  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at, metadata";
+  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at, metadata, reply_to_id, pinned_at, edited_at";
+
+/** A reaction row, as the web's thread reads them (message_reactions). */
+export const REACTION_COLUMNS = "message_id, user_id, emoji";
 
 export type ChatProfile = {
   id: string;
@@ -106,7 +109,27 @@ export type ChatMessage = {
   removed_at: string | null;
   /** A sticker's file and edge, a GIF or photo's size (send_message, 0237). */
   metadata: unknown;
+  /** The message this one answers: drawn as a quote above the bubble. */
+  reply_to_id?: string | null;
+  /** On the chat's pin board: the web says "Pinned" above the bubble. */
+  pinned_at?: string | null;
+  /** Changed after sending: "edited ·" before the time. */
+  edited_at?: string | null;
 };
+
+export type ReactionRow = { message_id: string; user_id: string; emoji: string };
+
+/** Someone in the chat who is not you, as the thread draws them. */
+export type ChatMember = {
+  name: string;
+  username: string | null;
+  hue: number;
+  avatarUrl: string | null;
+  nameplate: string | null;
+};
+
+/** How far someone has read, for "Seen" (core chat-receipts). */
+export type ChatReader = { userId: string; lastReadAt: string | null; hideReadReceipts: boolean };
 
 type Answer = { data: unknown; error: unknown };
 
@@ -118,6 +141,7 @@ type Builder = PromiseLike<Answer> & {
   order(column: string, options: { ascending: boolean }): Builder;
   limit(count: number): Builder;
   maybeSingle(): PromiseLike<Answer>;
+  update(values: Record<string, unknown>): Builder;
 };
 
 type Queryable = {
@@ -314,30 +338,166 @@ export function wearerOf(type: string | null | undefined, other: ChatProfile | n
   return type === "group" ? null : other;
 }
 
-/** The other person in a one-to-one chat, for the thread's header. */
+export type ThreadHeader = {
+  title: string;
+  other: ChatProfile | null;
+  wearer: ChatProfile | null;
+  isGroup: boolean;
+  memberCount: number;
+  /** Everyone but you, by id: the face and name beside their messages. */
+  members: Record<string, ChatMember>;
+  /** Everyone but you: how far each has read. */
+  readers: ChatReader[];
+  /** The other person's last heartbeat, or null when they hide activity. */
+  lastSeenAt: string | null;
+  /** You muted this chat (your conversation_members.muted_at). */
+  muted: boolean;
+};
+
+/**
+ * Who is in this chat, for the header, the faces and the receipts.
+ *
+ * The web's thread page reads every member's row with their profile and
+ * last_read_at in one query (messages/[threadId]/page.tsx); this is that
+ * read. Your own row is in it, which is where muted_at comes from.
+ */
 export async function loadThreadHeader(
   supabase: Queryable,
   conversationId: string,
   userId: string,
-): Promise<{ title: string; other: ChatProfile | null; wearer: ChatProfile | null }> {
+): Promise<ThreadHeader> {
   const [convRes, memberRes] = await Promise.all([
     supabase.from("conversations").select("type, title").eq("id", conversationId).maybeSingle(),
     supabase
       .from("conversation_members")
       .select(
-        "user_id, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, nameplate)",
+        "user_id, last_read_at, muted_at, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, last_seen_at, show_activity, hide_read_receipts, nameplate)",
       )
-      .eq("conversation_id", conversationId)
-      .neq("user_id", userId)
-      .limit(1),
+      .eq("conversation_id", conversationId),
   ]);
 
   const conv = row<{ type: string | null; title: string | null }>(convRes, "conversation");
-  const member = rows<{ profiles: unknown }>(memberRes, "conversation member")[0];
-  const other = member ? one<ChatProfile>(member.profiles) : null;
+  const all = rows<{ user_id: string; last_read_at: string | null; muted_at: string | null; profiles: unknown }>(
+    memberRes,
+    "conversation members",
+  );
+  const mine = all.find((m) => m.user_id === userId);
+  const others = all.filter((m) => m.user_id !== userId);
+  type Seen = ChatProfile & { last_seen_at?: string | null; show_activity?: boolean | null; hide_read_receipts?: boolean | null };
+  const profiles = others.map((m) => one<Seen>(m.profiles));
+  const first = profiles.find((p): p is Seen => !!p) ?? null;
+  const other: ChatProfile | null = first;
+  const isGroup = conv?.type === "group";
+
+  const members: Record<string, ChatMember> = {};
+  for (const p of profiles) {
+    if (!p) continue;
+    members[p.id] = {
+      name: p.display_name ?? p.username ?? "User",
+      username: p.username ?? null,
+      hue: p.avatar_hue ?? 280,
+      avatarUrl: p.avatar_url ?? null,
+      nameplate: p.nameplate ?? null,
+    };
+  }
+  const readers: ChatReader[] = others.map((m, i) => ({
+    userId: m.user_id,
+    lastReadAt: m.last_read_at ?? null,
+    hideReadReceipts: profiles[i]?.hide_read_receipts ?? false,
+  }));
+
+  // A group with no title is named for its first three, as on the web.
+  const named = profiles.filter((p): p is Seen => !!p).map((p) => p.display_name ?? p.username ?? "User");
+  const groupTitle = named.slice(0, 3).join(", ") + (named.length > 3 ? ` +${named.length - 3}` : "");
   const title =
-    conv?.title?.trim() || other?.display_name || other?.username || "Conversation";
-  return { title, other, wearer: wearerOf(conv?.type, other) };
+    conv?.title?.trim() ||
+    (isGroup ? groupTitle : other?.display_name || other?.username) ||
+    "Conversation";
+
+  return {
+    title,
+    other,
+    wearer: wearerOf(conv?.type, other),
+    isGroup,
+    memberCount: all.length,
+    members,
+    readers,
+    lastSeenAt: first && first.show_activity !== false ? (first.last_seen_at ?? null) : null,
+    muted: !!mine?.muted_at,
+  };
+}
+
+/** The reactions on these messages. */
+export async function loadReactions(supabase: Queryable, messageIds: string[]): Promise<ReactionRow[]> {
+  if (messageIds.length === 0) return [];
+  const res = await supabase.from("message_reactions").select(REACTION_COLUMNS).in("message_id", messageIds);
+  return rows<ReactionRow>(res, "reactions");
+}
+
+function said(error: unknown, fallback: string): string {
+  return error && typeof error === "object" && "message" in error
+    ? String((error as { message: unknown }).message)
+    : fallback;
+}
+
+/** Add, change or take back your reaction: toggle_reaction, as the web calls it. */
+export async function toggleReaction(
+  supabase: Queryable,
+  messageId: string,
+  emoji: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase.rpc("toggle_reaction", { p_message_id: messageId, p_emoji: emoji });
+  return error ? { ok: false, error: "Couldn't react to that." } : { ok: true };
+}
+
+/** Take a message back for everyone: unsend_message. */
+export async function unsendMessage(supabase: Queryable, messageId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("unsend_message", { p_message_id: messageId });
+  return !error;
+}
+
+/** Change what a message says, inside the edit window the server keeps. */
+export async function editMessage(supabase: Queryable, messageId: string, body: string): Promise<boolean> {
+  const { error } = await supabase.rpc("edit_message", { p_message_id: messageId, p_body: body });
+  return !error;
+}
+
+/**
+ * You have read this chat up to now. The inbox's unread count and the other
+ * person's "Seen" both come from this; the phone never called it before, so
+ * a chat read on the phone stayed unread everywhere.
+ */
+export async function markRead(supabase: Queryable, conversationId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("mark_conversation_read", { p_conversation_id: conversationId });
+  return !error;
+}
+
+/** Mute or unmute this chat for you: your own conversation_members row. */
+export async function setMuted(
+  supabase: Queryable,
+  conversationId: string,
+  userId: string,
+  muted: boolean,
+  now: () => string = () => new Date().toISOString(),
+): Promise<boolean> {
+  const { error } = await supabase
+    .from("conversation_members")
+    .update({ muted_at: muted ? now() : null })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", userId);
+  return !error;
+}
+
+/** Block the other person from this chat: block_message_request, as the web's header menu. */
+export async function blockChat(supabase: Queryable, conversationId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("block_message_request", { p_conversation_id: conversationId });
+  return !error;
+}
+
+/** Delete the chat for you, or leave the group: leave_conversation. */
+export async function leaveChat(supabase: Queryable, conversationId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("leave_conversation", { p_conversation_id: conversationId });
+  return !error;
 }
 
 /**
@@ -352,18 +512,15 @@ export async function sendMessage(
   supabase: Queryable,
   conversationId: string,
   body: string,
+  replyToId?: string | null,
 ): Promise<{ ok: true } | { error: string }> {
   const { error } = await supabase.rpc("send_message", {
     p_conversation_id: conversationId,
     p_body: body,
     p_kind: "text",
+    // The message this answers, as the web sends it.
+    p_reply_to_id: replyToId ?? undefined,
   });
-  if (error) {
-    const message =
-      error && typeof error === "object" && "message" in error
-        ? String((error as { message: unknown }).message)
-        : "Could not send that.";
-    return { error: message };
-  }
+  if (error) return { error: said(error, "Could not send that.") };
   return { ok: true };
 }

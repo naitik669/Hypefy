@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,25 +14,73 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, ImageIcon, Sticker as StickerIcon, X } from "lucide-react-native";
+import {
+  ArrowUp,
+  Ban,
+  BellOff,
+  Check,
+  ChevronLeft,
+  Copy,
+  Flag,
+  LogOut,
+  MoreVertical,
+  Paperclip,
+  Pencil,
+  Pin as PinIcon,
+  Reply,
+  Sticker as StickerIcon,
+  Trash2,
+  UserCircle,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
+import * as Clipboard from "expo-clipboard";
 import { Image as ExpoImage } from "expo-image";
 import { uuid } from "expo";
 import type { Sticker } from "@hypefy/core/stickers";
-import { timeAgoShort } from "@hypefy/core/time";
+import { dayLabel, faceLift, QUICK, sameDay, showsFace, TIME_BELOW, timeLabel } from "@hypefy/core/chat-rows";
+import { FACES_SHOWN, lastMine, readMarkers, receiptFor } from "@hypefy/core/chat-receipts";
+import { canEdit } from "@hypefy/core/chat-gestures";
+import { isForwarded, forwardedBody } from "@hypefy/core/chat-forward";
+import { unsendPrompt } from "@hypefy/core/chat-unsend";
+import { frameIdOf } from "@hypefy/core/chat-reactions";
+import { presenceLabel } from "@hypefy/core/presence";
 import { supabase } from "@/supabase";
 import {
+  blockChat,
+  editMessage,
+  leaveChat,
+  loadReactions,
   loadThread,
   loadThreadHeader,
+  markRead,
   sendMessage,
+  setMuted,
+  toggleReaction,
+  unsendMessage,
   type ChatMessage,
-  type ChatProfile,
+  type ReactionRow,
+  type ThreadHeader,
 } from "@/messages/load";
+import {
+  groupReactions,
+  heldActions,
+  mergeUpdate,
+  PRESENCE_COLOUR,
+  quoteSnippet,
+  toggleReactionRows,
+  type HeldAction,
+  type ReactionChip,
+} from "@/messages/thread";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
+import { Nameplate } from "@/cosmetics/Nameplate";
 import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
@@ -43,42 +93,69 @@ import { siteOrigin } from "@/site";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
 import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
-import { base, palette, type, family, radius } from "@/theme";
+import { NoticeStrip } from "@/settings/controls";
+import { useNotice } from "@/settings/notice";
+import { base, palette, family, type } from "@/theme";
 
 /**
- * One chat.
+ * One chat, drawn as the web's RealChatView draws it.
  *
  * **Realtime, which is the first subscription the phone makes.**
- * supabase-js's realtime works unchanged here — the blueprint called
- * this config rather than rework, and it is. The channel is per
+ * supabase-js's realtime works unchanged here. The channel is per
  * conversation and filtered server-side, so a phone in twenty chats
- * receives only the one it is looking at.
+ * receives only the one it is looking at. Inserts add a row; updates
+ * (unsent, edited, pinned) are merged into the row they change, as on the
+ * web; reactions are read again when any changes; members' read positions
+ * move "Seen" along.
  *
  * The list is inverted rather than scrolled to the end: an inverted
  * FlatList starts at the newest message with no scroll call, so a chat
- * never opens at the top and jumps. It also means a new message
- * arriving extends the list in the direction the eye is already looking.
+ * never opens at the top and jumps. This is the web's column-reverse
+ * scroller, for the same reason.
  *
- * **Reporting a message** is a long press on someone else's bubble, as on
- * the web, where the long press opens the message menu and Report is its
- * last row. The phone's menu is the same sheet the feed uses, with Report
- * as its only row until the web's other message actions are ported. It
- * goes through report_message, not the reports table — see
+ * **The rows** follow the web: a day pill where the day changes, the other
+ * person's face at the foot of each run of theirs (core chat-rows
+ * showsFace, raised by faceLift past what hangs under the bubble), names
+ * over their runs in a group, the quote of what a message answers, the
+ * bubble with its time inside, reaction chips biting into its bottom edge,
+ * and the words under your newest message ("Sent", "Seen 4m ago") or, in a
+ * group, the faces of who has read to where.
+ *
+ * **Holding a message** opens the web's hold menu: the six quick reactions
+ * over Reply, Copy, Edit, then Unsend on yours or Report on theirs. Report
+ * goes to the same sheet as everywhere else, through report_message — see
  * sendSafetyReport. /child-safety tells people they can do this, and Play
  * requires that a chat can be reported from inside the app.
  *
- * Stickers, GIPHY stickers, GIFs and photos that arrive are drawn as the
- * web draws them (MessageMedia). **What a chat on the web does and this
- * does not:** sending photos, voice notes, replies, reactions, editing, unsending, forwarding, polls,
- * read receipts, typing indicators, and E2EE — which is off and parked
- * on both clients. A message of a kind this cannot draw says what kind
- * it is rather than rendering blank.
+ * **Where this differs from the web, and why**
+ *  - No call button in the header: calls run on the browser's WebRTC, and
+ *    this build carries no native WebRTC module. A button that cannot ring
+ *    is worse than no button.
+ *  - The header opens the person's profile, not the chat's info page, which
+ *    the phone does not have yet. A group's header opens nothing.
+ *  - No microphone in the empty composer: the web shows one for voice notes,
+ *    and the phone cannot record or play one yet. The send key appears as
+ *    soon as there is something to send, as on the web.
+ *  - The clip opens the gallery. The web's opens a sheet of camera, this
+ *    chat's photos and the gallery; the phone sends one gallery photo.
+ *  - The box is one line, the web's input, and Enter sends.
+ *  - Bubble styles and chat themes (premium) are drawn in the web's default
+ *    colours, and a frame reaction is drawn as a plain sparkle.
+ *
+ * **What a chat on the web does and this does not:** voice notes, Select,
+ * Forward, Pin and the pin board, Find a message, sticker favourites from a
+ * message, swipe to reply, double-tap, typing indicators, the unread
+ * divider, polls, albums, documents, shared post and Shot cards, OneShots,
+ * scheduled messages, nicknames, older history past the newest fifty, and
+ * E2EE, which is off and parked on both clients. A message of a kind this
+ * cannot draw says what kind it is rather than rendering blank.
  */
 export default function Thread() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
-  const [header, setHeader] = useState<{ title: string; other: ChatProfile | null; wearer: ChatProfile | null } | null>(null);
+  const [reactions, setReactions] = useState<ReactionRow[]>([]);
+  const [header, setHeader] = useState<ThreadHeader | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -90,6 +167,26 @@ export default function Thread() {
   const [shelves, setShelves] = useState<Shelves | null>(null);
   const [shelvesError, setShelvesError] = useState<string | null>(null);
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
+  /** The held message, and when it was held: the edit window is judged then, as the web's menu.at. */
+  const [held, setHeld] = useState<{ message: ChatMessage; at: number } | null>(null);
+  /** The clock "Seen 4m ago" is read against, moved on twice a minute as on the web. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [reactionSheet, setReactionSheet] = useState<string | null>(null);
+  const [notice, say] = useNotice();
+  /** Read inside the realtime handler and the reaction toggle, which outlive a render. */
+  const meRef = useRef<string | null>(null);
+  const reactionsRef = useRef<ReactionRow[]>([]);
+  useEffect(() => {
+    meRef.current = me;
+    reactionsRef.current = reactions;
+  }, [me, reactions]);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -99,7 +196,10 @@ export default function Thread() {
         loadThread(supabase as never, id),
         loadThreadHeader(supabase as never, id, data.user.id),
       ]);
-      return { kind: "ok" as const, messages: thread, header: head, me: data.user.id };
+      // Reactions on what is shown. Missing reactions are not a reason to
+      // refuse the chat, so a failed read draws none.
+      const reacts = await loadReactions(supabase as never, thread.map((m) => m.id)).catch(() => []);
+      return { kind: "ok" as const, messages: thread, reactions: reacts, header: head, me: data.user.id };
     } catch (e) {
       return {
         kind: "failed" as const,
@@ -119,6 +219,7 @@ export default function Thread() {
     }
     setError(null);
     setMessages(result.messages);
+    setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
   }, []);
@@ -127,12 +228,16 @@ export default function Thread() {
     let cancelled = false;
     void (async () => {
       const result = await fetchAll();
-      if (!cancelled) apply(result);
+      if (cancelled) return;
+      apply(result);
+      // Read up to here, as the web does on opening a chat: the inbox's
+      // unread count and the other person's "Seen" both come from this.
+      if (result.kind === "ok") await markRead(supabase as never, id);
     })();
     return () => {
       cancelled = true;
     };
-  }, [fetchAll, apply]);
+  }, [fetchAll, apply, id]);
 
   useEffect(() => {
     /*
@@ -161,6 +266,31 @@ export default function Thread() {
             if (prev.some((m) => m.id === next.id)) return prev;
             return [...prev, next];
           });
+          // Somebody else's, arriving while the chat is open: read.
+          if (meRef.current && next.sender_id !== meRef.current) void markRead(supabase as never, id);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
+        (payload) => {
+          const next = payload.new as ChatMessage;
+          setMessages((prev) => (prev ? mergeUpdate(prev, next) : prev));
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "conversation_members", filter: `conversation_id=eq.${id}` },
+        (payload) => {
+          const r = payload.new as { user_id: string; last_read_at: string | null };
+          setHeader((h) =>
+            h
+              ? {
+                  ...h,
+                  readers: h.readers.map((x) => (x.userId === r.user_id ? { ...x, lastReadAt: r.last_read_at ?? null } : x)),
+                }
+              : h,
+          );
         },
       )
       .subscribe();
@@ -170,6 +300,21 @@ export default function Thread() {
     };
   }, [id]);
 
+  const messageIds = useMemo(() => (messages ?? []).map((m) => m.id).join(","), [messages]);
+  useEffect(() => {
+    // The web refetches the affected set on any reaction change; so does this.
+    const channel = supabase
+      .channel(`reacts:${id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => {
+        const ids = messageIds ? messageIds.split(",") : [];
+        void loadReactions(supabase as never, ids).then(setReactions, () => {});
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [id, messageIds]);
+
   /** Pick one photo from the gallery; Send sends it, the draft as its caption. */
   const pickPhoto = useCallback(async () => {
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
@@ -177,7 +322,27 @@ export default function Thread() {
     if (a) setPhoto({ uri: a.uri, width: a.width, height: a.height });
   }, []);
 
+  const saveEdit = useCallback(async () => {
+    if (!editing) return;
+    const newBody = draft.trim();
+    if (!newBody) return;
+    const before = editing;
+    setMessages((p) =>
+      p ? p.map((x) => (x.id === before.id ? { ...x, body: newBody, edited_at: new Date().toISOString() } : x)) : p,
+    );
+    setEditing(null);
+    setDraft("");
+    if (!(await editMessage(supabase as never, before.id, newBody))) {
+      setMessages((p) => (p ? p.map((x) => (x.id === before.id ? before : x)) : p));
+      say("Couldn't edit message", "error");
+    }
+  }, [editing, draft, say]);
+
   const send = useCallback(async () => {
+    if (editing) {
+      await saveEdit();
+      return;
+    }
     if (photo) {
       if (sending || !me) return;
       setSending(true);
@@ -207,7 +372,7 @@ export default function Thread() {
     if (!body || sending) return;
     setSending(true);
     setSendError(null);
-    const result = await sendMessage(supabase as never, id, body);
+    const result = await sendMessage(supabase as never, id, body, replyTo?.id ?? null);
     setSending(false);
     if ("error" in result) {
       // Kept, not cleared: throwing away what somebody wrote because the
@@ -216,9 +381,19 @@ export default function Thread() {
       return;
     }
     setDraft("");
+    setReplyTo(null);
     // The row arrives through the channel, so nothing is added here —
     // adding it as well is how a message appears twice.
-  }, [draft, sending, id, photo, me]);
+  }, [draft, sending, id, photo, me, replyTo, editing, saveEdit]);
+
+  /** The empty chat's Hey, which has nothing typed to read. */
+  const sayHey = useCallback(async () => {
+    if (sending) return;
+    setSending(true);
+    const result = await sendMessage(supabase as never, id, "Hey");
+    setSending(false);
+    if ("error" in result) setSendError(result.error);
+  }, [sending, id]);
 
   /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
   const openDrawer = useCallback(async () => {
@@ -264,24 +439,171 @@ export default function Thread() {
     [sending, id],
   );
 
-  const rows = messages ? [...messages].reverse() : [];
+  /** Your reaction, drawn at once and put back if the server refuses it. */
+  const react = useCallback(
+    async (messageId: string, emoji: string) => {
+      if (!me) return;
+      const before = reactionsRef.current;
+      setReactions(toggleReactionRows(before, messageId, me, emoji));
+      const done = await toggleReaction(supabase as never, messageId, emoji);
+      if (!done.ok) {
+        setReactions(before);
+        say(done.error, "error");
+      }
+    },
+    [me, say],
+  );
+
+  const askUnsend = useCallback(
+    (m: ChatMessage) => {
+      const prompt = unsendPrompt(1);
+      Alert.alert(prompt.title, prompt.body, [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: prompt.confirm,
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              if (await unsendMessage(supabase as never, m.id)) {
+                setMessages((p) => (p ? p.map((x) => (x.id === m.id ? { ...x, is_unsent: true, body: null } : x)) : p));
+              } else {
+                say("Couldn't unsend", "error");
+              }
+            })();
+          },
+        },
+      ]);
+    },
+    [say],
+  );
+
+  const pick = useCallback(
+    (m: ChatMessage, action: HeldAction) => {
+      setHeld(null);
+      if (action === "reply") {
+        setEditing(null);
+        setReplyTo(m);
+      } else if (action === "copy") {
+        if (m.body) {
+          void Clipboard.setStringAsync(m.body);
+          say("Copied");
+        }
+      } else if (action === "edit") {
+        // Checked here as well as where it is offered: the menu can be open
+        // when the window closes, and the refusal should be a sentence.
+        if (!me || !canEdit({ ...m, kind: m.kind ?? "text", is_unsent: !!m.is_unsent }, me, Date.now())) {
+          say("That message can no longer be edited");
+          return;
+        }
+        setReplyTo(null);
+        setPhoto(null);
+        setEditing(m);
+        setDraft(m.body ?? "");
+      } else if (action === "unsend") {
+        askUnsend(m);
+      } else if (action === "report" && canReportMessage(m, me)) {
+        setReporting({
+          type: "message",
+          id: m.id,
+          authorId: m.sender_id,
+          username: header?.members[m.sender_id]?.username ?? header?.other?.username ?? null,
+        });
+      }
+    },
+    [me, header, say, askUnsend],
+  );
+
+  const toggleMute = useCallback(async () => {
+    setOptionsOpen(false);
+    if (!header || !me) return;
+    const next = !header.muted;
+    setHeader({ ...header, muted: next });
+    if (!(await setMuted(supabase as never, id, me, next))) {
+      setHeader((h) => (h ? { ...h, muted: !next } : h));
+      say("Couldn't update mute", "error");
+      return;
+    }
+    say(next ? "Notifications muted" : "Notifications unmuted", "success");
+  }, [header, me, id, say]);
+
+  const block = useCallback(async () => {
+    setOptionsOpen(false);
+    if (!(await blockChat(supabase as never, id))) {
+      say("Couldn't block user", "error");
+      return;
+    }
+    // Just "Blocked": block_message_request blocks and files no report.
+    say("Blocked", "success");
+    setTimeout(() => router.back(), 600);
+  }, [id, say]);
+
+  const leave = useCallback(() => {
+    setOptionsOpen(false);
+    const group = !!header?.isGroup;
+    Alert.alert(group ? "Leave group" : "Delete chat", group ? "You'll stop getting its messages." : "It leaves your inbox. They aren't told.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: group ? "Leave" : "Delete",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            if (await leaveChat(supabase as never, id)) router.back();
+            else say(group ? "Couldn't leave the group" : "Couldn't delete the chat", "error");
+          })();
+        },
+      },
+    ]);
+  }, [header, id, say]);
+
+  const list = useMemo(() => messages ?? [], [messages]);
+  const rows = [...list].reverse();
+  const chips = useMemo(() => groupReactions(reactions, me), [reactions, me]);
+  const byId = useMemo(() => new Map(list.map((m) => [m.id, m])), [list]);
+  const shaped = list.map((m) => ({ ...m, kind: m.kind ?? "text" }));
+  const markers = header?.isGroup ? readMarkers(shaped, header.readers) : new Map<string, string[]>();
+  const myLast = me ? lastMine(shaped, me) : null;
+  const receipt = header
+    ? receiptFor(myLast, header.readers, {
+        isGroup: header.isGroup,
+        faces: !!myLast && (markers.get(myLast.id)?.length ?? 0) > 0,
+        now,
+      })
+    : null;
+
+  const nameOf = (uid: string) =>
+    uid === me ? "You" : (header?.members[uid]?.name ?? header?.title ?? "Someone");
+
+  const hasText = draft.trim().length > 0;
+  const presence = header && !header.isGroup ? presenceLabel(header.lastSeenAt) : null;
 
   return (
     <KeyboardAvoidingView
       style={base.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
+      {/* The web's header: h-14 under the inset, chrome-bar, border/60. */}
+      <View style={[styles.bar, { paddingTop: insets.top, height: 56 + insets.top }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          hitSlop={10}
           onPress={() => router.back()}
-          style={styles.back}
+          style={styles.iconButton}
         >
-          <ArrowLeft size={22} color={palette.foreground} />
+          <ChevronLeft size={24} color={palette.foreground} />
         </Pressable>
-        {header && (
+        {header && header.isGroup ? (
+          <View style={styles.who}>
+            <GroupMark size={36} icon={18} />
+            <View style={styles.whoText}>
+              <Text style={styles.title} numberOfLines={1}>
+                {header.title}
+              </Text>
+              <Text style={styles.sub} numberOfLines={1}>
+                {header.memberCount} members
+              </Text>
+            </View>
+          </View>
+        ) : header ? (
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={`${header.title}'s profile`}
@@ -295,14 +617,48 @@ export default function Thread() {
             }
             style={styles.who}
           >
-            <AvatarFrame wearer={header.wearer} size={30}>
-            <Avatar name={header.title} hue={header.other?.avatar_hue ?? 200} size={30} src={header.other?.avatar_url} />
-          </AvatarFrame>
-            <DisplayName name={header.title} profile={header.wearer} size={type.sm} style={styles.title} />
-            {header.other?.is_verified && <VerifiedStar size={13} />}
+            <View>
+              <AvatarFrame wearer={header.wearer} size={36}>
+                <Avatar name={header.title} hue={header.other?.avatar_hue ?? 280} size={36} src={header.other?.avatar_url} />
+              </AvatarFrame>
+              {presence && presence.status !== "offline" && (
+                <View style={[styles.presenceDot, { backgroundColor: PRESENCE_COLOUR[presence.status] }]} />
+              )}
+            </View>
+            <View style={styles.whoText}>
+              <View style={styles.nameRow}>
+                <DisplayName name={header.title} profile={header.wearer} size={type.sm} style={styles.title} />
+                {header.other?.is_verified && <VerifiedStar size={14} />}
+              </View>
+              {presence ? (
+                <Text
+                  style={[
+                    styles.sub,
+                    presence.status !== "offline" && { color: PRESENCE_COLOUR[presence.status] },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {presence.text}
+                </Text>
+              ) : header.other?.username ? (
+                <Text style={styles.sub} numberOfLines={1}>
+                  @{header.other.username}
+                </Text>
+              ) : null}
+            </View>
           </Pressable>
+        ) : (
+          <View style={styles.who} />
         )}
-        <View style={styles.back} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Options"
+          disabled={!header}
+          onPress={() => setOptionsOpen(true)}
+          style={styles.iconButton}
+        >
+          <MoreVertical size={20} color={palette.foreground} />
+        </Pressable>
       </View>
 
       {error ? (
@@ -318,37 +674,65 @@ export default function Thread() {
         <FlatList
           data={rows}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => (
-            <Bubble
-              message={item}
-              mine={item.sender_id === me}
-              onReport={
-                canReportMessage(item, me)
-                  ? () =>
-                      setReporting({
-                        type: "message",
-                        id: item.id,
-                        authorId: item.sender_id,
-                        username: header?.other?.username ?? null,
-                      })
-                  : undefined
-              }
-            />
-          )}
+          renderItem={({ item, index }) => {
+            const at = list.length - 1 - index;
+            const prev = list[at - 1];
+            const next = list[at + 1];
+            const mine = item.sender_id === me;
+            const kind = item.kind ?? "text";
+            const newDay = !prev || !sameDay(prev.created_at, item.created_at);
+            const showTime =
+              !next ||
+              next.sender_id !== item.sender_id ||
+              !sameDay(next.created_at, item.created_at) ||
+              new Date(next.created_at).getTime() - new Date(item.created_at).getTime() > 5 * 60 * 1000;
+            const reacts = chips.get(item.id) ?? [];
+            const face =
+              !!me &&
+              showsFace({ ...item, kind }, next ? { ...next, kind: next.kind ?? "text" } : undefined, me);
+            const who = header?.members[item.sender_id];
+            const replied = item.reply_to_id ? (byId.get(item.reply_to_id) ?? null) : null;
+            const gone = !!(item.is_unsent || item.removed_at);
+            return (
+              <Row
+                message={item}
+                mine={mine}
+                newDay={newDay}
+                showTime={showTime}
+                face={face ? { name: who?.name ?? header?.title ?? "", hue: who?.hue ?? 280, src: who?.avatarUrl ?? null, username: who?.username ?? null, lift: faceLift({ kind }, reacts.length > 0, showTime) } : null}
+                sender={
+                  header?.isGroup && !mine && (!prev || prev.sender_id !== item.sender_id || newDay)
+                    ? { name: nameOf(item.sender_id), nameplate: who?.nameplate ?? null }
+                    : null
+                }
+                quote={replied ? { name: nameOf(replied.sender_id), text: quoteSnippet(replied) } : null}
+                reacts={reacts}
+                onReactions={() => setReactionSheet(item.id)}
+                onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
+                receipt={myLast?.id === item.id ? receipt : null}
+                readBy={(markers.get(item.id) ?? []).map((uid) => ({
+                  name: nameOf(uid),
+                  hue: header?.members[uid]?.hue ?? 280,
+                  src: header?.members[uid]?.avatarUrl ?? null,
+                }))}
+              />
+            );
+          }}
           // Newest at the bottom with no scroll call, and new messages
           // extend the list where the eye already is.
           inverted
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, rows.length === 0 && styles.listEmpty]}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={base.body}>No messages yet. Say something.</Text>
-            </View>
+            header ? (
+              <EmptyThread header={header} onHey={() => void sayHey()} />
+            ) : undefined
           }
         />
       )}
 
-      <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
+      {/* The web's composer: border-t border-border/60, px-3 py-2. */}
+      <View style={[styles.composer, { paddingBottom: insets.bottom + 8 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
         {photo && (
           <View style={styles.attached}>
@@ -365,49 +749,92 @@ export default function Thread() {
             </Pressable>
           </View>
         )}
+        {replyTo && (
+          <View style={styles.replyBanner}>
+            <Reply size={13} color={palette.accent} />
+            <Text style={styles.bannerText} numberOfLines={1}>
+              Replying to{" "}
+              <Text style={styles.bannerName}>{replyTo.sender_id === me ? "yourself" : nameOf(replyTo.sender_id)}</Text>
+              : {quoteSnippet(replyTo)}
+            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={8} onPress={() => setReplyTo(null)}>
+              <X size={14} color={palette.faint} />
+            </Pressable>
+          </View>
+        )}
+        {editing && (
+          <View style={[styles.replyBanner, styles.editBanner]}>
+            <Pencil size={13} color={palette.accent} />
+            <Text style={styles.bannerText} numberOfLines={1}>
+              Editing: <Text style={styles.bannerBody}>{editing.body}</Text>
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel edit"
+              hitSlop={8}
+              onPress={() => {
+                setEditing(null);
+                setDraft("");
+              }}
+            >
+              <X size={14} color={palette.faint} />
+            </Pressable>
+          </View>
+        )}
         <View style={styles.composerRow}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Photo"
-            disabled={sending}
+            disabled={sending || !!editing}
             onPress={() => void pickPhoto()}
-            style={({ pressed }) => [styles.stickerButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.clip, pressed && styles.pressed]}
           >
-            <ImageIcon size={22} color={palette.muted} />
+            <Paperclip size={19} color={photo ? palette.accent : palette.muted} />
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Stickers"
-            disabled={sending}
-            onPress={() => void openDrawer()}
-            style={({ pressed }) => [styles.stickerButton, pressed && styles.pressed]}
-          >
-            <StickerIcon size={22} color={palette.muted} />
-          </Pressable>
-          <TextInput
-            accessibilityLabel="Write a message"
-            placeholder="Message…"
-            placeholderTextColor={palette.faint}
-            value={draft}
-            onChangeText={setDraft}
-            editable={!sending}
-            multiline
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            accessibilityState={{ disabled: sending, busy: sending }}
-            disabled={sending}
-            onPress={() => void send()}
-            style={({ pressed }) => [styles.send, sending && styles.busy, pressed && styles.pressed]}
-          >
-            {sending ? (
-              <ActivityIndicator color={palette.accentInk} />
-            ) : (
-              <Text style={styles.sendText}>Send</Text>
+          <View style={styles.field}>
+            <TextInput
+              accessibilityLabel="Write a message"
+              placeholder="Message…"
+              placeholderTextColor={palette.faint}
+              value={draft}
+              onChangeText={setDraft}
+              editable={!sending}
+              returnKeyType="send"
+              submitBehavior="submit"
+              onSubmitEditing={() => void send()}
+              style={[styles.input, !hasText && !photo && !editing && styles.inputTrailing]}
+            />
+            {!hasText && !photo && !editing && (
+              // Stickers & GIFs, inside the field, only while the box is empty.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Stickers"
+                disabled={sending}
+                onPress={() => void openDrawer()}
+                style={({ pressed }) => [styles.stickerButton, drawerOpen && styles.stickerOn, pressed && styles.pressed]}
+              >
+                <StickerIcon size={20} color={drawerOpen ? palette.accent : palette.muted} />
+              </Pressable>
             )}
-          </Pressable>
+          </View>
+          {(hasText || photo || editing) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={editing ? "Save changes" : "Send"}
+              accessibilityState={{ disabled: sending, busy: sending }}
+              disabled={sending}
+              onPress={() => void send()}
+              style={({ pressed }) => [styles.send, sending && styles.busy, pressed && styles.pressed]}
+            >
+              {sending ? (
+                <ActivityIndicator color={palette.accentInk} />
+              ) : editing ? (
+                <Check size={20} strokeWidth={2.75} color={palette.accentInk} />
+              ) : (
+                <ArrowUp size={20} strokeWidth={2.6} color={palette.accentInk} />
+              )}
+            </Pressable>
+          )}
         </View>
       </View>
       <StickerDrawer
@@ -419,6 +846,53 @@ export default function Thread() {
         askGifs={askGifs}
         onGif={(g) => void sendGif(g)}
       />
+      {held && me && (
+        <HeldMenu
+          mine={held.message.sender_id === me}
+          actions={heldActions(held.message, me, held.at).filter((a) => a !== "report" || canReportMessage(held.message, me))}
+          bottom={insets.bottom + 16}
+          onReact={(emoji) => {
+            const target = held.message;
+            setHeld(null);
+            void react(target.id, emoji);
+          }}
+          onPick={(action) => pick(held.message, action)}
+          onClose={() => setHeld(null)}
+        />
+      )}
+      {optionsOpen && header && (
+        <OptionsMenu
+          top={insets.top + 48}
+          isGroup={header.isGroup}
+          muted={header.muted}
+          username={header.isGroup ? null : (header.other?.username ?? null)}
+          onProfile={(username) => {
+            setOptionsOpen(false);
+            router.push({ pathname: "/u/[username]", params: { username } });
+          }}
+          onMute={() => void toggleMute()}
+          onLeave={leave}
+          onBlock={() => void block()}
+          onClose={() => setOptionsOpen(false)}
+        />
+      )}
+      {reactionSheet && (
+        <ReactionsSheet
+          rows={reactions.filter((r) => r.message_id === reactionSheet)}
+          me={me}
+          nameOf={nameOf}
+          faceOf={(uid) => ({
+            hue: header?.members[uid]?.hue ?? 280,
+            src: header?.members[uid]?.avatarUrl ?? null,
+          })}
+          onRemove={(emoji) => {
+            const target = reactionSheet;
+            setReactionSheet(null);
+            void react(target, emoji);
+          }}
+          onClose={() => setReactionSheet(null)}
+        />
+      )}
       {reporting && (
         <SafetyMenu
           open
@@ -427,19 +901,168 @@ export default function Thread() {
           viewerId={me}
         />
       )}
+      <NoticeStrip text={notice} bottom={insets.bottom + 72} />
     </KeyboardAvoidingView>
   );
+}
+
+/* --- One row --------------------------------------------------------------- */
+
+type Face = { name: string; hue: number; src: string | null; username: string | null; lift: number };
+
+function Row({
+  message,
+  mine,
+  newDay,
+  showTime,
+  face,
+  sender,
+  quote,
+  reacts,
+  onReactions,
+  onHold,
+  receipt,
+  readBy,
+}: {
+  message: ChatMessage;
+  mine: boolean;
+  newDay: boolean;
+  showTime: boolean;
+  /** The other person's face at the foot of their run, or null. */
+  face: Face | null;
+  /** A group member's name over their run. */
+  sender: { name: string; nameplate: string | null } | null;
+  quote: { name: string; text: string } | null;
+  reacts: ReactionChip[];
+  onReactions: () => void;
+  /** Absent for a message that has gone: nothing to act on. */
+  onHold?: () => void;
+  receipt: ReturnType<typeof receiptFor>;
+  readBy: { name: string; hue: number; src: string | null }[];
+}) {
+  const kind = message.kind ?? "text";
+  return (
+    <View>
+      {newDay && (
+        <View style={styles.dayRow}>
+          <Text style={styles.dayPill}>{dayLabel(message.created_at)}</Text>
+        </View>
+      )}
+      {kind === "system" ? (
+        // A notice the thread prints: no bubble, no face, no tick.
+        <View style={styles.systemRow}>
+          <Text style={styles.system}>
+            <Text style={styles.systemDot}>• </Text>
+            {message.body}
+          </Text>
+        </View>
+      ) : (
+        <View style={[styles.line, mine ? styles.lineMine : styles.lineTheirs]}>
+          {!mine && (
+            <View style={styles.faceSlot}>
+              {face && (
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={`${face.name}'s profile`}
+                  disabled={!face.username}
+                  onPress={() =>
+                    face.username && router.push({ pathname: "/u/[username]", params: { username: face.username } })
+                  }
+                  style={{ marginBottom: face.lift }}
+                >
+                  <Avatar name={face.name} hue={face.hue} size={28} src={face.src} />
+                </Pressable>
+              )}
+            </View>
+          )}
+          <View style={[styles.column, mine ? styles.columnMine : styles.columnTheirs]}>
+            {message.pinned_at && !message.is_unsent && (
+              <View style={styles.label}>
+                <PinIcon size={9} color={palette.muted} />
+                <Text style={styles.labelText}>Pinned</Text>
+              </View>
+            )}
+            {isForwarded({ body: message.body, metadata: message.metadata as { forwarded?: boolean } | null }) && !message.is_unsent && (
+              <View style={styles.label}>
+                <Text style={styles.labelText}>Forwarded</Text>
+              </View>
+            )}
+            {sender && (
+              <View style={[styles.senderPlate, sender.nameplate ? styles.senderPlated : null]}>
+                {sender.nameplate && <Nameplate id={sender.nameplate} style={StyleSheet.absoluteFill} />}
+                <Text style={[styles.senderName, sender.nameplate ? styles.senderNamePlated : null]}>{sender.name}</Text>
+              </View>
+            )}
+            {quote && (
+              <Text style={styles.quote} numberOfLines={1}>
+                <Text style={styles.quoteName}>{quote.name}</Text>
+                {": "}
+                {quote.text}
+              </Text>
+            )}
+            <Bubble message={message} mine={mine} onHold={onHold} />
+            {reacts.length > 0 && (
+              <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
+                {reacts.map((r) => (
+                  <Pressable
+                    key={r.emoji}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${r.emoji} ${r.count}`}
+                    onPress={onReactions}
+                    style={[styles.chip, r.mine && styles.chipMine]}
+                  >
+                    <Text style={styles.chipEmoji}>{frameIdOf(r.emoji) ? "✨" : r.emoji}</Text>
+                    {r.count > 1 && <Text style={styles.chipCount}>{r.count}</Text>}
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {showTime && TIME_BELOW_HERE(message) && (
+              <Text style={[styles.below, mine ? styles.belowMine : null]}>{timeLabel(message.created_at)}</Text>
+            )}
+          </View>
+        </View>
+      )}
+      {readBy.length > 0 && (
+        <View style={styles.readFaces} accessibilityLabel={`Seen by ${readBy.map((r) => r.name).join(", ")}`}>
+          {readBy.slice(0, FACES_SHOWN).map((r) => (
+            <Avatar key={r.name} name={r.name} hue={r.hue} size={16} src={r.src} />
+          ))}
+          {readBy.length > FACES_SHOWN && <Text style={styles.readMore}>+{readBy.length - FACES_SHOWN}</Text>}
+        </View>
+      )}
+      {receipt && (
+        <View style={styles.receipt}>
+          {receipt.kind === "sent" && <View style={styles.receiptDot} />}
+          <Text style={[styles.receiptText, receipt.kind === "seen" && styles.receiptSeen]}>
+            {receipt.kind === "sending" ? "Sending…" : receipt.kind === "sent" ? "Sent" : receipt.label}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Whose time goes under the bubble rather than inside it: the web's
+ * TIME_BELOW kinds, and stickers, which have no bubble to hold it.
+ */
+function TIME_BELOW_HERE(m: ChatMessage): boolean {
+  if (m.is_unsent || m.removed_at) return false;
+  const drawn = drawnAs(m);
+  if (drawn && drawn.as !== "media") return true;
+  return TIME_BELOW.has(m.kind ?? "text");
 }
 
 function Bubble({
   message,
   mine,
-  onReport,
+  onHold,
 }: {
   message: ChatMessage;
   mine: boolean;
-  /** Absent for your own, and for a message that has gone. */
-  onReport?: () => void;
+  /** Absent for a message that has gone. */
+  onHold?: () => void;
 }) {
   /*
    * An unsent or removed message leaves its row behind. Saying what
@@ -450,109 +1073,527 @@ function Bubble({
   const gone = message.is_unsent || message.removed_at;
   const drawn = gone ? null : drawnAs(message);
   const unsupported = !gone && !drawn && message.kind && message.kind !== "text";
-  const when = timeAgoShort(message.created_at);
+  const when = timeLabel(message.created_at);
 
   if (drawn?.as === "media") {
-    return (
-      <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
-        <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onReport} />
-      </View>
-    );
+    return <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onHold} />;
   }
   if (drawn) {
     // A sticker is the picture alone, no bubble; time sits under it.
     return (
-      <View style={[styles.stickerRow, mine ? styles.stickerMine : styles.stickerTheirs]}>
-        <Pressable
-          disabled={!onReport}
-          onLongPress={onReport}
-          accessibilityHint={onReport ? "Long press to report this message" : undefined}
-        >
-          {drawn.as === "sticker" ? (
-            <StickerPicture sticker={drawn.sticker} messageId={message.id} />
-          ) : (
-            <GiphyStickerPicture giphy={drawn.giphy} messageId={message.id} />
-          )}
-        </Pressable>
-        <Text style={styles.when}>{when}</Text>
+      <Pressable
+        disabled={!onHold}
+        onLongPress={onHold}
+        accessibilityHint={onHold ? "Hold for reactions and actions" : undefined}
+      >
+        {drawn.as === "sticker" ? (
+          <StickerPicture sticker={drawn.sticker} messageId={message.id} />
+        ) : (
+          <GiphyStickerPicture giphy={drawn.giphy} messageId={message.id} />
+        )}
+      </Pressable>
+    );
+  }
+
+  if (gone) {
+    // The web's unsent bubble: an outline, italic, faint.
+    return (
+      <View style={[styles.bubble, mine ? styles.tailMine : styles.tailTheirs, styles.goneBubble]}>
+        <Text style={styles.goneText}>
+          {message.is_unsent
+            ? mine
+              ? "You unsent this message"
+              : "This message was unsent"
+            : "This message was removed"}
+        </Text>
+        <Text style={[styles.time, styles.goneTime]}>{when}</Text>
       </View>
     );
   }
 
   return (
-    <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirsRow]}>
-      <Pressable
-        disabled={!onReport}
-        onLongPress={onReport}
-        accessibilityHint={onReport ? "Long press to report this message" : undefined}
-        accessibilityActions={onReport ? [{ name: "report", label: "Report message" }] : undefined}
-        onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === "report") onReport?.();
-        }}
-        style={[styles.bubble, mine ? styles.mine : styles.theirs]}
-      >
-        <Text style={[styles.body, (gone || unsupported) && styles.quiet]}>
-          {gone
-            ? message.is_unsent
-              ? "This message was unsent"
-              : "This message was removed"
-            : unsupported
-              ? `Sent a ${message.kind} — open it on the web`
-              : (message.body ?? "")}
-        </Text>
-        <Text style={styles.when}>{when}</Text>
+    <Pressable
+      disabled={!onHold}
+      onLongPress={onHold}
+      accessibilityHint={onHold ? "Hold for reactions and actions" : undefined}
+      style={[styles.bubble, mine ? styles.tailMine : styles.tailTheirs, mine ? styles.mine : styles.theirs]}
+    >
+      <Text style={[styles.body, mine ? styles.bodyMine : null, unsupported && styles.quiet]}>
+        {unsupported
+          ? `Sent a ${message.kind} — open it on the web`
+          : (forwardedBody(message.body) ?? message.body ?? "")}
+      </Text>
+      <View style={styles.timeRow}>
+        {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine]}>edited ·</Text>}
+        <Text style={[styles.time, mine && styles.timeMine]}>{when}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/* --- Empty chat ------------------------------------------------------------- */
+
+/**
+ * The web's EmptyThread. It also names the people you both follow when
+ * there are three or more; that read (lib/hype-proof) is not on the phone,
+ * so this is the plain empty chat the web falls back to.
+ */
+function EmptyThread({ header, onHey }: { header: ThreadHeader; onHey: () => void }) {
+  if (header.isGroup) {
+    return (
+      <View style={styles.empty}>
+        <GroupMark size={64} icon={30} />
+        <Text style={[styles.emptyName, styles.emptyGroupName]}>{header.title}</Text>
+        <Text style={styles.emptyLine}>{header.memberCount} members</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.empty, styles.emptyGap]}>
+      <Users size={26} color={palette.faint} />
+      <Text style={styles.emptyName}>{header.title}</Text>
+      <Text style={[styles.emptyLine, styles.emptyLineUp]}>This is the start of your conversation.</Text>
+      <Pressable accessibilityRole="button" onPress={onHey} style={({ pressed }) => [styles.hey, pressed && styles.pressed]}>
+        <Text style={styles.heyText}>Hey</Text>
       </Pressable>
     </View>
   );
 }
 
+/** A group's mark: the web's squircle in linear-gradient(140deg, hsl(210 70% 52%), hsl(260 65% 42%)). */
+function GroupMark({ size, icon }: { size: number; icon: number }) {
+  const r = size * 0.3;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="group" x1="0.18" y1="0.12" x2="0.82" y2="0.88">
+            <Stop offset="0" stopColor="#2f85da" />
+            <Stop offset="1" stopColor="#5425b1" />
+          </LinearGradient>
+        </Defs>
+        <Rect width={size} height={size} rx={r} ry={r} fill="url(#group)" />
+      </Svg>
+      <Users size={icon} color="rgba(255,255,255,0.95)" />
+    </View>
+  );
+}
+
+/* --- Hold menu ---------------------------------------------------------------- */
+
+const HELD: Record<HeldAction, { label: string; icon: LucideIcon; danger?: boolean }> = {
+  reply: { label: "Reply", icon: Reply },
+  copy: { label: "Copy", icon: Copy },
+  edit: { label: "Edit", icon: Pencil },
+  unsend: { label: "Unsend", icon: Trash2, danger: true },
+  report: { label: "Report", icon: Flag, danger: true },
+};
+
+/**
+ * The web's long-press menu, docked to the bottom on the sender's side
+ * (Naitik, 27 Nov: one place, always): the quick reactions in a pill, the
+ * actions in a w-44 card under them, over a black/40 scrim.
+ */
+function HeldMenu({
+  mine,
+  actions,
+  bottom,
+  onReact,
+  onPick,
+  onClose,
+}: {
+  mine: boolean;
+  actions: HeldAction[];
+  bottom: number;
+  onReact: (emoji: string) => void;
+  onPick: (action: HeldAction) => void;
+  onClose: () => void;
+}) {
+  const side = mine ? { right: 12, alignItems: "flex-end" as const } : { left: 12, alignItems: "flex-start" as const };
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
+      <View style={[styles.heldDock, { bottom }, side]}>
+        <View style={styles.quick}>
+          {QUICK.map((e) => (
+            <Pressable
+              key={e}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${e}`}
+              onPress={() => onReact(e)}
+              style={({ pressed }) => [styles.quickButton, pressed && styles.quickPressed]}
+            >
+              <Text style={styles.quickEmoji}>{e}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.actions}>
+          {actions.map((key) => {
+            const a = HELD[key];
+            const Icon = a.icon;
+            const colour = a.danger ? palette.danger : palette.foreground;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                onPress={() => onPick(key)}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+              >
+                <Icon size={17} color={colour} />
+                <Text style={[styles.actionText, { color: colour }]}>{a.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/* --- Header options ------------------------------------------------------------ */
+
+/**
+ * The web's header menu (FloatingMenu w-52 under the ⋯). Find a message and
+ * Pinned are not on the phone; a group's Report is not either, so a group
+ * ends at Leave group.
+ */
+function OptionsMenu({
+  top,
+  isGroup,
+  muted,
+  username,
+  onProfile,
+  onMute,
+  onLeave,
+  onBlock,
+  onClose,
+}: {
+  top: number;
+  isGroup: boolean;
+  muted: boolean;
+  username: string | null;
+  onProfile: (username: string) => void;
+  onMute: () => void;
+  onLeave: () => void;
+  onBlock: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+      <View style={[styles.menu, { top }]}>
+        {username && <MenuRow icon={UserCircle} label="View profile" onPress={() => onProfile(username)} />}
+        <MenuRow icon={BellOff} active={muted} label={muted ? "Unmute notifications" : "Mute notifications"} onPress={onMute} />
+        <MenuRow icon={LogOut} label={isGroup ? "Leave group" : "Delete chat"} onPress={onLeave} />
+        {!isGroup && (
+          <>
+            <View style={styles.menuDivider} />
+            <MenuRow icon={Ban} danger label="Block user" onPress={onBlock} />
+          </>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+function MenuRow({
+  icon: Icon,
+  label,
+  onPress,
+  danger,
+  active,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="menuitem"
+      onPress={onPress}
+      style={({ pressed }) => [styles.menuRow, pressed && styles.menuPressed]}
+    >
+      <Icon size={17} color={danger ? palette.danger : active ? palette.accent : palette.muted} />
+      <Text style={[styles.menuText, danger && { color: palette.danger }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/* --- Who reacted --------------------------------------------------------------- */
+
+function ReactionsSheet({
+  rows,
+  me,
+  nameOf,
+  faceOf,
+  onRemove,
+  onClose,
+}: {
+  rows: ReactionRow[];
+  me: string | null;
+  nameOf: (uid: string) => string;
+  faceOf: (uid: string) => { hue: number; src: string | null };
+  onRemove: (emoji: string) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={styles.grabber} />
+        <Text style={styles.sheetTitle}>Reactions</Text>
+        {rows.map((r) => {
+          const mineRow = r.user_id === me;
+          const name = nameOf(r.user_id);
+          const f = faceOf(r.user_id);
+          return (
+            <Pressable
+              key={`${r.user_id}-${r.emoji}`}
+              accessibilityRole={mineRow ? "button" : "text"}
+              disabled={!mineRow}
+              onPress={() => onRemove(r.emoji)}
+              style={styles.sheetRow}
+            >
+              <Avatar name={name} hue={f.hue} size={40} src={f.src} />
+              <View style={styles.sheetWho}>
+                <Text style={styles.sheetName} numberOfLines={1}>
+                  {name}
+                </Text>
+                {mineRow && <Text style={styles.sheetHint}>Tap to remove</Text>}
+              </View>
+              <Text style={styles.sheetEmoji}>{frameIdOf(r.emoji) ? "✨" : r.emoji}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
+  // Header: flex h-14 items-center gap-2 border-b border-border/60 chrome-bar px-2.
   bar: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     paddingHorizontal: 8,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border,
+    backgroundColor: "rgba(10,10,10,0.96)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(42,42,42,0.6)",
   },
-  back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
+  iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  who: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
+  whoText: { flexShrink: 1, minWidth: 0 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   title: {
     color: palette.foreground,
-    fontFamily: family.bold,
+    fontFamily: family.semibold,
     fontSize: type.sm,
+    lineHeight: 20,
     flexShrink: 1,
   },
+  sub: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs, lineHeight: 16 },
+  // PresenceDot size sm: h-3 w-3, -bottom-0.5 -right-0.5, border-2 border-background.
+  presenceDot: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: palette.background,
+  },
 
-  list: { paddingHorizontal: 12, paddingVertical: 12 },
-  empty: { paddingTop: 40, alignItems: "center", transform: [{ scaleY: -1 }] },
+  // The scroller: px-4 py-4, rows gap-1.5.
+  list: { paddingHorizontal: 16, paddingVertical: 16, gap: 6 },
+  listEmpty: { flexGrow: 1 },
 
-  bubbleRow: { flexDirection: "row", marginVertical: 3 },
-  mineRow: { justifyContent: "flex-end" },
-  theirsRow: { justifyContent: "flex-start" },
-  stickerRow: { paddingVertical: 6 },
-  stickerMine: { alignItems: "flex-end" },
-  stickerTheirs: { alignItems: "flex-start" },
-  bubble: { maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
-  mine: { backgroundColor: palette.accent },
-  theirs: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
-  body: { color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
-  quiet: { color: palette.muted, fontStyle: "italic" },
-  when: {
-    marginTop: 3,
+  dayRow: { alignItems: "center", paddingVertical: 8 },
+  dayPill: {
+    overflow: "hidden",
+    borderRadius: 999,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    color: palette.muted,
+    fontFamily: family.semibold,
+    fontSize: 11,
+  },
+  systemRow: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 4 },
+  system: {
+    maxWidth: "85%",
+    textAlign: "center",
+    color: palette.muted,
+    fontFamily: family.bold,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  systemDot: { color: palette.accent },
+
+  line: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  lineMine: { justifyContent: "flex-end" },
+  lineTheirs: { justifyContent: "flex-start" },
+  faceSlot: { width: 28 },
+  column: { maxWidth: "80%" },
+  columnMine: { alignItems: "flex-end" },
+  columnTheirs: { alignItems: "flex-start" },
+
+  label: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2, paddingHorizontal: 4 },
+  labelText: {
+    color: palette.muted,
+    fontFamily: family.bold,
+    fontSize: 10,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  senderPlate: {
+    alignSelf: "flex-start",
+    overflow: "hidden",
+    borderRadius: 6,
+    marginBottom: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  senderPlated: { backgroundColor: "rgba(0,0,0,0.75)" },
+  senderName: { color: palette.muted, fontFamily: family.semibold, fontSize: 11 },
+  senderNamePlated: { color: palette.foreground },
+  // mb-0.5 max-w-full truncate rounded-lg border-l-2 border-accent/60 bg-surface px-2 py-1 text-[11px] text-muted
+  quote: {
+    marginBottom: 2,
+    maxWidth: "100%",
+    overflow: "hidden",
+    borderRadius: 8,
+    borderLeftWidth: 2,
+    borderLeftColor: "rgba(163,230,53,0.6)",
+    backgroundColor: palette.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     color: palette.muted,
     fontFamily: family.normal,
-    fontSize: type.tiny,
+    fontSize: 11,
   },
+  quoteName: { fontFamily: family.semibold },
+
+  // min-w-[80px] rounded-2xl px-3.5 pt-2 pb-5 text-sm, the tail corner rounded-md.
+  bubble: {
+    minWidth: 80,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 20,
+  },
+  tailMine: { borderBottomRightRadius: 6 },
+  tailTheirs: { borderBottomLeftRadius: 6 },
+  mine: { backgroundColor: palette.accent },
+  theirs: { backgroundColor: palette.surface },
+  body: { color: palette.foreground, fontFamily: family.normal, fontSize: type.sm, lineHeight: 20 },
+  bodyMine: { color: palette.accentInk },
+  quiet: { color: palette.muted, fontStyle: "italic" },
+  goneBubble: { borderWidth: 1, borderColor: palette.border },
+  goneText: { color: palette.faint, fontFamily: family.normal, fontSize: type.sm, lineHeight: 20, fontStyle: "italic" },
+  goneTime: { position: "absolute", right: 10, bottom: 6, color: "rgba(127,127,127,0.6)" },
+  // absolute bottom-1.5 right-2.5, text-[9px] font-medium.
+  timeRow: { position: "absolute", right: 10, bottom: 6, flexDirection: "row", alignItems: "center", gap: 3 },
+  time: { color: palette.faint, fontFamily: family.medium, fontSize: 9, lineHeight: 10 },
+  timeMine: { color: "rgba(10,10,10,0.45)" },
+  edited: { fontStyle: "italic" },
+
+  // relative z-10 -mt-2.5 flex flex-wrap gap-1, pr-2 / pl-2.
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: -10, zIndex: 10 },
+  chipsMine: { justifyContent: "flex-end", paddingRight: 8 },
+  chipsTheirs: { justifyContent: "flex-start", paddingLeft: 8 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: "rgba(0,0,0,0.45)",
+    backgroundColor: palette.elevated,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  // ring-1 ring-inset ring-white/25: inside the 2px border, which RN cannot
+  // draw twice, so the border itself lightens.
+  chipMine: { borderColor: "rgba(255,255,255,0.25)" },
+  chipEmoji: { fontSize: 13, lineHeight: 16 },
+  chipCount: { marginLeft: 2, color: palette.foreground, fontFamily: family.bold, fontSize: 11 },
+  below: { paddingHorizontal: 4, paddingTop: 2, color: palette.faint, fontFamily: family.normal, fontSize: 10 },
+  belowMine: { textAlign: "right" },
+
+  readFaces: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
+  readMore: { color: palette.faint, fontFamily: family.bold, fontSize: 10 },
+  receipt: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
+  receiptDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.faint },
+  receiptText: { color: palette.faint, fontFamily: family.semibold, fontSize: 11 },
+  receiptSeen: { color: palette.accent },
+
+  // The inverted list draws its empty state upside down; this turns it back.
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, transform: [{ scaleY: -1 }] },
+  emptyGap: { gap: 12 },
+  emptyName: { color: palette.foreground, fontFamily: family.bold, fontSize: type.sm, textAlign: "center" },
+  emptyGroupName: { marginTop: 16, fontFamily: family.semibold },
+  emptyLine: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs, textAlign: "center" },
+  emptyLineUp: { marginTop: -4 },
+  hey: { marginTop: 4, borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 28, paddingVertical: 8 },
+  heyText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: type.sm },
 
   composer: {
     paddingHorizontal: 12,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.border,
+    paddingTop: 8,
+    backgroundColor: palette.background,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(42,42,42,0.6)",
   },
-  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  stickerButton: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
+  composerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  // h-11 w-10 rounded-full, Paperclip 19.
+  clip: { width: 40, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  field: { flex: 1, justifyContent: "center" },
+  // h-11 rounded-2xl bg-surface pl-4 text-sm; pr-11 with the sticker key inside.
+  input: {
+    height: 44,
+    borderRadius: 16,
+    backgroundColor: palette.surface,
+    paddingLeft: 16,
+    paddingRight: 16,
+    paddingVertical: 0,
+    color: palette.foreground,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+  },
+  inputTrailing: { paddingRight: 44 },
+  // absolute inset-y-0 right-1.5, h-[34px] w-[34px] rounded-xl.
+  stickerButton: {
+    position: "absolute",
+    right: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stickerOn: { backgroundColor: "rgba(163,230,53,0.12)" },
+  // h-11 w-11 rounded-[14px] bg-accent.
+  send: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.accent,
+  },
+  busy: { opacity: 0.4 },
+  pressed: { transform: [{ scale: 0.9 }] },
+  sendError: {
+    paddingBottom: 8,
+    color: palette.danger,
+    fontFamily: family.normal,
+    fontSize: type.xs,
+  },
   // The web's attachment preview: h-16 w-16 rounded-lg, a dark x in its corner.
   attached: { width: 64, height: 64, marginBottom: 8 },
   attachedImage: { width: 64, height: 64, borderRadius: 8 },
@@ -567,37 +1608,88 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  input: {
-    flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    borderRadius: radius.card,
+  // mb-2 flex items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-xs
+  replyBanner: {
+    marginBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 8,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  editBanner: { borderRadius: 12, paddingVertical: 8 },
+  bannerText: { flex: 1, minWidth: 0, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  bannerName: { color: palette.foreground, fontFamily: family.semibold },
+  bannerBody: { color: palette.foreground },
+
+  scrim: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(0,0,0,0.4)" },
+  heldDock: { position: "absolute" },
+  // mb-2 flex gap-0.5 rounded-pill bg-elevated p-1 ring-1 ring-border
+  quick: {
+    flexDirection: "row",
+    gap: 2,
+    marginBottom: 8,
+    borderRadius: 999,
+    backgroundColor: palette.elevated,
+    padding: 4,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: palette.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.sm,
   },
-  send: {
-    minHeight: 44,
-    minWidth: 68,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.pill,
-    backgroundColor: palette.accent,
+  quickButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  quickPressed: { transform: [{ scale: 1.1 }] },
+  quickEmoji: { fontSize: 20, lineHeight: 26 },
+  // w-44 rounded-2xl bg-elevated p-1 ring-1 ring-border
+  actions: {
+    width: 176,
+    overflow: "hidden",
+    borderRadius: 16,
+    backgroundColor: palette.elevated,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  // flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium
+  action: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  actionPressed: { backgroundColor: "rgba(255,255,255,0.05)" },
+  actionText: { fontFamily: family.medium, fontSize: type.sm },
+
+  // absolute right-1 top-12 w-52, rounded-2xl border bg-elevated/95, py-1.5
+  menu: {
+    position: "absolute",
+    right: 4,
+    width: 208,
+    overflow: "hidden",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: "rgba(30,30,30,0.95)",
+    paddingVertical: 6,
+  },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  menuPressed: { backgroundColor: "rgba(255,255,255,0.08)" },
+  menuText: { color: palette.foreground, fontFamily: family.medium, fontSize: type.sm },
+  menuDivider: { marginHorizontal: 12, marginVertical: 4, height: 1, backgroundColor: palette.border },
+
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: palette.elevated,
     paddingHorizontal: 16,
+    paddingTop: 8,
   },
-  busy: { opacity: 0.6 },
-  pressed: { transform: [{ scale: 0.96 }] },
-  sendText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  sendError: {
-    paddingBottom: 8,
-    color: palette.danger,
-    fontFamily: family.normal,
-    fontSize: type.xs,
-  },
+  grabber: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: palette.border, marginBottom: 12 },
+  sheetTitle: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base, marginBottom: 8 },
+  sheetRow: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 10 },
+  sheetWho: { flex: 1, minWidth: 0 },
+  sheetName: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
+  sheetHint: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  sheetEmoji: { fontSize: 20 },
+
   gap: { marginTop: 10 },
 });
