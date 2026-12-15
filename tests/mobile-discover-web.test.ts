@@ -88,7 +88,9 @@ describe("the pin board", () => {
   });
 
   it("4px gutters, 10px corners, the round play mark on a Shot", () => {
-    expect(WEB_PIN).toContain(`className="flex items-start gap-1 px-1"`);
+    // The phone's board; a wide desktop window draws four across with 12px
+    // gaps instead (DX3), which the Expo app never is.
+    expect(WEB_PIN).toContain(`className={wide ? "flex items-start gap-3" : "flex items-start gap-1 px-1"}`);
     expect(styleBlock(PHONE, "board")).toMatch(/gap: 4, paddingHorizontal: 4 /);
     expect(styleBlock(PHONE, "pin")).toMatch(/borderRadius: 10,/);
     expect(WEB_PIN).toContain(`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/50`);
