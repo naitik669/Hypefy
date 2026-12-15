@@ -13,61 +13,13 @@ import { SendIcon } from "@/components/ui/ShareIcon";
 import { useToast } from "@/components/ui/ToastProvider";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { sendAndForget } from "@hypefy/core/send-and-forget";
+import { shareMetadata, withFiller, type Target } from "@hypefy/core/share-targets";
 
-/**
- * Someone or somewhere to send to: a person, or a group chat you are in.
- * `key` is unique across both, since a person's id and a chat's id are
- * different kinds of thing that could in principle collide.
- */
-export type Target = {
-  key: string;
-  kind: "person" | "group";
-  /** A person's user id, or a group's conversation id. */
-  id: string;
-  name: string;
-  username: string | null;
-  avatar_hue: number | null;
-  avatar_url: string | null;
-  /** People in a group, you included. */
-  members?: number | null;
-  /** Shown because you follow each other, not because you interact. */
-  filler?: boolean;
-};
+// Moved to @hypefy/core/share-targets; re-exported so importers did not change.
+export { shareMetadata, withFiller, type Target };
 
 /** What is being sent, for the preview under the title. */
 type Preview = { thumb: string | null; caption: string | null; username: string | null };
-
-/**
- * Below this many suggestions, people you follow are added after them, so a
- * new account still has somewhere to send things. They come after a divider
- * and never above anyone you actually interact with.
- */
-const THIN = 6;
-
-/**
- * Where a share goes in the chat: a post with several photos is sent with
- * the one that was on screen, so the chat shows that photo and not the first.
- * Exported for tests.
- */
-export function shareMetadata(
-  targetType: "post" | "shot",
-  imageCount: number,
-  slide: number,
-): { slide: number } | undefined {
-  if (targetType !== "post" || imageCount < 2) return undefined;
-  return { slide: Math.min(Math.max(Math.trunc(slide) || 0, 0), imageCount - 1) };
-}
-
-/**
- * The suggestions, then (only while they are thin) people you follow who are
- * not already in them. Exported for tests.
- */
-export function withFiller(suggested: Target[], follows: Target[]): Target[] {
-  if (suggested.length >= THIN) return suggested;
-  const have = new Set(suggested.map((t) => t.key));
-  return [...suggested, ...follows.filter((f) => !have.has(f.key)).map((f) => ({ ...f, filler: true }))];
-}
-
 
 /**
  * The height of the bottom of the sheet, in both of its states: the row of
