@@ -81,3 +81,43 @@ export async function uploadPhoneAvatar({
 
   return { ok: true, url: bucket.getPublicUrl(small).data.publicUrl, paths: [small, full] };
 }
+
+/** The web's banner crop: ImageCropper at aspect 3 writes 1080 × 360. */
+export const BANNER_SIZE = { width: 1080, height: 360 } as const;
+
+/** A picked photo rendered at `width` × `height` px as JPEG bytes. */
+export type RenderWide = (uri: string, width: number, height: number) => Promise<ArrayBuffer>;
+
+/**
+ * A new banner photo from the phone: the web's upload() for kind "banner"
+ * (EditProfileForm). One file at `<uid>/banner-<now>.jpg` in `banners`,
+ * never an upsert, its public URL the banner_url.
+ *
+ * A GIF banner (Premium) is not offered: the system picker's crop writes a
+ * still image, and the web uploads a GIF uncropped, which the phone has no
+ * way to pick apart from a photo before the crop.
+ */
+export async function uploadPhoneBanner({
+  bucket,
+  userId,
+  uri,
+  render,
+  now = Date.now,
+}: {
+  bucket: PhoneBucket;
+  userId: string;
+  uri: string;
+  render: RenderWide;
+  now?: () => number;
+}): Promise<PhoneAvatarResult> {
+  const path = `${userId}/banner-${now()}.jpg`;
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await render(uri, BANNER_SIZE.width, BANNER_SIZE.height);
+  } catch {
+    return { ok: false, message: "Couldn't read that photo. Try another." };
+  }
+  const up = await bucket.upload(path, bytes, OPTIONS);
+  if (up.error) return { ok: false, message: up.error.message };
+  return { ok: true, url: bucket.getPublicUrl(path).data.publicUrl, paths: [path] };
+}

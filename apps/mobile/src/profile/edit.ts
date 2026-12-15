@@ -1,4 +1,6 @@
-import { PRONOUNS, pronounLabel } from "@hypefy/core/profile";
+import { DEFAULT_BANNER_ID, INTERESTS, PRONOUNS, pronounLabel, sanitizeInterests } from "@hypefy/core/profile";
+import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
+import { avatarFilesOf } from "@hypefy/core/avatar-variants";
 import { USERNAME_SHAPE, type SetupClient } from "../onboarding/setup";
 
 /**
@@ -11,17 +13,25 @@ import { USERNAME_SHAPE, type SetupClient } from "../onboarding/setup";
  * `authenticated`, read on live 14 Dec 2026). tests/mobile-edit-profile
  * holds the web's rules and words against these.
  *
- * Not here yet, and said rather than faked: banner, accent and interests.
- * The update sends only the columns this screen edits, so those keep
- * whatever the web set.
+ * Since 15 Dec 2026 it carries everything the web's form does: banner
+ * (preset or photo), accent and interests as well.
  */
+
+/** The web's edit form's avatar colours (EditProfileForm HUES): eight, not setup's ten. */
+export const EDIT_HUES = [280, 200, 150, 30, 330, 95, 250, 10] as const;
+
+/** The web's swatch: linear-gradient(140deg, hsl(h 75% 52%), hsl(h+50 70% 38%)). */
+export function swatchStops(h: number): { from: { h: number; s: number; l: number }; to: { h: number; s: number; l: number } } {
+  return { from: { h, s: 75, l: 52 }, to: { h: (h + 50) % 360, s: 70, l: 38 } };
+}
 
 /** The web's edit form allows five tags (setup allows three). */
 export const MAX_EDIT_TAGS = 5;
 
-export { PRONOUNS };
+export { PRONOUNS, INTERESTS };
 
-export const EDIT_COLUMNS = "display_name, username, bio, profile_tags, pronouns, avatar_hue, avatar_url";
+export const EDIT_COLUMNS =
+  "display_name, username, bio, profile_tags, pronouns, avatar_hue, avatar_url, banner_id, banner_url, accent_id, interests, is_premium";
 
 export type EditForm = {
   displayName: string;
@@ -31,6 +41,11 @@ export type EditForm = {
   pronouns: string | null;
   avatarHue: number;
   avatarUrl: string | null;
+  /** A preset banner's id: drawn when there is no banner photo. */
+  bannerId: string;
+  bannerUrl: string | null;
+  accentId: string | null;
+  interests: string[];
 };
 
 type Row = {
@@ -41,13 +56,18 @@ type Row = {
   pronouns: string | null;
   avatar_hue: number | null;
   avatar_url: string | null;
+  banner_id: string | null;
+  banner_url: string | null;
+  accent_id: string | null;
+  interests: string[] | null;
+  is_premium: boolean | null;
 };
 
 /** The form as the profile row has it, or an error to say. */
 export async function loadEditable(
   supabase: SetupClient,
   userId: string,
-): Promise<{ ok: true; form: EditForm } | { ok: false; error: string }> {
+): Promise<{ ok: true; form: EditForm; isPremium: boolean } | { ok: false; error: string }> {
   const { data, error } = await supabase.from("profiles").select(EDIT_COLUMNS).eq("id", userId).maybeSingle();
   if (error) return { ok: false, error: error.message || "Couldn't load your profile." };
   const row = data as Row | null;
@@ -62,7 +82,12 @@ export async function loadEditable(
       pronouns: pronounLabel(row.pronouns),
       avatarHue: row.avatar_hue ?? 200,
       avatarUrl: row.avatar_url,
+      bannerId: row.banner_id || DEFAULT_BANNER_ID,
+      bannerUrl: row.banner_url,
+      accentId: row.accent_id,
+      interests: row.interests ?? [],
     },
+    isPremium: !!row.is_premium,
   };
 }
 
@@ -98,8 +123,14 @@ export async function saveProfileEdit(
       bio: form.bio.trim() || null,
       profile_tags: form.tags,
       pronouns: pronounLabel(form.pronouns),
+      // As the web's action: unknown interests dropped, a retired accent
+      // falls back rather than refusing the rest of the edit.
+      interests: sanitizeInterests(form.interests),
+      accent_id: ACCENTS.some((a) => a.id === form.accentId) ? (form.accentId as string) : DEFAULT_ACCENT_ID,
       avatar_hue: form.avatarHue,
       avatar_url: form.avatarUrl ?? null,
+      banner_id: form.bannerId ?? null,
+      banner_url: form.bannerUrl ?? null,
     })
     .eq("id", userId);
 
@@ -110,4 +141,54 @@ export async function saveProfileEdit(
     return { ok: false, error: error.message || "Couldn't save your profile." };
   }
   return { ok: true };
+}
+
+/** Tapping an interest adds it, tapping it again takes it off; no limit, as the web's InterestPills. */
+export function toggleInterest(selected: string[], interest: string): string[] {
+  return selected.includes(interest) ? selected.filter((i) => i !== interest) : [...selected, interest];
+}
+
+/**
+ * The storage path inside `bucket` a public URL points at, or null: the
+ * web's ownedPath. Only a file under your own folder, which is also all the
+ * storage policy lets you remove; an externally hosted picture is never one.
+ */
+export function ownedPath(url: string | null, bucket: string, userId: string): string | null {
+  if (!url) return null;
+  const marker = `/object/public/${bucket}/`;
+  const at = url.indexOf(marker);
+  if (at === -1) return null;
+  const path = url.slice(at + marker.length).split("?")[0];
+  return path.startsWith(`${userId}/`) ? path : null;
+}
+
+export type Replaced = { bucket: "avatars" | "banners"; paths: string[] };
+
+/** What a replaced picture leaves behind: an avatar is two files, a banner one. */
+export function replacedFiles(kind: "avatar" | "banner", url: string | null, userId: string): Replaced | null {
+  const bucket = kind === "avatar" ? "avatars" : "banners";
+  const path = ownedPath(url, bucket, userId);
+  if (!path) return null;
+  return { bucket, paths: kind === "avatar" ? avatarFilesOf(path) : [path] };
+}
+
+/**
+ * The files to remove once Save has worked, per bucket: everything replaced
+ * during this edit, never a file the saved profile now points at. The web
+ * removes them only after Save, so leaving without saving never blanks a
+ * profile that still points at the old file.
+ */
+export function staleFiles(replaced: readonly Replaced[], form: Pick<EditForm, "avatarUrl" | "bannerUrl">, userId: string): Replaced[] {
+  const inUse = [
+    ...avatarFilesOf(ownedPath(form.avatarUrl, "avatars", userId) ?? ""),
+    ownedPath(form.bannerUrl, "banners", userId) ?? "",
+  ];
+  const out: Replaced[] = [];
+  for (const bucket of ["avatars", "banners"] as const) {
+    const gone = [...new Set(replaced.filter((r) => r.bucket === bucket).flatMap((r) => r.paths))].filter(
+      (p) => !inUse.includes(p),
+    );
+    if (gone.length > 0) out.push({ bucket, paths: gone });
+  }
+  return out;
 }
