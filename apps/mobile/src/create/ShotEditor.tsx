@@ -10,8 +10,9 @@ import { palette, type, family, radius } from "@/theme";
 /**
  * The web's ShotEditor (src/components/create/ShotEditor.tsx): the clip in
  * a 9:16 box, Trim and Cover on a rail beside it, the open tool's panel
- * under it. Moved out of app/create-shot.tsx unchanged so the Show creator
- * can use it too, as the web's video Show goes through the same editor.
+ * under it. Moved out of app/create-shot.tsx so the Show creator can use
+ * it too, as the web's video Show goes through the same editor with
+ * `maxSecs` set to MAX_SHOW_SECS, because a Show plays only 30 seconds.
  */
 
 /**
@@ -39,6 +40,7 @@ export function Editor({
   error,
   topInset,
   bottomInset,
+  maxSecs = MAX_SHOT_SECS,
 }: {
   video: PickedVideo;
   trim: Trim;
@@ -52,6 +54,8 @@ export function Editor({
   error: string | null;
   topInset: number;
   bottomInset: number;
+  /** The longest window it may select: a Shot's 60, a Show's 30 (the web's maxSecs). */
+  maxSecs?: number;
 }) {
   const player = useVideoPlayer(video.uri, (p) => {
     p.loop = true;
@@ -60,7 +64,7 @@ export function Editor({
   const duration = video.duration;
   const selected = trim.end - trim.start;
   // The web's rule, live: the red bar shows and Next holds while it fails.
-  const blocked = trimProblem(trim);
+  const blocked = trimProblem(trim, maxSecs);
   const [area, setArea] = useState({ width: 0, height: 0 });
 
   // Trim plays the window on a loop, so the trim is something you watch;
@@ -138,13 +142,13 @@ export function Editor({
             </Pressable>
           </View>
           {tool === "trim" ? (
-            <RangeBar duration={duration} trim={trim} onChange={onTrim} />
+            <RangeBar duration={duration} trim={trim} maxSecs={maxSecs} onChange={onTrim} />
           ) : (
             <PointBar duration={duration} at={clampCoverTime(coverTime ?? trim.start, duration)} onChange={onCover} />
           )}
           <Text style={styles.readout}>
             {tool === "trim"
-              ? `${fmtSecs(trim.start)} – ${fmtSecs(trim.end)} · ${fmtSecs(selected)} of up to ${fmtSecs(MAX_SHOT_SECS)}`
+              ? `${fmtSecs(trim.start)} – ${fmtSecs(trim.end)} · ${fmtSecs(selected)} of up to ${fmtSecs(maxSecs)}`
               : `Cover at ${fmtSecs(clampCoverTime(coverTime ?? trim.start, duration))}`}
           </Text>
         </View>
@@ -191,9 +195,9 @@ function useBarWidth(): [number, (e: LayoutChangeEvent) => void] {
 }
 
 /** The values a drag reads, kept current after each render. */
-type DragState = { trim: Trim; at: number; width: number; duration: number; from: Trim; fromAt: number };
+type DragState = { trim: Trim; at: number; width: number; duration: number; maxSecs: number; from: Trim; fromAt: number };
 
-function useDrag(values: { trim: Trim; at: number; width: number; duration: number }) {
+function useDrag(values: { trim: Trim; at: number; width: number; duration: number; maxSecs: number }) {
   const ref = useRef<DragState>({ ...values, from: values.trim, fromAt: values.at });
   useEffect(() => {
     Object.assign(ref.current, values);
@@ -224,16 +228,26 @@ function usePan(
 }
 
 /** Two handles over the clip's length; the window between them plays. */
-function RangeBar({ duration, trim, onChange }: { duration: number; trim: Trim; onChange: (t: Trim) => void }) {
+function RangeBar({
+  duration,
+  trim,
+  maxSecs,
+  onChange,
+}: {
+  duration: number;
+  trim: Trim;
+  maxSecs: number;
+  onChange: (t: Trim) => void;
+}) {
   const [width, onLayout] = useBarWidth();
-  const drag = useDrag({ trim, at: 0, width, duration });
+  const drag = useDrag({ trim, at: 0, width, duration, maxSecs });
   const start = usePan(drag, (d, dx) => {
     if (!d.width || !d.duration) return;
-    onChange(clampTrim(d.from.start + (dx / d.width) * d.duration, d.from.end, d.duration, MAX_SHOT_SECS));
+    onChange(clampTrim(d.from.start + (dx / d.width) * d.duration, d.from.end, d.duration, d.maxSecs));
   });
   const end = usePan(drag, (d, dx) => {
     if (!d.width || !d.duration) return;
-    onChange(clampTrim(d.from.start, d.from.end + (dx / d.width) * d.duration, d.duration, MAX_SHOT_SECS));
+    onChange(clampTrim(d.from.start, d.from.end + (dx / d.width) * d.duration, d.duration, d.maxSecs));
   });
 
   const left = duration ? (trim.start / duration) * width : 0;
@@ -260,7 +274,7 @@ function RangeBar({ duration, trim, onChange }: { duration: number; trim: Trim; 
 /** One handle over the clip's length: the cover frame. */
 function PointBar({ duration, at, onChange }: { duration: number; at: number; onChange: (t: number) => void }) {
   const [width, onLayout] = useBarWidth();
-  const drag = useDrag({ trim: { start: 0, end: 0 }, at, width, duration });
+  const drag = useDrag({ trim: { start: 0, end: 0 }, at, width, duration, maxSecs: MAX_SHOT_SECS });
   const pan = usePan(drag, (d, dx) => {
     if (!d.width || !d.duration) return;
     onChange(clampCoverTime(d.fromAt + (dx / d.width) * d.duration, d.duration));

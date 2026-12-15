@@ -70,10 +70,10 @@ export function shotProblem(video: PickedVideo): string | null {
 }
 
 /** The web editor's refusal of a window longer than a Shot may play. */
-export function trimProblem(trim: Trim): string | null {
+export function trimProblem(trim: Trim, maxSecs = MAX_SHOT_SECS): string | null {
   const selected = trim.end - trim.start;
-  if (selected > MAX_SHOT_SECS + 0.001) {
-    return `That is ${fmtSecs(selected)}. Trim it to ${fmtSecs(MAX_SHOT_SECS)} or less.`;
+  if (selected > maxSecs + 0.001) {
+    return `That is ${fmtSecs(selected)}. Trim it to ${fmtSecs(maxSecs)} or less.`;
   }
   return null;
 }

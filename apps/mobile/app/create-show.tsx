@@ -17,18 +17,19 @@ import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+import { VideoView, useVideoPlayer } from "expo-video";
 import { ChevronLeft, Clock, Globe } from "lucide-react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SHOW_LIFETIMES, type ShowAudience, type ShowLifetime } from "@hypefy/core/show-audience";
-import { MAX_SHOW_SECS } from "@hypefy/core/shot-trim";
+import { MAX_SHOW_SECS, defaultTrim, type Trim } from "@hypefy/core/shot-trim";
 import { acceptCaptionEdit, captionTagsOk, tagCounter, TAG_LIMIT_MESSAGE } from "@hypefy/core/caption-tags";
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, supabaseAnonKey } from "@/supabase";
 import { hashOf, type Render } from "@/create/photo-prep";
-import { preparePoster, type GrabFrame, type UploadVideo } from "@/create/shot";
+import { preparePoster, trimProblem, type GrabFrame, type UploadVideo } from "@/create/shot";
+import { Editor, seek, type Tool } from "@/create/ShotEditor";
 import { publishPhoneShow, showFailureMessage, showProblem, type PickedShow, type ShowMedia } from "@/create/show";
 import { HypeIcon } from "@/glyphs";
 import { base, palette, type, family, radius } from "@/theme";
@@ -46,10 +47,17 @@ import { base, palette, type, family, radius } from "@/theme";
  * What the web has that this does not yet is listed in create/show.ts,
  * and with it two things on this screen: the Hide from chooser beside the
  * share buttons, and the song chip at the top, which both wait on the
- * phone having those features. The web runs a video Show through its
- * editor to choose which 30 seconds play; here it plays from the start.
- * The back chevron goes back a screen, to the Create screen that handed
- * the picture over, as the web's goes back to its camera.
+ * phone having those features.
+ *
+ * A clip goes through the Shot editor first, as the web's video Show does
+ * (CreateScreen passes ShotEditor maxSecs = MAX_SHOW_SECS): Trim picks
+ * which 30 seconds play, Next holds while the window is longer, and the
+ * window is stored as the web stores it (trimToStore), with the poster at
+ * its first frame (the web's capturePoster at trim.start). The editor's
+ * Cover tool is the web's too; the web does not use it for a Show's
+ * poster either. The back chevron here goes back to that editor for a
+ * clip, and back a screen for a photo, to the Create screen that handed
+ * it over, as the web's goes back to its camera.
  */
 
 /** The web's caption cap (the textarea's maxLength). */
@@ -94,10 +102,6 @@ const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
   }
 };
 
-/** Moves the player; see create-shot.tsx for why this is a function. */
-function seek(player: VideoPlayer, secs: number): void {
-  player.currentTime = secs;
-}
 
 type Picked = PickedShow & { width: number; height: number; duration: number };
 
@@ -112,6 +116,13 @@ export default function CreateShow() {
   const [handed] = useState(() => fromParams(params));
   const handedProblem = handed ? showProblem(handed) : null;
   const [picked, setPicked] = useState<Picked | null>(() => (handed && !handedProblem ? handed : null));
+  /** A clip starts in the editor; a photo has nothing to trim. */
+  const [editing, setEditing] = useState(() => !!handed && !handedProblem && handed.isVideo);
+  const [trim, setTrim] = useState<Trim>(() =>
+    handed?.isVideo ? defaultTrim(handed.duration, MAX_SHOW_SECS) : { start: 0, end: 0 },
+  );
+  const [coverTime, setCoverTime] = useState<number | null>(null);
+  const [tool, setTool] = useState<Tool>(null);
   const [caption, setCaption] = useState("");
   const [lifetime, setLifetime] = useState<ShowLifetime>(24);
   const [busy, setBusy] = useState<ShowAudience | null>(null);
@@ -128,6 +139,10 @@ export default function CreateShow() {
       return;
     }
     setError(null);
+    setTrim(next.isVideo ? defaultTrim(next.duration, MAX_SHOW_SECS) : { start: 0, end: 0 });
+    setCoverTime(null);
+    setTool(null);
+    setEditing(next.isVideo);
     setPicked(next);
   }, []);
 
@@ -182,7 +197,8 @@ export default function CreateShow() {
         let media: ShowMedia;
         if (picked.isVideo) {
           const video = { uri: picked.uri, mime: picked.mime, size: picked.size, duration: picked.duration };
-          media = { kind: "video", video, poster: await preparePoster(video, null, grab, render) };
+          // At the frame the Show starts on, as the web's poster is.
+          media = { kind: "video", video, poster: await preparePoster(video, trim.start, grab, render) };
         } else {
           const size = fitWithin(picked.width, picked.height, UPLOAD_MAX_EDGE);
           media = {
@@ -198,6 +214,7 @@ export default function CreateShow() {
           audience: room,
           lifetimeHours: lifetime,
           upload: uploadVideo,
+          ...(picked.isVideo ? { trim, duration: picked.duration } : {}),
         });
         if (!result.ok) {
           // The picture and the caption stay, so trying again is one tap.
@@ -211,7 +228,7 @@ export default function CreateShow() {
         setBusy(null);
       }
     },
-    [picked, busy, caption, lifetime],
+    [picked, busy, caption, lifetime, trim],
   );
 
   if (!picked) {
@@ -234,6 +251,31 @@ export default function CreateShow() {
     );
   }
 
+  if (picked.isVideo && editing) {
+    const video = { uri: picked.uri, mime: picked.mime, size: picked.size, duration: picked.duration };
+    return (
+      <Editor
+        video={video}
+        trim={trim}
+        onTrim={setTrim}
+        coverTime={coverTime}
+        onCover={setCoverTime}
+        tool={tool}
+        onTool={setTool}
+        onBack={() => router.back()}
+        onNext={() => {
+          if (trimProblem(trim, MAX_SHOW_SECS)) return;
+          setTool(null);
+          setEditing(false);
+        }}
+        error={error}
+        topInset={insets.top}
+        bottomInset={insets.bottom}
+        maxSecs={MAX_SHOW_SECS}
+      />
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { paddingTop: Math.max(8, insets.top), paddingBottom: Math.max(12, insets.bottom) }]}
@@ -242,7 +284,7 @@ export default function CreateShow() {
       {/* The picture as people will see it: rounded, the caption over a scrim. */}
       <View style={styles.frame}>
         {picked.isVideo ? (
-          <ShowClip uri={picked.uri} />
+          <ShowClip uri={picked.uri} trim={trim} />
         ) : (
           <Image source={{ uri: picked.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
         )}
@@ -260,7 +302,7 @@ export default function CreateShow() {
             accessibilityRole="button"
             accessibilityLabel="Back to editing"
             disabled={!!busy}
-            onPress={() => router.back()}
+            onPress={() => (picked.isVideo ? setEditing(true) : router.back())}
             style={styles.back}
           >
             <ChevronLeft size={28} strokeWidth={2.6} color="#fff" style={styles.backGlyph} />
@@ -335,19 +377,20 @@ export default function CreateShow() {
   );
 }
 
-/** The clip as the viewer will play it: from the start, at most 30 seconds, on a loop. */
-function ShowClip({ uri }: { uri: string }) {
+/** The clip as the viewer will play it: the trimmed window, on a loop. */
+function ShowClip({ uri, trim }: { uri: string; trim: Trim }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = false;
     p.play();
   });
   useEffect(() => {
+    seek(player, trim.start);
     const timer = setInterval(() => {
-      if (player.currentTime >= MAX_SHOW_SECS) seek(player, 0);
+      if (player.currentTime >= trim.end || player.currentTime < trim.start - 0.25) seek(player, trim.start);
     }, 250);
     return () => clearInterval(timer);
-  }, [player]);
+  }, [player, trim.start, trim.end]);
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
 }
 
