@@ -8,6 +8,8 @@ import { MAX_SHOT_SECS, MIN_SHOT_SECS, fmtSecs, tooShort, trimToStore, type Trim
 import { shotAudienceRow } from "@hypefy/core/shot-audience-row";
 import { readAudience, type ShowAudience } from "@hypefy/core/show-audience";
 import { fitWithin } from "@hypefy/core/upload-size";
+import { shotSettingsRow, type ShotSettings } from "@hypefy/core/shot-settings";
+import { COMMENTS_STILL_ON } from "./post";
 import { decodePng } from "./png";
 import { hashOf, type PhotoBucket, type Render } from "./photo-prep";
 
@@ -28,10 +30,16 @@ import { hashOf, type PhotoBucket, type Render } from "./photo-prep";
  *   order (posterTimes), and a black one is judged by the same isBlankFrame,
  *   read from a small PNG of it (png.ts).
  *
+ * Comments closed from the start and the More settings are written as the
+ * web writes them (15 Dec 2026): the settings in the row, only where they
+ * differ from the default (shotSettingsRow), and comments through
+ * set_comments_off once the row exists, because comments_off is SELECT-only
+ * for authenticated.
+ *
  * Not ported yet: a song and the clip's level under it, words and emoji
- * over the clip, scheduling, closing comments, the More settings, recording
- * in the app, and removing the files of a Shot that failed half-way (the
- * web's release endpoint takes a browser cookie, not a phone's token).
+ * over the clip, scheduling, and removing the files of a Shot that failed
+ * half-way (the web's release endpoint takes a browser cookie, not a
+ * phone's token).
  */
 
 /** The bucket the web writes Shots to. */
@@ -172,7 +180,9 @@ function messageOf(error: unknown, fallback: string): string {
  *    anything uploads (a null hash is "we do not know" and passes);
  * 3. the clip goes up, then the poster, best effort;
  * 4. the row is written only after the clip landed;
- * 5. the poster's hash is claimed against the new Shot, never failing it.
+ * 5. comments are closed, when asked, through set_comments_off; a refusal
+ *    is a notice on a Shot that is already live, not a failure;
+ * 6. the poster's hash is claimed against the new Shot, never failing it.
  */
 export async function publishShot(
   supabase: ShotClient,
@@ -184,9 +194,13 @@ export async function publishShot(
     trim: Trim;
     audience: ShowAudience;
     upload: UploadVideo;
+    /** Comments closed from the moment it exists, as the web's switch. */
+    commentsOff?: boolean;
+    /** More settings; null when the database has no columns for them yet. */
+    settings?: Partial<ShotSettings> | null;
     now?: () => number;
   },
-): Promise<{ ok: true; id: string } | { error: string }> {
+): Promise<{ ok: true; id: string; notice?: string } | { error: string }> {
   const problem = shotProblem(args.video) ?? trimProblem(args.trim);
   if (problem) return { error: problem };
 
@@ -231,10 +245,21 @@ export async function publishShot(
       duration_secs: duration > 0 ? Number(duration.toFixed(3)) : null,
       ...shotAudienceRow(readAudience(args.audience)),
       ...trimToStore(args.trim, duration),
+      ...shotSettingsRow(args.settings),
     })
     .select("id")
     .single();
   if (error || !data) return { error: messageOf(error, "Could not post that Shot.") };
+
+  let notice: string | undefined;
+  if (args.commentsOff) {
+    try {
+      const off = await supabase.rpc("set_comments_off", { p_kind: "shot", p_id: data.id, p_off: true });
+      if (off.error) notice = COMMENTS_STILL_ON;
+    } catch {
+      notice = COMMENTS_STILL_ON;
+    }
+  }
 
   if (posterUrl && hash) {
     try {
@@ -243,5 +268,5 @@ export async function publishShot(
       /* a weaker blocklist, not a failed Shot */
     }
   }
-  return { ok: true, id: data.id };
+  return notice ? { ok: true, id: data.id, notice } : { ok: true, id: data.id };
 }
