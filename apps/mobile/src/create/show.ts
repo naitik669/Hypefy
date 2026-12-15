@@ -3,6 +3,7 @@ import { tolerate } from "@hypefy/core/query";
 import { pickProblem } from "@hypefy/core/pick-check";
 import { readAudience, readLifetime, type ShowAudience, type ShowLifetime } from "@hypefy/core/show-audience";
 import { uploadContentType } from "@hypefy/core/video-mime";
+import { trimToStore, type Trim } from "@hypefy/core/shot-trim";
 import type { PhotoBucket } from "./photo-prep";
 import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./shot";
 
@@ -84,6 +85,13 @@ export async function publishPhoneShow(
     audience: ShowAudience;
     lifetimeHours: ShowLifetime;
     upload: UploadVideo;
+    /**
+     * Which 30 seconds of a video Show play, and the clip's length. Absent
+     * for a photo, and stored as null for a whole clip, as the web's
+     * publishShow does (trimToStore), so the viewer plays from the start.
+     */
+    trim?: Trim | null;
+    duration?: number;
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string } | { ok: false; reason: ShowFailure }> {
@@ -134,6 +142,7 @@ export async function publishPhoneShow(
       audience: readAudience(args.audience),
       // Hours, not a timestamp: the trigger computes expires_at.
       lifetime_hours: readLifetime(args.lifetimeHours),
+      ...(media.kind === "video" && args.trim && args.duration ? trimToStore(args.trim, args.duration) : {}),
       collab_id: null,
     })
     .select("id")

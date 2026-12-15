@@ -23,7 +23,8 @@ function code(path: string): string {
 }
 
 const PHONE_RAW = readFileSync("apps/mobile/app/create-shot.tsx", "utf8");
-const PHONE = code("apps/mobile/app/create-shot.tsx");
+// The editor moved to src/create/ShotEditor.tsx (15 Dec 2026); the screen is read with it.
+const PHONE = code("apps/mobile/app/create-shot.tsx") + "\n" + code("apps/mobile/src/create/ShotEditor.tsx");
 const EDITOR = code("src/components/create/ShotEditor.tsx");
 const DETAILS = code("src/components/create/ShotPreview.tsx");
 
@@ -52,7 +53,10 @@ describe("the edit stage is the web's ShotEditor", () => {
     expect(PHONE_EDITOR).toMatch(/<ArrowLeft size=\{20\}/);
     expect(EDITOR).toMatch(/disabled=\{blocked !== null\}/);
     expect(PHONE_EDITOR).toMatch(/disabled=\{blocked !== null\}\s*onPress=\{onNext\}/);
-    expect(PHONE_EDITOR).toMatch(/const blocked = trimProblem\(trim\);/);
+    // 15 Dec 2026: the limit is the editor's maxSecs (60 for a Shot, 30 for
+    // a Show), as the web's ShotEditor takes one.
+    expect(PHONE_EDITOR).toMatch(/const blocked = trimProblem\(trim, maxSecs\);/);
+    expect(PHONE_EDITOR).toMatch(/maxSecs = MAX_SHOT_SECS,/);
     expect(style("next")).toMatch(/paddingHorizontal: 20, paddingVertical: 8/);
     expect(style("nextOff")).toMatch(/opacity: 0\.4/);
   });
@@ -63,6 +67,9 @@ describe("the edit stage is the web's ShotEditor", () => {
     expect(EDITOR).toMatch(/`That is \$\{fmtSecs\(selected\)\}\. Trim it to \$\{fmtSecs\(maxSecs\)\} or less\.`/);
     expect(trimProblem(over)).toBe("That is 1:05. Trim it to 1:00 or less.");
     expect(trimProblem({ start: 0, end: MAX_SHOT_SECS })).toBeNull();
+    // A Show's editor (15 Dec 2026): the web's same words at 30 seconds.
+    expect(trimProblem({ start: 0, end: 31 }, 30)).toBe("That is 0:31. Trim it to 0:30 or less.");
+    expect(trimProblem({ start: 0, end: 30 }, 30)).toBeNull();
     // Red over the clip, as bg-danger/90.
     expect(EDITOR).toMatch(/bg-danger\/90/);
     expect(style("blocked")).toMatch(/backgroundColor: "rgba\(255,69,69,0\.9\)"/);

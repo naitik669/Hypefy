@@ -73,3 +73,45 @@ describe("the Show preview is the web's", () => {
     expect(PHONE).toMatch(/<HypeIcon size=\{15\} color=\{palette\.accent\}/);
   });
 });
+
+describe("a video Show goes through the Shot editor, as the web's does", () => {
+  const SCREEN = code("apps/mobile/app/create-show.tsx");
+  const EDITOR_SRC = code("apps/mobile/src/create/ShotEditor.tsx");
+  const WEB_CREATE = code("src/components/create/CreateScreen.tsx");
+
+  it("the web passes the editor a Show's 30 seconds, and so does the phone", () => {
+    expect(WEB_CREATE).toMatch(/maxSecs=\{mode === "show" \? MAX_SHOW_SECS : MAX_SHOT_SECS\}/);
+    expect(SCREEN).toMatch(/<Editor[\s\S]*?maxSecs=\{MAX_SHOW_SECS\}\s*\/>/);
+  });
+
+  it("a clip opens in the editor; a photo does not", () => {
+    expect(SCREEN).toMatch(/useState\(\(\) => !!handed && !handedProblem && handed\.isVideo\)/);
+    expect(SCREEN).toMatch(/setEditing\(next\.isVideo\);/);
+    expect(SCREEN).toMatch(/if \(picked\.isVideo && editing\) \{/);
+  });
+
+  it("the window starts as core's default for 30 seconds", () => {
+    expect(SCREEN).toMatch(/defaultTrim\(handed\.duration, MAX_SHOW_SECS\)/);
+    expect(SCREEN).toMatch(/defaultTrim\(next\.duration, MAX_SHOW_SECS\)/);
+  });
+
+  it("Next goes on only while the window fits", () => {
+    expect(SCREEN).toMatch(/if \(trimProblem\(trim, MAX_SHOW_SECS\)\) return;\s*setTool\(null\);\s*setEditing\(false\);/);
+  });
+
+  it("back from the preview returns to the editor for a clip", () => {
+    expect(SCREEN).toMatch(/onPress=\{\(\) => \(picked\.isVideo \? setEditing\(true\) : router\.back\(\)\)\}/);
+  });
+
+  it("the preview loops the chosen window", () => {
+    expect(SCREEN).toMatch(/<ShowClip uri=\{picked\.uri\} trim=\{trim\} \/>/);
+    expect(SCREEN).toMatch(/if \(player\.currentTime >= trim\.end \|\| player\.currentTime < trim\.start - 0\.25\) seek\(player, trim\.start\);/);
+  });
+
+  it("the drag clamps to the editor's limit", () => {
+    expect(EDITOR_SRC).toMatch(/clampTrim\(d\.from\.start \+ \(dx \/ d\.width\) \* d\.duration, d\.from\.end, d\.duration, d\.maxSecs\)/);
+    expect(EDITOR_SRC).toMatch(/clampTrim\(d\.from\.start, d\.from\.end \+ \(dx \/ d\.width\) \* d\.duration, d\.duration, d\.maxSecs\)/);
+    expect(EDITOR_SRC).toMatch(/useDrag\(\{ trim, at: 0, width, duration, maxSecs \}\)/);
+    expect(EDITOR_SRC).toMatch(/of up to \$\{fmtSecs\(maxSecs\)\}/);
+  });
+});

@@ -202,6 +202,22 @@ describe("a Show, start to finish", () => {
     expect(row.media_url).toMatch(/^https:\/\/cdn\/me\/\d+\.jpg$/);
   });
 
+  it("a clip stores which part plays, as the web's trimToStore", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args({ media: video(), trim: { start: 2.5, end: 9 }, duration: 12 }));
+    expect(f.rows[0]).toMatchObject({ trim_start: 2.5, trim_end: 9 });
+    const whole = fakeClient();
+    await publishPhoneShow(whole.client, args({ media: video(), trim: { start: 0, end: 12 }, duration: 12 }));
+    expect(whole.rows[0]).toMatchObject({ trim_start: null, trim_end: null });
+  });
+
+  it("a photo carries no window, whatever is passed", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args({ trim: { start: 2, end: 5 }, duration: 12 }));
+    expect(f.rows[0]).not.toHaveProperty("trim_start");
+    expect(f.rows[0]).not.toHaveProperty("trim_end");
+  });
+
   it("an empty caption is null, and an unknown lifetime is the short one", async () => {
     const f = fakeClient();
     await publishPhoneShow(f.client, args({ lifetimeHours: 7 as never }));
@@ -257,7 +273,10 @@ describe("the screen", () => {
     expect(publish).toMatch(/await publishPhoneShow\(/);
     expect(publish).toMatch(/fitWithin\(picked\.width, picked\.height, UPLOAD_MAX_EDGE\)/);
     expect(publish).toMatch(/hash: await hashOf\(picked\.uri, render\)/);
-    expect(publish).toMatch(/await preparePoster\(video, null, grab, render\)/);
+    // 15 Dec 2026: a clip's poster is the first frame of the window that
+    // plays (the web's capturePoster(trim.start)), and the window is sent.
+    expect(publish).toMatch(/await preparePoster\(video, trim\.start, grab, render\)/);
+    expect(publish).toMatch(/\.\.\.\(picked\.isVideo \? \{ trim, duration: picked\.duration \} : \{\}\)/);
     expect(publish, "the screen writes Shows itself").not.toMatch(/\.from\("shows"\)|\.upload\(/);
   });
 
