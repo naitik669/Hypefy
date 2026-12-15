@@ -1,13 +1,16 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Shield } from "lucide-react-native";
+import { Bell, Hash, Lock, Shield, UserCircle } from "lucide-react-native";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
+import { SETTINGS_ROWS } from "@/settings/rows";
 import { SignOutRow } from "@/auth/SignOutRow";
 import { siteOrigin } from "@/site";
 import { base, palette, type, family } from "@/theme";
+
+const ICONS = { "/settings/profile": UserCircle, "/settings/account": Shield, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash } as const;
 
 /**
  * Settings — the website's /settings hub, with the rows this app can open.
@@ -18,14 +21,18 @@ import { base, palette, type, family } from "@/theme";
  * Settings, choose Account, at the bottom choose Delete account", and that
  * is exactly the path through this app.
  *
- * The web hub's other rows (Edit profile, Your style, Marketplace,
- * Security, Privacy, Notifications, Topics, Creator tools, the lists, the
- * invite row, Help) lead to screens this app does not have yet. They are
- * left off rather than drawn as rows that go nowhere — that is the
- * notifications screen's rule, and the Placeholder's: an honest absence over
- * a row that looks tappable and does nothing. Each comes back as its screen
- * is ported. That is a porting gap, not a platform reason, and is recorded
- * as one.
+ * General holds the web's rows in the web's order, less the ones whose
+ * screen this app does not have (src/settings/rows.ts lists both). Left off
+ * rather than drawn as rows that go nowhere — an honest absence over a row
+ * that looks tappable and does nothing:
+ *  - Your style, Marketplace, Security, Creator tools; the whole "Your
+ *    lists" card; the invite row; Help; Moderation — porting gaps, each
+ *    back as its screen is ported. Help and Moderation are also behind the
+ *    invite gate on the website, which the phone's browser cannot pass.
+ *  - The Accounts switcher and the Premium row: the phone holds one
+ *    session, and payment is the web's Razorpay checkout.
+ *  - Cookie preferences: the app sets no cookies — a platform difference,
+ *    not a gap.
  */
 export default function Settings() {
   const insets = useSafeAreaInsets();
@@ -38,13 +45,16 @@ export default function Settings() {
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
       >
         <SettingsCard title="General">
-          <SettingsRow
-            first
-            label="Account"
-            sub="Sign out, delete your account"
-            icon={Shield}
-            onPress={() => router.push("/settings/account")}
-          />
+          {SETTINGS_ROWS.map((row, i) => (
+            <SettingsRow
+              key={row.path}
+              first={i === 0}
+              label={row.label}
+              sub={row.sub}
+              icon={ICONS[row.path]}
+              onPress={() => router.push(row.path)}
+            />
+          ))}
         </SettingsCard>
 
         <SignOutRow />

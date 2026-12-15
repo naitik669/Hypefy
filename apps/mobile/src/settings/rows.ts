@@ -1,0 +1,21 @@
+/**
+ * The General card of the Settings hub: the web's rows (src/app/(app)/
+ * settings/page.tsx ITEMS), in the web's order, that this app has a screen
+ * for. Plain data with no imports, so a Node test can compare it with the
+ * web's list.
+ *
+ * Two subs differ from the web's, because the web's would be untrue here:
+ * Edit profile drops "banner" (the phone's editor cannot change it yet), and
+ * Account keeps its own sub: the web's "Email and login" describes a page
+ * that changes the email, which the phone's Account screen does not.
+ */
+export const SETTINGS_ROWS = [
+  { path: "/settings/profile", label: "Edit profile", sub: "Photo, name, bio, tags" },
+  { path: "/settings/account", label: "Account", sub: "Sign out, delete your account" },
+  { path: "/settings/privacy", label: "Privacy", sub: "Who can reach you" },
+  { path: "/settings/notifications", label: "Notifications", sub: "What pings you" },
+  { path: "/settings/topics", label: "Topics you follow", sub: "Hashtags in your feed" },
+] as const;
+
+/** The web's rows this app has no screen for yet, by label. */
+export const NOT_YET = ["Your style", "Marketplace", "Security", "Creator tools"] as const;

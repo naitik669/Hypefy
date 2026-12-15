@@ -1,3 +1,4 @@
+import { SETTINGS_ROWS } from "../apps/mobile/src/settings/rows";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import {
@@ -390,8 +391,16 @@ describe("the path /delete-account promises: profile → Settings → Account �
   });
 
   it("Settings opens Account", () => {
+    /*
+     * Changed 15 Dec: the hub draws its General rows from SETTINGS_ROWS
+     * (src/settings/rows.ts) rather than one hand-written Account row, so
+     * the row is asserted in the data and the hub is asserted to push each
+     * row's own path.
+     */
+    expect(SETTINGS_ROWS.find((r) => r.label === "Account")?.path).toBe("/settings/account");
     const hub = body("apps/mobile/app/settings/index.tsx");
-    expect(hub).toMatch(/label="Account"[\s\S]*?onPress=\{\(\) => router\.push\("\/settings\/account"\)\}/);
+    expect(hub).toMatch(/SETTINGS_ROWS\.map\(/);
+    expect(hub).toMatch(/onPress=\{\(\) => router\.push\(row\.path\)\}/);
   });
 
   it("Account renders the Danger zone with the username, and a sign-out", () => {
