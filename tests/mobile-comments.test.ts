@@ -270,7 +270,8 @@ describe("posting a comment goes through the website's own RPC", () => {
      */
     const src = body(LOAD);
     expect(src).toMatch(/"message" in error/);
-    expect(body(SCREEN)).toMatch(/setSendError\(result\.error\)/);
+    // Changed 15 Dec: shown in the notice strip (the web's toast) rather than above the box.
+    expect(body(SCREEN)).toMatch(/say\(result\.error, "error"\)/);
   });
 
   it("and the box is cleared only on success", () => {
@@ -279,23 +280,23 @@ describe("posting a comment goes through the website's own RPC", () => {
      * you had written on every failure. The clear sits after the error
      * branch has returned.
      */
+    /*
+     * Changed 15 Dec: the composer is the web's own component now, so the
+     * draft is `text` and `submit` reports success. The rule is unchanged:
+     * the words are cleared only after a send that went.
+     */
     const src = body(SCREEN);
-    const send = src.slice(src.indexOf("const send ="), src.indexOf("const rows ="));
-    const errorAt = send.indexOf("setSendError(result.error)");
-    const clearAt = send.indexOf('setBody("")');
-    expect(errorAt, "the failure branch is gone").toBeGreaterThan(-1);
-    expect(clearAt, "the box is never cleared").toBeGreaterThan(-1);
-    expect(clearAt, "the box is cleared before the failure is handled").toBeGreaterThan(errorAt);
-    expect(send, "the failure branch does not return").toMatch(
-      /setSendError\(result\.error\);\s*return;/,
-    );
+    const send = src.slice(src.indexOf("async function send()"), src.indexOf("async function sendGif"));
+    expect(send).toMatch(/const ok = await onSubmit\(body, imageUrl\);\s*setPosting\(false\);\s*if \(ok\) \{\s*setText\(""\);/);
+    const submit = src.slice(src.indexOf("const submit = useCallback"), src.indexOf("const toggleReplies"));
+    expect(submit, "the failure branch does not return false").toMatch(/if \("error" in result\) \{[\s\S]{0,160}return false;/);
   });
 
   it("the refusal comes before the round trip, in words", () => {
+    // Changed 15 Dec: the composer holds the gate now, and says it in the notice strip.
     const src = body(SCREEN);
     expect(src).toMatch(/commentProblem\(body\)/);
-    expect(src).toMatch(/setSendError\(problem\)/);
-    expect(src, "the gate is bypassed").toMatch(/if \(problem\) \{[\s\S]{0,80}return;/);
+    expect(src, "the gate is bypassed").toMatch(/if \(problem\) \{\s*onProblem\(problem\);\s*return;/);
   });
 });
 
@@ -350,7 +351,8 @@ describe("the screen can be reached, and left", () => {
      * the kind of thing that feels wrong without anyone saying why.
      */
     expect(code(WEB)).toMatch(/BottomSheet/);
-    expect(read(SCREEN)).toMatch(/hardware button/);
+    // Changed 15 Dec: the reason is now in the file's "differs from the web" list.
+    expect(read(SCREEN)).toMatch(/hardware\s+(?:\*\s+)?button/);
     expect(body(SCREEN), "a sheet crept in without the gesture").not.toMatch(/BottomSheet/);
   });
 });
@@ -362,44 +364,46 @@ describe("the three states, and what is not ported", () => {
     expect(src).toMatch(/Could not load the comments/);
     expect(src).toMatch(/\{error\}/);
     expect(src).toMatch(/ListEmptyComponent/);
-    expect(src).toMatch(/No comments yet/);
+    // Changed 15 Dec: the web's empty line.
+    expect(src).toMatch(/Quiet so far\. Drop the first take\./);
+    expect(code(WEB)).toMatch(/Quiet so far\. Drop the first take\./);
   });
 
-  it("a longer thread says it is truncated rather than looking complete", () => {
+  it("a longer thread offers the rest rather than looking complete", () => {
     /*
-     * The web pages on scroll. Until this does, a thread of 40 would show
-     * 30 and look finished — which is the failure mode that makes someone
-     * think their comment was lost.
+     * Changed 15 Dec: the phone pages now, as the web does — a "Load more
+     * comments" button after the last page, asking past the newest loaded
+     * (keyset). Before, it said "Showing the first 100".
      */
     const src = body(SCREEN);
     expect(src).toMatch(/ListFooterComponent/);
-    expect(src).toMatch(/Showing the first {PAGE}/);
-    expect(src, "the page size is written out a second time").not.toMatch(/PAGE_LABEL/);
+    expect(src).toMatch(/more \?[\s\S]{0,400}Load more comments/);
+    expect(src).toMatch(/after: cursor\.current/);
     // `rows` is @/query's reader now, so the page variable was renamed.
     expect(body(LOAD)).toMatch(/more: page\.length === PAGE/);
   });
 
-  it("a comment's hype is a count, not a button", () => {
-    // Hyping a comment is a write of its own and is not ported; a star
-    // that looks tappable and is not is worse than a plain number.
+  it("a comment's hype is a button now, as on the web", () => {
+    // Changed 15 Dec: hyping a comment is ported (hypeComment, driven in
+    // tests/mobile-comments-web.test.ts); the star is the web's button.
     const src = body(SCREEN);
-    const row = src.slice(src.indexOf("function Row("));
-    expect(row, "the comment star became pressable without being announced").not.toMatch(
-      /onPress/,
-    );
+    const row = src.slice(src.indexOf("function Row("), src.indexOf("const HELD"));
+    expect(row).toMatch(/onPress=\{\(\) => onHype\(node\)\}/);
   });
 
   it("and what is missing is written down where someone will read it", () => {
     const src = read(LOAD);
-    for (const absent of ["Paging", "Replying", "Mentions and hashtags"]) {
+    // Changed 15 Dec: paging and replying are ported; forwarding and links are not.
+    for (const absent of ["Forwarding", "Mentions and hashtags"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });
 
   it("the thread is one level deep, as the web renders it", () => {
+    // Changed 15 Dec: replies fold under "N replies", as on the web.
     const src = body(SCREEN);
-    expect(src).toMatch(/item\.replies\.map/);
-    expect(src).toMatch(/rowReply/);
+    expect(src).toMatch(/replies=\{item\.replies\}/);
+    expect(src).toMatch(/replies\.map\(\(r\) => \(\s*<Row key=\{r\.id\} node=\{r\} threadId=\{root\.id\} compact/);
     // And a reply written on the web still appears, because the threading
     // is shared rather than reimplemented.
     expect(body(LOAD)).toMatch(/threadOf\(comments\)/);
