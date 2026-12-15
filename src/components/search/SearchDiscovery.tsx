@@ -5,6 +5,7 @@ import { Clock, X, Hash } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PeopleToFollow } from "@/components/feed/PeopleToFollow";
 import { formatCount } from "@/lib/format";
+import { SEARCH_CATEGORIES } from "@hypefy/core/search-run";
 
 export type TopicCard = {
   tag: string;
@@ -13,31 +14,8 @@ export type TopicCard = {
   cover_url: string | null;
 };
 
-/**
- * Browsable categories.
- *
- * Curated and hardcoded on purpose. Categories derived from whatever people
- * have posted are circular — a young app has four hashtags, so the derived
- * categories would be those four, and nobody discovers anything they were not
- * already going to find. These are the shape of the app someone is joining,
- * and each one runs a real search, so none of them is a dead end.
- *
- * The label IS the query. No mapping table to drift out of sync, and the
- * search itself matches captions, bodies and the tag, so "music" finds the
- * #music posts and the ones that only talk about it.
- */
-const CATEGORIES = [
-  "Music",
-  "Art",
-  "Gaming",
-  "Food",
-  "Fashion",
-  "Travel",
-  "Fitness",
-  "Photography",
-  "Tech",
-  "Memes",
-];
+/** Browsable categories: @hypefy/core/search-run says why these ten. */
+const CATEGORIES = SEARCH_CATEGORIES;
 
 /**
  * Everything the search screen shows BEFORE anyone types.
