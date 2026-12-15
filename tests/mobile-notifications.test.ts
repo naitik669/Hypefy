@@ -217,6 +217,11 @@ describe("a row this app cannot open is not made tappable", () => {
       params: { id: "p1" },
     });
     expect(mobileRoute({ kind: "activity" })).toEqual({ pathname: "/notifications" });
+    // 14 Dec: the Show viewer exists (PR 224), so a Show row opens it.
+    expect(mobileRoute({ kind: "show", id: "w1" })).toEqual({
+      pathname: "/shows/[showId]",
+      params: { showId: "w1" },
+    });
   });
 
   it("and each of those route files exists", () => {
@@ -224,6 +229,7 @@ describe("a row this app cannot open is not made tappable", () => {
       "apps/mobile/app/u/[username].tsx",
       "apps/mobile/app/messages/[id].tsx",
       "apps/mobile/app/post/[id]/comments.tsx",
+      "apps/mobile/app/shows/[showId].tsx",
       SCREEN,
     ]) {
       expect(existsSync(p), `${p} is routed to and does not exist`).toBe(true);
@@ -235,7 +241,9 @@ describe("a row this app cannot open is not made tappable", () => {
     // somebody to go and look for one is worse than saying nothing.
     expect(elsewhere({ kind: "none" })).toBe(false);
     expect(elsewhere({ kind: "shot", id: "s1" })).toBe(true);
-    expect(elsewhere({ kind: "show", id: "w1" })).toBe(true);
+    // 14 Dec: a Show opens in the phone's Show viewer now; its answers do not.
+    expect(elsewhere({ kind: "show", id: "w1" })).toBe(false);
+    expect(elsewhere({ kind: "show-answers", id: "w1" })).toBe(true);
     expect(elsewhere({ kind: "post", id: "p1" })).toBe(true);
     expect(elsewhere({ kind: "profile", username: "a" })).toBe(false);
   });
@@ -244,7 +252,9 @@ describe("a row this app cannot open is not made tappable", () => {
     const src = body(SCREEN);
     // A disabled button still announces itself as a button and still
     // flashes under a finger. Both say "this does something".
-    expect(src).toMatch(/if \(!route\) \{[\s\S]*?return <View style=\{\[styles\.row/);
+    // 14 Dec: the row is now wrapped (Approve/Deny sit under it), so the
+    // choice is a ternary rather than an early return; same rule.
+    expect(src).toMatch(/const main = !route \? \([\s\S]*?<View style=\{\[styles\.row/);
     expect(src).not.toMatch(/disabled=\{!route\}/);
   });
 

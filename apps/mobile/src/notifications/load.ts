@@ -13,13 +13,13 @@ import { isVideoUrl } from "@hypefy/core/video-mime";
  *
  *  - **The Tune sheet.** Its switches are read (shownNotifs hides what is
  *    off, so turning something off on the web takes effect here) but not
- *    offered: Settings is not ported, and a sheet that cannot save is worse
- *    than none.
- *  - **Swipe to clear or mute**, and the follow-request Approve/Deny pair.
- *    Both are writes against RPCs this screen does not call yet.
- *  - **Follow back from the row.** The profile is one tap away and has it.
+ *    offered: a sheet that cannot save is worse than none.
+ *  - **Swipe to clear or mute.**
  *  - **The Spotlight question**, which answers a preference.
- *  - **Infinite scroll.** One page of fifty, as the web's first page is.
+ *  - **New rows arriving live** (the web's realtime channel); pull to refresh.
+ *
+ * Approve/Deny on a follow request, Follow back and older pages are here
+ * (14 Dec): resolveRequest, @hypefy/core/activity-follow, and `before`.
  */
 
 /** The web's first page. */
@@ -60,6 +60,7 @@ type Builder = PromiseLike<Answer> & {
   in(column: string, values: string[]): Builder;
   order(column: string, options: { ascending: boolean }): Builder;
   limit(count: number): Builder;
+  lt(column: string, value: string): Builder;
   update(values: Record<string, unknown>): Builder;
 };
 
@@ -190,14 +191,18 @@ export async function withThumbs(supabase: Queryable, list: NotifRow[]): Promise
   });
 }
 
-/** The newest fifty, newest first, with their stills resolved. */
-export async function loadNotifs(supabase: Queryable, userId: string): Promise<NotifRow[]> {
-  const res = await supabase
+/**
+ * The newest fifty, newest first, with their stills resolved — or, given
+ * `before` (the oldest row already shown), the fifty older than that: the
+ * web's infinite scroll, the same query with `.lt("created_at", oldest)`.
+ */
+export async function loadNotifs(supabase: Queryable, userId: string, before?: string): Promise<NotifRow[]> {
+  const query = supabase
     .from("notifications")
     .select(NOTIF_COLUMNS)
     .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(PAGE);
+    .order("created_at", { ascending: false });
+  const res = await (before ? query.lt("created_at", before) : query).limit(PAGE);
 
   const raw = rows<Omit<NotifRow, "actor"> & { actor: unknown }>(res, "notifications");
   // An embedded join answers with an object or an array depending on how
@@ -246,5 +251,23 @@ export async function markRead(
 export async function readAll(supabase: Queryable): Promise<{ ok: true } | { error: string }> {
   const { error } = await supabase.rpc("mark_notifications_read");
   if (error) return { error: messageOf(error) };
+  return { ok: true };
+}
+
+/**
+ * Approve or deny a private account's follow request from its row, as the
+ * web does. The RPC removes the follow_request notification itself, so the
+ * caller only drops the row — and puts it back if this answers an error,
+ * which the web once swallowed: the row vanished while the request stayed.
+ */
+export async function resolveRequest(
+  supabase: Queryable,
+  requesterId: string,
+  approve: boolean,
+): Promise<{ ok: true } | { error: string }> {
+  const { error } = await supabase.rpc(approve ? "approve_follow_request" : "deny_follow_request", {
+    p_requester: requesterId,
+  });
+  if (error) return { error: approve ? "Couldn't approve that request." : "Couldn't deny that request." };
   return { ok: true };
 }
