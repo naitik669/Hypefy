@@ -15,8 +15,8 @@ const ASIDE_ROUTES = [
   // topics and four-column grid across the width, with nothing beside it.
   "/explore",
   "/search",
-  "/profile",
-  "/u",
+  // Not /profile or /u: from 16 Dec (his pick PF1) a profile runs across
+  // the width with its banner, and nothing sits beside it.
   "/p",
   "/tag",
   // Not /library: from 16 Dec (his pick LB3) its playlists panel takes the

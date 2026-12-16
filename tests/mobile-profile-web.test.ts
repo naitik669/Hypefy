@@ -31,7 +31,8 @@ const PHONE = code("apps/mobile/app/u/[username].tsx");
 
 describe("the profile header is the web's", () => {
   it("banner: mx-2, aspect 3/1, rounded-card", () => {
-    expect(HEADER).toContain('<div className="relative mx-2 mt-2">');
+    // data-ph-banner is the desktop profile's hook (PF1); the phone classes are unchanged.
+    expect(HEADER).toContain('<div className="relative mx-2 mt-2" data-ph-banner>');
     expect(HEADER).toContain('className="rounded-card"');
     expect(BANNER).toContain("relative aspect-[3/1] overflow-hidden");
     expect(styleBlock(PHONE, "banner")).toMatch(/marginHorizontal: 8, aspectRatio: 3, borderRadius: 16/);
