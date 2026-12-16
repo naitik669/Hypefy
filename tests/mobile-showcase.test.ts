@@ -188,7 +188,7 @@ describe("playing a board", () => {
 describe("the screens", () => {
   const rail = code("apps/mobile/src/showcase/ShowcaseRail.tsx");
   const viewer = code("apps/mobile/app/shows/[showId].tsx");
-  const player = code("apps/mobile/app/showcase/[showcaseId].tsx");
+  const player = code("apps/mobile/app/showcase/[showcaseId]/index.tsx");
 
   it("the rail sits between the profile header and its tabs, not on a locked account", () => {
     const profile = code("apps/mobile/app/u/[username].tsx");

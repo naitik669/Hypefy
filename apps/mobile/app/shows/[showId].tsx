@@ -138,7 +138,7 @@ export default function ShowScreen() {
 
 /**
  * One Show on screen. Exported for the Showcase player
- * (app/showcase/[showcaseId].tsx), which plays a board through this same
+ * (app/showcase/[showcaseId]/index.tsx), which plays a board through this same
  * screen, as the web's board page reuses its ShowViewer.
  */
 export function OneShow({

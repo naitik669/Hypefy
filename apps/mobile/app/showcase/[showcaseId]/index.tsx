@@ -6,7 +6,7 @@ import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { base, family, palette, radius, type } from "@/theme";
 import { loadBoard, type PlayedBoard } from "@/showcase/boards";
-import { OneShow } from "../shows/[showId]";
+import { OneShow } from "../../shows/[showId]";
 
 /**
  * Playing a Showcase board: the web's /showcase/[showcaseId], through the
