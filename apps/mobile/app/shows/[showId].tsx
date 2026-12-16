@@ -9,7 +9,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
 import { MoreHorizontal, X } from "lucide-react-native";
@@ -163,7 +163,21 @@ function OneShow({
   const width = frame.width;
   const [calloutOpen, setCalloutOpen] = useState(false);
   const [clipSecs, setClipSecs] = useState<number | null>(null);
-  const paused = held || menuOpen || calloutOpen;
+  /*
+   * Another screen pushed over this one (a profile from a mention, the Show
+   * creator from Add yours). The phone's stack keeps the viewer mounted
+   * underneath, where the web's navigation unmounts it, so its clock must
+   * hold: left running, it reaches the end and close()'s router.back()
+   * takes away the screen on top instead.
+   */
+  const [away, setAway] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setAway(false);
+      return () => setAway(true);
+    }, []),
+  );
+  const paused = held || menuOpen || calloutOpen || away;
   const undrawn = hasUndrawn(show.layers);
 
   /*

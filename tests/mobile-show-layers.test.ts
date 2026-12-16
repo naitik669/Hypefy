@@ -282,7 +282,9 @@ describe("the viewer draws them", () => {
     expect(bars).toBeGreaterThan(stack);
   });
 
+  // 16 Dec 2026: `away` joined the list (a screen pushed over the viewer
+  // holds it too; tests/mobile-shows-watch.test.ts).
   it("an open callout holds the Show", () => {
-    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen;/);
+    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen \|\| away;/);
   });
 });
