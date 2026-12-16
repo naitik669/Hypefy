@@ -15,29 +15,115 @@ vi.mock("next/link", () => ({
 }));
 
 let root: Root | undefined;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = "";
 });
 
 describe("DesktopLanding", () => {
-  it("offers sign-up, sign-in and a way to look around, and says what Hypefy is for", async () => {
+  async function render() {
     const { DesktopLanding } = await import("@/components/onboarding/DesktopLanding");
     const host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => root!.render(createElement(DesktopLanding)));
+    return host;
+  }
+
+  it("offers sign-up and sign-in at the top, in the hero and at the end, and nothing else", async () => {
+    const host = await render();
     const hrefs = [...host.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]);
+    // No "look around first": the app is behind an invite code (Naitik, 16 Dec).
     expect(hrefs).toEqual([
       ["/signin", "Sign in"],
       ["/signup", "Get started"],
       ["/signup", "Create your profile"],
       ["/signin", "Sign in"],
-      ["/explore", "Or look around first"],
+      ["/signup", "Create your profile"],
+      ["/signin", "Sign in"],
     ]);
-    expect(host.querySelector("h1")!.textContent).toBe("Where yourpersonality lives.");
-    // Three drawn profiles, hidden from screen readers.
-    expect(host.querySelectorAll('[aria-hidden="true"].absolute')).toHaveLength(3);
+    expect(host.querySelector("h1")!.textContent).toBe("Where yourpersonalitylives.");
+  });
+
+  it("has the moving wall and the six sections of V6, in order", async () => {
+    const host = await render();
+    const wall = host.querySelector("[data-landing-wall]")!;
+    expect(wall.getAttribute("aria-hidden")).toBe("true");
+    // Three columns, each list drawn twice so the loop has no seam.
+    const { WALL } = await import("@/components/onboarding/DesktopLanding");
+    expect(wall.children).toHaveLength(3);
+    WALL.forEach((col, i) => {
+      expect(wall.children[i].querySelectorAll("img")).toHaveLength(col.tiles.length * 2);
+      expect(wall.children[i].firstElementChild!.className).toBe(col.dir === "up" ? "landing-up" : "landing-down");
+    });
+    const kickers = [...host.querySelectorAll("[data-landing-section] h2")].map((h) => h.previousElementSibling!.textContent);
+    expect(kickers).toEqual(["DRESS IT", "TRY IT", "POST IT", "HYPE IT", "CHAT", "STICKERS"]);
+    expect(host.querySelector("[data-landing-compare]")).not.toBeNull();
+  });
+
+  it("draws every face as a squircle and uses no system emoji", async () => {
+    const host = await render();
+    const text = host.textContent!;
+    expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+    const faces = [...host.querySelectorAll("span.rounded-\\[30\\%\\]")];
+    expect(faces.length).toBeGreaterThan(10);
+    expect(host.querySelectorAll(".rounded-full > img")).toHaveLength(0);
+  });
+
+  it("loads the pictures below the hero lazily", async () => {
+    const host = await render();
+    const imgs = [...host.querySelectorAll("img")];
+    const wallImgs = new Set(host.querySelectorAll("[data-landing-wall] img"));
+    const below = imgs.filter((i) => !wallImgs.has(i));
+    expect(below.length).toBeGreaterThan(20);
+    expect(below.every((i) => i.getAttribute("loading") === "lazy")).toBe(true);
+    expect(imgs.every((i) => i.getAttribute("src")!.startsWith("/onboarding/"))).toBe(true);
+  });
+});
+
+describe("LandingCompare", () => {
+  it("sweeps on its own, follows the mouse, and lets go when it leaves", async () => {
+    const { LandingCompare } = await import("@/components/onboarding/LandingCompare");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(LandingCompare, { width: 400 })));
+    const box = host.querySelector("[data-landing-compare]") as HTMLElement;
+    const plain = box.children[1] as HTMLElement;
+    expect(plain.className).toContain("landing-sweep");
+    box.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 700, right: 500, bottom: 700, x: 100, y: 0, toJSON() {} });
+    await act(async () => {
+      box.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 200 }));
+    });
+    expect(plain.className).not.toContain("landing-sweep");
+    expect(plain.style.width).toBe("25%");
+    await act(async () => {
+      box.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 900 }));
+    });
+    expect(plain.style.width).toBe("100%");
+    await act(async () => {
+      box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(plain.className).toContain("landing-sweep");
+  });
+});
+
+describe("the landing's motion", () => {
+  const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("stops for anyone who asked for less motion", () => {
+    const reduce = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduce).toMatch(/\.landing-up, \.landing-down, \.landing-spin, \.landing-pulse, \.landing-bar, \.landing-rise, \.landing-sweep \{\s*animation: none;/);
+  });
+  it("pauses the wall under the mouse", () => {
+    expect(css).toMatch(/\[data-landing-wall\]:hover \.landing-up,\s*\[data-landing-wall\]:hover \.landing-down \{ animation-play-state: paused; \}/);
+  });
+});
+
+describe("scrollbars with a mouse", () => {
+  const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("every scroller gets the thin faint bar, in the base layer so utilities still win", () => {
+    expect(css).toMatch(/@layer base \{\s*@media \(pointer: fine\) \{\s*:where\(\*\) \{\s*scrollbar-width: thin;\s*scrollbar-color: rgba\(255, 255, 255, 0\.14\) transparent;/);
   });
 });
 

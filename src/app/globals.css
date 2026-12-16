@@ -639,6 +639,21 @@ select:focus-visible {
   }
 }
 
+/* With a mouse, every scroller gets the quiet bar (thin, faint thumb, no
+   track) instead of the browser's own: the Messages chat pane, 16 Dec, still
+   showed a white Windows bar with arrows beside the inbox's faint one, and
+   any page that scrolls in its own box would do the same. In the base layer
+   and at zero specificity, so a Tailwind [scrollbar-width:none] (the right
+   column), .no-scrollbar and the panes' own rules all still win. */
+@layer base {
+  @media (pointer: fine) {
+    :where(*) {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    }
+  }
+}
+
 /* Hide scrollbars for horizontal scrollers (Shows row, etc.) */
 .no-scrollbar {
   -ms-overflow-style: none;
@@ -2774,4 +2789,38 @@ html[data-splash="off"] #hypefy-splash {
   to {
     clip-path: inset(0 0 0 0 round 20px);
   }
+}
+
+/*
+  The desktop landing (V6, picked 16 Dec): the hero's wall of posts drifts,
+  the Shot's hype pulses and its song disc turns, hypes float up, a Show's
+  bar fills, and the plain/dressed line sweeps until the mouse takes it.
+  Nothing moves for someone who has asked their computer for less motion.
+*/
+@keyframes landing-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+@keyframes landing-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+@keyframes landing-spin { to { transform: rotate(360deg); } }
+@keyframes landing-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+@keyframes landing-bar { from { width: 0; } to { width: 100%; } }
+@keyframes landing-rise {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-260px); opacity: 0; }
+}
+@keyframes landing-sweep { 0%, 100% { width: 30%; } 50% { width: 70%; } }
+.landing-up { animation: landing-up 38s linear infinite; }
+.landing-down { animation: landing-down 44s linear infinite; }
+[data-landing-wall]:hover .landing-up,
+[data-landing-wall]:hover .landing-down { animation-play-state: paused; }
+.landing-spin { animation: landing-spin 4s linear infinite; }
+.landing-pulse { animation: landing-pulse 1.6s ease-in-out infinite; }
+.landing-bar { animation: landing-bar 5s linear infinite; }
+.landing-rise { opacity: 0; animation: landing-rise 3s linear infinite; }
+.landing-sweep { animation: landing-sweep 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .landing-up, .landing-down, .landing-spin, .landing-pulse, .landing-bar, .landing-rise, .landing-sweep {
+    animation: none;
+  }
+  .landing-sweep { width: 50%; }
+  .landing-bar { width: 60%; }
 }
