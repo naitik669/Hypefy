@@ -4,6 +4,7 @@ import { pickProblem } from "@hypefy/core/pick-check";
 import { readAudience, readLifetime, type ShowAudience, type ShowLifetime } from "@hypefy/core/show-audience";
 import { uploadContentType } from "@hypefy/core/video-mime";
 import { trimToStore, type Trim } from "@hypefy/core/shot-trim";
+import { layerMentions, type ShowLayer } from "@hypefy/core/show-layers";
 import type { PhotoBucket } from "./photo-prep";
 import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./shot";
 
@@ -21,11 +22,15 @@ import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./
  * - A photo Show is always written as a JPEG fitted inside the web's
  *   2048px box (photo-prep.ts says why).
  *
- * Not ported yet: words, stickers and Add yours on the picture, a song,
- * Hide from, an album of several, adding to a shared Show, and choosing
- * which 30 seconds of a video plays (it plays from the start, as every
- * video Show did before 0216). Nor removing the files of a Show that
- * failed half-way: the web's release endpoint takes a browser cookie.
+ * Adding to a shared Show (answering an Add yours) is here since 16 Dec
+ * 2026: the collab id goes on the row and the carried sticker in its
+ * layers, as the web's publishShow does.
+ *
+ * Not ported yet: placing words and stickers of your own on the picture,
+ * a new Add yours prompt (the web makes its shared Show at publish), a
+ * song, Hide from, and an album of several. Nor removing the files of a
+ * Show that failed half-way: the web's release endpoint takes a browser
+ * cookie.
  */
 
 export const SHOW_BUCKET = "show-media";
@@ -92,6 +97,10 @@ export async function publishPhoneShow(
      */
     trim?: Trim | null;
     duration?: number;
+    /** Answering an Add yours: the shared Show this one goes into (web `collabId`). */
+    collabId?: string | null;
+    /** What is on the picture: the Add yours sticker carried from the Show answered. */
+    layers?: ShowLayer[];
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string } | { ok: false; reason: ShowFailure }> {
@@ -129,6 +138,7 @@ export async function publishPhoneShow(
   }
 
   const text = args.caption.trim();
+  const layers = args.layers ?? [];
   const { data: row, error } = await supabase
     .from("shows")
     .insert({
@@ -137,13 +147,15 @@ export async function publishPhoneShow(
       poster_url: posterUrl,
       caption: text || null,
       track: null,
-      mentions: [...new Set(extractMentions(text))],
-      layers: [],
+      // A name typed into the caption and one placed on the picture both
+      // reach their owner, as on the web.
+      mentions: [...new Set([...extractMentions(text), ...layerMentions(layers)])],
+      layers,
       audience: readAudience(args.audience),
       // Hours, not a timestamp: the trigger computes expires_at.
       lifetime_hours: readLifetime(args.lifetimeHours),
       ...(media.kind === "video" && args.trim && args.duration ? trimToStore(args.trim, args.duration) : {}),
-      collab_id: null,
+      collab_id: args.collabId ?? null,
     })
     .select("id")
     .single();

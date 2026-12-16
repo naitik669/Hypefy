@@ -2,7 +2,7 @@ import { readStickerState, stickerError, EMPTY_STICKER_STATE, type StickerState 
 import { HYPE_METER_AT, type ShowLayer, type SliderPayload } from "@hypefy/core/show-layers";
 
 /**
- * The server calls behind a Show's quiz, Hype slider and countdown, the same
+ * The server calls behind a Show's quiz, Hype slider, countdown and Add yours, the same
  * ones the web's ShowStickers and ShowViewer make. Each takes its client so
  * the tests drive it.
  */
@@ -22,9 +22,12 @@ export type StickerClient = {
   };
 };
 
-/** Whether a Show carries a slider or countdown, the two show_sticker_state covers on the phone. */
+/**
+ * Whether a Show carries a slider, countdown or Add yours, the three
+ * show_sticker_state covers (Add yours for its "N added" count).
+ */
 export function hasLive(layers: readonly ShowLayer[]): boolean {
-  return layers.some((l) => l.type === "slider" || l.type === "countdown");
+  return layers.some((l) => l.type === "slider" || l.type === "countdown" || l.type === "addyours");
 }
 
 /** Whether a Show carries a Hype meter, so whether you hyped it is worth reading. */
@@ -111,4 +114,54 @@ export async function toggleReminder(
 ): Promise<{ ok: true; on: boolean } | { ok: false }> {
   const { data, error } = await client.rpc("toggle_countdown_reminder", { p_show_id: showId, p_layer_id: layerId });
   return error ? { ok: false } : { ok: true, on: Boolean(data) };
+}
+
+/**
+ * Answering an Add yours: the server lets you into the prompt's shared Show
+ * and hands back its id, for the Show you are about to make (web
+ * ShowAddYours's go). The web's two words for a refusal: a full prompt
+ * (the server says "This prompt is full") and anything else.
+ */
+export async function joinAddYours(
+  client: StickerClient,
+  showId: string,
+  layerId: string,
+): Promise<{ ok: true; collabId: string } | { ok: false; problem: string }> {
+  const { data, error } = await client.rpc("join_add_yours", { p_show_id: showId, p_layer_id: layerId });
+  if (error || !data) {
+    const message = (error as { message?: unknown } | null)?.message;
+    return { ok: false, problem: typeof message === "string" && message.includes("full") ? "This one is full" : "Couldn't open it" };
+  }
+  return { ok: true, collabId: String(data) };
+}
+
+export type AddedClient = {
+  from(table: "shows"): {
+    select(columns: "id"): {
+      eq(column: "collab_id", value: string): {
+        order(column: "created_at", options: { ascending: false }): {
+          limit(n: 1): { maybeSingle(): Result };
+        };
+      };
+    };
+  };
+};
+
+/**
+ * The newest Show people added to a prompt, for the author's "See what
+ * people added": the phone plays them as one reel (shows/reel.ts reads a
+ * collab as one) where the web opens its Shared Show page. Null for none
+ * yet, or a read that failed.
+ */
+export async function newestAdded(client: AddedClient, collabId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("shows")
+    .select("id")
+    .eq("collab_id", collabId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) return null;
+  const id = (data as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : null;
 }

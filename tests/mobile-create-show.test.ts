@@ -295,6 +295,39 @@ describe("the screen", () => {
   it("and the camera screen leads to it", () => {
     // 14 Dec: the camera is the Create screen's (app/create/index.tsx), as
     // on the web; the post composer no longer has one.
-    expect(code("apps/mobile/app/create/index.tsx")).toMatch(/const pathname = mode === "show" \? "\/create-show" : "\/create-shot";\s*router\.push\(\{ pathname, params: toParams\(h\) \}\);/);
+    // 16 Dec 2026: a Show also carries on an Add yours's collab id, if it came with one.
+    expect(code("apps/mobile/app/create/index.tsx")).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \{\}\) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: toParams\(h\) \}\);/);
+  });
+});
+
+describe("adding to a shared Show (Add yours), 16 Dec 2026", () => {
+  const carried = {
+    id: "l1",
+    type: "addyours",
+    x: 0.4,
+    y: 0.6,
+    scale: 1.2,
+    rotation: -8,
+    look: 1,
+    payload: { prompt: "Your desk @maya", collabId: "11111111-1111-1111-1111-111111111111" },
+  } as never;
+
+  it("the row carries the collab and the sticker, as the web's publishShow writes them", async () => {
+    const f = fakeClient();
+    await publishPhoneShow(
+      f.client,
+      args({ caption: "mine @ana", collabId: "11111111-1111-1111-1111-111111111111", layers: [carried] }),
+    );
+    expect(f.rows[0]).toMatchObject({
+      collab_id: "11111111-1111-1111-1111-111111111111",
+      layers: [carried],
+    });
+  });
+
+  it("names on the picture reach their owners as well as names in the caption", async () => {
+    const mention = { id: "m", type: "mention", x: 0.5, y: 0.5, scale: 1, rotation: 0, look: 0, payload: { username: "maya" } } as never;
+    const f = fakeClient();
+    await publishPhoneShow(f.client, args({ caption: "hi @ana", layers: [mention] }));
+    expect(f.rows[0].mentions).toEqual(["ana", "maya"]);
   });
 });

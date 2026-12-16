@@ -25,7 +25,7 @@ import { lookFor, type Look } from "@hypefy/core/show-looks";
 import { family } from "@/theme";
 import { Plate, ink } from "@/shows/plate";
 import { ShowPoll, ShowQuestion } from "@/shows/PollSticker";
-import { ShowCountdown, ShowQuiz, ShowSlider } from "@/shows/LiveSticker";
+import { ShowAddYours, ShowCountdown, ShowQuiz, ShowSlider } from "@/shows/LiveSticker";
 import type { PollState } from "@/shows/answer";
 import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
 
@@ -48,11 +48,11 @@ import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLaye
  * - Android draws no shadow under a view without a fill, so the Bare
  *   emoji's drop shadow and the boxes' glows show on iOS only.
  *
- * Polls and questions (PollSticker.tsx), quizzes, Hype sliders and
- * countdowns (LiveSticker.tsx) are answered in place, with what the viewer
+ * Polls and questions (PollSticker.tsx), quizzes, Hype sliders,
+ * countdowns and Add yours (LiveSticker.tsx) are answered in place, with what the viewer
  * loaded for them in `live`.
  *
- * Not ported yet: the other answering kinds, and the song itself playing.
+ * Not ported yet: the song itself playing.
  */
 
 /** What the answering stickers need from the viewer. */
@@ -66,6 +66,8 @@ export type LiveState = {
   /** Whether you hyped this Show, and how to, for the Hype meter. */
   hyped: boolean;
   onHype: () => void;
+  /** Drawn on the Show creator: there to be seen, not answered. */
+  preview?: boolean;
 };
 
 const DESIGN_BOX = DESIGN_WIDTH * 2;
@@ -312,6 +314,17 @@ export function LayerBody({
           look={look}
           reminded={live.stickers.reminders.includes(layer.id)}
           isAuthor={live.isAuthor}
+        />
+      );
+    case "addyours":
+      return (
+        <ShowAddYours
+          showId={live.showId}
+          layer={layer}
+          look={look}
+          added={live.stickers.added[layer.id] ?? 0}
+          isAuthor={live.isAuthor}
+          preview={live.preview}
         />
       );
     default:

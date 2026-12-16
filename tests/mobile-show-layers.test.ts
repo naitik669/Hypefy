@@ -184,8 +184,10 @@ describe("which Shows still say 'open it on the web'", () => {
   // 15 Dec 2026: polls and questions are drawn and answered now
   // (tests/mobile-show-answers.test.ts), then quizzes, sliders and
   // countdowns (tests/mobile-show-live-stickers.test.ts).
-  it("the kinds drawn are exactly these thirteen", () => {
+  // 16 Dec 2026: Add yours is drawn now (fourteen).
+  it("the kinds drawn are exactly these fourteen", () => {
     expect([...DRAWN].sort()).toEqual([
+      "addyours",
       "countdown",
       "hashtag",
       "link",
@@ -205,7 +207,9 @@ describe("which Shows still say 'open it on the web'", () => {
 
   it("only one with a kind the phone does not draw", () => {
     expect(hasUndrawn([layer("text", { text: "a" }), layer("music", {})])).toBe(false);
-    expect(hasUndrawn([layer("text", { text: "a" }), layer("addyours", {})])).toBe(true);
+    // 16 Dec 2026: Add yours is drawn; a Spotlight page still is not.
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("addyours", {})])).toBe(false);
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("spotlight", {})])).toBe(true);
     expect(hasUndrawn([layer("quiz", {}), layer("slider", {}), layer("countdown", {})])).toBe(false);
     expect(hasUndrawn([layer("poll", {}), layer("question", {})])).toBe(false);
     expect(hasUndrawn([])).toBe(false);
