@@ -18,7 +18,7 @@ import { row, count } from "../query";
  * **What the web's page has and this does not, yet**, listed because a
  * profile that quietly shows less is hard to point at:
  *
- *  - **Showcases, streak badges, the 24h status note, the profile card**,
+ *  - **Streak badges, the 24h status note, the profile card**,
  *    and the Hyper (close-friend) relationship.
  *  - **Shots and Collections tabs.** The grid is posts only, and the
  *    "Posts" count still includes Shots because the web's does — so the

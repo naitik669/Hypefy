@@ -136,7 +136,12 @@ export default function ShowScreen() {
   );
 }
 
-function OneShow({
+/**
+ * One Show on screen. Exported for the Showcase player
+ * (app/showcase/[showcaseId].tsx), which plays a board through this same
+ * screen, as the web's board page reuses its ShowViewer.
+ */
+export function OneShow({
   show,
   idx,
   total,
@@ -145,6 +150,7 @@ function OneShow({
   onPrev,
   onClose,
   onBlocked,
+  board,
 }: {
   show: ReelShow;
   idx: number;
@@ -154,6 +160,14 @@ function OneShow({
   onPrev: () => void;
   onClose: () => void;
   onBlocked: () => void;
+  /**
+   * Playing a Showcase board (web `board` + `hideMenu`): the header says
+   * where in the board you are, and the ⋯ menu is left out, because every
+   * action in it acts on the Show's own row rather than the board's entry.
+   * `reactable` is false for a Shot or an upload on a board, which has no
+   * Show row to take a view.
+   */
+  board?: { title: string; reactable: boolean };
 }) {
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState(0);
@@ -211,10 +225,12 @@ function OneShow({
   const video = showMediaKind(show.media_url) === "video";
 
   // Seen, here and on the server, the moment it is on screen.
+  const countsView = board ? board.reactable : true;
   useEffect(() => {
+    if (!countsView) return;
     markWatched(show.id);
     void recordView(supabase as never, show, viewerId);
-  }, [show, viewerId]);
+  }, [show, viewerId, countsView]);
 
   // Measured over the window that plays, as the web's bar is.
   const start = show.trim_start ?? 0;
@@ -252,7 +268,7 @@ function OneShow({
   const pan = useStoryPan(press, layout, setHeld);
 
   const target = { type: "show" as const, id: show.id, authorId: show.user_id, username: show.author.username };
-  const hasMenu = safetyRows(target, viewerId).length > 0;
+  const hasMenu = !board && safetyRows(target, viewerId).length > 0;
 
   return (
     <View style={styles.full} onLayout={(e: LayoutChangeEvent) =>
@@ -311,7 +327,7 @@ function OneShow({
             {show.author.name}
           </Text>
           <Text style={styles.when} numberOfLines={1}>
-            {timeAgo(show.created_at)}
+            {board ? `${board.title} · ${idx + 1} of ${total}` : timeAgo(show.created_at)}
           </Text>
         </View>
         {hasMenu && (

@@ -541,7 +541,9 @@ describe("the four states this screen has that no earlier one did", () => {
 
   it("what is not ported is written down where someone will read it", () => {
     const src = read(LOAD);
-    for (const absent of ["Showcases", "Shots and Collections", "Message", "cosmetics"]) {
+    // 16 Dec 2026: Showcases left this list; the profile draws them now
+    // (tests/mobile-showcase.test.ts).
+    for (const absent of ["Streak badges", "Shots and Collections", "Message", "cosmetics"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });

@@ -39,6 +39,8 @@ export const ICONS = [
   // Discover's filter (DiscoverFilter.tsx), 14 Dec 2026.
   "SlidersHorizontal", "Sparkle", "TrendUp", "Users", "Hash",
   "Cpu", "GameController", "PaintBrush", "Camera", "MusicNotes", "Smiley",
+  // The profile's Showcase heading (ShowcaseRail.tsx), 16 Dec 2026.
+  "Television",
 ];
 
 function collectPaths(node, out) {
