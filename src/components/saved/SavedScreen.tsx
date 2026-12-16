@@ -11,6 +11,8 @@ import { EmptyScene, ctaClass } from "@/components/empty/EmptyScene";
 import { LockerArt } from "@/components/empty/scenes";
 import { useToast } from "@/components/ui/ToastProvider";
 import { FolderShelf } from "@/components/saved/FolderShelf";
+import { LibraryPanel } from "@/components/saved/LibraryPanel";
+import { useWideShots } from "@/lib/wide-shots";
 import { LibrarySounds } from "@/components/saved/LibrarySounds";
 import { PlaylistInvites } from "@/components/saved/PlaylistInvites";
 import type { PlaylistInvite } from "@/lib/playlists";
@@ -77,6 +79,12 @@ export function SavedScreen({
   const recents = useRef<HTMLDivElement>(null);
 
   const [folders, setFolders] = useState(initialFolders);
+  /**
+   * Desktop (his pick LB3, 16 Dec): what you saved fills the page four
+   * across, and your playlists and invites move into a panel down the right
+   * (LibraryPanel). Phones keep them above the grid.
+   */
+  const wide = useWideShots();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   // `hidden` above is hidden ITEMS; this is the header.
   const headerHidden = useHideOnScroll();
@@ -280,6 +288,26 @@ export function SavedScreen({
     items.length === 0 &&
     done;
 
+  /** Your playlists, and invites to others': above the grid on a phone, in the panel on a desktop. */
+  const playlists = (
+    <>
+      <PlaylistInvites initial={initialInvites} onJoined={() => void refreshFolders()} />
+      <FolderShelf
+        folders={folders}
+        all={{ count: total, covers: allCovers }}
+        onOpenAll={() => {
+          setTab("all");
+          recents.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+        onReorder={(ids) => void reorder(ids)}
+        onNew={() => {
+          setMakingForSelection(false);
+          setEditorOpen(true);
+        }}
+      />
+    </>
+  );
+
   return (
     <div className="flex min-h-full flex-col pb-10">
       {/* The header is the screen's mode: plain, searching, or selecting. */}
@@ -393,20 +421,7 @@ export function SavedScreen({
         />
       ) : (
         <>
-          <PlaylistInvites initial={initialInvites} onJoined={() => void refreshFolders()} />
-          <FolderShelf
-            folders={folders}
-            all={{ count: total, covers: allCovers }}
-            onOpenAll={() => {
-              setTab("all");
-              recents.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            onReorder={(ids) => void reorder(ids)}
-            onNew={() => {
-              setMakingForSelection(false);
-              setEditorOpen(true);
-            }}
-          />
+          {wide ? <LibraryPanel>{playlists}</LibraryPanel> : playlists}
 
           <div ref={recents} className="scroll-mt-[calc(3.5rem+var(--sat))] pt-6">
             <div className="sticky top-[calc(3.5rem+var(--sat))] z-10 flex items-center gap-1 chrome-bar px-4 py-2">
@@ -452,7 +467,7 @@ export function SavedScreen({
                 variant="compact"
               />
             ) : (
-              <SavedGrid items={items} selecting={selecting} selected={new Set(selected.keys())} onToggle={toggle} />
+              <SavedGrid items={items} selecting={selecting} selected={new Set(selected.keys())} onToggle={toggle} wide={wide} />
             )}
 
             {!done && tab !== "sounds" && (

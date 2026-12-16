@@ -400,6 +400,40 @@
 }
 
 /*
+  Library on the desktop (his pick LB3, 16 Dec): everything saved on the
+  left, four across, and the playlists in a panel down the right
+  (LibraryPanel, only mounted with a mouse and room). The page takes the
+  space between the rail and the panel and scrolls on its own; --col-shift
+  follows its centre. Phones keep one column. Web only.
+*/
+:root {
+  --library-panel-w: 420px;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:has([data-sidenav-rail]):has([data-library-panel]) {
+    --col-shift: calc((var(--sidenav-w) - var(--library-panel-w)) / 2);
+  }
+  :root:has([data-library-panel]) [data-desktop-aside] {
+    display: none;
+  }
+  :root:has([data-library-panel]) [data-desktop-page] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: var(--sidenav-w);
+    right: var(--library-panel-w);
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff24 transparent;
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 

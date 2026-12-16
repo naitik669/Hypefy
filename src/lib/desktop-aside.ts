@@ -19,7 +19,8 @@ const ASIDE_ROUTES = [
   "/u",
   "/p",
   "/tag",
-  "/library",
+  // Not /library: from 16 Dec (his pick LB3) its playlists panel takes the
+  // right-hand side.
   "/saved",
   "/collections",
   "/favourites",

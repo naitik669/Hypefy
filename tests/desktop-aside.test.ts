@@ -65,14 +65,14 @@ vi.mock("@/components/profile/FollowButton", () => ({
 
 describe("asideShownOn", () => {
   it("shows on the reading pages", () => {
-    for (const p of ["/home", "/u/mayo", "/p/123", "/profile", "/library", "/search"]) {
+    for (const p of ["/home", "/u/mayo", "/p/123", "/profile", "/search"]) {
       expect(asideShownOn(p), p).toBe(true);
     }
   });
 
   it("not on the stage, the inbox, a chat, the composer, settings or admin", () => {
     // Discover (DX3), the Marketplace (MZ2) and Activity (AY2) take the width for their own layouts.
-    for (const p of ["/discover", "/marketplace", "/notifications", "/shots", "/shots/1", "/messages", "/messages/abc", "/create", "/create/post", "/settings", "/admin", "/showcase/1"]) {
+    for (const p of ["/discover", "/marketplace", "/notifications", "/library", "/shots", "/shots/1", "/messages", "/messages/abc", "/create", "/create/post", "/settings", "/admin", "/showcase/1"]) {
       expect(asideShownOn(p), p).toBe(false);
     }
   });
