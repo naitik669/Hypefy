@@ -46,6 +46,18 @@ describe("DesktopLanding", () => {
     expect(host.querySelector("h1")!.textContent).toBe("Where yourpersonalitylives.");
   });
 
+  it("fades the leaning wall out from the page's left edge, so no tile shows left of the fade (16 Dec black band)", async () => {
+    const host = await render();
+    const fade = host.querySelector("[data-landing-fade]")!;
+    const cls = fade.className.split(/\s+/);
+    // Starts at the edge and stays solid until 260px before its end.
+    expect(cls).toContain("left-0");
+    expect(cls).toContain("w-[calc(max(480px,40%)+260px)]");
+    expect(cls).toContain("bg-[linear-gradient(to_right,var(--color-background)_calc(100%-260px),transparent)]");
+    // Above the wall, below the words.
+    expect(fade.compareDocumentPosition(host.querySelector("[data-landing-wall]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
   it("has the moving wall and the six sections of V6, in order", async () => {
     const host = await render();
     const wall = host.querySelector("[data-landing-wall]")!;
