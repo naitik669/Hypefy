@@ -360,6 +360,46 @@
 }
 
 /*
+  Settings in two panes on the desktop (his pick ST1, 16 Dec): the sections
+  listed beside the rail (DesktopSettingsNav, 280px) and the open one in
+  the rest of the window, scrolling on its own, its content held to 640px.
+  --col-shift moves to the pane's centre, so the save bars and sheets that
+  draw themselves as the column (.fixed.app-column) sit over the page they
+  belong to. Phones and tablets never show the list and keep one pane. Web
+  only; the Expo app has no desktop shape.
+*/
+[data-settings-nav] {
+  display: none;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  [data-settings-nav] {
+    display: flex;
+  }
+  :root:has([data-sidenav-rail]):has([data-settings-nav]) {
+    --col-shift: calc((var(--sidenav-w) + 280px) / 2);
+  }
+  :root:has([data-settings-nav]) [data-desktop-page] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--sidenav-w) + 280px);
+    right: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 48px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #0f0f0f;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff24 transparent;
+  }
+  :root:has([data-settings-nav]) [data-desktop-page] > * {
+    max-width: 640px;
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 
