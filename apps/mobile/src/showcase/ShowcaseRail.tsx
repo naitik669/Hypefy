@@ -13,7 +13,7 @@ import { loadBoards, type Board } from "@/showcase/boards";
  * (src/components/showcase/ShowcaseRail.tsx), at its sizes. 56px squircles
  * (radius 18) under an 84px photo, the board's colour as a ring, its emoji
  * in a 22px badge at the corner, the title under it at 11px. Tapping one
- * plays it (app/showcase/[showcaseId].tsx).
+ * plays it (app/showcase/[showcaseId]/index.tsx).
  *
  * Forced differences, by platform:
  * - A cover that is a video with no poster draws the Showcase glyph. The
