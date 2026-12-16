@@ -171,7 +171,15 @@ export function DesktopLanding() {
     <div data-desktop-landing className="relative w-full overflow-x-clip bg-background">
       <div className="relative h-[max(680px,min(100dvh,860px))] overflow-hidden">
         <Wall />
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-[max(480px,40%)] w-[260px] bg-gradient-to-r from-background to-transparent" />
+        {/* The wall leans, so near the top its tiles reach further left than
+            the fade begins. The fade therefore starts at the page's edge:
+            solid behind the words, then 260px to clear. A fade with nothing
+            left of it showed a black band across those tiles (16 Dec). */}
+        <div
+          aria-hidden
+          data-landing-fade
+          className="pointer-events-none absolute inset-y-0 left-0 w-[calc(max(480px,40%)+260px)] bg-[linear-gradient(to_right,var(--color-background)_calc(100%-260px),transparent)]"
+        />
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[90px] bg-gradient-to-b from-background to-transparent" />
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-background to-transparent" />
 
