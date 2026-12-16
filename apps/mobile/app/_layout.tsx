@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
+import * as Updates from "expo-updates";
 import * as SplashScreen from "expo-splash-screen";
 import { usePushTaps } from "@/notifications/taps";
 import { startReporting } from "@/report";
+import { createLiveUpdates } from "@/updates/live";
 import { siteOrigin } from "@/site";
 import { palette, base } from "@/theme";
 
@@ -44,11 +46,30 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
  */
 startReporting({ site: siteOrigin() });
 
+/*
+ * Published updates applied while the app is in use, not two cold starts
+ * later (updates/live.ts says when it reloads and why). Not in development,
+ * where Metro serves the code and expo-updates is off.
+ */
+const live = createLiveUpdates(Updates);
+function useLiveUpdates() {
+  useEffect(() => {
+    if (__DEV__) return;
+    void live.onWake();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void live.onWake();
+      else if (state === "background") void live.onSleep();
+    });
+    return () => sub.remove();
+  }, []);
+}
+
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   // A tapped notification has to reach a screen, and the tap that LAUNCHED
   // the app happened before any screen existed. See notifications/taps.ts.
   usePushTaps();
+  useLiveUpdates();
 
   useEffect(() => {
     let cancelled = false;
