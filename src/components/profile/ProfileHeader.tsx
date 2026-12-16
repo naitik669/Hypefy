@@ -16,6 +16,7 @@ import {
 } from "@/components/profile/ProfileStatusBubble";
 import { STATUS_ENABLED } from "@/lib/status-feature";
 import { SharedFollowsLine } from "@/components/profile/SharedFollowsLine";
+import { DesktopWideMark } from "@/components/profile/DesktopWideMark";
 
 /**
  * Profile hero — banner, the squircle avatar overlapping its bottom-left
@@ -88,10 +89,13 @@ export function ProfileHeader({
     // Redefining the two accent variables here re-tints every bg-accent /
     // text-accent below it and nothing else — the bottom nav and feed are not
     // descendants, so the viewer's own chrome stays Hypefy lime.
-    <div style={accentVars(accentId)}>
+    <div style={accentVars(accentId)} data-profile-header>
+      {/* The desktop layout (PF1) is CSS keyed on this mark; the data-ph-*
+          names below are what it places. Phones ignore both. */}
+      <DesktopWideMark />
       {/* Relative wrapper, not the banner itself: ProfileBanner carries the
           caller's margins, and the pencil has to sit inside those. */}
-      <div className="relative mx-2 mt-2">
+      <div className="relative mx-2 mt-2" data-ph-banner>
         <ProfileBanner
           bannerId={bannerId}
           bannerUrl={bannerUrl}
@@ -100,10 +104,10 @@ export function ProfileHeader({
         />
       </div>
 
-      <div className="px-4">
+      <div className="px-4" data-ph-body>
         {/* Avatar + stats */}
-        <div className="flex items-end gap-4">
-          <div className="relative -mt-11 inline-block rounded-[26px] shadow-[0_8px_20px_rgba(0,0,0,0.45)]">
+        <div className="flex items-end gap-4" data-ph-top>
+          <div className="relative -mt-11 inline-block rounded-[26px] shadow-[0_8px_20px_rgba(0,0,0,0.45)]" data-ph-avatar>
             {STATUS_ENABLED && (
               <ProfileStatusBubble
                 note={note}
@@ -150,7 +154,7 @@ export function ProfileHeader({
         </div>
 
         {/* Identity */}
-        <div className="mt-3">
+        <div className="mt-3" data-ph-identity>
           <span className="flex items-center gap-1 text-base font-bold leading-tight">
             <DisplayName name={name} profile={cosmetics} />
             {verified && (
@@ -195,7 +199,7 @@ export function ProfileHeader({
 
         {/* Profile tags */}
         {tags.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5" data-ph-tags>
             {tags.map((tag) => (
               <span
                 key={tag}
@@ -207,7 +211,7 @@ export function ProfileHeader({
           </div>
         )}
 
-        {actions && <div className="mt-3 flex gap-2">{actions}</div>}
+        {actions && <div className="mt-3 flex gap-2" data-ph-actions>{actions}</div>}
       </div>
     </div>
   );

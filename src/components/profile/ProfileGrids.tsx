@@ -171,7 +171,7 @@ export function PostsGrid({
   return (
     <div>
       <div className={GRID_WRAP}>
-        <div className={GRID}>
+        <div className={GRID} data-profile-grid="posts">
           {[...pinned, ...rest].map((p) => {
             const cover = p.image_urls?.[0] ?? p.image_url ?? null;
             const count = p.image_urls?.length ?? 0;
@@ -281,7 +281,7 @@ export function ShotsGrid({
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-1.5 px-1.5">
+      <div className="grid grid-cols-3 gap-1.5 px-1.5" data-profile-grid="shots">
         {items.map((s) => (
           <GridPeek
             key={s.id}
@@ -342,7 +342,7 @@ export function ShotCover({ poster, media }: { poster: string | null; media: str
 export function GridSkeleton() {
   return (
     <div className={GRID_WRAP}>
-      <div className={GRID}>
+      <div className={GRID} data-profile-grid="posts">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="h-full animate-pulse rounded-xl bg-surface" />
         ))}

@@ -79,14 +79,17 @@ export function SavedGrid({
   selecting,
   selected,
   onToggle,
+  wide = false,
 }: {
   items: SavedItem[];
   selecting: boolean;
   selected: Set<string>;
   onToggle: (item: SavedItem) => void;
+  /** Desktop Library (LB3): four across with room between. Phones: three, tight. */
+  wide?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-1 px-1">
+    <div className={wide ? "grid grid-cols-4 gap-3 px-1" : "grid grid-cols-3 gap-1 px-1"}>
       {items.map((i) => (
         <SavedTile
           key={itemKey(i)}

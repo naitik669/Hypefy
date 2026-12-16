@@ -360,6 +360,142 @@
 }
 
 /*
+  Settings in two panes on the desktop (his pick ST1, 16 Dec): the sections
+  listed beside the rail (DesktopSettingsNav, 280px) and the open one in
+  the rest of the window, scrolling on its own, its content held to 640px.
+  --col-shift moves to the pane's centre, so the save bars and sheets that
+  draw themselves as the column (.fixed.app-column) sit over the page they
+  belong to. Phones and tablets never show the list and keep one pane. Web
+  only; the Expo app has no desktop shape.
+*/
+[data-settings-nav] {
+  display: none;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  [data-settings-nav] {
+    display: flex;
+  }
+  :root:has([data-sidenav-rail]):has([data-settings-nav]) {
+    --col-shift: calc((var(--sidenav-w) + 280px) / 2);
+  }
+  :root:has([data-settings-nav]) [data-desktop-page] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--sidenav-w) + 280px);
+    right: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 48px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #0f0f0f;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff24 transparent;
+  }
+  :root:has([data-settings-nav]) [data-desktop-page] > * {
+    max-width: 640px;
+  }
+}
+
+/*
+  Library on the desktop (his pick LB3, 16 Dec): everything saved on the
+  left, four across, and the playlists in a panel down the right
+  (LibraryPanel, only mounted with a mouse and room). The page takes the
+  space between the rail and the panel and scrolls on its own; --col-shift
+  follows its centre. Phones keep one column. Web only.
+*/
+:root {
+  --library-panel-w: 420px;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:has([data-sidenav-rail]):has([data-library-panel]) {
+    --col-shift: calc((var(--sidenav-w) - var(--library-panel-w)) / 2);
+  }
+  :root:has([data-library-panel]) [data-desktop-aside] {
+    display: none;
+  }
+  :root:has([data-library-panel]) [data-desktop-page] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: var(--sidenav-w);
+    right: var(--library-panel-w);
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff24 transparent;
+  }
+}
+
+/*
+  A profile on the desktop (his pick PF1, 16 Dec): across the width (the
+  [data-desktop-wide] rule above), the banner a 240px band rather than 3:1,
+  then photo, name and bio, numbers and buttons in one row, and the posts
+  and Shots five across. Keyed on DesktopWideMark, which only renders with
+  a mouse and room; phones keep the phone profile. Web only.
+*/
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:has([data-profile-wide]) [data-ph-banner] {
+    margin: 12px 24px 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-banner] > * {
+    aspect-ratio: auto;
+    height: 240px;
+  }
+  :root:has([data-profile-wide]) [data-ph-body] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(260px, auto);
+    column-gap: 28px;
+    align-items: end;
+    padding: 0 48px;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] {
+    display: contents;
+  }
+  :root:has([data-profile-wide]) [data-ph-avatar] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  :root:has([data-profile-wide]) [data-ph-actions] {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  :root:has([data-profile-wide]) [data-ph-tags] {
+    grid-column: 2 / span 3;
+    grid-row: 2;
+  }
+  :root:has([data-profile-wide]) [data-profile-grid] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  /* The grids line up with the banner's 24px edges. Posts sit in a 6px
+     padded container (GRID_WRAP), so 18px more; their rows are the column
+     width: the container less that margin and the four 12px gaps. */
+  :root:has([data-profile-wide]) [data-profile-grid="posts"] {
+    margin: 0 18px;
+    grid-auto-rows: calc((100cqw - 36px - 48px) / 5);
+  }
+  :root:has([data-profile-wide]) [data-profile-grid="shots"] {
+    padding: 0 24px;
+  }
+}
+
+/*
   The full-screen screens, framed on the desktop (picked 9 Dec, option 2 of
   the desktop audit).
 
