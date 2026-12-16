@@ -72,7 +72,8 @@ describe("handing the pick to the editor", () => {
       expect(src).toMatch(/if \(handed\) return;\s*const timer = setTimeout\(\(\) => void pick\(\), 0\);/);
       expect(src).toMatch(/useState<string \| null>\(handedProblem\)/);
     }
-    expect(PHONE).toMatch(/const pathname = mode === "show" \? "\/create-show" : "\/create-shot";\s*router\.push\(\{ pathname, params: toParams\(h\) \}\);/);
+    // 16 Dec 2026: a Show also carries on an Add yours's collab id, if it came with one.
+    expect(PHONE).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: toParams\(h\) \}\);/);
   });
 });
 
@@ -101,8 +102,10 @@ describe("the screen is the web's", () => {
     const labels = (src: string) => [...src.matchAll(/\{ id: "(\w+)", label: "(\w+)" \}/g)].map((m) => m[2]);
     expect(labels(WEB.slice(WEB.indexOf("const MODES"), WEB.indexOf("const DURATIONS")))).toEqual(["Post", "Shot", "Show", "Live"]);
     expect(labels(PHONE.slice(PHONE.indexOf("const MODES"), PHONE.indexOf("const NOTE_MS")))).toEqual(["Post", "Shot", "Show", "Live"]);
-    expect(PHONE).toMatch(/useState<Mode>\("shot"\)/);
-    expect(PHONE).toMatch(/useState<Source>\("pick"\)/);
+    // 16 Dec 2026: Shot first unless ?mode=show (from an Add yours, the web's
+    // /create?mode=show), which opens on the Show camera.
+    expect(PHONE).toMatch(/useState<Mode>\(\(\) => \(params\.mode === "show" \? "show" : "shot"\)\)/);
+    expect(PHONE).toMatch(/useState<Source>\(\(\) => \(params\.mode === "show" \? "camera" : "pick"\)\)/);
   });
 
   it("Post goes to the composer, Show to its camera, Live says it is not built", () => {

@@ -32,6 +32,10 @@ import { preparePoster, trimProblem, type GrabFrame, type UploadVideo } from "@/
 import { Editor, seek, type Tool } from "@/create/ShotEditor";
 import { publishPhoneShow, showFailureMessage, showProblem, type PickedShow, type ShowMedia } from "@/create/show";
 import { HypeIcon } from "@/glyphs";
+import { takeCarried } from "@/shows/carry";
+import { LayerStack, type LiveState } from "@/shows/LayerStack";
+import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
+import type { ShowLayer } from "@hypefy/core/show-layers";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -112,8 +116,17 @@ export default function CreateShow() {
    * read once, as the screen's starting state. Nothing handed over opens
    * the gallery instead, as before the create screen existed.
    */
-  const params = useLocalSearchParams<Record<keyof HandoffParams, string>>();
+  const params = useLocalSearchParams<Record<keyof HandoffParams | "collab", string>>();
   const [handed] = useState(() => fromParams(params));
+  /*
+   * Answering an Add yours: the shared Show this one goes into, and the
+   * sticker carried from the Show answered. Taken once, as the web's
+   * ShowArrange takes it, and forgotten in the taking, so it belongs to
+   * this one Show.
+   */
+  const [collabId] = useState(() => (typeof params.collab === "string" && params.collab ? params.collab : null));
+  const [carried] = useState<ShowLayer[]>(() => (collabId ? takeCarried(collabId) : []));
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
   const handedProblem = handed ? showProblem(handed) : null;
   const [picked, setPicked] = useState<Picked | null>(() => (handed && !handedProblem ? handed : null));
   /** A clip starts in the editor; a photo has nothing to trim. */
@@ -215,6 +228,10 @@ export default function CreateShow() {
           lifetimeHours: lifetime,
           upload: uploadVideo,
           ...(picked.isVideo ? { trim, duration: picked.duration } : {}),
+          // The carried sticker rides on a photo only: the web lays layers
+          // out on a still, and its video Show skips that step.
+          collabId,
+          layers: picked.isVideo ? [] : carried,
         });
         if (!result.ok) {
           // The picture and the caption stay, so trying again is one tap.
@@ -228,7 +245,7 @@ export default function CreateShow() {
         setBusy(null);
       }
     },
-    [picked, busy, caption, lifetime, trim],
+    [picked, busy, caption, lifetime, trim, collabId, carried],
   );
 
   if (!picked) {
@@ -282,12 +299,19 @@ export default function CreateShow() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       {/* The picture as people will see it: rounded, the caption over a scrim. */}
-      <View style={styles.frame}>
+      <View
+        style={styles.frame}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setFrame((was) => (was.width === width && was.height === height ? was : { width, height }));
+        }}
+      >
         {picked.isVideo ? (
           <ShowClip uri={picked.uri} trim={trim} />
         ) : (
           <Image source={{ uri: picked.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
         )}
+        {!picked.isVideo && carried.length > 0 && <LayerStack layers={carried} frame={frame} live={PREVIEW} />}
         <Svg style={styles.scrim} pointerEvents="none">
           <Defs>
             <LinearGradient id="showScrim" x1="0" y1="1" x2="0" y2="0">
@@ -348,34 +372,65 @@ export default function CreateShow() {
       </View>
 
       <View style={styles.share}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Your Show"
-          disabled={!!busy}
-          onPress={() => void publish("everyone")}
-          style={[styles.shareButton, styles.shareWhite, !!busy && styles.dim]}
-        >
-          <View style={styles.shareTile}>
-            <Globe size={15} color="#fff" />
-          </View>
-          <Text style={styles.shareText}>{busy === "everyone" ? "Posting…" : "Your Show"}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Hype buddies"
-          disabled={!!busy}
-          onPress={() => void publish("hypers")}
-          style={[styles.shareButton, styles.shareLime, !!busy && styles.dim]}
-        >
-          <View style={styles.shareTile}>
-            <HypeIcon size={15} color={palette.accent} fill={palette.accent} />
-          </View>
-          <Text style={styles.shareText}>{busy === "hypers" ? "Posting…" : "Hype buddies"}</Text>
-        </Pressable>
+        {collabId ? (
+          // Answering an Add yours: one button, into the shared Show, as
+          // the web's ShotPreview shows when it has a collabId.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add to the shared Show"
+            disabled={!!busy}
+            onPress={() => void publish("everyone")}
+            style={[styles.shareButton, styles.shareLime, !!busy && styles.dim]}
+          >
+            <View style={styles.shareTile}>
+              <Globe size={15} color={palette.accent} />
+            </View>
+            <Text style={styles.shareText}>{busy ? "Posting…" : "Add to the shared Show"}</Text>
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Your Show"
+              disabled={!!busy}
+              onPress={() => void publish("everyone")}
+              style={[styles.shareButton, styles.shareWhite, !!busy && styles.dim]}
+            >
+              <View style={styles.shareTile}>
+                <Globe size={15} color="#fff" />
+              </View>
+              <Text style={styles.shareText}>{busy === "everyone" ? "Posting…" : "Your Show"}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hype buddies"
+              disabled={!!busy}
+              onPress={() => void publish("hypers")}
+              style={[styles.shareButton, styles.shareLime, !!busy && styles.dim]}
+            >
+              <View style={styles.shareTile}>
+                <HypeIcon size={15} color={palette.accent} fill={palette.accent} />
+              </View>
+              <Text style={styles.shareText}>{busy === "hypers" ? "Posting…" : "Hype buddies"}</Text>
+            </Pressable>
+          </>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
 }
+
+/** The carried sticker on the preview: drawn, and not answered (web `preview`). */
+const PREVIEW: LiveState = {
+  showId: "",
+  polls: {},
+  answers: {},
+  stickers: EMPTY_STICKER_STATE,
+  isAuthor: false,
+  hyped: false,
+  onHype: () => {},
+  preview: true,
+};
 
 /** The clip as the viewer will play it: the trimmed window, on a loop. */
 function ShowClip({ uri, trim }: { uri: string; trim: Trim }) {

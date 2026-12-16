@@ -290,4 +290,19 @@ describe("the screens", () => {
   it("the last Show in a reel leaves, as the web's does", () => {
     expect(viewer).toMatch(/onNext=\{\(\) => \(idx < reel\.shows\.length - 1 \? setIdx\(idx \+ 1\) : close\(\)\)\}/);
   });
+
+  /*
+   * DEFECT (16 Dec 2026): the phone's stack keeps a screen mounted under the
+   * one pushed over it, unlike the web, where leaving the viewer unmounts it.
+   * So a viewer left behind (a mention's "View profile" from 15 Dec, and
+   * Add yours) kept its clock running, and at the end of its Shows called
+   * close(), whose router.back() popped the screen ON TOP of it. The clock
+   * now holds whenever the viewer is not the focused screen.
+   */
+  it("the clock holds while another screen covers the viewer", () => {
+    const focus = viewer.match(/useFocusEffect\(\s*useCallback\(\(\) => \{([\s\S]*?)\}, \[\]\),?\s*\);/);
+    expect(focus).not.toBeNull();
+    expect(focus![1]).toMatch(/setAway\(false\);\s*return \(\) => setAway\(true\);/);
+    expect(viewer).toMatch(/const paused = [^;]*\baway\b[^;]*;/);
+  });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from "expo-camera";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
@@ -63,8 +63,15 @@ const PEEL = {
 export default function Create() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [mode, setMode] = useState<Mode>("shot");
-  const [source, setSource] = useState<Source>("pick");
+  /*
+   * ?mode=show&collab=<id>: arriving from an Add yours (the web's
+   * /create?mode=show&collab=). Show mode, on its camera, and the collab
+   * goes on to the Show editor so the answer lands in the shared Show.
+   */
+  const params = useLocalSearchParams<{ mode?: string; collab?: string }>();
+  const [collab] = useState(() => (typeof params.collab === "string" ? params.collab : ""));
+  const [mode, setMode] = useState<Mode>(() => (params.mode === "show" ? "show" : "shot"));
+  const [source, setSource] = useState<Source>(() => (params.mode === "show" ? "camera" : "pick"));
   const [facing, setFacing] = useState<CameraType>("back");
   const [maxSeconds, setMaxSeconds] = useState<Duration>(DURATIONS[0]);
   const [note, setNote] = useState<Note>(null);
@@ -99,10 +106,13 @@ export default function Create() {
   /** On to the editor that finishes it. */
   const handOn = useCallback(
     (h: Handoff) => {
-      const pathname = mode === "show" ? "/create-show" : "/create-shot";
-      router.push({ pathname, params: toParams(h) });
+      if (mode === "show") {
+        router.push({ pathname: "/create-show", params: { ...toParams(h), ...(collab ? { collab } : {}) } });
+        return;
+      }
+      router.push({ pathname: "/create-shot", params: toParams(h) });
     },
-    [mode],
+    [mode, collab],
   );
 
   /** The gallery: a video for a Shot, a photo or video for a Show (the web's `accept`). */

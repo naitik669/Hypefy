@@ -1,27 +1,39 @@
 import { useEffect, useMemo, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { router } from "expo-router";
 import { voteLabel } from "@hypefy/core/chat-poll";
 import { countdownParts, onInk, quizMark, revealed, seeded, type Seeded } from "@hypefy/core/show-stickers";
-import { HYPE_METER_AT, type CountdownPayload, type QuizPayload, type SliderPayload } from "@hypefy/core/show-layers";
+import {
+  HYPE_METER_AT,
+  type AddYoursPayload,
+  type CountdownPayload,
+  type QuizPayload,
+  type ShowLayer,
+  type SliderPayload,
+} from "@hypefy/core/show-layers";
 import type { Look } from "@hypefy/core/show-looks";
 import { supabase } from "@/supabase";
 import { family } from "@/theme";
 import { Plate, ink } from "@/shows/plate";
 import type { PollState } from "@/shows/answer";
-import { answerQuiz, meterHypes, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
+import { answerQuiz, joinAddYours, meterHypes, newestAdded, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
+import { carryLayer } from "@/shows/carry";
 
 /**
- * The quiz, Hype slider and countdown on a Show, live: the web's ShowQuiz,
- * ShowSlider and ShowCountdown (src/components/shows/ShowStickers.tsx), at
- * the web's sizes and in its words.
+ * The quiz, Hype slider, countdown and Add yours on a Show, live: the web's
+ * ShowQuiz, ShowSlider, ShowCountdown and ShowAddYours
+ * (src/components/shows/ShowStickers.tsx), at the web's sizes and in its
+ * words.
  *
  * Drawn differently, because of the platform: the ★ does not spring back
  * past where it is let go (the web's overshoot transition), and a finished
  * countdown walks its last seconds down without the web's confetti.
  *
- * Not ported yet: Add yours (answering it makes a Show of your own inside
- * a shared one, which the phone's Show creator cannot do), so a Show with
- * one still says to open it on the web; and the author's results sheet.
+ * Not ported yet: the author's results sheet, and the shared Show's own
+ * page (the web's /shows/collab/<id>, with its members and invites). The
+ * author's "See what people added" plays what was added as one reel
+ * instead; linking out to the web page would only reach the invite wall,
+ * which the app can never pass (tests/relays-open.test.ts).
  */
 
 /** The brand's lime, for the one mark that speaks for everybody (web HYPE_LIME). */
@@ -331,6 +343,74 @@ export function ShowCountdown({
           </Text>
         </Pressable>
       )}
+    </Plate>
+  );
+}
+
+/**
+ * Add yours: the prompt, and a button that lets you into its shared Show and
+ * opens the Show creator with this sticker carried onto your picture (web
+ * ShowAddYours, 16 Dec 2026). The author's button plays what people added
+ * instead. `preview` is the sticker on the Show creator, where it is drawn
+ * but does nothing, as the web's preview does.
+ */
+export function ShowAddYours({
+  showId,
+  layer,
+  look,
+  added,
+  isAuthor,
+  preview = false,
+}: {
+  showId: string;
+  layer: ShowLayer;
+  look: Look;
+  added: number;
+  isAuthor: boolean;
+  preview?: boolean;
+}) {
+  const addYours = layer.payload as AddYoursPayload;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function go() {
+    if (preview || !showId || busy || !addYours.collabId) return;
+    if (isAuthor) {
+      setBusy(true);
+      const first = await newestAdded(supabase as never, addYours.collabId);
+      setBusy(false);
+      if (first) router.push(`/shows/${first}`);
+      else setProblem("Nobody has added one yet");
+      return;
+    }
+    setBusy(true);
+    const result = await joinAddYours(supabase as never, showId, layer.id);
+    setBusy(false);
+    if (!result.ok) {
+      setProblem(result.problem);
+      return;
+    }
+    // Held under the collab the server just gave us, for the Show creator
+    // on the other side of this navigation to pick up. See shows/carry.
+    carryLayer(result.collabId, layer);
+    router.push({ pathname: "/create", params: { mode: "show", collab: result.collabId } });
+  }
+
+  return (
+    <Plate css={look.box} style={{ gap: 8, width: 210 }}>
+      <Text style={[label(look), ink(look.title, 10.5, { textAlign: "center" })]}>ADD YOURS</Text>
+      <Text style={ink(look.title, 14, { textAlign: "center" })}>{addYours.prompt}</Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={preview || busy}
+        onPress={() => void go()}
+        style={[styles.remind, { backgroundColor: look.ink }]}
+      >
+        <Text style={{ fontSize: 12, fontFamily: family.extrabold, color: onInk(look.ink) }}>
+          {problem ?? (isAuthor ? "See what people added" : "+ Add yours")}
+        </Text>
+      </Pressable>
+      {added > 0 && <Text style={[label(look), { textAlign: "center" }]}>{added} added</Text>}
     </Plate>
   );
 }

@@ -55,10 +55,12 @@ const layer = (type: LayerType, payload: unknown = {}): ShowLayer =>
   ({ id: type, type, x: 0.5, y: 0.5, scale: 1, rotation: 0, look: 0, payload }) as ShowLayer;
 
 describe("what is loaded", () => {
-  it("sticker state only for a slider or a countdown", () => {
+  // 16 Dec 2026: and for Add yours, whose "N added" count is in that state.
+  it("sticker state only for a slider, a countdown or an Add yours", () => {
     expect(hasLive([layer("slider")])).toBe(true);
     expect(hasLive([layer("countdown")])).toBe(true);
-    expect(hasLive([layer("poll"), layer("addyours")])).toBe(false);
+    expect(hasLive([layer("addyours")])).toBe(true);
+    expect(hasLive([layer("poll"), layer("quiz")])).toBe(false);
   });
 
   it("whether you hyped it only for a Hype meter", () => {
