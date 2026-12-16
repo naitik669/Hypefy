@@ -17,6 +17,8 @@ import {
 import { sideNavDestinations, destinationFor } from "@hypefy/core/navigation";
 import { haptics } from "@/lib/haptics";
 import { RailAccount } from "@/components/layout/RailAccount";
+import { ActivityDrawer } from "@/components/notifications/ActivityDrawer";
+import { isActivityDrawerOpen, setActivityDrawerOpen, useActivityDrawerOpen } from "@/lib/activity-drawer";
 
 /**
  * Navigation for a screen wide enough to show it.
@@ -98,6 +100,7 @@ export function SideNav({
   const pathname = usePathname() ?? "";
   const here = destinationFor(pathname);
   const onProfile = here?.href === "/profile";
+  const drawerOpen = useActivityDrawerOpen();
 
   return (
     // Pinned to the window's left edge (asked for on 3 Dec: "the side bar is
@@ -137,7 +140,10 @@ export function SideNav({
 
         {sideNavDestinations().map((d) => {
           const Icon = ICONS[d.href] ?? House;
-          const on = here?.href === d.href;
+          // The star opens Activity as a drawer over the page (AP1) and shows
+          // as where you are while it is open; the rest light up for the page.
+          const activity = d.href === "/notifications";
+          const on = activity && drawerOpen ? true : drawerOpen ? false : here?.href === d.href;
           return (
             <Link
               key={d.href}
@@ -148,7 +154,15 @@ export function SideNav({
               // activity strips needed.
               aria-current={on ? "page" : undefined}
               data-sidenav={d.href}
-              onClick={() => haptics.select()}
+              aria-expanded={activity ? drawerOpen : undefined}
+              onClick={(e) => {
+                haptics.select();
+                // A plain click toggles the drawer. A modified click (new tab)
+                // and a click while already on the Activity page stay links.
+                if (!activity || pathname === "/notifications" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                setActivityDrawerOpen(!isActivityDrawerOpen());
+              }}
               className={`flex h-11 shrink-0 items-center gap-4 rounded-xl px-[12px] text-[15px] transition-colors ${
                 on ? "bg-elevated font-bold text-foreground" : "font-semibold text-muted hover:bg-elevated/60 hover:text-foreground"
               }`}
@@ -214,6 +228,7 @@ export function SideNav({
           onProfile={onProfile}
         />
       </nav>
+      <ActivityDrawer />
     </div>
   );
 }

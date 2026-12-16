@@ -121,8 +121,11 @@ function clickableNonInteractive(): Hit[] {
  * PackFinder) add the same pair each: the full-screen backdrop that closes
  * the sheet, which Escape and its own Close button also do, and the
  * sheet's stopPropagation.
+ *
+ * 52 → 53 on 16 Dec: the Activity drawer's dimmed page (ActivityDrawer),
+ * a backdrop that closes the drawer, which Escape and the rail's star also do.
  */
-const CEILING = 52;
+const CEILING = 53;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {
