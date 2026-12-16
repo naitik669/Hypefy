@@ -2775,3 +2775,21 @@ html[data-splash="off"] #hypefy-splash {
     clip-path: inset(0 0 0 0 round 20px);
   }
 }
+/*
+  Activity's drawer (AP1, 16 Dec) slides out from the rail over the page and
+  the page dims behind it; it slides back in when closed. No motion for
+  anyone who asked for less: it simply appears and goes.
+*/
+@keyframes activity-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes activity-drawer-out { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes activity-veil-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes activity-veil-out { from { opacity: 1; } to { opacity: 0; } }
+.activity-drawer-in { animation: activity-drawer-in 220ms cubic-bezier(.2, .8, .2, 1) both; }
+.activity-drawer-out { animation: activity-drawer-out 180ms ease-in both; }
+.activity-veil-in { animation: activity-veil-in 220ms ease-out both; }
+.activity-veil-out { animation: activity-veil-out 180ms ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .activity-drawer-in, .activity-drawer-out, .activity-veil-in, .activity-veil-out {
+    animation-duration: 1ms;
+  }
+}

@@ -23,6 +23,7 @@ import { InterestCard } from "@/components/notifications/InterestCard";
 import { ActivityDetailPane } from "@/components/notifications/ActivityDetailPane";
 import { ACTIVITY_FILTERS, filterCounts, passesFilter, type ActivityFilter } from "@/lib/activity-filter";
 import { useWideShots } from "@/lib/wide-shots";
+import { useInActivityDrawer } from "@/lib/activity-drawer";
 import { needsYou, sectionOf, spotlightDecision, type ActivityPrefs } from "@/lib/activity-prefs";
 import { parsePrivateProfile } from "@/lib/profile";
 import {
@@ -176,6 +177,10 @@ export default function NotificationsPage() {
    * phone never sees the chips or the pane, so it never sets either.
    */
   const wide = useWideShots();
+  /** In the rail's drawer (AP1) the list stands alone: rows are links that
+   *  open their post, and there is no detail pane to pick into. */
+  const inDrawer = useInActivityDrawer();
+  const split = wide && !inDrawer;
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [picked, setPicked] = useState<string | null>(null);
   /** Answered the Spotlight question on this visit: keeps the card, with Undo. */
@@ -492,7 +497,7 @@ export default function NotificationsPage() {
     <>
       <PageHeader
         title="Activity"
-        showBack
+        showBack={!inDrawer}
         right={
           <>
             {groups.some((g) => !g.isRead) && (
@@ -590,7 +595,7 @@ export default function NotificationsPage() {
                     index={i}
                     surface
                     picked={picked === g.key}
-                    onPick={wide ? () => setPicked(g.key) : undefined}
+                    onPick={split ? () => setPicked(g.key) : undefined}
                     followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onResolveRequest={(approve) => resolveRequest(g, approve)}
@@ -621,7 +626,7 @@ export default function NotificationsPage() {
                     group={g}
                     index={needs.length + i}
                     picked={picked === g.key}
-                    onPick={wide ? () => setPicked(g.key) : undefined}
+                    onPick={split ? () => setPicked(g.key) : undefined}
                     followState={g.actorId ? followStates[g.actorId] : undefined}
                     onClear={() => clearGroup(g)}
                     onMute={g.actorId && g.actors.length === 1 && !MUTE_EXEMPT.has(g.type) ? () => muteActor(g) : undefined}
@@ -639,7 +644,7 @@ export default function NotificationsPage() {
       )}
       </PullToRefresh>
 
-      {wide && (
+      {split && (
         <ActivityDetailPane
           group={pickedGroup}
           href={pickedGroup?.href ?? null}

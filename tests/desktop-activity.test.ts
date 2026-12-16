@@ -198,8 +198,11 @@ describe("Activity page wiring", () => {
   it("draws the chips and the pane only on a wide window with a mouse", () => {
     expect(page).toMatch(/const wide = useWideShots\(\);/);
     expect(page).toMatch(/\{wide && \(\s*<div role="group" aria-label="Filter Activity" data-activity-chips/);
-    expect(page).toMatch(/\{wide && \(\s*<ActivityDetailPane/);
-    expect(page.match(/onPick=\{wide \? \(\) => setPicked\(g\.key\) : undefined\}/g)?.length).toBe(2);
+    // The pane and picking need the wide page, and not the rail's drawer
+    // (AP1, 16 Dec), which shows the list alone with rows as links.
+    expect(page).toMatch(/const split = wide && !inDrawer;/);
+    expect(page).toMatch(/\{split && \(\s*<ActivityDetailPane/);
+    expect(page.match(/onPick=\{split \? \(\) => setPicked\(g\.key\) : undefined\}/g)?.length).toBe(2);
   });
   it("opens a picked row in the pane instead of following its link", () => {
     expect(page).toMatch(/if \(onPick && !e\.metaKey && !e\.ctrlKey && !e\.shiftKey\) \{ e\.preventDefault\(\); onPick\(\); \}/);
