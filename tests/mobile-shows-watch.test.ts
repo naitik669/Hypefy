@@ -257,8 +257,11 @@ describe("the screens", () => {
     expect(home).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{[\s\S]*?await loadRing\(/);
   });
 
+  // 16 Dec 2026: the effect now first skips a board's Shot or upload, which
+  // has no Show row to take a view (tests/mobile-showcase.test.ts).
   it("the viewer marks the Show watched and records the view when it is on screen", () => {
-    const effect = viewer.slice(viewer.indexOf("useEffect(() => {\n    markWatched"), viewer.indexOf("const start = show.trim_start"));
+    const effect = viewer.slice(viewer.indexOf("useEffect(() => {\n    if (!countsView) return;"), viewer.indexOf("const start = show.trim_start"));
+    expect(effect.length).toBeGreaterThan(0);
     expect(effect).toMatch(/markWatched\(show\.id\)/);
     expect(effect).toMatch(/recordView\(supabase as never, show, viewerId\)/);
   });

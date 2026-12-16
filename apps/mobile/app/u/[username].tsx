@@ -43,6 +43,7 @@ import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
 import { VerifiedStar } from "@/glyphs";
 import { Gradient } from "@/onboarding/motion";
+import { ShowcaseRail } from "@/showcase/ShowcaseRail";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { base, palette, type, family, radius } from "@/theme";
 import { postThumbUrl } from "@hypefy/core/post-thumbs";
@@ -477,6 +478,10 @@ export function ProfileBody({
               )}
 
             </View>
+
+            {/* Showcase boards, between the header and the tabs as on the
+                web, and not on a private account you can't see. */}
+            {!view.locked && <ShowcaseRail userId={p.id} />}
 
             {/* The tab row: mt-2, border-y, each tab flex-1 py-3 text-sm
                 semibold with a 2px line beneath, lime under the one you
