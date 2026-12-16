@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
-import { MoreHorizontal, X } from "lucide-react-native";
+import { LayoutGrid, MoreHorizontal, X } from "lucide-react-native";
 import { showDurationMs, showMediaKind } from "@hypefy/core/show-media";
 import { storyGesture } from "@hypefy/core/story-gesture";
 import { timeAgo } from "@hypefy/core/time";
@@ -167,7 +167,7 @@ export function OneShow({
    * `reactable` is false for a Shot or an upload on a board, which has no
    * Show row to take a view.
    */
-  board?: { title: string; reactable: boolean };
+  board?: { id: string; title: string; reactable: boolean };
 }) {
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState(0);
@@ -330,6 +330,18 @@ export function OneShow({
             {board ? `${board.title} · ${idx + 1} of ${total}` : timeAgo(show.created_at)}
           </Text>
         </View>
+        {board && (
+          // The web's grid button: every item of the board, on a page of its own.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`See all of ${board.title}`}
+            hitSlop={8}
+            onPress={() => router.push(`/showcase/${board.id}/grid`)}
+            style={[styles.icon, styles.gridButton]}
+          >
+            <LayoutGrid size={18} color="#fff" />
+          </Pressable>
+        )}
         {hasMenu && (
           <Pressable
             accessibilityRole="button"
@@ -456,6 +468,8 @@ function ShowClip({
 }
 
 const styles = StyleSheet.create({
+  /** The web's h-8 w-8 rounded-[11px] bg-black/30 square. */
+  gridButton: { width: 32, height: 32, borderRadius: 11, backgroundColor: "rgba(0,0,0,0.3)" },
   full: { flex: 1, backgroundColor: "#000" },
   bars: { position: "absolute", left: 0, right: 0, flexDirection: "row", gap: 4, paddingHorizontal: 12 },
   bar: { flex: 1, height: 3, borderRadius: 2, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.25)" },

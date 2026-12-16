@@ -1,6 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { BOARD_ITEM_COLUMNS, loadBoard, loadBoards, railColumns } from "../apps/mobile/src/showcase/boards";
+import {
+  BOARD_ITEM_COLUMNS,
+  GRID_ITEM_COLUMNS,
+  boardLink,
+  gridCount,
+  gridHero,
+  loadBoard,
+  loadBoardGrid,
+  loadBoards,
+  railColumns,
+} from "../apps/mobile/src/showcase/boards";
+import type { BoardEntry } from "../packages/core/src/showcase-board";
 
 /**
  * Showcases on the phone (16 Dec 2026): the boards on a profile and one
@@ -205,7 +216,8 @@ describe("the screens", () => {
   });
 
   it("a board plays through the Show screen, without its menu, saying where you are", () => {
-    expect(player).toMatch(/board=\{\{ title: board\.title, reactable: board\.reactable\[idx\] \?\? false \}\}/);
+    // 16 Dec 2026 (later): the board passes its id too, for the grid button.
+    expect(player).toMatch(/board=\{\{ id: board\.id, title: board\.title, reactable: board\.reactable\[idx\] \?\? false \}\}/);
     expect(player).toMatch(/onNext=\{\(\) => \(idx < board\.items\.length - 1 \? setIdx\(idx \+ 1\) : close\(\)\)\}/);
     expect(viewer).toMatch(/const hasMenu = !board && safetyRows\(target, viewerId\)\.length > 0;/);
     expect(viewer).toMatch(/\{board \? `\$\{board\.title\} · \$\{idx \+ 1\} of \$\{total\}` : timeAgo\(show\.created_at\)\}/);
@@ -213,5 +225,90 @@ describe("the screens", () => {
 
   it("only a Show on a board takes a view", () => {
     expect(viewer).toMatch(/const countsView = board \? board\.reactable : true;\s*useEffect\(\(\) => \{\s*if \(!countsView\) return;\s*markWatched/);
+  });
+});
+
+describe("the board as a page (grid), 16 Dec 2026", () => {
+  const web = readFileSync("src/app/(app)/showcase/[showcaseId]/grid/page.tsx", "utf8");
+
+  it("asks for the items and the board as the web's grid page does", () => {
+    expect(web).toContain(`"${GRID_ITEM_COLUMNS}"`);
+    expect(web).toContain('"id, user_id, title, cover_url, color, emoji"');
+  });
+
+  it("not there for you is null; a refused read of the items throws", async () => {
+    expect(await loadBoardGrid(fake({ showcases: [{ data: null, error: null }] }).client, "b")).toBeNull();
+    await expect(
+      loadBoardGrid(
+        fake({
+          showcases: [{ data: { id: "b", user_id: "u", title: "T", cover_url: null }, error: null }],
+          showcase_items: [{ data: null, error: { message: "x" } }],
+          profiles: [{ data: { username: "ana" }, error: null }],
+        }).client,
+        "b",
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("reads the board, its owner's name and its items in order", async () => {
+    const f = fake({
+      showcases: [{ data: { id: "b", user_id: "u", title: "Trip", cover_url: null, emoji: "🌊" }, error: null }],
+      showcase_items: [
+        {
+          data: [
+            { id: "i2", kind: "upload", media_url: "https://x/u.jpg", poster_url: null, caption: null, position: 2, created_at: "2", shows: null, shots: null },
+            { id: "i1", kind: "upload", media_url: "https://x/v.mp4", poster_url: null, caption: null, position: 1, created_at: "1", shows: null, shots: null },
+          ],
+          error: null,
+        },
+      ],
+      profiles: [{ data: { username: "ana" }, error: null }],
+    });
+    const g = await loadBoardGrid(f.client, "b");
+    expect(f.steps).toContain(`showcase_items select ${GRID_ITEM_COLUMNS}`);
+    expect(f.steps).toContain("profiles id=u");
+    expect(g).toMatchObject({ id: "b", title: "Trip", emoji: "🌊", username: "ana", coverUrl: null });
+    expect(g!.entries.map((e) => e.itemId)).toEqual(["i1", "i2"]);
+  });
+
+  const entry = (kind: BoardEntry["kind"], thumb = "https://x/t.jpg", thumbIsVideo = false) =>
+    ({ kind, thumb, thumbIsVideo }) as BoardEntry;
+
+  it("the picture on top is the cover, else the first item", () => {
+    expect(gridHero("https://x/c.jpg", [entry("show")])).toEqual({ src: "https://x/c.jpg", isVideo: false });
+    expect(gridHero(null, [entry("shot", "https://x/a.mp4", true), entry("show")])).toEqual({ src: "https://x/a.mp4", isVideo: true });
+    expect(gridHero(null, [])).toBeNull();
+  });
+
+  it("counts Shows as Shows, and anything mixed as items, in the web's words", () => {
+    const grid = readFileSync("src/components/showcase/ShowcaseGrid.tsx", "utf8");
+    expect(grid).toContain('`${entries.length} ${allShows ? (entries.length === 1 ? "Show" : "Shows") : entries.length === 1 ? "item" : "items"}`');
+    expect(gridCount([entry("show")])).toBe("1 Show");
+    expect(gridCount([entry("show"), entry("show")])).toBe("2 Shows");
+    expect(gridCount([entry("show"), entry("shot")])).toBe("2 items");
+    expect(gridCount([entry("upload")])).toBe("1 item");
+    expect(gridCount([])).toBe("0 Shows");
+  });
+
+  it("shares the board's own address", () => {
+    expect(boardLink("b1")).toBe("https://app.hypefy.chat/showcase/b1");
+  });
+
+  it("a tile plays from itself, Play all from the start", () => {
+    const page = code("apps/mobile/app/showcase/[showcaseId]/grid.tsx");
+    expect(page).toMatch(/onPress=\{\(\) => router\.push\(`\/showcase\/\$\{grid\.id\}\?at=\$\{i\}`\)\}/);
+    expect(page).toMatch(/onPress=\{\(\) => router\.push\(`\/showcase\/\$\{grid\.id\}`\)\}/);
+    expect(page).toMatch(/\{grid\.entries\.length === 0 && <Text style=\{styles\.empty\}>Nothing here yet\.<\/Text>\}/);
+  });
+
+  it("the player starts where the grid sent you, and an empty board opens as its grid", () => {
+    const player = code("apps/mobile/app/showcase/[showcaseId]/index.tsx");
+    expect(player).toMatch(/if \(found && found\.items\.length === 0\) \{\s*router\.replace\(`\/showcase\/\$\{found\.id\}\/grid`\);\s*return;\s*\}/);
+    expect(player).toMatch(/if \(found\) setIdx\(startIndex\(at, found\.items\.length\)\);/);
+  });
+
+  it("the board's header has the web's grid button", () => {
+    const viewer = code("apps/mobile/app/shows/[showId].tsx");
+    expect(viewer).toMatch(/\{board && \(\s*<Pressable[\s\S]*?onPress=\{\(\) => router\.push\(`\/showcase\/\$\{board\.id\}\/grid`\)\}/);
   });
 });

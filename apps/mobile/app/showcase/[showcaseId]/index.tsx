@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { router, useLocalSearchParams } from "expo-router";
 import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
+import { startIndex } from "@hypefy/core/showcase-board";
 import { supabase } from "@/supabase";
 import { base, family, palette, radius, type } from "@/theme";
 import { loadBoard, type PlayedBoard } from "@/showcase/boards";
@@ -11,17 +12,16 @@ import { OneShow } from "../../shows/[showId]";
 /**
  * Playing a Showcase board: the web's /showcase/[showcaseId], through the
  * same Show screen as a Show (OneShow), as the web reuses its ShowViewer.
- * Starts at the first item and leaves after the last.
+ * Starts at the item the grid page sent you to (`?at=`, core startIndex),
+ * or the first, and leaves after the last.
  *
  * A missing board and one you may not see are the same answer, as on the
  * web, where RLS makes them one.
  *
- * Not ported yet: the grid page (the web's button in the header and its
- * redirect for an empty board) and the strip a hold opens. So an empty
- * board says it is empty here instead of opening a grid.
+ * Not ported yet: the strip of every item that a hold opens on the web.
  */
 export default function ShowcaseScreen() {
-  const { showcaseId } = useLocalSearchParams<{ showcaseId: string }>();
+  const { showcaseId, at } = useLocalSearchParams<{ showcaseId: string; at?: string }>();
   const [board, setBoard] = useState<PlayedBoard | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -34,7 +34,14 @@ export default function ShowcaseScreen() {
         const [who, found] = await Promise.all([supabase.auth.getUser(), loadBoard(supabase as never, String(showcaseId))]);
         if (dropped) return;
         setViewerId(tolerate<{ user: User | null }>(who, "who is signed in")?.user?.id ?? null);
+        // An empty board has nothing to play: it opens as its grid, which
+        // says so, as the web's player redirects.
+        if (found && found.items.length === 0) {
+          router.replace(`/showcase/${found.id}/grid`);
+          return;
+        }
         setBoard(found);
+        if (found) setIdx(startIndex(at, found.items.length));
       } catch (e) {
         if (!dropped) setError(e instanceof Error ? e.message : "That didn't load.");
       }
@@ -42,16 +49,16 @@ export default function ShowcaseScreen() {
     return () => {
       dropped = true;
     };
-  }, [showcaseId]);
+  }, [showcaseId, at]);
 
   const close = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace("/home");
   }, []);
 
-  if (error || board === null || (board && board.items.length === 0)) {
-    const title = error ? "That didn't load" : board === null ? "This board isn't here" : "Nothing on this board yet";
-    const body = error ?? (board === null ? "It was deleted, or it's private." : "Shows kept on it will play here.");
+  if (error || board === null) {
+    const title = error ? "That didn't load" : "This board isn't here";
+    const body = error ?? "It was deleted, or it's private.";
     return (
       <View style={[base.screen, base.centre]}>
         <Text style={base.title}>{title}</Text>
@@ -82,7 +89,7 @@ export default function ShowcaseScreen() {
       onPrev={() => idx > 0 && setIdx(idx - 1)}
       onClose={close}
       onBlocked={close}
-      board={{ title: board.title, reactable: board.reactable[idx] ?? false }}
+      board={{ id: board.id, title: board.title, reactable: board.reactable[idx] ?? false }}
     />
   );
 }

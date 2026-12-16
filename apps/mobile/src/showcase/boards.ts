@@ -1,6 +1,6 @@
 import { tolerate } from "@hypefy/core/query";
 import { boardLayers } from "@hypefy/core/show-layers";
-import { boardEntries, type BoardRow } from "@hypefy/core/showcase-board";
+import { boardEntries, type BoardEntry, type BoardRow } from "@hypefy/core/showcase-board";
 import { boardCover, type BoardItem } from "@hypefy/core/showcase-cover";
 import { colorHex, withStyleFallback } from "@hypefy/core/showcase-style";
 import type { ReelShow } from "../shows/reel";
@@ -118,4 +118,72 @@ export async function loadBoard(client: BoardClient, showcaseId: string): Promis
     })),
     reactable: entries.map((e) => e.reactable),
   };
+}
+
+/** The web grid page's item select: no stickers, but when each Show's day ends. */
+export const GRID_ITEM_COLUMNS =
+  "id, kind, media_url, poster_url, caption, position, created_at, shows(id, media_url, poster_url, caption, created_at, expires_at), shots(id, media_url, poster_url, caption, created_at)";
+
+export type BoardGrid = {
+  id: string;
+  userId: string;
+  title: string;
+  coverUrl: string | null;
+  emoji: string | null;
+  username: string | null;
+  entries: BoardEntry[];
+};
+
+/**
+ * A board as its own page (the web's /showcase/[id]/grid): its cover, its
+ * owner's name and every item. Null when it is not there for you; a refused
+ * read of the items throws, because the items are the page and must not
+ * look like an empty board (the web's reason).
+ */
+export async function loadBoardGrid(client: BoardClient, showcaseId: string): Promise<BoardGrid | null> {
+  const boardRes = await withStyleFallback((withStyle) =>
+    client
+      .from("showcases")
+      .select(withStyle ? "id, user_id, title, cover_url, color, emoji" : "id, user_id, title, cover_url")
+      .eq("id", showcaseId)
+      .maybeSingle(),
+  );
+  if (boardRes.error) throw new Error("That board didn't load.");
+  const b = boardRes.data as { id: string; user_id: string; title: string; cover_url: string | null; emoji?: string | null } | null;
+  if (!b) return null;
+
+  const [itemsRes, ownerRes] = await Promise.all([
+    client.from("showcase_items").select(GRID_ITEM_COLUMNS).eq("showcase_id", showcaseId).order("position").order("created_at"),
+    client.from("profiles").select("username").eq("id", b.user_id).maybeSingle(),
+  ]);
+  if (itemsRes.error) throw new Error("That board didn't load.");
+  const owner = tolerate(ownerRes, "board owner") as { username?: string | null } | null;
+  return {
+    id: b.id,
+    userId: b.user_id,
+    title: b.title,
+    coverUrl: b.cover_url ?? null,
+    emoji: b.emoji ?? null,
+    username: owner?.username ?? null,
+    entries: boardEntries((itemsRes.data ?? []) as BoardRow[]),
+  };
+}
+
+/** The picture at the top of the page: the board's cover, else its first item (web `hero`). */
+export function gridHero(coverUrl: string | null, entries: readonly BoardEntry[]): { src: string; isVideo: boolean } | null {
+  if (coverUrl) return { src: coverUrl, isVideo: false };
+  const first = entries[0];
+  return first ? { src: first.thumb, isVideo: first.thumbIsVideo } : null;
+}
+
+/** "3 Shows", or "3 items" when not all of them are Shows (web `countLabel`). */
+export function gridCount(entries: readonly BoardEntry[]): string {
+  const n = entries.length;
+  const allShows = entries.every((e) => e.kind === "show");
+  return `${n} ${allShows ? (n === 1 ? "Show" : "Shows") : n === 1 ? "item" : "items"}`;
+}
+
+/** The board's address on the site, for Share (as the phone's other share links are written). */
+export function boardLink(id: string): string {
+  return `https://app.hypefy.chat/showcase/${id}`;
 }
