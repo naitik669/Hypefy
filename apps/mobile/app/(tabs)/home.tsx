@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -25,6 +24,7 @@ import { loadShotViewer } from "@/shots/viewer";
 import { refreshSeed } from "@hypefy/core/feed-rank";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
+import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -58,7 +58,6 @@ export default function Home() {
   /** The Shot most in view, which is the only one that plays. */
   const [playingShot, setPlayingShot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
   const [focused, setFocused] = useState(true);
@@ -215,14 +214,8 @@ export default function Home() {
     apply(await fetchFeed());
   }, [fetchFeed, apply]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await reload();
-    } finally {
-      setRefreshing(false);
-    }
-  }, [reload]);
+  // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
+  const pull = usePullToRefresh(reload);
 
   if (error) {
     return (
@@ -268,9 +261,13 @@ export default function Home() {
   const items = mixFeed(rows, shots);
 
   return (
-    <View style={base.screen}>
+    <View style={base.screen} {...pull.panHandlers}>
+      {pull.indicator}
       <FlatList
         data={items}
+        onScroll={pull.track}
+        scrollEventThrottle={16}
+        overScrollMode="never"
         keyExtractor={(i) => (i.kind === "post" ? i.post.id : `shot:${i.shot.id}`)}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={viewabilityConfig}
@@ -295,14 +292,6 @@ export default function Home() {
           )
         }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onRefresh()}
-            tintColor={palette.accent}
-            colors={[palette.accent]}
-          />
-        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={base.title}>Nothing here yet</Text>

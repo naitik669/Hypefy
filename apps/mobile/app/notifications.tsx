@@ -4,7 +4,6 @@ import {
   FlatList,
   Image,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -31,6 +30,7 @@ import { setFollow } from "@/profile/load";
 import { elsewhere, mobileRoute } from "@/notifications/route";
 import { PushNudge } from "@/notifications/PushNudge";
 import { Avatar } from "@/avatar";
+import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -70,7 +70,6 @@ export default function Notifications() {
   const [notifs, setNotifs] = useState<NotifRow[] | null>(null);
   const [prefs, setPrefs] = useState<ActivityPrefs>({});
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -136,6 +135,8 @@ export default function Notifications() {
   const reload = useCallback(async () => {
     apply(await fetchAll());
   }, [fetchAll, apply]);
+  // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
+  const pull = usePullToRefresh(reload);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,8 +301,13 @@ export default function Notifications() {
           ))}
         </View>
       ) : (
+        <View style={styles.pullBox} {...pull.panHandlers}>
+        {pull.indicator}
         <FlatList
           data={rows}
+          onScroll={pull.track}
+          scrollEventThrottle={16}
+          overScrollMode="never"
           keyExtractor={(r) => (r.sort === "head" ? `head-${r.label}` : r.group.key)}
           renderItem={({ item }) =>
             item.sort === "head" ? (
@@ -329,17 +335,6 @@ export default function Notifications() {
               </View>
             ) : undefined
           }
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                void reload().finally(() => setRefreshing(false));
-              }}
-              tintColor={palette.accent}
-              colors={[palette.accent]}
-            />
-          }
           ListEmptyComponent={
             // The web's EmptyScene: its words and its button. The drawing is
             // a web animation and is not ported.
@@ -352,6 +347,7 @@ export default function Notifications() {
             </View>
           }
         />
+        </View>
       )}
     </View>
   );
@@ -506,6 +502,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
+  pullBox: { flex: 1 },
   // PageHeader: h-14, chrome-bar background, border/60 hairline below.
   bar: {
     flexDirection: "row",

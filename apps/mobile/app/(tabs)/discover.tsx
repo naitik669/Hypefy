@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,6 +26,7 @@ import { setFollow } from "@/profile/load";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX, type PhosphorIconName, type PhosphorWeight } from "@/phosphor-paths";
 import { Avatar } from "@/avatar";
 import { CommentIcon, HypeIcon, VerifiedStar } from "@/glyphs";
+import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { base, family, palette, radius, type } from "@/theme";
 
 /**
@@ -55,7 +55,6 @@ export default function Discover() {
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<DiscoverData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [cat, setCat] = useState<string>("For You");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -101,13 +100,13 @@ export default function Discover() {
   }, [fetchAll, apply]);
 
   const reload = useCallback(async () => {
-    setRefreshing(true);
     const result = await fetchAll();
     apply(result);
     setRefreshCount((n) => n + 1);
     setShown(STEP);
-    setRefreshing(false);
   }, [fetchAll, apply]);
+  // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
+  const pull = usePullToRefresh(reload);
 
   const feed = useMemo(() => (data ? reshuffle(data.posts, refreshCount) : []), [data, refreshCount]);
 
@@ -151,12 +150,17 @@ export default function Discover() {
   return (
     <View style={base.screen}>
       {header}
+      <View style={styles.pullBox} {...pull.panHandlers}>
+      {pull.indicator}
       <ScrollView
         stickyHeaderIndices={everythingEmpty ? undefined : [0]}
-        onScroll={cat === "For You" ? onScroll : undefined}
-        scrollEventThrottle={200}
+        onScroll={(e) => {
+          pull.track(e);
+          if (cat === "For You") onScroll(e);
+        }}
+        scrollEventThrottle={16}
+        overScrollMode="never"
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) + 24 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void reload()} tintColor={palette.accent} />}
       >
         {everythingEmpty ? (
           <Empty title="Nothing to discover yet" text="Discover fills up as people post. Be the reason it does." cta="Create a post" onCta={() => router.push("/create/post")} />
@@ -260,6 +264,7 @@ export default function Discover() {
           ]
         )}
       </ScrollView>
+      </View>
 
       <FilterMenu
         open={filterOpen}
@@ -547,6 +552,7 @@ function Empty({ title, text, cta, onCta }: { title: string; text: string; cta?:
 }
 
 const styles = StyleSheet.create({
+  pullBox: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: "rgba(10, 10, 10, 0.96)", borderBottomWidth: 1, borderBottomColor: "rgba(42, 42, 42, 0.6)" },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   title: { flex: 1, paddingHorizontal: 4, color: palette.foreground, fontFamily: family.extrabold, fontSize: 17, letterSpacing: -0.425 },
