@@ -30,6 +30,18 @@ import { castVote, chosen, pollSeed, sendAnswer, type PollState } from "@/shows/
 
 const LETTERS = "ABCDEF";
 
+/**
+ * The poll drawn as the card it is written on (the web's PollFaceEdit):
+ * every line a field, an option a plain box rather than a button, so the
+ * field inside it takes the tap.
+ */
+export type PollFaceEdit = {
+  question: (text: object) => ReactNode;
+  option: (index: number, text: object) => ReactNode;
+  remove: (index: number) => ReactNode;
+  add: ReactNode;
+};
+
 export function ShowPoll({
   showId,
   layerId,
@@ -101,6 +113,8 @@ export function PollFace({
   onChoose,
   footer,
   aside,
+  edit,
+  width = 236,
 }: {
   poll: PollPayload;
   look: Look;
@@ -111,6 +125,8 @@ export function PollFace({
   onChoose?: (index: number) => void;
   footer: string;
   aside?: string;
+  edit?: PollFaceEdit;
+  width?: number | `${number}%`;
 }) {
   const style: PollStyle = poll.style ?? "rows";
   const tones = pollTones(look.ink);
@@ -130,7 +146,12 @@ export function PollFace({
     backgroundColor: tones.row,
   });
 
-  const choice = (i: number, box: object, children: ReactNode, label?: string) => (
+  const choice = (i: number, box: object, children: ReactNode, label?: string) =>
+    edit ? (
+      <View key={i} style={box}>
+        {children}
+      </View>
+    ) : (
     <Pressable
       key={i}
       accessibilityRole="button"
@@ -171,11 +192,14 @@ export function PollFace({
     </View>
   );
 
-  const words = (i: number, size: number, extra: object = {}) => (
-    <Text numberOfLines={1} style={[ink(look.title, size, { fontFamily: family.bold }), styles.line, { opacity: quiet(i) }, extra]}>
-      {poll.options[i]}
-    </Text>
-  );
+  const words = (i: number, size: number, extra: object = {}) =>
+    edit ? (
+      <View style={styles.line}>{edit.option(i, ink(look.title, size, { fontFamily: family.bold, ...extra }))}</View>
+    ) : (
+      <Text numberOfLines={1} style={[ink(look.title, size, { fontFamily: family.bold }), styles.line, { opacity: quiet(i) }, extra]}>
+        {poll.options[i]}
+      </Text>
+    );
 
   const percent = (i: number, size: number) =>
     show ? <Text style={ink(look.title, size, { fontFamily: family.extrabold, lineHeight: size, opacity: quiet(i) })}>{percents[i]}%</Text> : null;
@@ -199,10 +223,15 @@ export function PollFace({
                   ],
                   <>
                     {fill(i)}
+                    {edit && <View style={styles.removeCorner}>{edit.remove(i)}</View>}
                     {percent(i, 24)}
-                    <Text style={[ink(look.title, 13.5, { fontFamily: family.bold, lineHeight: 13.5 * 1.25 }), { opacity: quiet(i) }]}>
-                      {poll.options[i]}
-                    </Text>
+                    {edit ? (
+                      edit.option(i, ink(look.title, 13.5, { fontFamily: family.bold, lineHeight: 13.5 * 1.25 }))
+                    ) : (
+                      <Text style={[ink(look.title, 13.5, { fontFamily: family.bold, lineHeight: 13.5 * 1.25 }), { opacity: quiet(i) }]}>
+                        {poll.options[i]}
+                      </Text>
+                    )}
                   </>,
                 ),
               )}
@@ -234,6 +263,7 @@ export function PollFace({
                   {show && <View style={[styles.swatch, { backgroundColor: shade(i) }]} />}
                   {words(i, 13)}
                   {percent(i, 14)}
+                  {edit?.remove(i)}
                 </>,
               ),
             )}
@@ -252,6 +282,7 @@ export function PollFace({
                 [shell(i), styles.column],
                 <>
                   {fill(i)}
+                  {edit?.remove(i)}
                   {percent(i, narrow ? 13 : 17)}
                   <View style={{ marginTop: "auto" }}>{chip(i)}</View>
                 </>,
@@ -259,8 +290,13 @@ export function PollFace({
               ),
             )}
           </View>
-          <View style={styles.columns} importantForAccessibility="no-hide-descendants">
-            {poll.options.map((_, i) => (
+          <View style={styles.columns} importantForAccessibility={edit ? "auto" : "no-hide-descendants"}>
+            {poll.options.map((_, i) =>
+              edit ? (
+                <View key={i} style={{ flex: 1, minWidth: 0 }}>
+                  {edit.option(i, ink(look.title, narrow ? 10 : 11.5, { fontFamily: family.bold, textAlign: "center" }))}
+                </View>
+              ) : (
               <Text
                 key={i}
                 numberOfLines={2}
@@ -271,7 +307,8 @@ export function PollFace({
               >
                 {poll.options[i]}
               </Text>
-            ))}
+              ),
+            )}
           </View>
         </>
       );
@@ -290,6 +327,7 @@ export function PollFace({
                 {chip(i)}
                 {words(i, 13)}
                 {percent(i, 14)}
+                {edit?.remove(i)}
               </>,
             ),
           )}
@@ -299,13 +337,17 @@ export function PollFace({
 
   const foot = ink(look.sub, 10.5, { fontFamily: family.bold, letterSpacing: 1.05, textTransform: "uppercase" });
   return (
-    <Plate css={look.box} style={{ gap: 8, width: 236 }}>
-      <Text style={ink(look.title, 14, { lineHeight: 14 * 1.3 })}>{poll.question}</Text>
+    <Plate css={look.box} style={{ gap: 8, width }}>
+      {edit ? edit.question(ink(look.title, 14)) : <Text style={ink(look.title, 14, { lineHeight: 14 * 1.3 })}>{poll.question}</Text>}
       {options}
-      <View style={styles.footer}>
-        <Text style={foot}>{footer}</Text>
-        {aside ? <Text style={foot}>{aside}</Text> : null}
-      </View>
+      {edit ? (
+        edit.add
+      ) : (
+        <View style={styles.footer}>
+          <Text style={foot}>{footer}</Text>
+          {aside ? <Text style={foot}>{aside}</Text> : null}
+        </View>
+      )}
     </Plate>
   );
 }
@@ -438,6 +480,7 @@ const styles = StyleSheet.create({
   columns: { flexDirection: "row", alignItems: "flex-end", gap: 6 },
   column: { flex: 1, alignItems: "center", height: 118, paddingVertical: 7, paddingHorizontal: 3, borderRadius: 12 },
   footer: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  removeCorner: { position: "absolute", top: 4, right: 4, zIndex: 1 },
   input: {
     flex: 1,
     minWidth: 0,

@@ -41,6 +41,11 @@ import {
   holdCounts,
   isTagType,
   opensAs,
+  cardFor,
+  clockIn,
+  finishCardIn,
+  isCardKey,
+  writeCardIn,
   paintIn,
   photoTint,
   placeIn,
@@ -51,7 +56,10 @@ import {
   type TagType,
 } from "@/create/arrange";
 import { renderWithManipulator } from "@/create/render";
-import { EmojiSheet, ShowTray, type TagKey } from "@/create/ShowTray";
+import { EmojiSheet, ShowTray, type TrayKey } from "@/create/ShowTray";
+import { ShowCardEditor } from "@/create/ShowCardEditor";
+import { CountdownWhen } from "@/create/CountdownWhen";
+import { isCard } from "@hypefy/core/show-cards";
 import { ShowTagWriter } from "@/create/ShowTagWriter";
 import { palette, family } from "@/theme";
 
@@ -67,14 +75,13 @@ import { palette, family } from "@/theme";
  * wherever the second one lands. A still finger held down pops its colours
  * up beside it. The rules are in arrange.ts; this is the drawing.
  *
- * The first of four steps (17 Dec 2026): words, emoji, @mentions, #tags,
- * places, the time and links. Not here yet, and so not on the rail or the
- * tray: polls, questions, quizzes, sliders, countdowns, Add yours, the Hype
- * card and embeds (the cards step), Music (the songs step) and Draw (the
- * drawing step). An Add yours carried in from a Show being answered is
- * placed, moved and coloured like any layer; writing on it waits on the
- * cards step, as does setting the time on a clock (the web opens the
- * countdown's picker, which the phone does not have yet).
+ * Step one (17 Dec 2026): words, emoji, @mentions, #tags, places, the time
+ * and links. Step two, the same day: polls, quizzes, questions, Hype
+ * sliders, countdowns, Add yours and the Hype meter, placed from the tray
+ * and written on in ShowCardEditor; a tap on a clock opens the countdown's
+ * time picker, as the web's does. Not here yet: the Hype card and embeds
+ * (the phone does not draw them), Music (the songs step) and Draw (the
+ * drawing step).
  *
  * Forced by the platform:
  * - The frame's size is taken once, when it first lays out, and kept: on
@@ -164,6 +171,8 @@ export function ShowArrange({
   const [selected, setSelected] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
+  const [carding, setCarding] = useState<string | null>(null);
+  const [clocking, setClocking] = useState<string | null>(null);
   const [tray, setTray] = useState(false);
   const [picking, setPicking] = useState(false);
   /** One step back, which is the one people actually reach for. */
@@ -267,6 +276,8 @@ export function ShowArrange({
           const as = opensAs(layer);
           if (as === "text") setWriting(end.id);
           else if (as === "tag") setTagging(end.id);
+          else if (as === "card") setCarding(end.id);
+          else if (as === "clock") setClocking(end.id);
         }
       },
       cancel() {
@@ -292,10 +303,15 @@ export function ShowArrange({
     return id;
   }
 
-  /** A tray tile: typed on the sticker, stamped, or the emoji grid. */
-  function place(key: TagKey) {
+  /** A tray tile: written on the card, typed on the sticker, stamped, or the emoji grid. */
+  function place(key: TrayKey) {
     setTray(false);
-    if (key === "location" || key === "hashtag" || key === "mention" || key === "link") {
+    if (isCardKey(key)) {
+      // Placed blank and written on the sticker itself.
+      const card = cardFor(key);
+      const id = add(card.type, card.payload);
+      if (id) setCarding(id);
+    } else if (key === "location" || key === "hashtag" || key === "mention" || key === "link") {
       const blank =
         key === "location" ? { place: "" } : key === "hashtag" ? { tag: "" } : key === "mention" ? { username: "" } : { url: "" };
       const id = add(key, blank);
@@ -334,7 +350,9 @@ export function ShowArrange({
   const tag = layers.find((l) => l.id === tagging) ?? null;
   const held = layers.find((l) => l.id === holding) ?? null;
   const writingLayer = layers.find((l) => l.id === writing) ?? null;
-  const editingAny = !!tagging || writing !== null;
+  const cardLayer = layers.find((l) => l.id === carding) ?? null;
+  const clockLayer = layers.find((l) => l.id === clocking) ?? null;
+  const editingAny = !!tagging || writing !== null || !!carding || !!clocking;
 
   return (
     <View
@@ -497,6 +515,31 @@ export function ShowArrange({
             setTagging(null);
           }}
           topInset={topInset}
+        />
+      )}
+
+      {isCard(cardLayer) && (
+        <ShowCardEditor
+          key={cardLayer.id}
+          layer={cardLayer}
+          topInset={topInset}
+          bottomInset={bottomInset}
+          onChange={(payload) => setLayers((l) => writeCardIn(l, cardLayer.id, payload))}
+          onDone={() => {
+            const out = finishCardIn(layers, cardLayer.id);
+            setLayers(out.layers);
+            if (out.gone) setSelected(null);
+            setCarding(null);
+          }}
+        />
+      )}
+
+      {clockLayer && (
+        <CountdownWhen
+          at={(clockLayer.payload as { at?: string }).at ?? new Date().toISOString()}
+          bottomInset={bottomInset}
+          onClose={() => setClocking(null)}
+          onPick={(at) => setLayers((l) => clockIn(l, clockLayer.id, at))}
         />
       )}
 

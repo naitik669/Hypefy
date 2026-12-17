@@ -116,3 +116,12 @@ export function textStyle(css: LookStyle): NativeText {
   }
   return style;
 }
+
+/**
+ * A hex ink with an alpha byte, as the web writes `${look.ink}55`. A
+ * colour that is not six-digit hex is returned as it is, rather than
+ * turned into something that is not a colour.
+ */
+export function inkAlpha(hex: string, alpha: string): string {
+  return /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : hex;
+}

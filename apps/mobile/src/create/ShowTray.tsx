@@ -5,7 +5,7 @@ import { AMBIENT_LOOK, MAX_LAYERS, type LayerType, type ShowLayer } from "@hypef
 import { lookFor } from "@hypefy/core/show-looks";
 import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
 import { LayerBody, type LiveState } from "@/shows/LayerStack";
-import { EMOJI } from "@/create/arrange";
+import { EMOJI, type CardKey } from "@/create/arrange";
 import { family } from "@/theme";
 
 /**
@@ -16,10 +16,9 @@ import { family } from "@/theme";
  * Each tile is the sticker itself, drawn by the same LayerBody that draws
  * it on the Show, shrunk and tilted, with its name under it.
  *
- * Not on the phone yet, and so not on this tray (17 Dec 2026, the first
- * of four steps): the big stickers on the board (poll, quiz, question,
- * Hype slider, countdown, Add yours, Hype meter, Hype card, Post/Shot/page)
- * come with the cards step; Music with the songs step. The Recent row
+ * Not on the phone yet, and so not on this tray: the Hype card and the
+ * Post/Shot/page tiles on the board (the phone draws neither yet; they
+ * come next, 17 Dec 2026), and Music, with the songs step. The Recent row
  * waits on a place to keep it: the web keeps it in localStorage and the
  * phone has no synchronous store.
  *
@@ -34,16 +33,47 @@ import { family } from "@/theme";
 
 /** The tags a tile can place now. */
 export type TagKey = "time" | "mention" | "link" | "location" | "hashtag" | "sticker";
+/** Anything a tile on this tray places. */
+export type TrayKey = TagKey | CardKey;
 
-type Tile = { key: TagKey; label: string; layer: ShowLayer; zoom: number; tilt: number };
+type Tile<K extends TrayKey = TrayKey> = { key: K; label: string; layer: ShowLayer; zoom: number; tilt: number };
 
-function sample(type: LayerType, payload: ShowLayer["payload"], look = 0): ShowLayer {
+function sample(type: LayerType, payload: ShowLayer["payload"], look = 0, id = `tray-${type}`): ShowLayer {
   // Never Ambient here: there is no photo behind the tray to take it from.
-  return { id: `tray-${type}`, type, x: 0.5, y: 0.5, scale: 1, rotation: 0, look: look === AMBIENT_LOOK ? 0 : look, payload } as ShowLayer;
+  return { id, type, x: 0.5, y: 0.5, scale: 1, rotation: 0, look: look === AMBIENT_LOOK ? 0 : look, payload } as ShowLayer;
 }
 
+const SOON = new Date(Date.now() + (2 * 24 + 4) * 3600_000).toISOString();
+
+/** The web's ASK_AND_PLAY and HYPE_AND_PLAN, with their samples, colours, sizes and tilts. */
+const CARDS: Tile<CardKey>[] = [
+  { key: "poll", label: "Poll", layer: sample("poll", { question: "Which one?", options: ["This", "That"] }, 3), zoom: 0.6, tilt: -4 },
+  { key: "quiz", label: "Quiz", layer: sample("quiz", { question: "Guess my age?", options: ["19", "22"], answer: 0 }, 0), zoom: 0.6, tilt: 3 },
+  { key: "question", label: "Question", layer: sample("question", { prompt: "Ask me anything" }, 7), zoom: 0.6, tilt: -3 },
+  { key: "slider", label: "Hype slider", layer: sample("slider", { prompt: "How hyped are you?" }, 1), zoom: 0.6, tilt: 3 },
+  { key: "countdown", label: "Countdown", layer: sample("countdown", { title: "Trip to Goa", at: SOON }, 6), zoom: 0.58, tilt: -4 },
+  { key: "addyours", label: "Add yours", layer: sample("addyours", { prompt: "Your desk setup" }, 3), zoom: 0.62, tilt: 4 },
+  {
+    key: "hypemeter",
+    label: "Hype meter",
+    layer: sample("slider", { prompt: "How hyped are you?", hype: true }, 0, "tray-hypemeter"),
+    zoom: 0.6,
+    tilt: -3,
+  },
+];
+
+/**
+ * The big ones, two to a row, in the web's BOARD_ORDER — without its last
+ * two (Hype card, Post/Shot/page), which the phone does not draw yet.
+ */
+const BOARD_ORDER: CardKey[] = ["quiz", "poll", "countdown", "question", "addyours", "slider", "hypemeter"];
+export const BOARD: Tile<CardKey>[] = BOARD_ORDER.map((key) => CARDS.find((t) => t.key === key)!);
+
+/** The coloured pin a big sticker hangs from. */
+export const PINS = ["#a3e635", "#38bdf8", "#f472b6", "#fde047"];
+
 /** The squircle chips, in the web's order (its Music tile comes with songs). */
-export const TAGS: Tile[] = [
+export const TAGS: Tile<TagKey>[] = [
   { key: "time", label: "Time", layer: sample("time", { at: new Date().toISOString() }, 0), zoom: 0.8, tilt: -4 },
   { key: "mention", label: "Mention", layer: sample("mention", { username: "someone" }, 3), zoom: 0.8, tilt: -5 },
   { key: "link", label: "Link", layer: sample("link", { url: "https://hypefy.chat" }, 6), zoom: 0.8, tilt: 3 },
@@ -99,7 +129,7 @@ export function ShowTray({
   full,
   bottomInset,
 }: {
-  onPick: (key: TagKey) => void;
+  onPick: (key: TrayKey) => void;
   onClose: () => void;
   /** Twelve already on the picture: every tile greys out, and says why. */
   full: boolean;
@@ -136,6 +166,27 @@ export function ShowTray({
                   <Shrunk layer={t.layer} zoom={t.zoom} />
                 </View>
               </TileButton>
+            ))}
+          </View>
+
+          {/* Then every big sticker, pinned two to a row. */}
+          <View style={styles.board}>
+            {BOARD.map((t, i) => (
+              <View key={t.key} style={BOARD.length % 2 === 1 && i === BOARD.length - 1 ? styles.boardWhole : styles.boardHalf}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${t.label.toLowerCase()}`}
+                  disabled={full}
+                  onPress={() => onPick(t.key)}
+                  style={({ pressed }) => [styles.pinned, full && styles.off, pressed && styles.pressed]}
+                >
+                  <View style={{ transform: [{ rotate: `${t.tilt}deg` }] }}>
+                    <View style={[styles.pin, { backgroundColor: PINS[i % PINS.length] }]} />
+                    <Shrunk layer={t.layer} zoom={t.zoom} />
+                  </View>
+                  <Text style={styles.pinnedLabel}>{t.label}</Text>
+                </Pressable>
+              </View>
             ))}
           </View>
         </ScrollView>
@@ -214,6 +265,37 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingTop: 16, rowGap: 16 },
   tile: { width: "33.333%", alignItems: "center", gap: 8 },
   natural: { position: "absolute", alignSelf: "flex-start" },
+  // mt-6 grid grid-cols-2 justify-items-center gap-x-3 gap-y-7 px-3 pb-2 pt-3
+  board: { marginTop: 24, flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingBottom: 8, paddingTop: 12, rowGap: 28 },
+  boardHalf: { width: "50%", alignItems: "center" },
+  boardWhole: { width: "100%", alignItems: "center" },
+  // flex shrink-0 flex-col items-center gap-2.5
+  pinned: { alignItems: "center", gap: 10 },
+  // absolute -top-2 left-1/2 z-10 h-3.5 w-3.5 -translate-x-1/2 rounded-full, shadowed
+  pin: {
+    position: "absolute",
+    top: -8,
+    left: "50%",
+    marginLeft: -7,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    zIndex: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  // text-[13px] font-bold text-white, shadowed
+  pinnedLabel: {
+    fontSize: 13,
+    fontFamily: family.bold,
+    color: "#fff",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   label: {
     fontSize: 12,
     fontFamily: family.bold,

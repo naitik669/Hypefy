@@ -78,7 +78,8 @@ describe("the numbers are the web's", () => {
     const block = tray.match(/export const TAGS: Tile\[\] = \[([\s\S]*?)\n\];/)?.[1] ?? "";
     const web = [...block.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
     const phoneSrc = code("apps/mobile/src/create/ShowTray.tsx");
-    const phoneBlock = phoneSrc.match(/export const TAGS: Tile\[\] = \[([\s\S]*?)\n\];/)?.[1] ?? "";
+    // 17 Dec 2026: the phone's Tile is generic over its key (tags or cards).
+    const phoneBlock = phoneSrc.match(/export const TAGS: Tile<TagKey>\[\] = \[([\s\S]*?)\n\];/)?.[1] ?? "";
     const phone = [...phoneBlock.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
     expect(web).toContain("music");
     expect(phone).toEqual(web.filter((k) => k !== "music"));
@@ -164,12 +165,18 @@ describe("tags and words", () => {
     expect(writeTextIn([words], "w", "  ", true)).toEqual({ layers: [], gone: true });
   });
 
-  it("a tap on the selected layer opens words or a tag, and nothing else yet", () => {
+  it("a tap on the selected layer opens its words, its tag or its card, and nothing else", () => {
     expect(opensAs(layer("a"))).toBe("text");
     expect(opensAs(layer("a", { type: "mention" }))).toBe("tag");
     expect(opensAs(layer("a", { type: "location" }))).toBe("tag");
     expect(opensAs(layer("a", { type: "sticker" }))).toBeNull();
-    expect(opensAs(layer("a", { type: "addyours" }))).toBeNull();
+    // 17 Dec 2026, step 2: a clock opens the countdown's time picker.
+    expect(opensAs(layer("a", { type: "time" }))).toBe("clock");
+    // 17 Dec 2026, step 2 (cards): a card opens to be written on again,
+    // as the web's does.
+    for (const type of ["poll", "question", "quiz", "slider", "countdown", "addyours"] as const) {
+      expect(opensAs(layer("a", { type })), type).toBe("card");
+    }
     expect(opensAs(null)).toBeNull();
   });
 });

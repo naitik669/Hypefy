@@ -94,7 +94,7 @@ describe("the pickers that already existed are the ones used", () => {
   it("a poll is written on the sticker, and kept by the chat's own validator", () => {
     // tidyOptions decides what is an option, for chat polls and Show polls
     // alike; readPayload asks the same questions on the way into the column.
-    const card = read("src/components/shows/CardEditor.tsx");
+    const card = read("packages/core/src/show-cards.ts");
     expect(card).toContain("options: tidyOptions(poll.options)");
     expect(editor).toContain("const id = add(key, blankCard(key));");
     expect(card).toContain('return { question: "", options: ["", ""] };');

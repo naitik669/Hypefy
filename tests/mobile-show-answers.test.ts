@@ -159,7 +159,9 @@ describe("the faces are the web's", () => {
   const PHONE = code("apps/mobile/src/shows/PollSticker.tsx");
 
   const cases: [string, RegExp, RegExp][] = [
-    ["card width", /width = 236,/, /style=\{\{ gap: 8, width: 236 \}\}/],
+    // 17 Dec 2026: the width became a prop defaulting to 236, as the web's
+    // is, so the card editor can draw the poll at the card's own width.
+    ["card width", /width = 236,/, /width = 236,[\s\S]*style=\{\{ gap: 8, width \}\}/],
     ["question size", /fontSize: 14, lineHeight: 1\.3/, /ink\(look\.title, 14, \{ lineHeight: 14 \* 1\.3 \}\)/],
     ["rows", /minHeight: 40, padding: "0 10px 0 8px", borderRadius: 12/, /minHeight: 40, paddingLeft: 8, paddingRight: 10, borderRadius: 12/],
     ["versus tiles", /minHeight: n <= 2 \? 96 : n <= 4 \? 70 : 56,\s*padding: 10,\s*borderRadius: 14/, /minHeight: n <= 2 \? 96 : n <= 4 \? 70 : 56/],
