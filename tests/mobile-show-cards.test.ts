@@ -100,7 +100,8 @@ describe("the editor screen is wired", () => {
     expect(ARRANGE).toMatch(/const out = finishCardIn\(layers, cardLayer\.id\);\s*setLayers\(out\.layers\);\s*if \(out\.gone\) setSelected\(null\);\s*setCarding\(null\);/);
     expect(ARRANGE).toMatch(/onChange=\{\(payload\) => setLayers\(\(l\) => writeCardIn\(l, cardLayer\.id, payload\)\)\}/);
     // While writing, nothing else is on screen (the rail, Next).
-    expect(ARRANGE).toMatch(/const editingAny = !!tagging \|\| writing !== null \|\| !!carding \|\| !!clocking;/);
+    // 17 Dec 2026: the embed styler and picker hold the tray too.
+    expect(ARRANGE).toMatch(/const editingAny = !!tagging \|\| writing !== null \|\| !!carding \|\| !!clocking \|\| !!styling \|\| embedding;/);
   });
 
   it("Done is held while something is missing, unless nothing was written", () => {
@@ -158,11 +159,14 @@ describe("the editor screen is wired", () => {
 });
 
 describe("the tray's board", () => {
-  it("the web's BOARD_ORDER, less the Hype card and Post/Shot/page (not drawn on the phone yet)", () => {
+  // 17 Dec 2026: the Hype card and Post/Shot/page are drawn and placed now,
+  // so the board is the web's whole order.
+  it("the web's BOARD_ORDER, all of it", () => {
     const order = (src: string) => [...(src.match(/const BOARD_ORDER[^=]*= \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
     const web = order(WEB_TRAY);
     expect(web).toContain("hypecard");
-    expect(order(TRAY)).toEqual(web.filter((k) => k !== "hypecard" && k !== "embed"));
+    expect(web).toContain("embed");
+    expect(order(TRAY)).toEqual(web);
   });
 
   it("each tile's sample, colour, zoom and tilt are the web's line for line", () => {

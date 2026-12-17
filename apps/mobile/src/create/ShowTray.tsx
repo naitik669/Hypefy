@@ -16,9 +16,9 @@ import { family } from "@/theme";
  * Each tile is the sticker itself, drawn by the same LayerBody that draws
  * it on the Show, shrunk and tilted, with its name under it.
  *
- * Not on the phone yet, and so not on this tray: the Hype card and the
- * Post/Shot/page tiles on the board (the phone draws neither yet; they
- * come next, 17 Dec 2026), and Music, with the songs step. The Recent row
+ * Not on the phone yet, and so not on this tray: Music, with the songs
+ * step. The web's "Post, Shot or page" tile is "Post or Shot" here: the
+ * phone has no Spotlight page to embed. The Recent row
  * waits on a place to keep it: the web keeps it in localStorage and the
  * phone has no synchronous store.
  *
@@ -33,8 +33,10 @@ import { family } from "@/theme";
 
 /** The tags a tile can place now. */
 export type TagKey = "time" | "mention" | "link" | "location" | "hashtag" | "sticker";
+/** The board's own two: one of your posts or Shots, and your Hype card. */
+export type YoursKey = "embed" | "hypecard";
 /** Anything a tile on this tray places. */
-export type TrayKey = TagKey | CardKey;
+export type TrayKey = TagKey | CardKey | YoursKey;
 
 type Tile<K extends TrayKey = TrayKey> = { key: K; label: string; layer: ShowLayer; zoom: number; tilt: number };
 
@@ -62,12 +64,24 @@ const CARDS: Tile<CardKey>[] = [
   },
 ];
 
-/**
- * The big ones, two to a row, in the web's BOARD_ORDER — without its last
- * two (Hype card, Post/Shot/page), which the phone does not draw yet.
- */
-const BOARD_ORDER: CardKey[] = ["quiz", "poll", "countdown", "question", "addyours", "slider", "hypemeter"];
-export const BOARD: Tile<CardKey>[] = BOARD_ORDER.map((key) => CARDS.find((t) => t.key === key)!);
+export const SAMPLE_EMBED_ID = "tray-sample-post";
+
+/** The web's YOURS. */
+const YOURS: Tile<YoursKey>[] = [
+  { key: "embed", label: "Post or Shot", layer: sample("post", { postId: "tray" }, 1, SAMPLE_EMBED_ID), zoom: 0.55, tilt: -3 },
+  {
+    key: "hypecard",
+    label: "Hype card",
+    layer: sample("hypecard", { ownerId: "tray" }, 0, "tray-hypecard"),
+    zoom: 0.46,
+    tilt: 3,
+  },
+];
+
+/** The big ones, two to a row, in the web's BOARD_ORDER. */
+const BOARD_ORDER: (CardKey | YoursKey)[] = ["quiz", "poll", "countdown", "question", "addyours", "slider", "hypemeter", "hypecard", "embed"];
+const BIG: Tile<CardKey | YoursKey>[] = [...CARDS, ...YOURS];
+export const BOARD: Tile<CardKey | YoursKey>[] = BOARD_ORDER.map((key) => BIG.find((t) => t.key === key)!);
 
 /** The coloured pin a big sticker hangs from. */
 export const PINS = ["#a3e635", "#38bdf8", "#f472b6", "#fde047"];
@@ -92,6 +106,8 @@ const SHOWN: LiveState = {
   hyped: false,
   onHype: () => {},
   preview: true,
+  // The sample embed's words, as the web's SAMPLE_EMBEDS.
+  embeds: { [SAMPLE_EMBED_ID]: { thumb: null, caption: "Something you posted" } },
 };
 
 /** The sticker at its real size, scaled down, in a box the size of what is seen. */
@@ -127,9 +143,12 @@ export function ShowTray({
   onPick,
   onClose,
   full,
+  blocked,
   bottomInset,
 }: {
   onPick: (key: TrayKey) => void;
+  /** Tiles that cannot place anything yet: the Hype card, before we know whose it would be. */
+  blocked?: ReadonlySet<TrayKey>;
   onClose: () => void;
   /** Twelve already on the picture: every tile greys out, and says why. */
   full: boolean;
@@ -176,9 +195,9 @@ export function ShowTray({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Add ${t.label.toLowerCase()}`}
-                  disabled={full}
+                  disabled={full || blocked?.has(t.key) === true}
                   onPress={() => onPick(t.key)}
-                  style={({ pressed }) => [styles.pinned, full && styles.off, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.pinned, (full || blocked?.has(t.key) === true) && styles.off, pressed && styles.pressed]}
                 >
                   <View style={{ transform: [{ rotate: `${t.tilt}deg` }] }}>
                     <View style={[styles.pin, { backgroundColor: PINS[i % PINS.length] }]} />

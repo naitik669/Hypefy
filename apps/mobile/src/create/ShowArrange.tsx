@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   PanResponder,
@@ -42,6 +42,9 @@ import {
   isTagType,
   opensAs,
   cardFor,
+  placeEmbedIn,
+  restoreIn,
+  restyleIn,
   clockIn,
   finishCardIn,
   isCardKey,
@@ -58,6 +61,9 @@ import {
 import { renderWithManipulator } from "@/create/render";
 import { EmojiSheet, ShowTray, type TrayKey } from "@/create/ShowTray";
 import { ShowCardEditor } from "@/create/ShowCardEditor";
+import { EmbedEditor, EmbedSheet } from "@/create/ShowEmbeds";
+import type { EmbedState } from "@/shows/embeds";
+import { supabase } from "@/supabase";
 import { CountdownWhen } from "@/create/CountdownWhen";
 import { isCard } from "@hypefy/core/show-cards";
 import { ShowTagWriter } from "@/create/ShowTagWriter";
@@ -96,6 +102,9 @@ import { palette, family } from "@/theme";
 type Frame = { width: number; height: number };
 
 /** Drawn, not answered: the stickers are being arranged, not used. */
+/** Dimmed on the tray until we know whose card it would be (the web's HYPECARD_ONLY). */
+const HYPECARD_ONLY: ReadonlySet<TrayKey> = new Set<TrayKey>(["hypecard"]);
+
 const ARRANGING: LiveState = {
   showId: "",
   polls: {},
@@ -173,6 +182,23 @@ export function ShowArrange({
   const [tagging, setTagging] = useState<string | null>(null);
   const [carding, setCarding] = useState<string | null>(null);
   const [clocking, setClocking] = useState<string | null>(null);
+  /** The embed's styles open, with the layer as it was, for Cancel. */
+  const [styling, setStyling] = useState<{ id: string; before: ShowLayer } | null>(null);
+  const [embedding, setEmbedding] = useState(false);
+  /** What a picked post or Shot looks like, already in hand: the layer stores only its id. */
+  const [embeds, setEmbeds] = useState<Record<string, EmbedState>>({});
+  const live = useMemo<LiveState>(() => ({ ...ARRANGING, embeds }), [embeds]);
+  /** Whose Hype card one would be: until it is known, the tile is dimmed. */
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    let dropped = false;
+    void supabase.auth.getUser().then((res) => {
+      if (!dropped) setMe(res.data.user?.id ?? null);
+    });
+    return () => {
+      dropped = true;
+    };
+  }, []);
   const [tray, setTray] = useState(false);
   const [picking, setPicking] = useState(false);
   /** One step back, which is the one people actually reach for. */
@@ -278,6 +304,7 @@ export function ShowArrange({
           else if (as === "tag") setTagging(end.id);
           else if (as === "card") setCarding(end.id);
           else if (as === "clock") setClocking(end.id);
+          else if (as === "embed" && layer) setStyling({ id: end.id, before: layer });
         }
       },
       cancel() {
@@ -306,7 +333,11 @@ export function ShowArrange({
   /** A tray tile: written on the card, typed on the sticker, stamped, or the emoji grid. */
   function place(key: TrayKey) {
     setTray(false);
-    if (isCardKey(key)) {
+    if (key === "embed") {
+      setEmbedding(true);
+    } else if (key === "hypecard") {
+      if (me) add("hypecard", { ownerId: me });
+    } else if (isCardKey(key)) {
       // Placed blank and written on the sticker itself.
       const card = cardFor(key);
       const id = add(card.type, card.payload);
@@ -352,7 +383,8 @@ export function ShowArrange({
   const writingLayer = layers.find((l) => l.id === writing) ?? null;
   const cardLayer = layers.find((l) => l.id === carding) ?? null;
   const clockLayer = layers.find((l) => l.id === clocking) ?? null;
-  const editingAny = !!tagging || writing !== null || !!carding || !!clocking;
+  const styled = layers.find((l) => l.id === styling?.id) ?? null;
+  const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding;
 
   return (
     <View
@@ -385,9 +417,13 @@ export function ShowArrange({
             <View
               key={layer.id}
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, drag?.id === layer.id && drag.hot ? styles.halfGone : null]}
+              style={[
+                StyleSheet.absoluteFill,
+                // Drawn by its editor while it is open, as the web hides it underneath.
+                styling?.id === layer.id || carding === layer.id ? styles.hidden : drag?.id === layer.id && drag.hot ? styles.halfGone : null,
+              ]}
             >
-              <LayerStack layers={[layer]} frame={frame} live={ARRANGING} />
+              <LayerStack layers={[layer]} frame={frame} live={live} />
             </View>
           ))}
       </View>
@@ -543,7 +579,40 @@ export function ShowArrange({
         />
       )}
 
-      {tray && <ShowTray full={full} onClose={() => setTray(false)} onPick={place} bottomInset={bottomInset} />}
+      {styled && styling && (
+        <EmbedEditor
+          layer={styled}
+          embeds={embeds}
+          topInset={topInset}
+          bottomInset={bottomInset}
+          onStyle={(style) => setLayers((l) => restyleIn(l, styled.id, style))}
+          onSwap={() => setEmbedding(true)}
+          onCancel={() => {
+            setLayers((l) => restoreIn(l, styling.before));
+            setStyling(null);
+          }}
+          onDone={() => setStyling(null)}
+        />
+      )}
+
+      {embedding && (
+        <EmbedSheet
+          bottomInset={bottomInset}
+          onClose={() => setEmbedding(false)}
+          onPick={(choice) => {
+            const id = freshId();
+            const next = placeEmbedIn(layers, choice, id);
+            setStyling(null);
+            if (!next) return;
+            setPrevious(layers);
+            setLayers(next);
+            setSelected(id);
+            setEmbeds((e) => ({ ...e, [id]: { thumb: choice.thumb, caption: choice.caption, video: choice.video ?? null } }));
+          }}
+        />
+      )}
+
+      {tray && <ShowTray full={full} blocked={me ? undefined : HYPECARD_ONLY} onClose={() => setTray(false)} onPick={place} bottomInset={bottomInset} />}
 
       {picking && (
         <EmojiSheet
@@ -638,6 +707,7 @@ const styles = StyleSheet.create({
   // fixed inset-0 flex flex-col bg-black
   screen: { flex: 1, backgroundColor: "#000" },
   frame: { position: "absolute", left: 0, top: 0, overflow: "hidden" },
+  hidden: { opacity: 0 },
   halfGone: { opacity: 0.55 },
   // absolute inset-x-0 bottom-10 flex flex-col items-center gap-2
   bin: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 8 },

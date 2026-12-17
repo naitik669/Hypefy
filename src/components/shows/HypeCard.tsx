@@ -28,11 +28,8 @@ import type { HypeCardPayload, ShowLayer } from "@/lib/show-layers";
  * anybody could write.
  */
 
-/** The owner's accent, from their avatar hue, in Avatar's own formula. */
-export function cardEdge(hue: number | null | undefined): string {
-  const h = typeof hue === "number" && Number.isFinite(hue) ? ((hue % 360) + 360) % 360 : 200;
-  return `linear-gradient(90deg, hsl(${h} 75% 52%), hsl(${(h + 50) % 360} 70% 38%))`;
-}
+import { cardEdge } from "@hypefy/core/profile-card";
+export { cardEdge };
 
 export function HypeCardSticker({
   layer,

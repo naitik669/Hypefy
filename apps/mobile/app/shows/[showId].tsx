@@ -25,6 +25,7 @@ import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
 import { LayerStack } from "@/shows/LayerStack";
 import { hasUndrawn } from "@/shows/layers";
+import { loadEmbeds, type EmbedState } from "@/shows/embeds";
 import { hasQuestion, hasTallied, loadMyAnswers, loadTallies, type PollState } from "@/shows/answer";
 import { hasLive, hasMeter, hypeShow, loadShowHyped, loadStickerState } from "@/shows/stickers";
 import { EMPTY_STICKER_STATE, type StickerState } from "@hypefy/core/show-stickers";
@@ -203,16 +204,20 @@ export function OneShow({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [stickers, setStickers] = useState<StickerState>(EMPTY_STICKER_STATE);
   const [hyped, setHyped] = useState(false);
+  const [embeds, setEmbeds] = useState<Record<string, EmbedState>>({});
   useEffect(() => {
     let dropped = false;
     void (async () => {
-      const [tallies, mine, live, hypedIt] = await Promise.all([
+      const [tallies, mine, live, hypedIt, looked] = await Promise.all([
         hasTallied(show.layers) ? loadTallies(supabase as never, show.id) : Promise.resolve({}),
         hasQuestion(show.layers) ? loadMyAnswers(supabase as never, show.id, viewerId) : Promise.resolve({}),
         hasLive(show.layers) ? loadStickerState(supabase as never, show.id) : Promise.resolve(EMPTY_STICKER_STATE),
         hasMeter(show.layers) ? loadShowHyped(supabase as never, show.id, viewerId) : Promise.resolve(false),
+        // What its posts, Shots and Hype cards look like now; none asked for when it carries none.
+        loadEmbeds(supabase as never, show.layers),
       ]);
       if (dropped) return;
+      setEmbeds(looked);
       setPolls(tallies);
       setAnswers(mine);
       setStickers(live);
@@ -299,6 +304,7 @@ export function OneShow({
           stickers,
           isAuthor: viewerId === show.user_id,
           hyped,
+          embeds,
           // The Hype meter hypes, never un-hypes; the server says whether it took.
           onHype: () => {
             setHyped(true);

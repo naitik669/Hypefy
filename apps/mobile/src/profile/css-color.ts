@@ -11,8 +11,29 @@
  * reading the source. This can be called.
  */
 
-/** `rgba(163,230,53,0.40)` to `#a3e635`. Hex passes through untouched. */
+/**
+ * `hsl(200 75% 52%)` (or with commas) to hex: the Hype card's edge is
+ * written in hsl on the web, and an SVG stop is safest given hex.
+ */
+export function hslToHex(css: string): string | null {
+  const m = css.match(/^hsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/);
+  if (!m) return null;
+  const h = ((Number(m[1]) % 360) + 360) % 360;
+  const s = Math.min(100, Number(m[2])) / 100;
+  const l = Math.min(100, Number(m[3])) / 100;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+/** `rgba(163,230,53,0.40)` or `hsl(84 81% 55%)` to `#a3e635`. Hex passes through untouched. */
 export function toHex(css: string): string {
+  const hsl = hslToHex(css);
+  if (hsl) return hsl;
   const m = css.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
   if (!m) return css;
   const hex = (v: string) => Number(v).toString(16).padStart(2, "0");
