@@ -18,15 +18,19 @@ import type { CreationDraft } from "@/lib/creation-drafts";
  * that silently does nothing reads as broken. This points at the button and
  * says so. `side` is where the note sits relative to the control it is on.
  */
-export function ConstructionNote({ side }: { side: "above" | "left" }) {
+export function ConstructionNote({ side }: { side: "above" | "left" | "right" }) {
   const place =
     side === "above"
       ? "bottom-full right-0 mb-2.5"
-      : "right-full top-1/2 mr-2.5 -translate-y-1/2";
+      : side === "left"
+        ? "right-full top-1/2 mr-2.5 -translate-y-1/2"
+        : "left-full top-1/2 ml-2.5 -translate-y-1/2";
   const tail =
     side === "above"
       ? "right-6 top-full -mt-1.5"
-      : "left-full top-1/2 -ml-1.5 -translate-y-1/2";
+      : side === "left"
+        ? "left-full top-1/2 -ml-1.5 -translate-y-1/2"
+        : "right-full top-1/2 -mr-1.5 -translate-y-1/2";
   return (
     <span
       role="status"

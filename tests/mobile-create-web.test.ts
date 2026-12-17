@@ -121,45 +121,87 @@ describe("the screen is the web's", () => {
     }
   });
 
-  it("mode pills: px-4 py-2 bold, white/15 when on, white/55 when off", () => {
-    expect(WEB).toContain(`rounded-pill px-4 py-2 text-sm font-bold transition`);
-    expect(WEB).toContain(`"bg-white/15 text-white"`);
-    expect(WEB).toContain(`"text-white/55 hover:text-white/80"`);
-    expect(styleBlock(PHONE, "mode")).toMatch(/borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 /);
-    expect(styleBlock(PHONE, "modeOn")).toMatch(/rgba\(255, 255, 255, 0\.15\)/);
-    expect(styleBlock(PHONE, "modeText")).toMatch(/rgba\(255, 255, 255, 0\.55\)", fontFamily: family\.bold, fontSize: type\.sm/);
+  // 17 Dec 2026, design CM2 (he picked it on the camera canvas): the mode
+  // pills became a strip in capitals with a lime line under the one you are
+  // on, in a black foot between the gallery and flip.
+  it("the modes: capitals, 13px, 0.12em, white when on with an 18x3 lime line, white/60 off, Live white/50", () => {
+    expect(WEB).toContain("flex flex-col items-center px-0.5 text-[13px] uppercase tracking-[0.12em] transition");
+    expect(WEB).toContain(`? "font-extrabold text-white"`);
+    expect(WEB).toContain(`? "font-bold text-white/50"`);
+    expect(WEB).toContain(`: "font-bold text-white/60 hover:text-white/80"`);
+    expect(WEB).toContain("mt-1.5 block h-[3px] w-[18px] rounded-full ${mode === m.id ? \"bg-accent\" : \"bg-transparent\"}");
+    expect(styleBlock(PHONE, "modeText")).toMatch(/color: "rgba\(255, 255, 255, 0\.6\)", fontFamily: family\.bold, fontSize: 13, letterSpacing: 1\.56, textTransform: "uppercase" /);
+    expect(styleBlock(PHONE, "modeTextOn")).toMatch(/color: "#ffffff", fontFamily: family\.extrabold /);
+    expect(styleBlock(PHONE, "modeTextLive")).toMatch(/color: "rgba\(255, 255, 255, 0\.5\)" /);
+    expect(styleBlock(PHONE, "modeLine")).toMatch(/marginTop: 6, width: 18, height: 3, borderRadius: 999, backgroundColor: "transparent" /);
+    expect(styleBlock(PHONE, "modeLineOn")).toMatch(/backgroundColor: palette\.accent /);
+    expect(PHONE).toMatch(/style=\{\[styles\.modeLine, mode === m\.id && styles\.modeLineOn\]\}/);
+    expect(WEB).toContain(`<div className="flex items-start gap-[13px]">`);
+    expect(styleBlock(PHONE, "modes")).toMatch(/flexDirection: "row", alignItems: "flex-start", gap: 13 /);
   });
 
-  it("the choose card: dashed white/20, rounded-3xl, px-6 py-10, the web's words", () => {
-    expect(WEB).toContain(`max-w-[300px] flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-white/20 bg-white/[0.03] px-6 py-10`);
-    expect(styleBlock(PHONE, "pickCard")).toMatch(/maxWidth: 300, alignItems: "center", gap: 12, borderRadius: 24, borderWidth: 2, borderStyle: "dashed", borderColor: "rgba\(255, 255, 255, 0\.2\)", backgroundColor: "rgba\(255, 255, 255, 0\.03\)", paddingHorizontal: 24, paddingVertical: 40 /);
-    expect(styleBlock(PHONE, "pickIcon")).toMatch(/width: 56, height: 56, borderRadius: 16,/);
-    expect(WEB).toContain("`MP4 · WebM · MOV · up to ${MAX_SHOT_MB}MB · trimmed to ${MAX_SHOT_SECS}s`");
-    expect(PHONE).toContain("`MP4 · WebM · MOV · up to ${MAX_SHOT_MB}MB · trimmed to ${MAX_SHOT_SECS}s`");
-    expect(PHONE).toMatch(/\{mode === "show" \? "Choose a photo or video" : "Choose a video"\}/);
+  it("the foot: black, gallery squircle left, modes, flip right", () => {
+    expect(WEB).toContain(`flex items-center justify-between bg-black px-[22px] pb-[max(1rem,var(--sab))] pt-3`);
+    expect(styleBlock(PHONE, "foot")).toMatch(/flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#000000", paddingHorizontal: 22, paddingTop: 12 /);
+    expect(WEB).toContain(`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border-2 border-white text-white`);
+    expect(styleBlock(PHONE, "gallery")).toMatch(/width: 44, height: 44, borderRadius: 14, borderWidth: 2, borderColor: "#ffffff",/);
+    for (const src of [WEB, PHONE]) {
+      const foot = src.slice(src.indexOf(src === WEB ? "data-create-foot" : "styles.foot,"));
+      expect(foot.indexOf('"Gallery"')).toBeGreaterThan(-1);
+      expect(foot.indexOf('"Gallery"')).toBeLessThan(foot.indexOf("MODES.map"));
+      expect(foot.indexOf("MODES.map")).toBeLessThan(foot.indexOf('"Flip camera"'));
+    }
   });
 
-  it("the capture row: Add, the white Record pill or the 74px shutter, Close", () => {
-    expect(WEB).toContain(`flex items-center justify-center gap-10 px-6`);
-    expect(styleBlock(PHONE, "captureRow")).toMatch(/gap: 40, paddingHorizontal: 24 /);
+  it("the shutter: the white Record pill, or an 84px white ring with a 64px white fill", () => {
     expect(WEB).toContain(`rounded-pill bg-white px-6 py-3.5 text-sm font-bold text-black`);
     expect(styleBlock(PHONE, "recordPill")).toMatch(/backgroundColor: "#ffffff", paddingHorizontal: 24, paddingVertical: 14 /);
     expect(PHONE).toMatch(/\{mode === "show" \? "Take one" : "Record"\}/);
-    expect(WEB).toContain(`relative flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-white`);
-    expect(styleBlock(PHONE, "shutter")).toMatch(/width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: "#ffffff"/);
-    expect(WEB).toContain(`rec.recording ? "h-7 w-7 rounded-md" : "h-[58px] w-[58px] rounded-full"`);
-    expect(styleBlock(PHONE, "shutterDot")).toMatch(/width: 58, height: 58, borderRadius: 29, backgroundColor: palette\.danger/);
+    expect(WEB).toContain(`relative flex h-[84px] w-[84px] items-center justify-center rounded-full border-[5px] border-white`);
+    expect(styleBlock(PHONE, "shutter")).toMatch(/width: 84, height: 84, borderRadius: 42, borderWidth: 5, borderColor: "#ffffff"/);
+    expect(WEB).toContain(`rec.recording ? "h-7 w-7 rounded-md bg-danger" : "h-[64px] w-[64px] rounded-full bg-white"`);
+    expect(styleBlock(PHONE, "shutterDot")).toMatch(/width: 64, height: 64, borderRadius: 32, backgroundColor: "#ffffff" /);
     expect(styleBlock(PHONE, "shutterStop")).toMatch(/width: 28, height: 28, borderRadius: 6, backgroundColor: palette\.danger/);
-    expect(PHONE).toMatch(/<Images size=\{28\} strokeWidth=\{2\.25\}/);
+    // The wedge covers the whole shutter, ring included (the web's inset -5).
+    expect(WEB).toContain(`absolute inset-[-5px] rounded-full`);
+    expect(PHONE).toMatch(/<Svg width=\{84\} height=\{84\} style=\{styles\.wedge\}/);
+    expect(styleBlock(PHONE, "wedge")).toMatch(/position: "absolute", left: -5, top: -5 /);
   });
 
-  it("the camera's right rail: flip, length, effects, w-14 buttons", () => {
+  it("the tool column is on the left: Length then Effects on a Shot's camera, w-14 buttons", () => {
     expect(WEB).toContain(`flex w-14 flex-col items-center gap-0.5 py-2 text-white`);
     expect(styleBlock(PHONE, "railButton")).toMatch(/width: 56, alignItems: "center", gap: 2, paddingVertical: 8 /);
-    const rail = PHONE.slice(PHONE.indexOf("<View style={styles.rightRail}>"), PHONE.indexOf("styles.bottom"));
-    expect(rail.indexOf("<RefreshCw")).toBeLessThan(rail.indexOf("<Timer"));
+    expect(WEB).toContain("absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-3.5");
+    expect(PHONE).toMatch(/\n\s*leftTools: \{ position: "absolute", left: 12, top: "50%", transform: \[\{ translateY: "-50%" \}\], zIndex: 30, alignItems: "center", gap: 14 \}/);
+    const rail = PHONE.slice(PHONE.indexOf("<View style={styles.leftTools}>"), PHONE.indexOf("<View style={styles.bottom}>"));
+    expect(rail).toContain("<Timer");
     expect(rail.indexOf("<Timer")).toBeLessThan(rail.indexOf("<Sparkles"));
     expect(rail).toMatch(/caption=\{`\$\{maxSeconds\}s`\}/);
+    expect(rail).toMatch(/note === "effects" && <ConstructionNote side="right" \/>/);
+    expect(WEB).toMatch(/note === "effects" && <ConstructionNote side="right" \/>/);
+    // Flip moved to the foot: nothing on the right any more.
+    expect(PHONE).not.toContain("rightRail");
+    expect(rail).not.toContain("<RefreshCw");
+  });
+
+  it("the top bar: close, the flash in the middle, a spacer for the gear", () => {
+    for (const src of [WEB, PHONE]) {
+      expect(src).toMatch(/"Close the camera" : "Close"/);
+      expect(src).toMatch(/torch \? "Flash on" : "Flash off"/);
+    }
+    // A Shot's camera steps back to choosing; anything else leaves.
+    expect(WEB).toMatch(/onClick=\{\(\) => \(wantsCamera && mode !== "show" \? setSource\("pick"\) : close\(\)\)\}/);
+    expect(PHONE).toMatch(/if \(wantsCamera && mode !== "show"\) setSource\("pick"\);\s*else router\.back\(\);/);
+    // The flash: only where the camera has a torch on the web; the back
+    // camera on the phone, which is the one with the light.
+    expect(WEB).toMatch(/\{wantsCamera && torchable \? \(/);
+    expect(PHONE).toMatch(/\{wantsCamera && !camDenied && facing === "back" \? \(/);
+    expect(PHONE).toMatch(/enableTorch=\{torch && facing === "back"\}/);
+    // A new stream starts with its torch off, so the button must say off too.
+    expect(WEB).toMatch(/setTorchable\(cam\.ready && canTorch\(cam\.streamRef\.current\?\.getVideoTracks\(\)\[0\]\)\);\s*setTorchOn\(false\);\s*\}\);\s*return \(\) => \{\s*dropped = true;\s*\};\s*\}, \[cam\.ready, cam\.facing, cam\.streamRef\]\);/);
+    // A flip turns it off on both.
+    expect(WEB).toMatch(/setTorchOn\(false\);\s*cam\.flip\(\);/);
+    expect(PHONE).toMatch(/setTorch\(false\);\s*setFacing\(/);
   });
 
   it("the background before the camera is the web's elevated-to-black fade", () => {
