@@ -190,29 +190,31 @@ describe("finding a message", () => {
 
 describe("finding someone to mention", () => {
   const picker = read("src/components/ui/MentionHashtagPicker.tsx");
+  // The filter and ranking moved to core (17 Dec 2026); the query stays in the picker.
+  const moved = read("packages/core/src/mention-suggest.ts");
 
   it("looks at the name as well as the handle", () => {
     // Nobody remembers everyone's username, and a handle is often
     // nothing like the name on the profile: typing what you call
     // someone has to find them. "@kush" should reach "Naitik Kushwaha"
     // whose handle is "naitik".
-    expect(picker).toContain("username.ilike.${q}*,display_name.ilike.*${q}*");
+    expect(moved).toContain("username.ilike.${q}*,display_name.ilike.*${q}*");
     expect(picker).not.toContain('.ilike("username", `${q}%`)');
   });
 
   it("looks anywhere in the name, but only the start of a handle", () => {
     // A surname is an ordinary way to look for a person; a handle is
     // typed from its beginning.
-    expect(picker).toContain("display_name.ilike.*${q}*");
-    expect(picker).toContain("username.ilike.${q}*");
+    expect(moved).toContain("display_name.ilike.*${q}*");
+    expect(moved).toContain("username.ilike.${q}*");
   });
 
   it("puts the handle you actually typed first", () => {
     // Otherwise an exact handle ranks below a stranger whose surname
     // happens to contain it.
-    expect(picker).toContain("if (u === q) return 0;");
-    expect(picker).toContain("if (u.startsWith(q)) return 1;");
-    expect(picker).toContain("if (d.startsWith(q)) return 2;");
+    expect(moved).toContain("if (u === q) return 0;");
+    expect(moved).toContain("if (u.startsWith(q)) return 1;");
+    expect(moved).toContain("if (d.startsWith(q)) return 2;");
   });
 
   it("offers only accounts that finished setting up", () => {

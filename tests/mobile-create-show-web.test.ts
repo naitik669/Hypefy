@@ -100,7 +100,9 @@ describe("a video Show goes through the Shot editor, as the web's does", () => {
   });
 
   it("back from the preview returns to the editor for a clip", () => {
-    expect(SCREEN).toMatch(/onPress=\{\(\) => \(picked\.isVideo \? setEditing\(true\) : router\.back\(\)\)\}/);
+    // 17 Dec 2026: and to the arranging step for a photo, now that a photo
+    // Show is arranged before it is captioned (tests/mobile-show-arrange).
+    expect(SCREEN).toMatch(/onPress=\{\(\) => \(picked\.isVideo \? setEditing\(true\) : setArranged\(null\)\)\}/);
   });
 
   it("the preview loops the chosen window", () => {

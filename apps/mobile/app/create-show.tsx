@@ -34,6 +34,7 @@ import { publishPhoneShow, showFailureMessage, showProblem, type PickedShow, typ
 import { HypeIcon } from "@/glyphs";
 import { takeCarried } from "@/shows/carry";
 import { LayerStack, type LiveState } from "@/shows/LayerStack";
+import { ShowArrange } from "@/create/ShowArrange";
 import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
 import type { ShowLayer } from "@hypefy/core/show-layers";
 import { base, palette, type, family, radius } from "@/theme";
@@ -126,6 +127,16 @@ export default function CreateShow() {
    */
   const [collabId] = useState(() => (typeof params.collab === "string" && params.collab ? params.collab : null));
   const [carried] = useState<ShowLayer[]>(() => (collabId ? takeCarried(collabId) : []));
+  /*
+   * A photo is arranged before it is captioned (the web's ShowArrange);
+   * null until Next. Back from the caption opens the arranging again with
+   * everything as it was left. The web's own comment says that step "keeps
+   * everything", but its editor remounts from the carried sticker alone and
+   * drops the rest: the phone does what the comment says.
+   */
+  const [arranged, setArranged] = useState<ShowLayer[] | null>(null);
+  /** What was last arranged, so going back to arrange starts from it. */
+  const [kept, setKept] = useState<ShowLayer[] | null>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const handedProblem = handed ? showProblem(handed) : null;
   const [picked, setPicked] = useState<Picked | null>(() => (handed && !handedProblem ? handed : null));
@@ -156,6 +167,8 @@ export default function CreateShow() {
     setCoverTime(null);
     setTool(null);
     setEditing(next.isVideo);
+    setArranged(null);
+    setKept(null);
     setPicked(next);
   }, []);
 
@@ -231,7 +244,7 @@ export default function CreateShow() {
           // The carried sticker rides on a photo only: the web lays layers
           // out on a still, and its video Show skips that step.
           collabId,
-          layers: picked.isVideo ? [] : carried,
+          layers: picked.isVideo ? [] : (arranged ?? []),
         });
         if (!result.ok) {
           // The picture and the caption stay, so trying again is one tap.
@@ -245,7 +258,7 @@ export default function CreateShow() {
         setBusy(null);
       }
     },
-    [picked, busy, caption, lifetime, trim, collabId, carried],
+    [picked, busy, caption, lifetime, trim, collabId, arranged],
   );
 
   if (!picked) {
@@ -293,6 +306,22 @@ export default function CreateShow() {
     );
   }
 
+  if (!picked.isVideo && arranged === null) {
+    return (
+      <ShowArrange
+        photoUri={picked.uri}
+        initial={kept ?? carried}
+        onCancel={() => router.back()}
+        onDone={(layers) => {
+          setKept(layers);
+          setArranged(layers);
+        }}
+        topInset={insets.top}
+        bottomInset={insets.bottom}
+      />
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { paddingTop: Math.max(8, insets.top), paddingBottom: Math.max(12, insets.bottom) }]}
@@ -311,7 +340,7 @@ export default function CreateShow() {
         ) : (
           <Image source={{ uri: picked.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
         )}
-        {!picked.isVideo && carried.length > 0 && <LayerStack layers={carried} frame={frame} live={PREVIEW} />}
+        {!picked.isVideo && arranged && arranged.length > 0 && <LayerStack layers={arranged} frame={frame} live={PREVIEW} />}
         <Svg style={styles.scrim} pointerEvents="none">
           <Defs>
             <LinearGradient id="showScrim" x1="0" y1="1" x2="0" y2="0">
@@ -326,7 +355,7 @@ export default function CreateShow() {
             accessibilityRole="button"
             accessibilityLabel="Back to editing"
             disabled={!!busy}
-            onPress={() => (picked.isVideo ? setEditing(true) : router.back())}
+            onPress={() => (picked.isVideo ? setEditing(true) : setArranged(null))}
             style={styles.back}
           >
             <ChevronLeft size={28} strokeWidth={2.6} color="#fff" style={styles.backGlyph} />

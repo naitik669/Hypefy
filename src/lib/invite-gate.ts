@@ -95,6 +95,14 @@ const OPEN_PATHS = [
    */
   "/api/gifs",
 
+  /*
+   * Place search, from the phone's location sticker on a Show. The same
+   * reasoning as /api/gifs: the phone never has the gate cookie, guardApi
+   * 401s any caller without a session cookie or access token, and the route
+   * only proxies OpenStreetMap's place search.
+   */
+  "/api/places",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site
