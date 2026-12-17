@@ -22,7 +22,7 @@
   "src/components/auth/PostAuthTasks.tsx": 4,
   "src/components/auth/SavedAccountSync.tsx": 4,
   "src/components/calls/GroupCallProvider.tsx": 4,
-  "src/components/create/CreateScreen.tsx": 10,
+  "src/components/create/CreateScreen.tsx": 9,
   "src/components/feed/AdImpression.tsx": 1,
   "src/components/feed/AddHypersPrompt.tsx": 1,
   "src/components/feed/CaughtUp.tsx": 1,

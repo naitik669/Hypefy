@@ -74,7 +74,12 @@ describe("the Show camera", () => {
     expect(src).toContain('setSource(m.id === "show" ? "camera" : "pick");');
   });
   it("has Text and Album beside it, usable even when the camera is refused", () => {
-    expect(src).toContain('<div className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-3.5" data-show-rail>');
+    // 17 Dec 2026, design CM2: the Show rail became the left tool column
+    // every mode shares; Text and Album sit in it on a Show.
+    expect(src).toContain('<div className={`absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-3.5 ${PEEL}`} data-create-tools>');
+    const tools = src.slice(src.indexOf("data-create-tools>"), src.indexOf("data-create-shutter"));
+    expect(tools).toMatch(/\{mode === "show" && \(\s*<>\s*<button\s+type="button"\s+aria-label="Text"/);
+    expect(tools).toContain('aria-label="Album"');
     expect(src).toContain("setWriting(true);");
     expect(src).toContain("albumRef.current?.click();");
     expect(src).toContain("Use your gallery");

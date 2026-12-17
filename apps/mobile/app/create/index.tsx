@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from "expo-camera";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { AlertCircle, Camera, Images, RefreshCw, Sparkles, Timer, Video, X } from "lucide-react-native";
+import { AlertCircle, Camera, Images, RefreshCw, Sparkles, Timer, Video, X, Zap, ZapOff } from "lucide-react-native";
 import { MAX_SHOT_MB } from "@hypefy/core/poster-frames";
 import { MAX_SHOT_SECS } from "@hypefy/core/shot-trim";
 import { DURATIONS, fromAsset, nextDuration, toParams, type Duration, type Handoff } from "@/create/handoff";
@@ -24,13 +24,16 @@ import { family, palette, type } from "@/theme";
  * (create-shot, create-show) as route params (create/handoff.ts). The web
  * swaps to its editor in place; on the phone those editors are routes.
  *
+ * The chrome is design CM2 (17 Dec 2026), on both: close and the flash at
+ * the top, one tool column on the left, an 84px white shutter, and a black
+ * foot with the gallery, the modes in capitals with a lime line under the
+ * one you are on, and flip.
+ *
  * **Not here yet, each a platform gap and not a design choice:**
- *  - **"Add sound"**, the pill in the web's top bar. The phone has no song
- *    picker and does not play a Shot's song, so the pill would open
- *    nothing. Its place is kept empty so the close button sits where the
- *    web's does.
- *  - **Show's Text and Album rail** on the left, and **Show filters** on the
- *    right. The phone's Show editor takes one photo or clip only.
+ *  - **The sound button** in the web's tool column. The phone has no song
+ *    picker and does not play a Shot's song, so it would open nothing.
+ *  - **Show's Text, Album and Filters** in that column. The phone's Show
+ *    editor takes one photo or clip only, and has no live filters.
  *  - **Drafts.** The web keeps them in the browser's storage; the phone keeps none.
  *
  * **Recording is unverified on a device.** expo-camera records with the
@@ -73,6 +76,7 @@ export default function Create() {
   const [mode, setMode] = useState<Mode>(() => (params.mode === "show" ? "show" : "shot"));
   const [source, setSource] = useState<Source>(() => (params.mode === "show" ? "camera" : "pick"));
   const [facing, setFacing] = useState<CameraType>("back");
+  const [torch, setTorch] = useState(false);
   const [maxSeconds, setMaxSeconds] = useState<Duration>(DURATIONS[0]);
   const [note, setNote] = useState<Note>(null);
   const [pickError, setPickError] = useState<string | null>(null);
@@ -191,6 +195,7 @@ export default function Create() {
                 style={StyleSheet.absoluteFill}
                 facing={facing}
                 mode={mode === "show" ? "picture" : "video"}
+                enableTorch={torch && facing === "back"}
                 onCameraReady={() => setReady(true)}
                 onMountError={(e) => setPickError(e.message)}
               />
@@ -252,51 +257,74 @@ export default function Create() {
         </View>
       )}
 
-      {/* ── Top bar ── */}
+      {/* ── Top bar (design CM2, 17 Dec 2026): close, the flash, and a
+          spacer where the design's settings gear sits, as on the web. ── */}
       <View style={[styles.top, { paddingTop: Math.max(16, insets.top) }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} style={styles.topButton}>
-          <X size={26} strokeWidth={2.5} color="#ffffff" />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={wantsCamera && mode !== "show" ? "Close the camera" : "Close"}
+          disabled={recording}
+          // A Shot's camera steps back to choosing a clip; anything else leaves.
+          onPress={() => {
+            setTorch(false);
+            if (wantsCamera && mode !== "show") setSource("pick");
+            else router.back();
+          }}
+          style={({ pressed }) => [styles.topButton, recording && styles.dim, pressed && styles.pressed]}
+        >
+          <X size={28} strokeWidth={2.6} color="#ffffff" />
         </Pressable>
+        {/*
+          The flash, as the camera's torch. The web shows it only where the
+          browser says the camera has one; expo-camera has no such question,
+          so the phone shows it for the back camera, which on a phone is the
+          one with the light, and not for the front.
+        */}
+        {wantsCamera && !camDenied && facing === "back" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={torch ? "Flash on" : "Flash off"}
+            accessibilityState={{ selected: torch }}
+            onPress={() => setTorch((t) => !t)}
+            style={({ pressed }) => [styles.topButton, pressed && styles.pressed]}
+          >
+            {torch ? (
+              <Zap size={26} strokeWidth={2.2} color={palette.accent} />
+            ) : (
+              <ZapOff size={26} strokeWidth={2.2} color="#ffffff" />
+            )}
+          </Pressable>
+        ) : (
+          <View style={styles.topButton} />
+        )}
         <View style={styles.topButton} />
       </View>
 
-      {/* ── Right rail ── */}
-      {wantsCamera && !camDenied && (
-        <View style={styles.rightRail}>
-          <RailButton label="Flip camera" onPress={() => setFacing((f) => (f === "back" ? "front" : "back"))} disabled={recording}>
-            <RefreshCw size={26} strokeWidth={2.5} color="#ffffff" />
+      {/* ── Left tools: one column (design CM2). The web's Show tools (Text,
+          Album, Filters) and its sound button are not on the phone; see the
+          header. ── */}
+      {wantsCamera && !camDenied && mode === "shot" && (
+        <View style={styles.leftTools}>
+          <RailButton
+            label={`Length: ${maxSeconds} seconds`}
+            caption={`${maxSeconds}s`}
+            onPress={() => setMaxSeconds(nextDuration)}
+            disabled={recording}
+          >
+            <Timer size={26} strokeWidth={2.5} color="#ffffff" />
           </RailButton>
-          {mode === "shot" && (
-            <RailButton
-              label={`Length: ${maxSeconds} seconds`}
-              caption={`${maxSeconds}s`}
-              onPress={() => setMaxSeconds(nextDuration)}
-              disabled={recording}
-            >
-              <Timer size={26} strokeWidth={2.5} color="#ffffff" />
+          <View>
+            <RailButton label="Effects" onPress={() => sayUnderConstruction("effects")}>
+              <Sparkles size={26} strokeWidth={2.5} color="#ffffff" />
             </RailButton>
-          )}
-          {mode === "shot" && (
-            <View>
-              <RailButton label="Effects" onPress={() => sayUnderConstruction("effects")}>
-                <Sparkles size={26} strokeWidth={2.5} color="#ffffff" />
-              </RailButton>
-              {note === "effects" && <ConstructionNote side="left" />}
-            </View>
-          )}
+            {note === "effects" && <ConstructionNote side="right" />}
+          </View>
         </View>
       )}
 
-      {/* ── Bottom: capture row, then the mode switcher ── */}
-      <View style={[styles.bottom, { paddingBottom: Math.max(12, insets.bottom) }]}>
-        <View style={styles.captureRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add" onPress={() => void pick()} style={styles.sideButton}>
-            <View style={styles.sideIcon}>
-              <Images size={28} strokeWidth={2.25} color="#ffffff" />
-            </View>
-            <Text style={styles.sideLabel}>Add</Text>
-          </Pressable>
-
+      {/* ── Bottom: the shutter, then the foot (gallery · modes · flip) ── */}
+      <View style={styles.bottom}>
+        <View style={styles.shutterRow}>
           {source === "pick" ? (
             <Pressable accessibilityRole="button" onPress={() => setSource("camera")} style={({ pressed }) => [styles.recordPill, pressed && styles.pressed]}>
               <Camera size={18} color="#000000" />
@@ -314,23 +342,6 @@ export default function Create() {
               <View style={recording ? styles.shutterStop : styles.shutterDot} />
             </Pressable>
           )}
-
-          {wantsCamera && mode !== "show" ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close the camera"
-              disabled={recording}
-              onPress={() => setSource("pick")}
-              style={styles.sideButton}
-            >
-              <View style={styles.sideIcon}>
-                <X size={28} strokeWidth={2.5} color="#ffffff" />
-              </View>
-              <Text style={styles.sideLabel}>Close</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.sideIcon} />
-          )}
         </View>
 
         {pickError && (
@@ -339,34 +350,68 @@ export default function Create() {
           </Text>
         )}
 
-        <View style={styles.modes}>
-          {MODES.map((m) => (
-            <View key={m.id}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={m.id === "live" ? undefined : { selected: mode === m.id }}
-                disabled={recording}
-                onPress={() => {
-                  if (m.id === "live") {
-                    sayUnderConstruction("live");
-                    return;
-                  }
-                  if (m.id === "post") {
-                    router.push("/create/post");
-                    return;
-                  }
-                  setSource(m.id === "show" ? "camera" : "pick");
-                  setPickError(null);
-                  setReady(false);
-                  setMode(m.id);
-                }}
-                style={[styles.mode, mode === m.id && styles.modeOn]}
-              >
-                <Text style={[styles.modeText, mode === m.id && styles.modeTextOn]}>{m.label}</Text>
-              </Pressable>
-              {m.id === "live" && note === "live" && <ConstructionNote side="above" />}
-            </View>
-          ))}
+        {/* The foot: gallery, the modes with the lime line under the one
+            you are on, and flip. */}
+        <View style={[styles.foot, { paddingBottom: Math.max(16, insets.bottom) }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Gallery"
+            onPress={() => void pick()}
+            style={({ pressed }) => [styles.gallery, pressed && styles.pressed]}
+          >
+            <Images size={22} strokeWidth={2.25} color="#ffffff" />
+          </Pressable>
+
+          <View style={styles.modes}>
+            {MODES.map((m) => (
+              <View key={m.id}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={m.id === "live" ? undefined : { selected: mode === m.id }}
+                  disabled={recording}
+                  onPress={() => {
+                    if (m.id === "live") {
+                      sayUnderConstruction("live");
+                      return;
+                    }
+                    if (m.id === "post") {
+                      router.push("/create/post");
+                      return;
+                    }
+                    setSource(m.id === "show" ? "camera" : "pick");
+                    setPickError(null);
+                    setReady(false);
+                    setTorch(false);
+                    setMode(m.id);
+                  }}
+                  style={styles.mode}
+                >
+                  <Text style={[styles.modeText, mode === m.id ? styles.modeTextOn : m.id === "live" && styles.modeTextLive]}>
+                    {m.label}
+                  </Text>
+                  <View style={[styles.modeLine, mode === m.id && styles.modeLineOn]} />
+                </Pressable>
+                {m.id === "live" && note === "live" && <ConstructionNote side="above" />}
+              </View>
+            ))}
+          </View>
+
+          {wantsCamera && !camDenied ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Flip camera"
+              disabled={recording}
+              onPress={() => {
+                setTorch(false);
+                setFacing((f) => (f === "back" ? "front" : "back"));
+              }}
+              style={({ pressed }) => [styles.flip, recording && styles.dim, pressed && styles.pressed]}
+            >
+              <RefreshCw size={28} strokeWidth={2.2} color="#ffffff" />
+            </Pressable>
+          ) : (
+            <View style={styles.flip} />
+          )}
         </View>
       </View>
     </View>
@@ -402,9 +447,10 @@ function RailButton({
 }
 
 /** The web's ConstructionNote: a white card that says a control is not built yet. */
-function ConstructionNote({ side }: { side: "above" | "left" }) {
+function ConstructionNote({ side }: { side: "above" | "left" | "right" }) {
+  const place = side === "above" ? styles.noteAbove : side === "left" ? styles.noteLeft : styles.noteRight;
   return (
-    <View accessibilityRole="alert" pointerEvents="none" style={[styles.note, side === "above" ? styles.noteAbove : styles.noteLeft]}>
+    <View accessibilityRole="alert" pointerEvents="none" style={[styles.note, place]}>
       <Text style={styles.noteTitle}>🚧 In development</Text>
       <Text style={styles.noteBody}>Oops, you just tried to enter a construction area.</Text>
     </View>
@@ -413,16 +459,17 @@ function ConstructionNote({ side }: { side: "above" | "left" }) {
 
 /**
  * The accent wedge behind the stop square as the length cap is used up:
- * the web's conic-gradient over the 82px shutter (inset -4 on 74).
+ * the web's conic-gradient over the whole 84px shutter (inset -5 inside
+ * its 5px ring).
  */
 function Wedge({ progress }: { progress: number }) {
-  const r = 41;
+  const r = 42;
   const a = Math.min(progress, 0.9999) * 2 * Math.PI;
   const x = r + r * Math.sin(a);
   const y = r - r * Math.cos(a);
   const large = a > Math.PI ? 1 : 0;
   return (
-    <Svg width={82} height={82} style={styles.wedge} pointerEvents="none">
+    <Svg width={84} height={84} style={styles.wedge} pointerEvents="none">
       <Path d={`M ${r} ${r} L ${r} 0 A ${r} ${r} 0 ${large} 1 ${x} ${y} Z`} fill={palette.accent} />
     </Svg>
   );
@@ -449,37 +496,42 @@ const styles = StyleSheet.create({
   useGallery: { borderRadius: 12, backgroundColor: "rgba(255, 255, 255, 0.1)", paddingHorizontal: 20, paddingVertical: 10 },
   useGalleryText: { color: "#ffffff", fontFamily: family.bold, fontSize: type.sm },
 
-  top: { zIndex: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-  topButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  top: { zIndex: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 },
+  topButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 
-  rightRail: { position: "absolute", right: 12, top: "50%", transform: [{ translateY: "-50%" }], zIndex: 10, alignItems: "center", gap: 4, paddingVertical: 12 },
+  leftTools: { position: "absolute", left: 12, top: "50%", transform: [{ translateY: "-50%" }], zIndex: 30, alignItems: "center", gap: 14 },
   railButton: { width: 56, alignItems: "center", gap: 2, paddingVertical: 8 },
-
-  bottom: { zIndex: 10, marginTop: "auto", gap: 20 },
-  captureRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 40, paddingHorizontal: 24 },
-  sideButton: { alignItems: "center", gap: 4 },
-  sideIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   sideLabel: { color: "#ffffff", fontFamily: family.bold, fontSize: 11, ...PEEL },
+
+  bottom: { zIndex: 10, marginTop: "auto", gap: 16 },
+  shutterRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 24, paddingBottom: 8 },
 
   recordPill: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, backgroundColor: "#ffffff", paddingHorizontal: 24, paddingVertical: 14 },
   recordPillText: { color: "#000000", fontFamily: family.bold, fontSize: type.sm },
 
-  shutter: { width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: "#ffffff", alignItems: "center", justifyContent: "center" },
-  shutterDot: { width: 58, height: 58, borderRadius: 29, backgroundColor: palette.danger },
+  shutter: { width: 84, height: 84, borderRadius: 42, borderWidth: 5, borderColor: "#ffffff", alignItems: "center", justifyContent: "center" },
+  shutterDot: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#ffffff" },
   shutterStop: { width: 28, height: 28, borderRadius: 6, backgroundColor: palette.danger },
-  wedge: { position: "absolute", left: -8, top: -8 },
+  wedge: { position: "absolute", left: -5, top: -5 },
 
   pickError: { marginHorizontal: 24, borderRadius: 12, backgroundColor: "rgba(255, 69, 69, 0.15)", paddingHorizontal: 12, paddingVertical: 8, textAlign: "center", color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
 
-  modes: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
-  mode: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
-  modeOn: { backgroundColor: "rgba(255, 255, 255, 0.15)" },
-  modeText: { color: "rgba(255, 255, 255, 0.55)", fontFamily: family.bold, fontSize: type.sm },
-  modeTextOn: { color: "#ffffff" },
+  foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#000000", paddingHorizontal: 22, paddingTop: 12 },
+  gallery: { width: 44, height: 44, borderRadius: 14, borderWidth: 2, borderColor: "#ffffff", alignItems: "center", justifyContent: "center" },
+  flip: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+
+  modes: { flexDirection: "row", alignItems: "flex-start", gap: 13 },
+  mode: { alignItems: "center", paddingHorizontal: 2 },
+  modeText: { color: "rgba(255, 255, 255, 0.6)", fontFamily: family.bold, fontSize: 13, letterSpacing: 1.56, textTransform: "uppercase" },
+  modeTextOn: { color: "#ffffff", fontFamily: family.extrabold },
+  modeTextLive: { color: "rgba(255, 255, 255, 0.5)" },
+  modeLine: { marginTop: 6, width: 18, height: 3, borderRadius: 999, backgroundColor: "transparent" },
+  modeLineOn: { backgroundColor: palette.accent },
 
   note: { position: "absolute", zIndex: 30, width: 208, borderRadius: 16, backgroundColor: "#ffffff", paddingHorizontal: 14, paddingVertical: 10, shadowColor: "#000000", shadowOpacity: 0.25, shadowRadius: 12, elevation: 8 },
   noteAbove: { bottom: "100%", right: 0, marginBottom: 10 },
   noteLeft: { right: "100%", top: 0, marginRight: 10 },
+  noteRight: { left: "100%", top: 0, marginLeft: 10 },
   noteTitle: { color: "#000000", fontFamily: family.extrabold, fontSize: 13 },
   noteBody: { marginTop: 2, color: "rgba(0, 0, 0, 0.65)", fontFamily: family.medium, fontSize: 11, lineHeight: 15 },
 

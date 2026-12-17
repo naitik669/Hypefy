@@ -16,7 +16,11 @@ import {
   Video,
   Camera,
   Plus,
+  Blend,
+  Zap,
+  ZapOff,
 } from "lucide-react";
+import { canTorch, setTorch } from "@/lib/torch";
 import { useCamera } from "@/lib/useCamera";
 import { useVideoRecorder } from "@/lib/useVideoRecorder";
 import { useOverlayBackButton } from "@/lib/overlay-stack";
@@ -53,7 +57,6 @@ const ShotEditor = dynamic(
 );
 import {
   FilterCarousel,
-  FilterRailButton,
   useFilterState,
   viewfinderFilter,
 } from "@/components/camera/FilterCarousel";
@@ -397,6 +400,31 @@ export function CreateScreen({
 
   // enabled, so the stream is only ever opened once someone asks to record.
   const cam = useCamera({ portrait: true, audio: wantsAudio, enabled: wantsCamera });
+
+  /*
+   * The flash, as the camera's torch, where it has one (src/lib/torch.ts).
+   * Asked once the camera is ready, and again after a flip: the front
+   * camera rarely has one. Set from a promise, never during the effect.
+   * Flash is not a separate photo flash: browsers give only the torch.
+   */
+  const [torchable, setTorchable] = useState(false);
+  const [torch, setTorchOn] = useState(false);
+  useEffect(() => {
+    let dropped = false;
+    void Promise.resolve().then(() => {
+      if (dropped) return;
+      setTorchable(cam.ready && canTorch(cam.streamRef.current?.getVideoTracks()[0]));
+      // A new stream (or none) starts with its torch off.
+      setTorchOn(false);
+    });
+    return () => {
+      dropped = true;
+    };
+  }, [cam.ready, cam.facing, cam.streamRef]);
+  async function toggleTorch() {
+    const next = !torch;
+    if (await setTorch(cam.streamRef.current?.getVideoTracks()[0], next)) setTorchOn(next);
+  }
   // Filters are for photos, so Show mode only: a Shot records the raw stream.
   const filters = useFilterState();
   const filtering = mode === "show" && filters.open;
@@ -668,103 +696,127 @@ export function CreateScreen({
         </div>
       )}
 
-      {/* ── Top bar ─────────────────────────────────────────────── */}
-      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(1rem,var(--sat))]">
+      {/* ── Top bar (design CM2, 17 Dec 2026): close, the flash, and a
+          spacer where the design's settings gear sits — there are no camera
+          settings to open yet, and a gear that opens nothing is worse than
+          none. ───────────────────────────────────────────────────── */}
+      <div className="relative z-10 flex items-center justify-between px-2.5 pt-[max(1rem,var(--sat))]">
         <button
           type="button"
-          onClick={close}
-          aria-label="Close"
-          className={`flex h-10 w-10 items-center justify-center text-white active:scale-90 ${PEEL}`}
+          // A Shot's camera steps back to choosing a clip; anything else leaves.
+          onClick={() => (wantsCamera && mode !== "show" ? setSource("pick") : close())}
+          aria-label={wantsCamera && mode !== "show" ? "Close the camera" : "Close"}
+          disabled={rec.recording}
+          className={`flex h-12 w-12 items-center justify-center text-white active:scale-90 disabled:opacity-35 ${PEEL}`}
         >
-          <X size={26} strokeWidth={2.5} />
+          <X size={28} strokeWidth={2.6} />
         </button>
 
-        {/* A Show can carry a song as well; the other Show creator, now gone,
-            was the only place that offered it. */}
-        <button
-          type="button"
-          onClick={() => setTrackOpen(true)}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-bold text-white active:scale-95 ${PEEL}`}
-        >
-          <Music size={18} strokeWidth={2.5} />
-          <span className="max-w-[150px] truncate">
-            {track ? track.title : "Add sound"}
-          </span>
-        </button>
+        {wantsCamera && torchable ? (
+          <button
+            type="button"
+            onClick={() => void toggleTorch()}
+            aria-pressed={torch}
+            aria-label={torch ? "Flash on" : "Flash off"}
+            className={`flex h-12 w-12 items-center justify-center active:scale-90 ${torch ? "text-accent" : "text-white"} ${PEEL}`}
+          >
+            {torch ? <Zap size={26} strokeWidth={2.2} /> : <ZapOff size={26} strokeWidth={2.2} />}
+          </button>
+        ) : (
+          <span className="h-12 w-12" aria-hidden />
+        )}
 
-        <div className="h-10 w-10" aria-hidden />
+        <span className="h-12 w-12" aria-hidden />
       </div>
 
-      {/* ── Left rail: a Show that isn't taken with the camera ────
+      {/* ── Left tools: one column, every mode (design CM2). ────────
           Above the camera's error screen (z-30), so a refused camera still
-          leaves two ways to make one. */}
-      {mode === "show" && !filtering && (
-        <div className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-3.5" data-show-rail>
+          leaves ways to make a Show. The design's Loop and Layout are not
+          built, so they are not here. */}
+      {!filtering && (
+        <div className={`absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-3.5 ${PEEL}`} data-create-tools>
+          {mode === "show" && (
+            <>
+              <button
+                type="button"
+                aria-label="Text"
+                onClick={() => {
+                  haptics.tap();
+                  setWriting(true);
+                }}
+                className="flex h-12 w-12 items-center justify-center text-[24px] font-extrabold tracking-[-0.06em] text-white active:scale-90"
+              >
+                Aa
+              </button>
+              <button
+                type="button"
+                aria-label="Album"
+                onClick={() => {
+                  haptics.tap();
+                  albumRef.current?.click();
+                }}
+                className="flex h-12 w-12 items-center justify-center text-white active:scale-90"
+              >
+                {/* A little stack of pictures, the album tile from design C. */}
+                <span aria-hidden className="relative block h-[30px] w-[30px]">
+                  <span className="absolute left-[6px] top-0 block h-[22px] w-[22px] rotate-[9deg] rounded-md bg-white/45" />
+                  <span className="absolute left-0 top-[6px] flex h-[22px] w-[22px] items-center justify-center rounded-md border-2 border-white bg-black/30">
+                    <Plus size={13} strokeWidth={3} />
+                  </span>
+                </span>
+              </button>
+              {wantsCamera && (
+                <button
+                  type="button"
+                  onClick={() => filters.toggle(cam.snapshot)}
+                  aria-pressed={filters.open}
+                  aria-label={filters.open ? "Hide filters" : "Filters"}
+                  className={`flex h-12 w-12 items-center justify-center active:scale-90 ${filters.open ? "text-accent" : "text-white"}`}
+                >
+                  <Blend size={26} strokeWidth={2.4} />
+                </button>
+              )}
+            </>
+          )}
           <button
             type="button"
-            onClick={() => {
-              haptics.tap();
-              setWriting(true);
-            }}
-            className={`flex flex-col items-center gap-1 text-white active:scale-90 ${PEEL}`}
+            aria-label={track ? `Sound: ${track.title}` : "Add sound"}
+            onClick={() => setTrackOpen(true)}
+            className={`flex w-14 flex-col items-center gap-0.5 py-1 active:scale-90 ${track ? "text-accent" : "text-white"}`}
           >
-            <span className="flex h-[46px] w-[46px] items-center justify-center text-[26px] font-black tracking-tight">
-              Aa
-            </span>
-            <span className="text-[11px] font-bold">Text</span>
+            <Music size={26} strokeWidth={2.4} />
+            {track ? (
+              <span className="max-w-[56px] truncate text-[10px] font-bold">{track.title}</span>
+            ) : (
+              <span className="sr-only">Add sound</span>
+            )}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              haptics.tap();
-              albumRef.current?.click();
-            }}
-            className={`flex flex-col items-center gap-1 text-white active:scale-90 ${PEEL}`}
-          >
-            {/* A little stack of pictures, the album tile from design C. */}
-            <span aria-hidden className="relative block h-[46px] w-[46px]">
-              <span className="absolute left-[13px] top-[3px] block h-[30px] w-[30px] rotate-[9deg] rounded-lg bg-white/35" />
-              <span className="absolute left-[8px] top-[6px] block h-[30px] w-[30px] -rotate-[4deg] rounded-lg bg-white/60" />
-              <span className="absolute left-[3px] top-[11px] flex h-[30px] w-[30px] items-center justify-center rounded-lg border-2 border-black/60 bg-accent text-accent-ink">
-                <Plus size={16} strokeWidth={3} />
+          {mode === "shot" && wantsCamera && (
+            <>
+              <RailButton
+                label={`Length: ${maxSeconds} seconds`}
+                onClick={() =>
+                  setMaxSeconds(
+                    (d) => DURATIONS[(DURATIONS.indexOf(d) + 1) % DURATIONS.length],
+                  )
+                }
+                icon={Timer}
+                caption={`${maxSeconds}s`}
+                disabled={rec.recording}
+              />
+              {/* Video effects are not built yet. The control is there because
+                  they are coming, and tapping it says so. */}
+              <span className="relative">
+                <RailButton label="Effects" icon={Sparkles} onClick={() => sayUnderConstruction("effects")} />
+                {note === "effects" && <ConstructionNote side="right" />}
               </span>
-            </span>
-            <span className="text-[11px] font-bold">Album</span>
-          </button>
-        </div>
-      )}
-
-      {/* ── Right rail ──────────────────────────────────────────── */}
-      {wantsCamera && (
-        <div className={`absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1 py-3 ${PEEL}`}>
-          <RailButton label="Flip camera" onClick={cam.flip} icon={RefreshCw} />
-          {mode === "shot" && (
-            <RailButton
-              label={`Length: ${maxSeconds} seconds`}
-              onClick={() =>
-                setMaxSeconds(
-                  (d) => DURATIONS[(DURATIONS.indexOf(d) + 1) % DURATIONS.length],
-                )
-              }
-              icon={Timer}
-              caption={`${maxSeconds}s`}
-            />
-          )}
-          {mode === "show" ? (
-            <FilterRailButton open={filters.open} onClick={() => filters.toggle(cam.snapshot)} />
-          ) : (
-            // Video effects are not built yet. The control is there because
-            // they are coming, and tapping it says so.
-            <span className="relative">
-              <RailButton label="Effects" icon={Sparkles} onClick={() => sayUnderConstruction("effects")} />
-              {note === "effects" && <ConstructionNote side="left" />}
-            </span>
+            </>
           )}
         </div>
       )}
 
-      {/* ── Bottom: capture row, then the mode switcher ─────────── */}
-      <div className="relative z-10 mt-auto flex flex-col gap-5 pb-[max(0.75rem,var(--sab))]">
+      {/* ── Bottom: the shutter, then the foot (gallery · modes · flip) ── */}
+      <div className="relative z-10 mt-auto flex flex-col gap-4">
         {/* A Show lands on its camera, so its drafts are kept here, above
             the shutter, rather than on a choosing screen it no longer has. */}
         {mode === "show" && source === "camera" && !filtering && (
@@ -787,19 +839,7 @@ export function CreateScreen({
             thumb={filters.thumb}
           />
         ) : (
-          <div className="flex items-center justify-center gap-10 px-6">
-            {/* Gallery */}
-            <button
-              type="button"
-              onClick={() => galleryRef.current?.click()}
-              className={`flex flex-col items-center gap-1 text-white active:scale-90 ${PEEL}`}
-            >
-              <span className="flex h-11 w-11 items-center justify-center">
-                <Images size={28} strokeWidth={2.25} />
-              </span>
-              <span className="text-[11px] font-bold">Add</span>
-            </button>
-
+          <div className="flex items-center justify-center px-6 pb-2" data-create-shutter>
             {/* Shutter. It only appears once the camera has been asked for;
                 before that its place is taken by the ask. */}
             {source === "pick" ? (
@@ -826,45 +866,24 @@ export function CreateScreen({
                       ? "Stop recording"
                       : "Start recording"
                 }
-                className="relative flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-white transition-transform active:scale-90 disabled:opacity-40"
+                className="relative flex h-[84px] w-[84px] items-center justify-center rounded-full border-[5px] border-white transition-transform active:scale-90 disabled:opacity-40"
               >
                 {/* Ring fills as the duration cap is consumed. */}
                 {rec.recording && (
                   <span
                     aria-hidden
-                    className="absolute inset-[-4px] rounded-full"
+                    className="absolute inset-[-5px] rounded-full"
                     style={{
                       background: `conic-gradient(var(--color-accent) ${rec.progress * 360}deg, transparent 0deg)`,
                     }}
                   />
                 )}
                 <span
-                  className={`relative bg-danger transition-all ${
-                    rec.recording ? "h-7 w-7 rounded-md" : "h-[58px] w-[58px] rounded-full"
+                  className={`relative transition-all ${
+                    rec.recording ? "h-7 w-7 rounded-md bg-danger" : "h-[64px] w-[64px] rounded-full bg-white"
                   }`}
                 />
               </button>
-            )}
-
-            {/* Back out of the camera, which otherwise had no exit but the
-                mode switcher. Keeps the shutter centred either way. */}
-            {wantsCamera && mode !== "show" ? (
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.tap();
-                  setSource("pick");
-                }}
-                aria-label="Close the camera"
-                className={`flex flex-col items-center gap-1 text-white active:scale-90 ${PEEL}`}
-              >
-                <span className="flex h-11 w-11 items-center justify-center">
-                  <X size={28} strokeWidth={2.5} />
-                </span>
-                <span className="text-[11px] font-bold">Close</span>
-              </button>
-            ) : (
-              <span className="h-11 w-11" aria-hidden />
             )}
           </div>
         )}
@@ -881,39 +900,75 @@ export function CreateScreen({
           </p>
         )}
 
-        {/* Mode switcher */}
-        <div className="flex items-center justify-center gap-1">
-          {MODES.map((m) => (
-            <span key={m.id} className="relative">
+        {/* The foot: gallery, the modes with the lime line under the one
+            you are on, and flip. */}
+        <div className="flex items-center justify-between bg-black px-[22px] pb-[max(1rem,var(--sab))] pt-3" data-create-foot>
+          <button
+            type="button"
+            onClick={() => galleryRef.current?.click()}
+            aria-label="Gallery"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border-2 border-white text-white active:scale-90"
+          >
+            <Images size={22} strokeWidth={2.25} />
+          </button>
+
+          <div className="flex items-start gap-[13px]">
+            {MODES.map((m) => (
+              <span key={m.id} className="relative">
+                <button
+                  type="button"
+                  disabled={rec.recording}
+                  onClick={() => {
+                    if (m.id === "live") {
+                      sayUnderConstruction("live");
+                      return;
+                    }
+                    haptics.select();
+                    if (m.id === "post") {
+                      router.push("/create/post");
+                      return;
+                    }
+                    setSource(m.id === "show" ? "camera" : "pick");
+                    setPickError(null);
+                    setMode(m.id);
+                    if (m.id !== "show") filters.close();
+                  }}
+                  aria-pressed={m.id === "live" ? undefined : mode === m.id}
+                  className={`flex flex-col items-center px-0.5 text-[13px] uppercase tracking-[0.12em] transition ${
+                    mode === m.id
+                      ? "font-extrabold text-white"
+                      : m.id === "live"
+                        ? "font-bold text-white/50"
+                        : "font-bold text-white/60 hover:text-white/80"
+                  }`}
+                >
+                  {m.label}
+                  <span
+                    aria-hidden
+                    className={`mt-1.5 block h-[3px] w-[18px] rounded-full ${mode === m.id ? "bg-accent" : "bg-transparent"}`}
+                  />
+                </button>
+                {m.id === "live" && note === "live" && <ConstructionNote side="above" />}
+              </span>
+            ))}
+          </div>
+
+          {wantsCamera ? (
             <button
               type="button"
               onClick={() => {
-                if (m.id === "live") {
-                  sayUnderConstruction("live");
-                  return;
-                }
-                haptics.select();
-                if (m.id === "post") {
-                  router.push("/create/post");
-                  return;
-                }
-                setSource(m.id === "show" ? "camera" : "pick");
-                setPickError(null);
-                setMode(m.id);
-                if (m.id !== "show") filters.close();
+                setTorchOn(false);
+                cam.flip();
               }}
-              aria-pressed={m.id === "live" ? undefined : mode === m.id}
-              className={`rounded-pill px-4 py-2 text-sm font-bold transition ${
-                mode === m.id
-                  ? "bg-white/15 text-white"
-                  : "text-white/55 hover:text-white/80"
-              }`}
+              disabled={rec.recording}
+              aria-label="Flip camera"
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-white active:scale-90 disabled:opacity-35"
             >
-              {m.label}
+              <RefreshCw size={28} strokeWidth={2.2} />
             </button>
-            {m.id === "live" && note === "live" && <ConstructionNote side="above" />}
-            </span>
-          ))}
+          ) : (
+            <span className="h-11 w-11 shrink-0" aria-hidden />
+          )}
         </div>
       </div>
 
