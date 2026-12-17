@@ -195,14 +195,18 @@ describe("the Show creator, answering", () => {
   });
 
   it("draws it on the picture, not answerable", () => {
-    expect(show).toMatch(/\{!picked\.isVideo && carried\.length > 0 && <LayerStack layers=\{carried\} frame=\{frame\} live=\{PREVIEW\} \/>\}/);
+    // 17 Dec 2026: the carried sticker now starts the arranging step, as the
+    // web's ShowArrange takes it, and the preview draws what was arranged.
+    expect(show).toContain("initial={kept ?? carried}");
+    expect(show).toMatch(/\{!picked\.isVideo && arranged && arranged\.length > 0 && <LayerStack layers=\{arranged\} frame=\{frame\} live=\{PREVIEW\} \/>\}/);
     expect(show).toMatch(/const PREVIEW: LiveState = \{[\s\S]*?preview: true,\s*\};/);
   });
 
   it("publishes into the shared Show, the sticker on a photo only (the web lays layers out on a still)", () => {
     const call = show.slice(show.indexOf("await publishPhoneShow("), show.indexOf("if (!result.ok)"));
     expect(call).toMatch(/collabId,/);
-    expect(call).toMatch(/layers: picked\.isVideo \? \[\] : carried,/);
+    // 17 Dec 2026: what was arranged, which starts from the carried sticker.
+    expect(call).toMatch(/layers: picked\.isVideo \? \[\] : \(arranged \?\? \[\]\),/);
   });
 
   it("one button, the web's, when answering", () => {

@@ -67,7 +67,9 @@ describe("people and links are typed on their stickers too", () => {
 describe("the places route", () => {
   const route = readFileSync("src/app/api/places/route.ts", "utf8");
   it("is signed in and capped, and names itself to OpenStreetMap", () => {
-    expect(route).toContain('await guardApi("places")');
+    // 17 Dec 2026: with the request, so the phone's access token counts
+    // (tests/mobile-show-arrange: the gate opens the path for it too).
+    expect(route).toContain('await guardApi("places", req)');
     expect(route).toContain('"user-agent": "Hypefy/1.0 (+https://hypefy.app)"');
   });
   it("and the cap exists in the database", () => {

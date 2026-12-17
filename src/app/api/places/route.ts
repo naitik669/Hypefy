@@ -15,7 +15,9 @@ const BASE = "https://nominatim.openstreetmap.org";
 const HEADERS = { "user-agent": "Hypefy/1.0 (+https://hypefy.app)", accept: "application/json" };
 
 export async function GET(req: NextRequest) {
-  const blocked = await guardApi("places");
+  // The phone's Show tag writer asks too, with its access token (guardApi
+  // reads the bearer when there is one, as for /api/gifs).
+  const blocked = await guardApi("places", req);
   if (blocked) return blocked;
 
   const params = req.nextUrl.searchParams;

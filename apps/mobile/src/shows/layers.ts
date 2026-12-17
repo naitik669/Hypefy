@@ -176,22 +176,27 @@ function hex(c: string): [number, number, number] {
 /**
  * The conic disc as wedges: react-native-svg has no conic gradient, so the
  * sweep is cut into `count` wedges, each the blend of the stops at its
- * middle. Angles are degrees clockwise from the top, starting at 30.
+ * middle. Angles are degrees clockwise from the top, starting at `start`
+ * (the song disc's 30). The Show editor's colour wheel cuts its own stops.
  */
-export function discWedges(count = 48): { from: number; to: number; color: string }[] {
+export function discWedges(
+  count = 48,
+  stops: readonly string[] = DISC_STOPS,
+  start = 30,
+): { from: number; to: number; color: string }[] {
   const out: { from: number; to: number; color: string }[] = [];
-  const spans = DISC_STOPS.length - 1;
+  const spans = stops.length - 1;
   for (let i = 0; i < count; i++) {
     const mid = (i + 0.5) / count;
     const at = mid * spans;
     const j = Math.min(Math.floor(at), spans - 1);
     const t = at - j;
-    const a = hex(DISC_STOPS[j]);
-    const b = hex(DISC_STOPS[j + 1]);
+    const a = hex(stops[j]);
+    const b = hex(stops[j + 1]);
     const mix = a.map((v, n) => Math.round(v + (b[n] - v) * t));
     out.push({
-      from: 30 + (360 * i) / count,
-      to: 30 + (360 * (i + 1)) / count,
+      from: start + (360 * i) / count,
+      to: start + (360 * (i + 1)) / count,
       color: `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`,
     });
   }
