@@ -14,6 +14,7 @@ import {
 import { COLOUR_SWATCHES, lookFor, usesColours } from "@hypefy/core/show-looks";
 import { dragged, pinched, topmostAt, type Placed, type Point } from "@hypefy/core/transform-gesture";
 import { AVERAGE_SIDE, ambientTint, averageRgb } from "@hypefy/core/ambient-tint";
+import { blankCard, cardIsBlank, isCard, isCardType, tidyCard, type CardPayload, type CardType } from "@hypefy/core/show-cards";
 import { decodePng } from "./png";
 import type { Render } from "./photo-prep";
 
@@ -296,12 +297,55 @@ export function gripUp(g: Grip, last: Point, frame: { width: number; height: num
   return { kind: "select", id: g.id };
 }
 
-/** What a tap on the selected layer opens: its words, or its tag. Null for the rest. */
-export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | null {
+/**
+ * What a tap on the selected layer opens: its words, its tag, its card, or
+ * (a clock) the countdown's time picker, as the web's does. Null for the rest.
+ */
+export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | "card" | "clock" | null {
   if (!layer) return null;
   if (layer.type === "text") return "text";
+  if (layer.type === "time") return "clock";
+  if (isCardType(layer.type)) return "card";
   if (isTagType(layer.type)) return "tag";
   return null;
+}
+
+/** The tray's big stickers that are written on (the web's card keys, and the Hype meter). */
+export type CardKey = CardType | "hypemeter";
+export function isCardKey(key: string): key is CardKey {
+  return key === "hypemeter" || isCardType(key);
+}
+
+/**
+ * What a card tile places: blank, to be written on. The Hype meter is a
+ * slider carrying the hype flag, as the web's place() does.
+ */
+export function cardFor(key: CardKey, now = Date.now()): { type: CardType; payload: LayerPayload } {
+  if (key === "hypemeter") return { type: "slider", payload: { ...blankCard("slider", now), hype: true } as LayerPayload };
+  return { type: key, payload: blankCard(key, now) as LayerPayload };
+}
+
+/**
+ * Done on a card (the web's CardEditor onDone): left empty, it goes, as if
+ * it had never been added; otherwise it is kept trimmed, with no blank or
+ * repeated options. `gone` says whether to let go of the selection.
+ */
+export function finishCardIn(layers: readonly ShowLayer[], id: string): { layers: ShowLayer[]; gone: boolean } {
+  const card = layers.find((l) => l.id === id) ?? null;
+  if (!isCard(card)) return { layers: [...layers], gone: false };
+  if (cardIsBlank(card)) return { layers: layers.filter((l) => l.id !== id), gone: true };
+  const kept = tidyCard(card);
+  return { layers: layers.map((l) => (l.id === id ? kept : l)), gone: false };
+}
+
+/** A clock set to another time (the web's clocking onPick). */
+export function clockIn(layers: readonly ShowLayer[], id: string, at: Date): ShowLayer[] {
+  return layers.map((l) => (l.id === id && l.type === "time" ? ({ ...l, payload: { at: at.toISOString() } } as ShowLayer) : l));
+}
+
+/** A card's words as they are typed. */
+export function writeCardIn(layers: readonly ShowLayer[], id: string, payload: CardPayload): ShowLayer[] {
+  return layers.map((l) => (l.id === id ? ({ ...l, payload } as ShowLayer) : l));
 }
 
 /** The tags typed on the sticker itself (web TagWriter isTagType). */
