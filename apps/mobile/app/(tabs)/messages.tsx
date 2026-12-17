@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -34,6 +33,7 @@ import { Nameplate } from "@/cosmetics/Nameplate";
 import { PLATE_FADE_PX } from "@/cosmetics/nameplate-geometry";
 import { visibleNameplate } from "@hypefy/core/nameplates";
 import { VerifiedStar } from "@/glyphs";
+import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -67,7 +67,6 @@ export default function Messages() {
   const insets = useSafeAreaInsets();
   const [threads, setThreads] = useState<InboxRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<InboxTab>("all");
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<Set<RowFilter>>(new Set());
@@ -105,6 +104,8 @@ export default function Messages() {
   const reload = useCallback(async () => {
     apply(await fetchAll());
   }, [fetchAll, apply]);
+  // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
+  const pull = usePullToRefresh(reload);
 
   useEffect(() => {
     let cancelled = false;
@@ -307,8 +308,13 @@ export default function Messages() {
   return (
     <View style={base.screen}>
       {header}
+      <View style={styles.pullBox} {...pull.panHandlers}>
+      {pull.indicator}
       <FlatList
         data={items}
+        onScroll={pull.track}
+        scrollEventThrottle={16}
+        overScrollMode="never"
         keyExtractor={(i) => i.key}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => setFiltersOpen(false)}
@@ -334,17 +340,6 @@ export default function Messages() {
           )
         }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              void reload().finally(() => setRefreshing(false));
-            }}
-            tintColor={palette.accent}
-            colors={[palette.accent]}
-          />
-        }
         ListEmptyComponent={empty}
         ListFooterComponent={
           threads.length > 0 ? (
@@ -352,6 +347,7 @@ export default function Messages() {
           ) : undefined
         }
       />
+      </View>
       {filtersOpen && (
         // The web's FloatingMenu catcher: a tap anywhere else closes it.
         <Pressable
@@ -552,6 +548,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
+  pullBox: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",
