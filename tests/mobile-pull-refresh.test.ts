@@ -68,9 +68,9 @@ describe("the pull", () => {
   it("refreshes from the threshold on, not before", () => {
     expect(armed(THRESHOLD - 0.01)).toBe(false);
     expect(armed(THRESHOLD)).toBe(true);
-    // A finger has to travel about 127px to get there, as on the web.
-    expect(armed(pullFor(127))).toBe(true);
-    expect(armed(pullFor(126))).toBe(false);
+    // A finger has to travel about 128px to get there, as on the web.
+    expect(armed(pullFor(128))).toBe(true);
+    expect(armed(pullFor(127))).toBe(false);
   });
 
   it("only at the top, only going down, never a sideways swipe", () => {
