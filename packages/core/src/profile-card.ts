@@ -122,3 +122,13 @@ export function anthemLine(anthem: unknown): string | null {
   const artist = typeof a.artist === "string" ? a.artist.trim() : "";
   return artist ? `${short} — ${artist}` : short;
 }
+
+/**
+ * A Hype card owner's accent, from their avatar hue, in Avatar's own
+ * formula: the line along the foot of the card on a Show. Moved from the
+ * web's HypeCard (17 Dec 2026) so the phone's card draws the same edge.
+ */
+export function cardEdge(hue: number | null | undefined): string {
+  const h = typeof hue === "number" && Number.isFinite(hue) ? ((hue % 360) + 360) % 360 : 200;
+  return `linear-gradient(90deg, hsl(${h} 75% 52%), hsl(${(h + 50) % 360} 70% 38%))`;
+}
