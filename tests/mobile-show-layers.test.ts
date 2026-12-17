@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { lookFor } from "../packages/core/src/show-looks";
-import { DESIGN_WIDTH, LOOKS, layerBox, type ShowLayer, type LayerType } from "../packages/core/src/show-layers";
+import { DESIGN_WIDTH, LAYER_TYPES, LOOKS, layerBox, type ShowLayer, type LayerType } from "../packages/core/src/show-layers";
 import { boxStyle, textStyle, gradientOf, paddingOf, borderOf, shadowOf } from "../apps/mobile/src/shows/look-style";
 import {
   CALLOUT_FLIP_Y,
   DRAWN,
+  OPENS,
   DISC_STOPS,
   calloutFor,
   discWedges,
@@ -185,31 +186,41 @@ describe("which Shows still say 'open it on the web'", () => {
   // (tests/mobile-show-answers.test.ts), then quizzes, sliders and
   // countdowns (tests/mobile-show-live-stickers.test.ts).
   // 16 Dec 2026: Add yours is drawn now (fourteen).
-  it("the kinds drawn are exactly these fourteen", () => {
+  // 17 Dec 2026: posts, Shots, Spotlight pages and Hype cards too, so every
+  // kind the core knows is drawn.
+  it("the kinds drawn are exactly these eighteen: every kind there is", () => {
     expect([...DRAWN].sort()).toEqual([
       "addyours",
       "countdown",
       "hashtag",
+      "hypecard",
       "link",
       "location",
       "mention",
       "music",
       "poll",
+      "post",
       "question",
       "quiz",
+      "shot",
       "slider",
+      "spotlight",
       "sticker",
       "text",
       "time",
     ]);
+    expect([...DRAWN].sort()).toEqual([...LAYER_TYPES].sort());
     expect(hasUndrawn([layer("time", { at: "2026-12-15T10:00:00Z" })])).toBe(false);
   });
 
   it("only one with a kind the phone does not draw", () => {
     expect(hasUndrawn([layer("text", { text: "a" }), layer("music", {})])).toBe(false);
-    // 16 Dec 2026: Add yours is drawn; a Spotlight page still is not.
+    // 16 Dec 2026: Add yours is drawn. 17 Dec 2026: so is a Spotlight page;
+    // only a kind the phone has never heard of still counts.
     expect(hasUndrawn([layer("text", { text: "a" }), layer("addyours", {})])).toBe(false);
-    expect(hasUndrawn([layer("text", { text: "a" }), layer("spotlight", {})])).toBe(true);
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("spotlight", {})])).toBe(false);
+    expect(hasUndrawn([layer("text", { text: "a" }), layer("hypecard", {}), layer("post", {}), layer("shot", {})])).toBe(false);
+    expect(hasUndrawn([layer("text", { text: "a" }), { ...layer("text", {}), type: "hologram" } as never])).toBe(true);
     expect(hasUndrawn([layer("quiz", {}), layer("slider", {}), layer("countdown", {})])).toBe(false);
     expect(hasUndrawn([layer("poll", {}), layer("question", {})])).toBe(false);
     expect(hasUndrawn([])).toBe(false);
@@ -269,8 +280,11 @@ describe("the sizes are the web's", () => {
   });
 
   // 15 Dec 2026: and the kinds you answer in place.
+  // 17 Dec 2026: and a Shot or Hype card, which open their screen, but not
+  // in the editor's preview.
   it("only the kinds that open or answer something take a finger", () => {
-    expect(PHONE).toMatch(/pointerEvents=\{tap \|\| ANSWERED\.has\(layer\.type\) \? "box-none" : "none"\}/);
+    expect(PHONE).toMatch(/pointerEvents=\{tap \|\| ANSWERED\.has\(layer\.type\) \|\| \(OPENS\.has\(layer\.type\) && !live\.preview\) \? "box-none" : "none"\}/);
+    expect([...OPENS].sort()).toEqual(["hypecard", "shot"]);
   });
 });
 

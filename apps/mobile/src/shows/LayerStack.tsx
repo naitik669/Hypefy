@@ -27,7 +27,9 @@ import { Plate, ink } from "@/shows/plate";
 import { ShowPoll, ShowQuestion } from "@/shows/PollSticker";
 import { ShowAddYours, ShowCountdown, ShowQuiz, ShowSlider } from "@/shows/LiveSticker";
 import type { PollState } from "@/shows/answer";
-import { ANSWERED, DRAWN, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
+import { EmbedSticker, HypeCardSticker } from "@/shows/EmbedSticker";
+import type { EmbedState } from "@/shows/embeds";
+import { ANSWERED, DRAWN, OPENS, WAVE_BARS, calloutFor, discWedges, linkHost, placeLayer, timeLabel, type Callout } from "@/shows/layers";
 
 /**
  * The words, emoji, songs, mentions, tags, links, places and times drawn
@@ -68,6 +70,8 @@ export type LiveState = {
   onHype: () => void;
   /** Drawn on the Show creator: there to be seen, not answered. */
   preview?: boolean;
+  /** What the embedded posts, Shots, pages and Hype cards look like now (embeds.ts). */
+  embeds?: Record<string, EmbedState>;
 };
 
 const DESIGN_BOX = DESIGN_WIDTH * 2;
@@ -120,7 +124,7 @@ export function LayerStack({
             ]}
           >
             <View
-              pointerEvents={tap || ANSWERED.has(layer.type) ? "box-none" : "none"}
+              pointerEvents={tap || ANSWERED.has(layer.type) || (OPENS.has(layer.type) && !live.preview) ? "box-none" : "none"}
               style={{ transform: [{ rotate: at.rotate }, { scale: at.scale }] }}
               onLayout={(e: LayoutChangeEvent) => {
                 const h = e.nativeEvent.layout.height;
@@ -327,6 +331,12 @@ export function LayerBody({
           preview={live.preview}
         />
       );
+    case "post":
+    case "shot":
+    case "spotlight":
+      return <EmbedSticker layer={layer} look={look} embed={live.embeds?.[layer.id]} editing={!!live.preview} />;
+    case "hypecard":
+      return <HypeCardSticker card={live.embeds?.[layer.id]} editing={!!live.preview} />;
     default:
       return null;
   }

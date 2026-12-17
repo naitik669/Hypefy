@@ -16,9 +16,9 @@ import {
  */
 
 /**
- * The kinds the phone draws. The rest (embedded posts, Shots,
- * Spotlight pages and Hype cards) are not ported yet; a Show that carries
- * one still says "open it on the web", for those alone.
+ * The kinds the phone draws: every kind, since 17 Dec 2026 (embedded
+ * posts, Shots, Spotlight pages and Hype cards were the last). A kind
+ * added later and not drawn here makes a Show say "open it on the web".
  */
 export const DRAWN: ReadonlySet<LayerType> = new Set<LayerType>([
   "text",
@@ -35,7 +35,15 @@ export const DRAWN: ReadonlySet<LayerType> = new Set<LayerType>([
   "slider",
   "countdown",
   "addyours",
+  // 17 Dec 2026: what is looked up when the Show opens (EmbedSticker.tsx).
+  "post",
+  "shot",
+  "spotlight",
+  "hypecard",
 ]);
+
+/** The kinds that open something when tapped: a Shot opens the reel, a Hype card its owner's profile. */
+export const OPENS: ReadonlySet<LayerType> = new Set<LayerType>(["shot", "hypecard"]);
 
 /** The kinds you answer in place: they take a finger, and send what you do to the server. */
 export const ANSWERED: ReadonlySet<LayerType> = new Set<LayerType>([

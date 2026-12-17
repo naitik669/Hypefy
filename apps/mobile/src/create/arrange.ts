@@ -1,12 +1,14 @@
 import {
   AMBIENT_LOOK,
   LOOKS,
+  isEmbedType,
   MAX_LAYERS,
   isTyped,
   layerBox,
   linkFrom,
   typedPayload,
   typedValue,
+  type EmbedStyle,
   type LayerPayload,
   type LayerType,
   type ShowLayer,
@@ -301,9 +303,11 @@ export function gripUp(g: Grip, last: Point, frame: { width: number; height: num
  * What a tap on the selected layer opens: its words, its tag, its card, or
  * (a clock) the countdown's time picker, as the web's does. Null for the rest.
  */
-export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | "card" | "clock" | null {
+export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | "card" | "clock" | "embed" | null {
   if (!layer) return null;
   if (layer.type === "text") return "text";
+  // A post or Shot opens its styles (the web's EmbedEditor); a page has none.
+  if (layer.type === "post" || layer.type === "shot") return "embed";
   if (layer.type === "time") return "clock";
   if (isCardType(layer.type)) return "card";
   if (isTagType(layer.type)) return "tag";
@@ -341,6 +345,36 @@ export function finishCardIn(layers: readonly ShowLayer[], id: string): { layers
 /** A clock set to another time (the web's clocking onPick). */
 export function clockIn(layers: readonly ShowLayer[], id: string, at: Date): ShowLayer[] {
   return layers.map((l) => (l.id === id && l.type === "time" ? ({ ...l, payload: { at: at.toISOString() } } as ShowLayer) : l));
+}
+
+/**
+ * One of your posts or Shots onto the Show (the web's EmbedSheet onPick):
+ * one per Show, so a second replaces the first, in its place, size and
+ * turn. Null when the Show is full and there was nothing to replace.
+ */
+export function placeEmbedIn(
+  layers: readonly ShowLayer[],
+  choice: { kind: "post" | "shot"; id: string },
+  id: string,
+): ShowLayer[] | null {
+  const old = layers.find((l) => isEmbedType(l.type)) ?? null;
+  const rest = old ? layers.filter((l) => l.id !== old.id) : [...layers];
+  const payload = (choice.kind === "post" ? { postId: choice.id } : { shotId: choice.id }) as LayerPayload;
+  const next = addLayer(rest, choice.kind, payload, id);
+  if (!next || !old) return next;
+  return placeIn(next, id, { x: old.x, y: old.y, scale: old.scale, rotation: old.rotation });
+}
+
+/** An embedded post or Shot in another of its styles (card, tall, compact, bubble). */
+export function restyleIn(layers: readonly ShowLayer[], id: string, style: EmbedStyle): ShowLayer[] {
+  return layers.map((l) =>
+    l.id === id && (l.type === "post" || l.type === "shot") ? ({ ...l, payload: { ...l.payload, style } } as ShowLayer) : l,
+  );
+}
+
+/** Cancel in the embed's styles: the layer as it was when they opened. */
+export function restoreIn(layers: readonly ShowLayer[], before: ShowLayer): ShowLayer[] {
+  return layers.map((l) => (l.id === before.id ? before : l));
 }
 
 /** A card's words as they are typed. */
