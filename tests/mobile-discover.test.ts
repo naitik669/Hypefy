@@ -285,11 +285,12 @@ describe("the screen can be reached, and what it does not do", () => {
     );
   });
 
-  it("a tile opens the post's comments, which is the only post screen there is", () => {
+  it("a tile opens the post's own page, as the web's PinFeed links /p/<id>", () => {
     const src = body(SCREEN);
-    expect(src).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    // 14 Dec 2026: the tile is the web's PinTile, its post named `pin`.
-    expect(src).toMatch(/params: \{ id: pin\.id, owner: pin\.user_id \}/);
+    // 18 Dec 2026: the phone has a post page now (app/post/[id]); before it,
+    // a tile opened the post's comments, the only post screen there was.
+    expect(src).toMatch(/pathname: "\/post\/\[id\]", params: \{ id: pin\.id \}/);
+    expect(src).not.toMatch(/pathname: "\/post\/\[id\]\/comments"/);
   });
 
   it("a person opens their profile, and does nothing without a username", () => {
