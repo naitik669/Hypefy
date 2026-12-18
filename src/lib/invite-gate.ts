@@ -118,6 +118,14 @@ const OPEN_PATHS = [
    */
   "/api/shows/draw",
 
+  /*
+   * Removing the files of a Shot its author deleted on the phone. Same
+   * reasoning: no gate cookie on the phone. The route 401s anyone without
+   * a session cookie or access token, and removes only the caller's own
+   * files that nothing uses any more (src/lib/media-release-route.ts).
+   */
+  "/api/media/release",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site
