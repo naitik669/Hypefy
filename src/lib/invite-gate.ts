@@ -111,6 +111,13 @@ const OPEN_PATHS = [
    */
   "/api/music",
 
+  /*
+   * Painting a Show's drawing into its photo, from the phone (it has no
+   * canvas). Same reasoning: no gate cookie on the phone, guardApi 401s
+   * anyone without a session, and the route stores nothing.
+   */
+  "/api/shows/draw",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site

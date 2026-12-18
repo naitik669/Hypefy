@@ -271,8 +271,11 @@ describe("the screen", () => {
 
   it("posts through publishPhoneShow, a photo fitted and hashed, a clip with its poster", () => {
     expect(publish).toMatch(/await publishPhoneShow\(/);
-    expect(publish).toMatch(/fitWithin\(picked\.width, picked\.height, UPLOAD_MAX_EDGE\)/);
-    expect(publish).toMatch(/hash: await hashOf\(picked\.uri, render\)/);
+    // 18 Dec 2026: the still is the photo with its drawing painted in, when
+    // something was drawn (tests/mobile-show-draw), else the photo picked.
+    expect(publish).toMatch(/const still = drawn \?\? picked;/);
+    expect(publish).toMatch(/fitWithin\(still\.width, still\.height, UPLOAD_MAX_EDGE\)/);
+    expect(publish).toMatch(/hash: await hashOf\(still\.uri, render\)/);
     // 15 Dec 2026: a clip's poster is the first frame of the window that
     // plays (the web's capturePoster(trim.start)), and the window is sent.
     expect(publish).toMatch(/await preparePoster\(video, trim\.start, grab, render\)/);

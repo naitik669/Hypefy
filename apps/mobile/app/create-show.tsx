@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -37,6 +38,10 @@ import { LayerStack, type LiveState } from "@/shows/LayerStack";
 import { ShowArrange } from "@/create/ShowArrange";
 import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
 import type { ShowLayer } from "@hypefy/core/show-layers";
+import type { Stroke } from "@hypefy/core/draw-brushes";
+import type { Drawing } from "@hypefy/core/draw-svg";
+import { paintOnServer } from "@/create/draw";
+import { siteOrigin } from "@/site";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -84,6 +89,38 @@ const grab: GrabFrame = async (uri, secs) => {
   const frame = await VideoThumbnails.getThumbnailAsync(uri, { time: Math.round(secs * 1000), quality: 1 });
   return { uri: frame.uri, width: frame.width, height: frame.height };
 };
+
+/**
+ * The photo with the drawing painted in, saved where the rest of the flow
+ * reads photos from; null if it could not be done. Sent at the size it will
+ * be posted at, so the round trip carries no more than the upload will.
+ */
+async function paintDrawing(
+  photo: { uri: string; width: number; height: number },
+  drawing: Drawing,
+): Promise<{ uri: string; width: number; height: number } | null> {
+  try {
+    const context = ImageManipulator.manipulate(photo.uri);
+    context.resize(fitWithin(photo.width, photo.height, UPLOAD_MAX_EDGE));
+    const image = await context.renderAsync();
+    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: UPLOAD_QUALITY, base64: true });
+    if (!saved.base64) return null;
+    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
+    const got = await paintOnServer({
+      fetch: (url, init) => fetch(url, init),
+      origin: siteOrigin(),
+      token: session?.access_token ?? null,
+      photo: saved.base64,
+      drawing,
+    });
+    if (!got) return null;
+    const uri = `${FileSystem.cacheDirectory}show-drawn-${Date.now()}.jpg`;
+    await FileSystem.writeAsStringAsync(uri, got.image, { encoding: FileSystem.EncodingType.Base64 });
+    return { uri, width: got.width, height: got.height };
+  } catch {
+    return null;
+  }
+}
 
 /** Streamed from disk to the signed URL, with supabase-js's headers (as create-shot). */
 const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
@@ -137,6 +174,15 @@ export default function CreateShow() {
   const [arranged, setArranged] = useState<ShowLayer[] | null>(null);
   /** What was last arranged, so going back to arrange starts from it. */
   const [kept, setKept] = useState<ShowLayer[] | null>(null);
+  /*
+   * What was drawn, and the photo with it painted in. The web paints it on a
+   * canvas as Next is pressed (CreateScreen flattenDrawing); the phone asks
+   * the site to (src/create/draw.ts). The strokes are kept so going back to
+   * arrange draws them again over the photo as it was picked.
+   */
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [drawn, setDrawn] = useState<{ uri: string; width: number; height: number } | null>(null);
+  const [painting, setPainting] = useState(false);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const handedProblem = handed ? showProblem(handed) : null;
   const [picked, setPicked] = useState<Picked | null>(() => (handed && !handedProblem ? handed : null));
@@ -169,6 +215,8 @@ export default function CreateShow() {
     setEditing(next.isVideo);
     setArranged(null);
     setKept(null);
+    setStrokes([]);
+    setDrawn(null);
     setPicked(next);
   }, []);
 
@@ -226,11 +274,13 @@ export default function CreateShow() {
           // At the frame the Show starts on, as the web's poster is.
           media = { kind: "video", video, poster: await preparePoster(video, trim.start, grab, render) };
         } else {
-          const size = fitWithin(picked.width, picked.height, UPLOAD_MAX_EDGE);
+          // The photo with its drawing in it, when something was drawn.
+          const still = drawn ?? picked;
+          const size = fitWithin(still.width, still.height, UPLOAD_MAX_EDGE);
           media = {
             kind: "photo",
-            bytes: await render(picked.uri, size, "jpeg", UPLOAD_QUALITY),
-            hash: await hashOf(picked.uri, render),
+            bytes: await render(still.uri, size, "jpeg", UPLOAD_QUALITY),
+            hash: await hashOf(still.uri, render),
           };
         }
         const result = await publishPhoneShow(supabase as never, {
@@ -258,7 +308,7 @@ export default function CreateShow() {
         setBusy(null);
       }
     },
-    [picked, busy, caption, lifetime, trim, collabId, arranged],
+    [picked, busy, caption, lifetime, trim, collabId, arranged, drawn],
   );
 
   if (!picked) {
@@ -311,10 +361,29 @@ export default function CreateShow() {
       <ShowArrange
         photoUri={picked.uri}
         initial={kept ?? carried}
+        initialStrokes={strokes}
+        busy={painting}
         onCancel={() => router.back()}
-        onDone={(layers) => {
+        onDone={(layers, drawing) => {
           setKept(layers);
-          setArranged(layers);
+          setStrokes(drawing?.strokes ?? []);
+          if (!drawing) {
+            setDrawn(null);
+            setArranged(layers);
+            return;
+          }
+          setPainting(true);
+          void paintDrawing(picked, drawing).then((got) => {
+            setPainting(false);
+            if (!got) {
+              // Said, not swallowed: going on would post the photo without
+              // what was drawn on it.
+              Alert.alert("Your drawing didn't go on", "Check your connection and press Next again.");
+              return;
+            }
+            setDrawn(got);
+            setArranged(layers);
+          });
         }}
         topInset={insets.top}
         bottomInset={insets.bottom}
@@ -338,7 +407,7 @@ export default function CreateShow() {
         {picked.isVideo ? (
           <ShowClip uri={picked.uri} trim={trim} />
         ) : (
-          <Image source={{ uri: picked.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
+          <Image source={{ uri: (drawn ?? picked).uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
         )}
         {!picked.isVideo && arranged && arranged.length > 0 && <LayerStack layers={arranged} frame={frame} live={PREVIEW} />}
         <Svg style={styles.scrim} pointerEvents="none">

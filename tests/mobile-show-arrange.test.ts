@@ -415,14 +415,17 @@ describe("the screens", () => {
     expect(show).toContain("layers: picked.isVideo ? [] : (arranged ?? []),");
     // Back from the caption opens the arranging again, as on the web.
     expect(show).toContain("onPress={() => (picked.isVideo ? setEditing(true) : setArranged(null))}");
-    expect(show).toMatch(/onDone=\{\(layers\) => \{\s*setKept\(layers\);\s*setArranged\(layers\);/);
+    // 18 Dec 2026: Next also hands over what was drawn; with nothing drawn
+    // it goes straight on, as before (a drawing is painted in first).
+    expect(show).toMatch(/onDone=\{\(layers, drawing\) => \{\s*setKept\(layers\);\s*setStrokes\(drawing\?\.strokes \?\? \[\]\);\s*if \(!drawing\) \{\s*setDrawn\(null\);\s*setArranged\(layers\);/);
   });
 
   it("the editor's fingers run through arrange.ts, and Next hands over what readLayers keeps", () => {
     expect(arrange).toContain("const g = gripDown(layers, selected, at, frame);");
     expect(arrange).toContain("const step = gripMove(g, points, frame);");
     expect(arrange).toContain("const end = gripUp(g, last, frame);");
-    expect(arrange).toContain("onPress={() => onDone(readLayers(layers))}");
+    // 18 Dec 2026: with what was drawn beside the layers.
+    expect(arrange).toContain("onPress={() => onDone(readLayers(layers), strokes.length > 0 && frame ? { strokes, frame } : null)}");
     expect(arrange).toContain("{...pan.panHandlers}");
   });
 });
