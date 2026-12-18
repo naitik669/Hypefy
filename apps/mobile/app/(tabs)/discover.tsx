@@ -42,8 +42,6 @@ import { base, family, palette, radius, type } from "@/theme";
  *  - **The endless feed.** The web reads on past its 150-post pool; the
  *    phone shows the pool, 24 more at a time as you near the bottom, and stops.
  *  - **Hold to peek** (the web's GridPeek) on a tile.
- *  - **A post's own page.** The phone has none, so a post tile opens its
- *    comments, as it did before.
  *  - **Tag pages** (/tag/…) and **the People grid** (/people): not on the
  *    phone, so tags are listed but do not open, and the "Find your people"
  *    card is left out rather than drawn leading nowhere.
@@ -360,7 +358,8 @@ function PinTile({ tile, width }: { tile: Mixed<RankedPost, DiscoverShot>; width
   const img = imageOf(pin);
   const text = textOf(pin);
   const name = pin.profiles?.display_name ?? pin.profiles?.username ?? "Someone";
-  const open = () => router.push({ pathname: "/post/[id]/comments", params: { id: pin.id, owner: pin.user_id } });
+  // The web's PinFeed links /p/<id>: the post's own page (18 Dec 2026; it opened the comments before there was one).
+  const open = () => router.push({ pathname: "/post/[id]", params: { id: pin.id } });
   if (img) {
     return (
       <Pressable accessibilityRole="link" accessibilityLabel={text || `Post by ${name}`} onPress={open} style={[styles.pin, { height: width / tileRatio(pin) }]}>

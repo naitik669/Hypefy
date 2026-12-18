@@ -545,18 +545,23 @@ type TileData =
  * One grid tile, as the web draws it. A post: square, its first photo (or
  * its words), the gallery count. A Shot: 3/4, its poster, the Play mark. A
  * rehype: square, the rehype mark top left and whose it is along the foot.
- * Opening one from here is not on the phone yet: there is no single post
- * screen, and the Shots reel only starts at a Shot it has loaded.
+ * A post opens its page as the web's grid does: from the Posts tab with
+ * `from=profile` (the rest of this profile below it), from Rehypes plainly.
+ * A Shot does not open yet: the Shots reel only starts at a Shot it has loaded.
  */
 function Tile({ tile, name, width }: { tile: TileData; name: string; width: number }) {
   if (tile.kind === "post") {
     const cover = firstMedia(tile.post);
     const count = tile.post.image_urls?.length ?? 0;
     return (
-      <View style={[styles.cell, { width }]}>
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => router.push({ pathname: "/post/[id]", params: { id: tile.post.id, from: "profile" } })}
+        style={[styles.cell, { width }]}
+      >
         <Cover uri={cover} caption={tile.post.caption} label={tile.post.caption ?? `Post by ${name}`} />
         {count > 1 && <CountBadge n={count} />}
-      </View>
+      </Pressable>
     );
   }
   if (tile.kind === "shot") {
@@ -568,8 +573,9 @@ function Tile({ tile, name, width }: { tile: TileData; name: string; width: numb
     );
   }
   const it = tile.item;
+  const open = it.kind === "post" ? () => router.push({ pathname: "/post/[id]", params: { id: it.id } }) : undefined;
   return (
-    <View style={[styles.cell, { width }]}>
+    <Pressable accessibilityRole={open ? "link" : undefined} disabled={!open} onPress={open} style={[styles.cell, { width }]}>
       {it.kind === "post" ? (
         <Cover uri={it.cover} caption={it.caption} label={it.caption ?? "Post"} />
       ) : (
@@ -595,7 +601,7 @@ function Tile({ tile, name, width }: { tile: TileData; name: string; width: numb
       ) : null}
       {it.kind === "post" && it.count > 1 && <CountBadge n={it.count} />}
       {it.kind === "shot" && <PlayMark />}
-    </View>
+    </Pressable>
   );
 }
 
