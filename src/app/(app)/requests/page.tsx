@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { RequestsView, type RequestRow } from "@/components/profile/RequestsView";
+import { RequestsView } from "@/components/profile/RequestsView";
+import { REQUEST_COLS as COLS, toRequestRows as toRows } from "@hypefy/core/follow-requests";
 
 /**
  * Follow requests, both directions.
@@ -12,29 +13,6 @@ import { RequestsView, type RequestRow } from "@/components/profile/RequestsView
  * it, which from the requester's side is indistinguishable from being ignored.
  */
 export const dynamic = "force-dynamic";
-
-function toRows(
-  data: Record<string, unknown>[] | null,
-  key: "requester" | "target"
-): RequestRow[] {
-  return (data ?? []).flatMap((r) => {
-    const raw = r[key] as Record<string, unknown> | Record<string, unknown>[] | null;
-    const p = Array.isArray(raw) ? raw[0] : raw;
-    if (!p) return [];
-    return [
-      {
-        id: p.id as string,
-        name: (p.display_name as string) ?? (p.username as string) ?? "User",
-        username: (p.username as string) ?? null,
-        hue: (p.avatar_hue as number) ?? 280,
-        avatarUrl: (p.avatar_url as string) ?? null,
-        at: r.created_at as string,
-      },
-    ];
-  });
-}
-
-const COLS = "id, display_name, username, avatar_hue, avatar_url";
 
 export default async function RequestsPage() {
   const supabase = await createClient();

@@ -12,25 +12,13 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@/lib/format";
 import { underHeaderStyle, useHideOnScroll } from "@/lib/use-hide-on-scroll";
+import { requestAgo, type RequestRow } from "@hypefy/core/follow-requests";
 
-export type RequestRow = {
-  id: string;
-  name: string;
-  username: string | null;
-  hue: number;
-  avatarUrl: string | null;
-  at: string;
-};
+export type { RequestRow };
 
 type Tab = "incoming" | "sent";
 
-function ago(iso: string) {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days < 1) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 30) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
+const ago = requestAgo;
 
 /**
  * Follow requests, both directions.
