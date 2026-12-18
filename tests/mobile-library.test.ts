@@ -161,8 +161,10 @@ describe("the screen and the way in (JSX, read as source)", () => {
   it("a failed page never latches done; a tap while selecting chooses instead of opening", () => {
     const src = read("app/library.tsx");
     expect(src).toMatch(/if \(p\) \{\s*setPosts\(\(prev\) => \[\.\.\.prev, \.\.\.p\.items\]\);\s*if \(p\.done\) setPostsDone\(true\);/);
-    expect(src).toMatch(/if \(selecting\) return onToggle\(\);/);
-    expect(src).toMatch(/onLongPress=\{\(\) => \{\s*if \(!selecting\) onToggle\(\);/);
+    // The tile moved to src/library/SavedGrid.tsx (shared with playlists).
+    const tile = read("src/library/SavedGrid.tsx");
+    expect(tile).toMatch(/if \(selecting\) return onToggle\(\);/);
+    expect(tile).toMatch(/onLongPress=\{\(\) => \{\s*if \(!selecting\) onToggle\(\);/);
   });
 
   it("unsave hides at once, can be undone, restores on a refusal, and still runs if you leave", () => {
