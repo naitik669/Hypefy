@@ -21,3 +21,16 @@ export const SETTINGS_ROWS = [
 
 /** The web's rows this app has no screen for yet, by label. */
 export const NOT_YET = ["Marketplace", "Creator tools"] as const;
+
+/**
+ * The "Your lists" card: the web's LISTS, in its order, that this app has a
+ * screen for. Library's sub drops "sounds" and "playlists" — the phone's
+ * Library has neither tab yet, so the web's words would be untrue here.
+ */
+export const LIST_ROWS = [
+  { path: "/library", label: "Library", sub: "Posts and Shots you kept" },
+  { path: "/requests", label: "Follow requests", sub: "Received and sent" },
+] as const;
+
+/** The web's lists this app has no screen for yet, by label. */
+export const LISTS_NOT_YET = ["Hype buddies", "Your interactions", "Archive", "Scheduled"] as const;
