@@ -18,6 +18,7 @@ import { Grid } from "@/library/SavedGrid";
 import { FolderEditor } from "@/library/FolderEditor";
 import { PickSheet } from "@/library/PickSheet";
 import { AddPicker } from "@/library/AddPicker";
+import { PlaylistPeople } from "@/library/PlaylistPeople";
 import { reloadFolders } from "@/library/shelf";
 import { createPlaylist, deletePlaylist, fileInto, savePlaylist, setCover, takeOut, words, type FolderDraft } from "@/library/edit";
 import { undoable } from "@/comments/actions";
@@ -36,8 +37,8 @@ import { base, palette, family } from "@/theme";
  * saved). Hold anything to select: one picture can be made the cover, and
  * any number moved to another playlist or taken out (with Undo).
  *
- * Not ported yet, a gap and not a design choice: the people it is shared
- * with (invite, leave).
+ * Under its name, who it is shared with: the owner invites and removes, a
+ * member can leave (PlaylistPeople).
  *
  * Forced by the platform: the delete confirmation is the system's Alert,
  * and answers and Undo are a strip at the foot, not toasts.
@@ -251,6 +252,7 @@ function Playlist({ page, userId }: { page: Extract<PlaylistPage, { kind: "ready
             <Text style={[styles.name, styles.shrink]}>{folder.name}</Text>
           </View>
           <Text style={styles.count}>{countLine(total, owner, folder.ownerUsername)}</Text>
+          <PlaylistPeople playlistId={folder.id} playlistName={folder.name} role={role} userId={userId} onLeft={() => router.replace("/library")} say={say} />
           <View style={styles.buttons}>
             <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={styles.add}>
               <Plus size={17} strokeWidth={2.6} color={palette.accentInk} />
