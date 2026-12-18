@@ -21,15 +21,24 @@ import { supabase } from "@/supabase";
 import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { preview } from "@/music/preview";
-import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, type ShotViewer } from "@/shots/viewer";
+import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, shotLink, type ShotViewer } from "@/shots/viewer";
 import { ShareSheet } from "@/share/ShareSheet";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { HypeIcon, CommentIcon, ShareIcon, RehypeIcon } from "@/glyphs";
 import { useHype } from "@/feed/useHype";
-import { Bookmark, ChevronLeft, MoreHorizontal, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
+import { Bookmark, ChevronLeft, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
 import { SafetyMenu } from "@/safety/SafetyMenu";
-import { safetyRows } from "@/safety/menu";
+import * as Clipboard from "expo-clipboard";
+import { originalTrackFor, parseTrack } from "@hypefy/core/track";
+import { saveSound, soundSaveState, unsaveSound } from "@hypefy/core/sound-shelf";
+import { QUIET_COPY, hideContent, muteUser, unhideContent } from "@hypefy/core/feed-quiet";
+import { dismissShot, withoutDismissed } from "@hypefy/core/shot-dismiss";
+import { undoable } from "@/comments/actions";
+import { SoundDisc } from "@/music/SoundDisc";
+import { SoundCard } from "@/shots/SoundCard";
+import { NoticeStrip } from "@/settings/controls";
+import { useNotice } from "@/settings/notice";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -67,6 +76,53 @@ export default function Shots() {
   const [muted, setMuted] = useState(false);
   /** The Shot a tap paused. Swiping to another clears it, so the next plays. */
   const [pausedId, setPausedId] = useState<string | null>(null);
+  /** Taken off the reel by Not interested this visit (core shot-dismiss). */
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  /** The Undo strip for the last Not interested, while its window is open. */
+  const [undo, setUndo] = useState<{ run: () => void } | null>(null);
+  const [notice, say] = useNotice();
+  /** A held hide, flushed when the screen goes (the web flushes on pagehide). */
+  const [held] = useState(() => new Set<{ flush: () => void }>());
+  useEffect(() => () => held.forEach((h) => h.flush()), [held]);
+
+  /** The web's notInterested: off the reel now, the hide held for Undo's window. */
+  const notInterested = useCallback(
+    (id: string) => {
+      if (!viewerId) return;
+      dismissShot({
+        drop: () => setDismissed((d) => new Set(d).add(id)),
+        restore: () =>
+          setDismissed((d) => {
+            const next = new Set(d);
+            next.delete(id);
+            return next;
+          }),
+        hide: () => hideContent(supabase as never, "shot", id),
+        unhide: () => unhideContent(supabase as never, viewerId, "shot", id),
+        schedule: (commit) => {
+          const h = undoable(async () => {
+            held.delete(h);
+            setUndo(null);
+            await commit();
+          });
+          held.add(h);
+          return () => {
+            held.delete(h);
+            h.cancel();
+          };
+        },
+        offerUndo: (run) =>
+          setUndo({
+            run: () => {
+              setUndo(null);
+              run();
+            },
+          }),
+        failed: () => say(QUIET_COPY.shotHideFailed, "error"),
+      });
+    },
+    [viewerId, held, say],
+  );
 
   /*
    * Shots is the one tab with no header, so it pads for its own notch —
@@ -215,7 +271,7 @@ export default function Shots() {
       <FlatList
         // A new start remounts the list at its top, where that Shot now is.
         key={start ?? "reel"}
-        data={startAt(shots, start)}
+        data={withoutDismissed(startAt(shots, start), dismissed)}
         keyExtractor={(s) => s.id}
         renderItem={({ item, index }) => (
           <Reel
@@ -231,10 +287,13 @@ export default function Shots() {
             rehypedAtFirst={viewer.rehyped.has(item.id)}
             onTogglePause={() => setPausedId((p) => (p === item.id ? null : item.id))}
             onToggleMute={() => setMuted((m) => !m)}
-            // A block takes their Shots out of the reel at once.
+            // A block or a mute takes their Shots out of the reel at once
+            // (the web redraws the reel from the server, which leaves them out).
             onBlocked={(userId) =>
               setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev)
             }
+            onNotInterested={notInterested}
+            say={say}
           />
         )}
         pagingEnabled
@@ -256,6 +315,19 @@ export default function Shots() {
         maxToRenderPerBatch={2}
         removeClippedSubviews
       />
+      {/* The web's Undo toast after Not interested, as the phone's strip. */}
+      {undo ? (
+        <View style={[styles.strip, { bottom: navSpace(insets.bottom) + 16 }]}>
+          <Text style={styles.stripText} numberOfLines={1}>
+            {QUIET_COPY.shotRemoved}
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={undo.run}>
+            <Text style={styles.stripAction}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <NoticeStrip text={notice} bottom={navSpace(insets.bottom) + 16} />
+      )}
     </View>
   );
 }
@@ -274,6 +346,8 @@ function Reel({
   onTogglePause,
   onToggleMute,
   onBlocked,
+  onNotInterested,
+  say,
 }: {
   shot: Shot;
   height: number;
@@ -291,8 +365,16 @@ function Reel({
   onTogglePause: () => void;
   onToggleMute: () => void;
   onBlocked: (userId: string) => void;
+  /** Off the reel, with Undo (the screen runs core shot-dismiss). */
+  onNotInterested: (id: string) => void;
+  /** A line in the screen's notice strip, for the web's toasts. */
+  say: (text: string, kind?: "success" | "error") => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** The sound card the disc opens, and what it opens next. */
+  const [cardOpen, setCardOpen] = useState(false);
+  const [soundSaved, setSoundSaved] = useState<boolean | undefined>(undefined);
+  const [soundSavePending, setSoundSavePending] = useState(false);
+  const [safety, setSafety] = useState<{ start: "report" | "confirm"; profile: boolean } | null>(null);
   const trim = trimOf(shot);
   const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
   const [saved, setSavedState] = useState(savedAtFirst);
@@ -402,7 +484,49 @@ function Reel({
     authorId: shot.user_id,
     username: profile?.username,
   };
-  const hasMenu = safetyRows(target, viewerId).length > 0;
+  const isOwner = !!viewerId && viewerId === shot.user_id;
+  const who = profile?.username ? `@${profile.username}` : name;
+  /** What it sounds like: its song, or its own audio as a sound (the web's `sound`). */
+  const sound = parseTrack(shot.track) ?? originalTrackFor(shot);
+
+  /** Opening the card asks whether the sound is kept (undefined draws no bookmark). */
+  const openCard = () => {
+    setCardOpen(true);
+    if (!viewerId) return;
+    void soundSaveState(supabase as never, viewerId, sound).then(setSoundSaved, () => setSoundSaved(undefined));
+  };
+
+  /** The web's toggleSoundSave, kept the way the sound page keeps it. */
+  async function toggleSoundSave() {
+    if (!viewerId || soundSaved === undefined || soundSavePending) return;
+    const was = soundSaved;
+    setSoundSavePending(true);
+    setSoundSaved(!was);
+    const ok = was ? await unsaveSound(supabase as never, viewerId, sound.id) : await saveSound(supabase as never, viewerId, sound);
+    setSoundSavePending(false);
+    if (!ok) {
+      setSoundSaved(was);
+      say("Couldn't update that. Try again.", "error");
+      return;
+    }
+    say(was ? "Removed from your Library" : "Sound saved to your Library", "success");
+  }
+
+  async function copyLink() {
+    try {
+      await Clipboard.setStringAsync(shotLink(shot.id));
+      say("Link copied", "success");
+    } catch {
+      say("Couldn't copy that link", "error");
+    }
+  }
+
+  async function muteAuthor() {
+    if (await muteUser(supabase as never, shot.user_id)) {
+      say(QUIET_COPY.muted(who), "success");
+      onBlocked(shot.user_id);
+    } else say(QUIET_COPY.muteFailed, "error");
+  }
   const comments = shot.comment_count ?? 0;
 
   return (
@@ -524,22 +648,39 @@ function Reel({
           <Bookmark size={28} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
         </RailButton>
 
-        {/* Report and block. On the web these sit behind the sound disc at
-            the foot of this rail (ShotSound -> ShotSoundMenu -> ⋯). The phone
-            does not play a Shot's song yet, so it has no disc to open, and
-            the viewer's report/block must not go with it: a platform gap,
-            not a design choice. When the disc is ported this goes inside it. */}
-        {hasMenu && (
-          <RailButton label="More" onPress={() => setMenuOpen(true)}>
-            <MoreHorizontal size={28} color="#ffffff" />
-          </RailButton>
-        )}
+        {/* The sound and the menu in one button: the web's ShotSound disc,
+            which opens the sound card (report and block are inside it). */}
+        <SoundDisc track={sound} spinning={active && !paused} onPress={openCard} expanded={cardOpen} />
       </View>
-      {hasMenu && (
+
+      {cardOpen && (
+        <SoundCard
+          track={sound}
+          onClose={() => setCardOpen(false)}
+          isOwner={isOwner}
+          who={who}
+          face={<Avatar name={name} hue={profile?.avatar_hue ?? 200} size={18} src={profile?.avatar_url} />}
+          saved={viewerId ? soundSaved : undefined}
+          actions={{
+            onOpenSound: () => router.push({ pathname: "/sound/[trackId]", params: { trackId: sound.id } }),
+            onToggleSave: () => void toggleSoundSave(),
+            onCopyLink: () => void copyLink(),
+            onNotInterested: () => onNotInterested(shot.id),
+            onMute: () => void muteAuthor(),
+            onReport: () => setSafety({ start: "report", profile: false }),
+            onSend: () => setShareOpen(true),
+            onReportAccount: () => setSafety({ start: "report", profile: true }),
+            onBlock: () => setSafety({ start: "confirm", profile: true }),
+          }}
+        />
+      )}
+      {safety && (
         <SafetyMenu
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-          target={target}
+          key={`${safety.start}-${safety.profile}`}
+          open
+          startAt={safety.start}
+          onClose={() => setSafety(null)}
+          target={safety.profile ? { type: "profile", id: shot.user_id, authorId: shot.user_id, username: profile?.username } : target}
           viewerId={viewerId}
           onBlocked={onBlocked}
         />
@@ -650,6 +791,23 @@ function RailButton({
 const SHADOW = { textShadowColor: "rgba(0, 0, 0, 0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 };
 
 const styles = StyleSheet.create({
+  // The Undo strip: the scheduled list's, over the reel.
+  strip: {
+    position: "absolute",
+    alignSelf: "center",
+    maxWidth: "90%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 999,
+    backgroundColor: palette.elevated,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  stripText: { flexShrink: 1, color: palette.foreground, fontFamily: family.semibold, fontSize: 12 },
+  stripAction: { color: palette.accent, fontFamily: family.bold, fontSize: 12 },
   page: { width: "100%", backgroundColor: "#000000", overflow: "hidden" },
   fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
   centre: { alignItems: "center", justifyContent: "center" },

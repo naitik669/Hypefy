@@ -49,6 +49,7 @@ export function SafetyMenu({
   target,
   viewerId,
   onBlocked,
+  startAt = "menu",
 }: {
   open: boolean;
   onClose: () => void;
@@ -56,9 +57,15 @@ export function SafetyMenu({
   viewerId: string | null;
   /** Called once a block is written, so the screen can drop their content. */
   onBlocked?: (userId: string) => void;
+  /**
+   * Where it opens: the menu, or straight at the report reasons or the block
+   * confirmation, when a named row elsewhere (a Shot's sound card) already
+   * said which (18 Dec 2026).
+   */
+  startAt?: "menu" | "report" | "confirm";
 }) {
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState<Step>("menu");
+  const [step, setStep] = useState<Step>(startAt);
   const [blocked, setBlocked] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState("");
@@ -81,7 +88,7 @@ export function SafetyMenu({
   const close = () => {
     if (busy) return;
     onClose();
-    setStep("menu");
+    setStep(startAt);
     setReason(null);
     setDetails("");
     setProblem(null);
