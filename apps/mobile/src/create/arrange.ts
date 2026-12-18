@@ -11,6 +11,7 @@ import {
   type EmbedStyle,
   type LayerPayload,
   type LayerType,
+  type MusicPayload,
   type ShowLayer,
 } from "@hypefy/core/show-layers";
 import { COLOUR_SWATCHES, lookFor, usesColours } from "@hypefy/core/show-looks";
@@ -303,9 +304,11 @@ export function gripUp(g: Grip, last: Point, frame: { width: number; height: num
  * What a tap on the selected layer opens: its words, its tag, its card, or
  * (a clock) the countdown's time picker, as the web's does. Null for the rest.
  */
-export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | "card" | "clock" | "embed" | null {
+export function opensAs(layer: Pick<ShowLayer, "type"> | null): "text" | "tag" | "card" | "clock" | "embed" | "music" | null {
   if (!layer) return null;
   if (layer.type === "text") return "text";
+  // A song opens its tuner: its styles and the part that plays (web MusicEditor).
+  if (layer.type === "music") return "music";
   // A post or Shot opens its styles (the web's EmbedEditor); a page has none.
   if (layer.type === "post" || layer.type === "shot") return "embed";
   if (layer.type === "time") return "clock";
@@ -363,6 +366,21 @@ export function placeEmbedIn(
   const next = addLayer(rest, choice.kind, payload, id);
   if (!next || !old) return next;
   return placeIn(next, id, { x: old.x, y: old.y, scale: old.scale, rotation: old.rotation });
+}
+
+/**
+ * A picked song on the Show, as the web's TrackPicker onSelect adds it: the
+ * layer list with it, and the song as it was placed — what Cancel in its
+ * tuner goes back to. Null when the Show is full.
+ */
+export function placeSongIn(
+  layers: readonly ShowLayer[],
+  payload: MusicPayload,
+  id: string,
+): { next: ShowLayer[]; before: ShowLayer } | null {
+  const next = addLayer(layers, "music", payload as LayerPayload, id);
+  const before = next?.find((l) => l.id === id);
+  return next && before ? { next, before } : null;
 }
 
 /** An embedded post or Shot in another of its styles (card, tall, compact, bubble). */

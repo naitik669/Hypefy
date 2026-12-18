@@ -25,6 +25,7 @@ import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
 import { LayerStack } from "@/shows/LayerStack";
 import { hasUndrawn } from "@/shows/layers";
+import { preview } from "@/music/preview";
 import { loadEmbeds, type EmbedState } from "@/shows/embeds";
 import { hasQuestion, hasTallied, loadMyAnswers, loadTallies, type PollState } from "@/shows/answer";
 import { hasLive, hasMeter, hypeShow, loadShowHyped, loadStickerState } from "@/shows/stickers";
@@ -194,6 +195,17 @@ export function OneShow({
   );
   const paused = held || menuOpen || calloutOpen || away;
   const undrawn = hasUndrawn(show.layers);
+
+  // The Show's song plays while it is up, pauses with its clock (hold, menu,
+  // a callout, a screen on top), and stops when the viewer closes — the
+  // web's ShowViewer effect. Only the part its author picked, round and round.
+  const song = show.song;
+  useEffect(() => {
+    if (!song) return;
+    if (paused) preview.pause();
+    else preview.ensurePlaying(song, song.length ? { loop: true } : undefined);
+  }, [song, paused]);
+  useEffect(() => () => preview.stop(), []);
 
   /*
    * What the server knows about this Show's polls, and what you answered

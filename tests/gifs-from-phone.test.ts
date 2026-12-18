@@ -144,6 +144,9 @@ describe("the invite gate lets the phone reach /api/gifs", () => {
   });
   it("and only that path: its neighbours stay walled", () => {
     expect(isOpenPath("/api/gifsx")).toBe(false);
-    expect(isOpenPath("/api/music")).toBe(false);
+    // 18 Dec 2026: /api/music is open now too (tests/mobile-show-songs), so
+    // the walled neighbour checked here is another guarded route.
+    expect(isOpenPath("/api/unfurl")).toBe(false);
+    expect(isOpenPath("/api/musicx")).toBe(false);
   });
 });

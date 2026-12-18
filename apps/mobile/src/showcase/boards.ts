@@ -1,5 +1,5 @@
 import { tolerate } from "@hypefy/core/query";
-import { boardLayers } from "@hypefy/core/show-layers";
+import { boardLayers, showSong } from "@hypefy/core/show-layers";
 import { boardEntries, type BoardEntry, type BoardRow } from "@hypefy/core/showcase-board";
 import { boardCover, type BoardItem } from "@hypefy/core/showcase-cover";
 import { colorHex, withStyleFallback } from "@hypefy/core/showcase-style";
@@ -103,19 +103,24 @@ export async function loadBoard(client: BoardClient, showcaseId: string): Promis
   return {
     id: b.id,
     title: b.title,
-    items: entries.map((e) => ({
-      id: e.playId,
-      user_id: b.user_id,
-      media_url: e.media,
-      poster_url: e.thumb === e.media ? null : e.thumb,
-      trim_start: null,
-      trim_end: null,
-      caption: e.caption,
-      created_at: e.createdAt,
+    items: entries.map((e) => {
       // Only when the picture is the Show's own (core boardLayers says why).
-      layers: boardLayers(e.kind === "upload" ? e.media : null, e.show),
-      author,
-    })),
+      const layers = boardLayers(e.kind === "upload" ? e.media : null, e.show);
+      return {
+        id: e.playId,
+        user_id: b.user_id,
+        media_url: e.media,
+        poster_url: e.thumb === e.media ? null : e.thumb,
+        trim_start: null,
+        trim_end: null,
+        caption: e.caption,
+        created_at: e.createdAt,
+        layers,
+        // What it plays, as the web's board player does (ShowViewer showSong).
+        song: showSong(e.track, layers),
+        author,
+      };
+    }),
     reactable: entries.map((e) => e.reactable),
   };
 }

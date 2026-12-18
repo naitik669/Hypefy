@@ -8,6 +8,9 @@ import { guardApi } from "@/lib/api-guard";
  * Server-side proxy for the iTunes Search API — free, no key, returns 30s
  * preview MP3s + artwork. Proxied so we control the response shape and can
  * cache; results are shaped to the app's Track type.
+ *
+ * The phone's song picker calls it too, with its sign-in token as a Bearer
+ * header (guardApi reads either), which is why the invite gate lets it through.
  */
 export type Track = {
   id: string;
@@ -19,7 +22,7 @@ export type Track = {
 };
 
 export async function GET(req: NextRequest) {
-  const blocked = await guardApi("music");
+  const blocked = await guardApi("music", req);
   if (blocked) return blocked;
 
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";

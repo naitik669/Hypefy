@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Svg, { Path } from "react-native-svg";
-import { ChevronRight, Trash2, Undo2, X } from "lucide-react-native";
+import { ChevronRight, Music, Trash2, Undo2, X } from "lucide-react-native";
 import {
   MAX_LAYERS,
   MAX_LAYER_TEXT,
@@ -28,7 +28,7 @@ import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
 import type { Point } from "@hypefy/core/transform-gesture";
 import { LayerStack, type LiveState } from "@/shows/LayerStack";
 import { Plate } from "@/shows/plate";
-import { discWedges } from "@/shows/layers";
+import { WHEEL, discWedges, wedge } from "@/shows/layers";
 import {
   HOLD_MS,
   addLayer,
@@ -43,6 +43,7 @@ import {
   opensAs,
   cardFor,
   placeEmbedIn,
+  placeSongIn,
   restoreIn,
   restyleIn,
   clockIn,
@@ -62,6 +63,9 @@ import { renderWithManipulator } from "@/create/render";
 import { EmojiSheet, ShowTray, type TrayKey } from "@/create/ShowTray";
 import { ShowCardEditor } from "@/create/ShowCardEditor";
 import { EmbedEditor, EmbedSheet } from "@/create/ShowEmbeds";
+import { ShowMusicEditor } from "@/create/ShowMusicEditor";
+import { TrackPicker } from "@/music/TrackPicker";
+import { songPayload } from "@/music/tune";
 import type { EmbedState } from "@/shows/embeds";
 import { supabase } from "@/supabase";
 import { CountdownWhen } from "@/create/CountdownWhen";
@@ -115,9 +119,6 @@ const ARRANGING: LiveState = {
   onHype: () => {},
   preview: true,
 };
-
-/** The colour wheel's stops (the web's conic-gradient). */
-const WHEEL = ["#ef4444", "#f59e0b", "#a3e635", "#22d3ee", "#6366f1", "#d946ef", "#ef4444"];
 
 type Box<T> = { current: T };
 type PanActs = {
@@ -185,6 +186,10 @@ export function ShowArrange({
   /** The embed's styles open, with the layer as it was, for Cancel. */
   const [styling, setStyling] = useState<{ id: string; before: ShowLayer } | null>(null);
   const [embedding, setEmbedding] = useState(false);
+  /** The song sheet is up (web picking === "music"). */
+  const [songs, setSongs] = useState(false);
+  /** A song whose styles and part are being chosen, and how it was (web tuning). */
+  const [tuning, setTuning] = useState<{ id: string; before: ShowLayer } | null>(null);
   /** What a picked post or Shot looks like, already in hand: the layer stores only its id. */
   const [embeds, setEmbeds] = useState<Record<string, EmbedState>>({});
   const live = useMemo<LiveState>(() => ({ ...ARRANGING, embeds }), [embeds]);
@@ -305,6 +310,7 @@ export function ShowArrange({
           else if (as === "card") setCarding(end.id);
           else if (as === "clock") setClocking(end.id);
           else if (as === "embed" && layer) setStyling({ id: end.id, before: layer });
+          else if (as === "music" && layer) setTuning({ id: end.id, before: layer });
         }
       },
       cancel() {
@@ -384,7 +390,8 @@ export function ShowArrange({
   const cardLayer = layers.find((l) => l.id === carding) ?? null;
   const clockLayer = layers.find((l) => l.id === clocking) ?? null;
   const styled = layers.find((l) => l.id === styling?.id) ?? null;
-  const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding;
+  const tuned = layers.find((l) => l.id === tuning?.id) ?? null;
+  const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding || !!tuning || songs;
 
   return (
     <View
@@ -420,7 +427,7 @@ export function ShowArrange({
               style={[
                 StyleSheet.absoluteFill,
                 // Drawn by its editor while it is open, as the web hides it underneath.
-                styling?.id === layer.id || carding === layer.id ? styles.hidden : drag?.id === layer.id && drag.hot ? styles.halfGone : null,
+                styling?.id === layer.id || tuning?.id === layer.id || carding === layer.id ? styles.hidden : drag?.id === layer.id && drag.hot ? styles.halfGone : null,
               ]}
             >
               <LayerStack layers={[layer]} frame={frame} live={live} />
@@ -443,6 +450,9 @@ export function ShowArrange({
           </RailButton>
           <RailButton label="Add something" disabled={full} onPress={() => setTray((t) => !t)}>
             <PeelIcon />
+          </RailButton>
+          <RailButton label="Add music" disabled={full} onPress={() => setSongs(true)}>
+            <Music size={26} strokeWidth={2.5} color="#fff" />
           </RailButton>
           <RailButton
             label="Undo"
@@ -595,6 +605,38 @@ export function ShowArrange({
         />
       )}
 
+      {tuned && tuning && (
+        <ShowMusicEditor
+          layer={tuned}
+          live={live}
+          topInset={topInset}
+          bottomInset={bottomInset}
+          onChange={(payload) => setLayers((l) => l.map((x) => (x.id === tuned.id ? ({ ...x, payload } as ShowLayer) : x)))}
+          onColour={nextColour}
+          onCancel={() => {
+            setLayers((l) => restoreIn(l, tuning.before));
+            setTuning(null);
+          }}
+          onDone={() => setTuning(null)}
+        />
+      )}
+
+      {songs && (
+        <TrackPicker
+          bottomInset={bottomInset}
+          onClose={() => setSongs(false)}
+          onSelect={(track) => {
+            const placed = placeSongIn(layers, songPayload(track), freshId());
+            if (!placed) return;
+            setPrevious(layers);
+            setLayers(placed.next);
+            setSelected(placed.before.id);
+            // Straight into choosing how it looks and which part plays.
+            setTuning({ id: placed.before.id, before: placed.before });
+          }}
+        />
+      )}
+
       {embedding && (
         <EmbedSheet
           bottomInset={bottomInset}
@@ -648,15 +690,6 @@ export function ShowArrange({
       )}
     </View>
   );
-}
-
-/** One wedge of a circle of radius r, degrees clockwise from the top. */
-function wedge(r: number, from: number, to: number): string {
-  const point = (deg: number) => {
-    const a = ((deg - 90) * Math.PI) / 180;
-    return `${r + r * Math.cos(a)} ${r + r * Math.sin(a)}`;
-  };
-  return `M${r} ${r} L${point(from)} A${r} ${r} 0 0 1 ${point(to)} Z`;
 }
 
 /** The colour column's place: the frame sits at the screen's top left, so frame terms are screen terms. */
