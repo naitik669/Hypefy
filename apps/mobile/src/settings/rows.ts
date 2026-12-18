@@ -11,6 +11,7 @@
  */
 export const SETTINGS_ROWS = [
   { path: "/settings/profile", label: "Edit profile", sub: "Photo, name, bio, tags" },
+  { path: "/settings/style", label: "Your style", sub: "Name font, glow, avatar decoration, banners" },
   { path: "/settings/account", label: "Account", sub: "Sign out, delete your account" },
   { path: "/settings/privacy", label: "Privacy", sub: "Who can reach you" },
   { path: "/settings/notifications", label: "Notifications", sub: "What pings you" },
@@ -18,4 +19,4 @@ export const SETTINGS_ROWS = [
 ] as const;
 
 /** The web's rows this app has no screen for yet, by label. */
-export const NOT_YET = ["Your style", "Marketplace", "Security", "Creator tools"] as const;
+export const NOT_YET = ["Marketplace", "Security", "Creator tools"] as const;

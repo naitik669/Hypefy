@@ -1,7 +1,7 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Bell, Hash, Lock, Shield, UserCircle } from "lucide-react-native";
+import { Bell, Hash, Lock, Shield, Sparkles, UserCircle } from "lucide-react-native";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
@@ -10,7 +10,7 @@ import { SignOutRow } from "@/auth/SignOutRow";
 import { siteOrigin } from "@/site";
 import { base, palette, type, family } from "@/theme";
 
-const ICONS = { "/settings/profile": UserCircle, "/settings/account": Shield, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash } as const;
+const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/settings/account": Shield, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash } as const;
 
 /**
  * Settings — the website's /settings hub, with the rows this app can open.

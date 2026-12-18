@@ -12,19 +12,16 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Image as Photo } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Camera, Check, X } from "lucide-react-native";
 import { BANNERS } from "@hypefy/core/profile";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
-import { bannerColors } from "@hypefy/core/banner-colors";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
 import { hslToHex } from "@/avatar-color";
 import { SettingsHeader } from "@/settings/Header";
 import { Gradient } from "@/onboarding/motion";
-import { toHex, alphaOf } from "@/profile/css-color";
-import { bannerPhoto } from "@/profile/banner";
+import { BannerArt, BannerFill } from "@/profile/BannerArt";
 import {
   MAX_BIO,
   MAX_NAME,
@@ -560,48 +557,6 @@ export default function EditProfile() {
   );
 }
 
-/** The web's ProfileBanner: aspect 3/1, the photo, else the preset's colours and top sheen. */
-function BannerArt({ bannerId, bannerUrl, isPremium }: { bannerId: string; bannerUrl: string | null; isPremium: boolean }) {
-  const photo = bannerPhoto(bannerUrl, isPremium);
-  return (
-    <View style={[styles.bannerArt, { backgroundColor: bannerColors(bannerId).base }]}>
-      {photo ? (
-        <Photo source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
-      ) : (
-        <BannerFill bannerId={bannerId} />
-      )}
-    </View>
-  );
-}
-
-/** A preset's gradient as the profile draws it: the tint, then the white/6 sheen. */
-function BannerFill({ bannerId }: { bannerId: string }) {
-  const colors = bannerColors(bannerId);
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.base }]}>
-      {colors.accent && (
-        <Gradient
-          x2={0.6}
-          y2={1}
-          stops={[
-            { offset: 0, color: toHex(colors.accent), opacity: alphaOf(colors.accent) },
-            { offset: 0.55, color: toHex(colors.base), opacity: 0 },
-            { offset: 1, color: toHex(colors.base), opacity: 0 },
-          ]}
-        />
-      )}
-      <Gradient
-        x2={0}
-        y2={1}
-        stops={[
-          { offset: 0, color: "#ffffff", opacity: 0.06 },
-          { offset: 1, color: "#ffffff", opacity: 0 },
-        ]}
-      />
-    </View>
-  );
-}
-
 /** rounded-pill border border-border bg-surface px-3 py-1.5 text-xs font-semibold */
 function Pill({
   label,
@@ -660,7 +615,6 @@ const styles = StyleSheet.create({
   retryText: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
 
   preview: { overflow: "hidden", borderRadius: 16, borderWidth: 1, borderColor: palette.border },
-  bannerArt: { aspectRatio: 3, overflow: "hidden" },
   // flex items-center gap-3 px-3 pb-3
   previewRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingBottom: 12 },
   // h-20 w-20 -mt-7 rounded-[24px] ring-4 ring-background: the ring is drawn
