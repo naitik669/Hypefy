@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
-import { Settings } from "lucide-react-native";
+import { Settings, LibraryBig } from "lucide-react-native";
 import { ProfileBody } from "../u/[username]";
 import { SignOutRow } from "@/auth/SignOutRow";
 import { base, palette, type, family } from "@/theme";
@@ -102,9 +102,10 @@ export default function ProfileTab() {
       inTab
       ownActions={
         <>
-          {/* The web's /profile puts Edit profile and Settings in the seat
-              Follow takes on someone else's profile. Its card, Library,
-              Insights and Invite buttons sit there too and are not ported. */}
+          {/* The web's /profile puts Edit profile, its card, Library,
+              Insights, Invite and Settings in the seat Follow takes on
+              someone else's profile. The card, Insights and Invite buttons
+              are not ported yet. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
@@ -112,6 +113,14 @@ export default function ProfileTab() {
             style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
           >
             <Text style={styles.editText}>Edit profile</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Library"
+            onPress={() => router.push("/library")}
+            style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+          >
+            <LibraryBig size={18} color={palette.foreground} />
           </Pressable>
           {/* Where the website keeps it: profile, then Settings, which has
               the sign-out. The public /delete-account page tells people to
