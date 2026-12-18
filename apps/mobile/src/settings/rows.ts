@@ -17,10 +17,11 @@ export const SETTINGS_ROWS = [
   { path: "/settings/privacy", label: "Privacy", sub: "Who can reach you" },
   { path: "/settings/notifications", label: "Notifications", sub: "What pings you" },
   { path: "/settings/topics", label: "Topics you follow", sub: "Hashtags in your feed" },
+  { path: "/creator", label: "Creator tools", sub: "Your reach, and what is working" },
 ] as const;
 
 /** The web's rows this app has no screen for yet, by label. */
-export const NOT_YET = ["Marketplace", "Creator tools"] as const;
+export const NOT_YET = ["Marketplace"] as const;
 
 /**
  * The "Your lists" card: the web's LISTS, in its order, that this app has a
