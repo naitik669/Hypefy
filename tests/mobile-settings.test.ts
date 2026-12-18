@@ -13,6 +13,7 @@ import {
 import {
   confirmIdentity,
   deleteMyAccount,
+  sendIdentityCode,
   stepUpFor,
   type DeleteAuth,
 } from "../apps/mobile/src/settings/delete";
@@ -138,6 +139,9 @@ function fakeAuth(opts: {
   verifyError?: unknown;
   passwordError?: unknown;
   token?: string | null;
+  /** Sign-in methods; a password account unless a test says otherwise. */
+  identities?: { provider: string }[];
+  otpError?: unknown;
 }) {
   const log: string[] = [];
   const auth: DeleteAuth = {
@@ -148,7 +152,17 @@ function fakeAuth(opts: {
         return { error: opts.verifyError ?? null };
       },
     },
-    getUser: async () => ({ data: { user: { email: "maya@example.com" } } }),
+    getUser: async () => ({
+      data: { user: { email: "maya@example.com", identities: opts.identities ?? [{ provider: "email" }] } },
+    }),
+    signInWithOtp: async ({ email, options }) => {
+      log.push(`otp ${email} create=${options.shouldCreateUser}`);
+      return { error: (opts.otpError as { message?: string } | null) ?? null };
+    },
+    verifyOtp: async ({ email, token, type }) => {
+      log.push(`verifyotp ${email} ${token} ${type}`);
+      return { error: (opts.otpError as { message?: string } | null) ?? null };
+    },
     signInWithPassword: async ({ email, password }) => {
       log.push(`password ${email} ${password}`);
       return { error: opts.passwordError ?? null };
@@ -171,6 +185,34 @@ describe("'Confirm it's you' on the phone, decided as the web decides it", () =>
     expect(await stepUpFor(fakeAuth({ factors: [{ id: "f1", factor_type: "totp", status: "unverified" }] }).auth))
       .toEqual({ mode: "password" });
     expect(await stepUpFor(fakeAuth({}).auth)).toEqual({ mode: "password" });
+  });
+
+  // 18 Dec 2026, DEFECT: an account made with "Continue with Google" has no
+  // password, and the phone asked for one anyway, so those accounts (9 of 25
+  // on 26 Nov) could never delete themselves from the app — the step Google
+  // Play requires. The web fixed this with an emailed code (core step-up).
+  it("an account with no password gets a code emailed instead, never a password prompt", async () => {
+    const google = fakeAuth({ identities: [{ provider: "google" }] });
+    expect(await stepUpFor(google.auth)).toEqual({ mode: "email_code", email: "maya@example.com" });
+    // The authenticator still wins over everything.
+    const both = fakeAuth({
+      identities: [{ provider: "google" }],
+      factors: [{ id: "f1", factor_type: "totp", status: "verified" }],
+    });
+    expect(await stepUpFor(both.auth)).toEqual({ mode: "totp", factorId: "f1" });
+  });
+
+  it("the emailed code is sent without creating an account, then checked as an email OTP", async () => {
+    const { auth, log } = fakeAuth({ identities: [{ provider: "google" }] });
+    expect(await sendIdentityCode(auth, "maya@example.com")).toBeNull();
+    expect(await confirmIdentity(auth, { mode: "email_code", email: "maya@example.com" }, "12 34 56")).toBeNull();
+    expect(log).toEqual(["otp maya@example.com create=false", "verifyotp maya@example.com 123456 email"]);
+
+    const bad = fakeAuth({ identities: [{ provider: "google" }], otpError: { message: "no" } });
+    expect(await sendIdentityCode(bad.auth, "maya@example.com")).toMatch(/Couldn't send/);
+    expect(await confirmIdentity(bad.auth, { mode: "email_code", email: "maya@example.com" }, "123456")).toBe(
+      "That code didn't match.",
+    );
   });
 
   it("a code goes to that factor, digits only", async () => {

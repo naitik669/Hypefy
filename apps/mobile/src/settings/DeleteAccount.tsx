@@ -8,6 +8,7 @@ import { siteOrigin } from "@/site";
 import {
   confirmIdentity,
   deleteMyAccount,
+  sendIdentityCode,
   stepUpFor,
   type DeleteAuth,
   type StepUp,
@@ -41,8 +42,10 @@ export function DeleteAccount({ username }: { username: string | null }) {
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const armed = isArmed(typed, username);
+  const isCode = step?.mode === "totp" || step?.mode === "email_code";
 
   const reset = () => {
     setPhase("closed");
@@ -50,6 +53,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
     setSecret("");
     setStep(null);
     setError(null);
+    setNotice(null);
   };
 
   // "Delete forever": arm the step-up rather than deleting. Typing the
@@ -60,8 +64,16 @@ export function DeleteAccount({ username }: { username: string | null }) {
     setBusy(true);
     setError(null);
     try {
-      setStep(await stepUpFor(auth));
+      const next = await stepUpFor(auth);
+      setStep(next);
       setPhase("stepup");
+      // No password on this account (Google sign-in): the web emails a code
+      // the moment the prompt opens, and so does this.
+      if (next.mode === "email_code") {
+        const problem = await sendIdentityCode(auth, next.email);
+        if (problem) setError(problem);
+        else setNotice(`We sent a code to ${next.email}.`);
+      }
     } catch {
       setError("Couldn't reach Hypefy. Check your connection and try again.");
     } finally {
@@ -169,23 +181,28 @@ export function DeleteAccount({ username }: { username: string | null }) {
           <Text style={styles.note}>
             {step?.mode === "totp"
               ? "Enter the current code from your authenticator app."
-              : "Enter your password to continue."}
+              : step?.mode === "email_code"
+                ? "Enter the code we emailed you."
+                : "Enter your password to continue."}
           </Text>
+          {notice ? <Text style={styles.note}>{notice}</Text> : null}
           <TextInput
-            accessibilityLabel={step?.mode === "totp" ? "Authenticator code" : "Password"}
+            accessibilityLabel={
+              step?.mode === "totp" ? "Authenticator code" : step?.mode === "email_code" ? "Emailed code" : "Password"
+            }
             value={secret}
-            onChangeText={(v) => setSecret(step?.mode === "totp" ? v.replace(/\D/g, "") : v)}
-            placeholder={step?.mode === "totp" ? "000000" : "Your password"}
+            onChangeText={(v) => setSecret(isCode ? v.replace(/\D/g, "") : v)}
+            placeholder={isCode ? "000000" : "Your password"}
             placeholderTextColor={palette.faint}
-            secureTextEntry={step?.mode !== "totp"}
-            keyboardType={step?.mode === "totp" ? "number-pad" : "default"}
+            secureTextEntry={!isCode}
+            keyboardType={isCode ? "number-pad" : "default"}
             maxLength={step?.mode === "totp" ? 6 : undefined}
-            autoComplete={step?.mode === "totp" ? "one-time-code" : "current-password"}
+            autoComplete={isCode ? "one-time-code" : "current-password"}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
             onSubmitEditing={() => void destroy()}
-            style={[styles.input, step?.mode === "totp" && styles.code]}
+            style={[styles.input, isCode && styles.code]}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.buttons}>
