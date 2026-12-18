@@ -598,10 +598,7 @@ function PostTile({ post }: { post: SearchPost }) {
       accessibilityRole="link"
       accessibilityLabel={words || `Post by ${author}`}
       onPress={() =>
-        router.push({
-          pathname: "/post/[id]/comments",
-          params: { id: post.id, owner: post.user_id },
-        })
+        router.push({ pathname: "/post/[id]", params: { id: post.id } })
       }
       style={styles.postTile}
     >

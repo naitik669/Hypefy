@@ -300,13 +300,13 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(src).toMatch(/const open = \(\) => person\.username && router\.push\(\{ pathname: "\/u\/\[username\]", params: \{ username: person\.username \} \}\);/);
   });
 
-  it("the trending tags do not pretend to be tappable", () => {
-    // 14 Dec 2026: chips became the web's Tags list. /tag/… is still not on
-    // the phone, so a row is a View with no handler, not a link.
+  it("a trending tag opens its page, as the web's tagHref", () => {
+    // 18 Dec 2026: the phone has /tag/[tag] now. Until then a row was a View
+    // with no handler, so it did not pretend to be a link.
     const src = body(SCREEN);
     const tags = src.slice(src.indexOf("{data.tags.map((t) => ("), src.indexOf("No tags trending"));
     expect(tags.length, "the tags block could not be found").toBeGreaterThan(0);
-    expect(tags, "a tag gained a handler without being announced").not.toMatch(/onPress|Pressable/);
+    expect(tags).toMatch(/onPress=\{\(\) => router\.push\(\{ pathname: "\/tag\/\[tag\]", params: \{ tag: t\.tag \} \}\)\}/);
   });
 
   it("Shots are in the pool, as on the web", () => {

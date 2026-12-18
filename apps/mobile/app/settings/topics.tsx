@@ -13,9 +13,7 @@ import { base, palette, type, family } from "@/theme";
 /**
  * Settings → Topics you follow: the web's HashtagManager — each followed
  * tag on a surface card with an Unfollow pill, and the web's empty state.
- *
- * Where this differs from the web, and why: a tag opens Search for "#tag",
- * because the phone has no /tag page yet (the web's tagHref goes there).
+ * A tag opens its page, as the web's tagHref does.
  */
 export default function TopicsSettings() {
   const insets = useSafeAreaInsets();
@@ -94,7 +92,7 @@ export default function TopicsSettings() {
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`#${tag}`}
-                onPress={() => router.push({ pathname: "/search", params: { q: `#${tag}` } })}
+                onPress={() => router.push({ pathname: "/tag/[tag]", params: { tag } })}
                 style={styles.flex}
               >
                 <Text style={styles.tag} numberOfLines={1}>

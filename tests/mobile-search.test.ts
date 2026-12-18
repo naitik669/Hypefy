@@ -508,8 +508,10 @@ describe("the screen can be reached, and left", () => {
   it("a result opens the thing it is", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/pathname: "\/u\/\[username\]"/);
-    expect(src).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    expect(src).toMatch(/params: \{ id: post\.id, owner: post\.user_id \}/);
+    // 18 Dec 2026: a post opens its own page, as the web's PostResultsGrid
+    // links /p/<id>; before the phone had one it opened the comments.
+    expect(src).toMatch(/router\.push\(\{ pathname: "\/post\/\[id\]", params: \{ id: post\.id \} \}\)/);
+    expect(src).not.toMatch(/\/post\/\[id\]\/comments/);
   });
 
   it("a person with no username is not tappable", () => {
