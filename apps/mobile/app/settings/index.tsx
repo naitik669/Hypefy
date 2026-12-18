@@ -1,7 +1,7 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Archive, BarChart3, Bell, CalendarClock, Hash, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
+import { Archive, BarChart3, Bell, CalendarClock, Hash, HelpCircle, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
@@ -25,9 +25,9 @@ const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/
  * screen this app does not have (src/settings/rows.ts lists both). Left off
  * rather than drawn as rows that go nowhere — an honest absence over a row
  * that looks tappable and does nothing:
- *  - Marketplace; the invite row; Help; Moderation — porting gaps, each
- *    back as its screen is ported. Help and Moderation are also behind the
- *    invite gate on the website, which the phone's browser cannot pass.
+ *  - Marketplace; the invite row; Moderation — porting gaps, each back as
+ *    its screen is ported. Moderation is also behind the invite gate on the
+ *    website, which the phone's browser cannot pass.
  *  - The Accounts switcher and the Premium row: the phone holds one
  *    session, and payment is the web's Razorpay checkout.
  *  - Cookie preferences: the app sets no cookies — a platform difference,
@@ -67,6 +67,16 @@ export default function Settings() {
               onPress={() => router.push(row.path)}
             />
           ))}
+        </SettingsCard>
+
+        <SettingsCard title="Support">
+          <SettingsRow
+            first
+            label="Help"
+            sub="What Hype, Shot and Show mean, and where to report a problem"
+            icon={HelpCircle}
+            onPress={() => router.push("/help")}
+          />
         </SettingsCard>
 
         <SignOutRow />
