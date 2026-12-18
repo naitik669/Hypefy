@@ -1,7 +1,7 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Archive, Bell, Hash, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
+import { Archive, Bell, Hash, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
@@ -10,7 +10,7 @@ import { SignOutRow } from "@/auth/SignOutRow";
 import { siteOrigin } from "@/site";
 import { base, palette, type, family } from "@/theme";
 
-const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/settings/account": Shield, "/settings/security": ShieldCheck, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash, "/library": LibraryBig, "/hypers": Star, "/settings/archive": Archive, "/requests": UserPlus } as const;
+const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/settings/account": Shield, "/settings/security": ShieldCheck, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash, "/library": LibraryBig, "/hypers": Star, "/activity": History, "/settings/archive": Archive, "/requests": UserPlus } as const;
 
 /**
  * Settings — the website's /settings hub, with the rows this app can open.
