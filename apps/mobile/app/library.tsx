@@ -6,6 +6,10 @@ import { ArrowDownUp, Bookmark, BookmarkMinus, ChevronLeft, LibraryBig, Search, 
 import { itemKey, mergeSaved, type SavedItem, type SavedOrder } from "@hypefy/core/saved";
 import { supabase } from "@/supabase";
 import { Grid } from "@/library/SavedGrid";
+import { PlaylistInvites } from "@/library/PlaylistInvites";
+import { Shelf } from "@/library/Shelf";
+import { LibrarySounds } from "@/library/LibrarySounds";
+import { everythingCovers, loadShelf, reloadFolders, type Shelf as ShelfData } from "@/library/shelf";
 import { emptyTitle, loadLibrary, nextPage, searchSaved, unsaveItems, type LibraryStart } from "@/library/load";
 import { undoable } from "@/comments/actions";
 import { EmptyNote } from "@/settings/controls";
@@ -18,16 +22,21 @@ import { base, palette, family } from "@/theme";
  * selecting), "N selected" with Unsave and Undo, search through
  * search_saved, more as you near the bottom, and the web's empty states.
  *
- * Not ported yet, each a gap and not a design choice: **playlists** (the
- * shelf, invites, New playlist, the selection's Folder button) and the
- * **Sounds** tab. A Shot saved with no poster shows the tile's surface; the
- * web asks the video for a frame.
+ * Above the tabs, as on the web: invitations to playlists, then the
+ * Playlists shelf ("Everything" first, which jumps to All). A Sounds tab
+ * beside Posts and Shots lists the sounds you kept.
  *
- * Forced by the platform: the Undo is a strip at the foot, not a toast.
+ * Not ported yet, each a gap and not a design choice: making a playlist
+ * (the header's +, the shelf's dashed tile, the selection's Folder button)
+ * and arranging the shelf by holding. A Shot saved with no poster shows the
+ * tile's surface; the web asks the video for a frame.
+ *
+ * Forced by the platform: the Undo, and every answer, is a strip at the
+ * foot, not a toast.
  */
 
-type Tab = "all" | "posts" | "shots";
-type Loaded = { kind: "ready"; start: LibraryStart; userId: string } | { kind: "failed"; message: string };
+type Tab = "all" | "posts" | "shots" | "sounds";
+type Loaded = { kind: "ready"; start: LibraryStart; shelf: ShelfData; userId: string } | { kind: "failed"; message: string };
 
 const HEADER_H = 56;
 
@@ -40,7 +49,8 @@ export default function LibraryScreen() {
       if (res.error) throw new Error(`auth: ${res.error.message}`);
       const user = res.data.user;
       if (!user) return { kind: "failed", message: "You are signed out." };
-      return { kind: "ready", start: await loadLibrary(supabase as never, user.id), userId: user.id };
+      const [start, shelf] = await Promise.all([loadLibrary(supabase as never, user.id), loadShelf(supabase as never, user.id)]);
+      return { kind: "ready", start, shelf, userId: user.id };
     } catch (e) {
       return { kind: "failed", message: e instanceof Error ? e.message : "Could not load your Library." };
     }
@@ -74,11 +84,15 @@ export default function LibraryScreen() {
       </View>
     );
   }
-  return <Library start={state.start} userId={state.userId} />;
+  return <Library start={state.start} shelf={state.shelf} userId={state.userId} />;
 }
 
-function Library({ start, userId }: { start: LibraryStart; userId: string }) {
+function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfData; userId: string }) {
   const insets = useSafeAreaInsets();
+  const [folders, setFolders] = useState(shelf.folders);
+  const list = useRef<FlatList<number>>(null);
+  /** Where the tabs row sits in the list, for "Everything" to scroll to. */
+  const tabsAt = useRef(0);
   const [tab, setTab] = useState<Tab>("all");
   const [order, setOrder] = useState<SavedOrder>("newest");
   const [posts, setPosts] = useState(start.posts);
@@ -210,7 +224,15 @@ function Library({ start, userId }: { start: LibraryStart; userId: string }) {
   const visible = (list: SavedItem[]) => list.filter((i) => !hidden.has(itemKey(i)));
   const items = visible(tab === "posts" ? posts : tab === "shots" ? shots : mergeSaved(posts, shots, order, { posts: postsDone, shots: shotsDone }));
   const done = tab === "posts" ? postsDone : tab === "shots" ? shotsDone : postsDone && shotsDone;
-  const nothing = start.posts.length === 0 && start.shots.length === 0 && items.length === 0 && done;
+  const nothing =
+    start.posts.length === 0 &&
+    start.shots.length === 0 &&
+    shelf.sounds.length === 0 &&
+    shelf.invites.length === 0 &&
+    folders.length === 0 &&
+    items.length === 0 &&
+    done;
+  const allCovers = everythingCovers(order === "newest" ? mergeSaved(posts, shots, "newest", { posts: postsDone, shots: shotsDone }) : [], items, hidden);
   const chosen = new Set(selected.keys());
 
   const header = selecting ? (
@@ -295,50 +317,75 @@ function Library({ start, userId }: { start: LibraryStart; userId: string }) {
         </View>
       ) : (
         <FlatList
+          ref={list}
           data={[0]}
           keyExtractor={() => "grid"}
           onEndReachedThreshold={0.6}
           onEndReached={() => {
-            if (!done) void loadMore();
+            if (!done && tab !== "sounds") void loadMore();
           }}
           ListHeaderComponent={
-            <View style={styles.tabs}>
-              {(
-                [
-                  ["all", "All"],
-                  ["posts", "Posts"],
-                  ["shots", "Shots"],
-                ] as [Tab, string][]
-              ).map(([id, label]) => (
-                <Pressable
-                  key={id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: tab === id }}
-                  onPress={() => setTab(id)}
-                  style={[styles.tab, tab === id ? styles.tabOn : styles.tabOff]}
-                >
-                  <Text style={[styles.tabText, tab === id ? styles.tabTextOn : styles.tabTextOff]}>{label}</Text>
-                </Pressable>
-              ))}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={order === "newest" ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}
-                onPress={() => void flipOrder()}
-                style={styles.order}
-              >
-                <ArrowDownUp size={14} color={palette.muted} />
-                <Text style={styles.orderText}>{order === "newest" ? "Newest" : "Oldest"}</Text>
-              </Pressable>
-            </View>
+            <>
+              <PlaylistInvites
+                initial={shelf.invites}
+                say={setFailed}
+                onJoined={() =>
+                  void reloadFolders(supabase as never).then((f) => {
+                    if (f) setFolders(f);
+                  })
+                }
+              />
+              <Shelf
+                folders={folders}
+                all={{ count: start.total, covers: allCovers }}
+                onOpenAll={() => {
+                  setTab("all");
+                  list.current?.scrollToOffset({ offset: tabsAt.current, animated: true });
+                }}
+              />
+              <View style={styles.tabs} onLayout={(e) => (tabsAt.current = e.nativeEvent.layout.y)}>
+                {(
+                  [
+                    ["all", "All"],
+                    ["posts", "Posts"],
+                    ["shots", "Shots"],
+                    ["sounds", "Sounds"],
+                  ] as [Tab, string][]
+                ).map(([id, label]) => (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: tab === id }}
+                    onPress={() => setTab(id)}
+                    style={[styles.tab, tab === id ? styles.tabOn : styles.tabOff]}
+                  >
+                    <Text style={[styles.tabText, tab === id ? styles.tabTextOn : styles.tabTextOff]}>{label}</Text>
+                  </Pressable>
+                ))}
+                {tab !== "sounds" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={order === "newest" ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}
+                    onPress={() => void flipOrder()}
+                    style={styles.order}
+                  >
+                    <ArrowDownUp size={14} color={palette.muted} />
+                    <Text style={styles.orderText}>{order === "newest" ? "Newest" : "Oldest"}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </>
           }
           renderItem={() =>
-            items.length === 0 && done ? (
+            tab === "sounds" ? (
+              <LibrarySounds userId={userId} initial={shelf.sounds} onError={setFailed} />
+            ) : items.length === 0 && done ? (
               <EmptyNote icon={Bookmark} title={emptyTitle(tab)} text="Tap the bookmark on anything you want back." />
             ) : (
               grid(items)
             )
           }
-          ListFooterComponent={!done ? <View style={styles.more}>{loading && <ActivityIndicator color={palette.muted} />}</View> : undefined}
+          ListFooterComponent={!done && tab !== "sounds" ? <View style={styles.more}>{loading && <ActivityIndicator color={palette.muted} />}</View> : undefined}
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         />
       )}

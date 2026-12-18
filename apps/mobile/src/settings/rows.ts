@@ -25,11 +25,10 @@ export const NOT_YET = ["Marketplace"] as const;
 
 /**
  * The "Your lists" card: the web's LISTS, in its order, that this app has a
- * screen for. Library's sub drops "sounds" and "playlists" — the phone's
- * Library has neither tab yet, so the web's words would be untrue here.
+ * screen for, with the web's words.
  */
 export const LIST_ROWS = [
-  { path: "/library", label: "Library", sub: "Posts and Shots you kept" },
+  { path: "/library", label: "Library", sub: "Posts, Shots and sounds you kept, and your playlists" },
   { path: "/hypers", label: "Hype buddies", sub: "Your closest people" },
   { path: "/activity", label: "Your interactions", sub: "What you hyped, said, watched and rehyped" },
   { path: "/settings/archive", label: "Archive", sub: "Posts and Shots you took off without deleting" },
