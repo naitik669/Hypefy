@@ -177,7 +177,10 @@ describe("every unauthenticated relay is open on the invite gate", () => {
     expect(isOpenPath("/api/billing/order")).toBe(false);
     // (Not /api/account/delete any more: the phone needs it, and the route
     // authenticates the caller itself — see invite-gate.ts.)
-    expect(isOpenPath("/api/music")).toBe(false);
+    // (Not /api/music any more either, 18 Dec 2026: the phone's song picker
+    // searches through it with its token, and guardApi still 401s anyone
+    // without one.)
+    expect(isOpenPath("/api/unfurl")).toBe(false);
     expect(isOpenPath("/api/spotify/auth")).toBe(false);
   });
 });

@@ -210,3 +210,15 @@ export function discWedges(
   }
   return out;
 }
+
+/** The colour wheel's stops (the web's conic-gradient), for the Show editor and the song tuner. */
+export const WHEEL = ["#ef4444", "#f59e0b", "#a3e635", "#22d3ee", "#6366f1", "#d946ef", "#ef4444"];
+
+/** One wedge of a circle of radius r, degrees clockwise from the top. */
+export function wedge(r: number, from: number, to: number): string {
+  const point = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${r + r * Math.cos(a)} ${r + r * Math.sin(a)}`;
+  };
+  return `M${r} ${r} L${point(from)} A${r} ${r} 0 0 1 ${point(to)} Z`;
+}

@@ -1,5 +1,6 @@
 import { rows } from "@hypefy/core/query";
-import { readLayers, type ShowLayer } from "@hypefy/core/show-layers";
+import { readLayers, showSong, type ShowLayer } from "@hypefy/core/show-layers";
+import type { Track } from "@hypefy/core/track";
 
 /**
  * The Shows that play together when one is opened, as the web's
@@ -28,6 +29,8 @@ export type ReelShow = {
   created_at: string;
   /** What was arranged on the picture, read as the web reads it (readLayers). */
   layers: ShowLayer[];
+  /** The song it plays: picked with Add sound, or its first music sticker (core showSong). */
+  song: Track | null;
   author: { name: string; username: string | null; hue: number; avatarUrl: string | null };
 };
 
@@ -52,6 +55,7 @@ function one<T>(raw: T | T[] | null | undefined): T | null {
 }
 
 export function toReelShow(raw: Record<string, unknown>): ReelShow {
+  const layers = readLayers(raw.layers);
   const p = one(raw.profiles as Record<string, unknown> | Record<string, unknown>[] | null) ?? {};
   return {
     id: String(raw.id),
@@ -62,7 +66,8 @@ export function toReelShow(raw: Record<string, unknown>): ReelShow {
     trim_end: typeof raw.trim_end === "number" ? raw.trim_end : null,
     caption: (raw.caption as string | null) ?? null,
     created_at: String(raw.created_at ?? ""),
-    layers: readLayers(raw.layers),
+    layers,
+    song: showSong(raw.track, layers),
     author: {
       name: (p.display_name as string) || (p.username as string) || "User",
       username: (p.username as string) ?? null,

@@ -103,6 +103,14 @@ const OPEN_PATHS = [
    */
   "/api/places",
 
+  /*
+   * Song search, from the phone's song picker on a Show. The same reasoning
+   * again: no gate cookie on the phone, guardApi 401s anyone without a
+   * session cookie or access token, and the route only proxies Apple's
+   * public search.
+   */
+  "/api/music",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site

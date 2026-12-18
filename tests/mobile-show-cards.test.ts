@@ -101,7 +101,8 @@ describe("the editor screen is wired", () => {
     expect(ARRANGE).toMatch(/onChange=\{\(payload\) => setLayers\(\(l\) => writeCardIn\(l, cardLayer\.id, payload\)\)\}/);
     // While writing, nothing else is on screen (the rail, Next).
     // 17 Dec 2026: the embed styler and picker hold the tray too.
-    expect(ARRANGE).toMatch(/const editingAny = !!tagging \|\| writing !== null \|\| !!carding \|\| !!clocking \|\| !!styling \|\| embedding;/);
+    // 18 Dec 2026: and the song sheet and the song tuner.
+    expect(ARRANGE).toMatch(/const editingAny = !!tagging \|\| writing !== null \|\| !!carding \|\| !!clocking \|\| !!styling \|\| embedding \|\| !!tuning \|\| songs;/);
   });
 
   it("Done is held while something is missing, unless nothing was written", () => {
