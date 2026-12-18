@@ -11,6 +11,8 @@ import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { useHype } from "@/feed/useHype";
 import { trimOf, type Shot } from "@/shots/load";
+import { shotMix } from "@/shots/song";
+import { preview } from "@/music/preview";
 
 /**
  * A Shot sitting in the feed: the web's ShotFeedCard.
@@ -23,7 +25,10 @@ import { trimOf, type Shot } from "@/shots/load";
  * speaker bottom right (Naitik, 1 Dec), a play mark only while paused.
  * Tapping opens the Shots tab at this Shot.
  *
- * Not ported yet: the rehype deck on the clip, the song, Not interested,
+ * Its song plays as the web card's does (shots/song): while it plays
+ * here and the speaker is on, at its author's mix.
+ *
+ * Not ported yet: the rehype deck on the clip, Not interested,
  * the hold-to-peek, and the comment and share buttons (the Shots tab has
  * comments, which tapping reaches).
  */
@@ -36,8 +41,9 @@ const AVATAR = 40;
 function seek(player: VideoPlayer, t: number) {
   player.currentTime = t;
 }
-function mute(player: VideoPlayer, on: boolean) {
-  player.muted = on;
+function setSound(player: VideoPlayer, muted: boolean, volume: number) {
+  player.muted = muted;
+  player.volume = volume;
 }
 
 export function ShotFeedCard({
@@ -65,9 +71,18 @@ export function ShotFeedCard({
     else player.pause();
   }, [active, player]);
 
+  const mix = shotMix(shot, { onScreen: active, playing, muted });
   useEffect(() => {
-    mute(player, muted);
-  }, [muted, player]);
+    setSound(player, mix.clipMuted, mix.clipVolume);
+  }, [mix.clipMuted, mix.clipVolume, player]);
+  const song = mix.song;
+  const songId = song?.id ?? null;
+  useEffect(() => {
+    if (!song) return;
+    return preview.claim(song, { loop: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId]);
 
   useEffect(() => {
     const sub = player.addListener("playingChange", ({ isPlaying }) => setPlaying(isPlaying));

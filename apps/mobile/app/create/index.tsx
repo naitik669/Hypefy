@@ -5,10 +5,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from "expo-camera";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { AlertCircle, Camera, Images, RefreshCw, Sparkles, Timer, Video, X, Zap, ZapOff } from "lucide-react-native";
+import { AlertCircle, Camera, Images, Music, RefreshCw, Sparkles, Timer, Video, X, Zap, ZapOff } from "lucide-react-native";
+import type { Track } from "@hypefy/core/track";
+import { TrackPicker } from "@/music/TrackPicker";
 import { MAX_SHOT_MB } from "@hypefy/core/poster-frames";
 import { MAX_SHOT_SECS } from "@hypefy/core/shot-trim";
-import { DURATIONS, fromAsset, nextDuration, toParams, type Duration, type Handoff } from "@/create/handoff";
+import { DURATIONS, fromAsset, nextDuration, soundToParam, toParams, type Duration, type Handoff } from "@/create/handoff";
 import { family, palette, type } from "@/theme";
 
 /**
@@ -29,9 +31,12 @@ import { family, palette, type } from "@/theme";
  * foot with the gallery, the modes in capitals with a lime line under the
  * one you are on, and flip.
  *
+ * The sound button (18 Dec 2026) is in the column on Shot, as on the web:
+ * the song travels on to the Shot editor as a route param (handoff.ts).
+ *
  * **Not here yet, each a platform gap and not a design choice:**
- *  - **The sound button** in the web's tool column. The phone has no song
- *    picker and does not play a Shot's song, so it would open nothing.
+ *  - **The sound button on Show.** The phone's Show editor adds a song as
+ *    a sticker of its own ("Add music"), and takes no song handed to it.
  *  - **Show's Text, Album and Filters** in that column. The phone's Show
  *    editor takes one photo or clip only, and has no live filters.
  *  - **Drafts.** The web keeps them in the browser's storage; the phone keeps none.
@@ -80,6 +85,8 @@ export default function Create() {
   const [maxSeconds, setMaxSeconds] = useState<Duration>(DURATIONS[0]);
   const [note, setNote] = useState<Note>(null);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
+  const [songsOpen, setSongsOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [recording, setRecording] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -114,9 +121,9 @@ export default function Create() {
         router.push({ pathname: "/create-show", params: { ...toParams(h), ...(collab ? { collab } : {}) } });
         return;
       }
-      router.push({ pathname: "/create-shot", params: toParams(h) });
+      router.push({ pathname: "/create-shot", params: { ...toParams(h), ...(track ? { sound: soundToParam(track) } : {}) } });
     },
-    [mode, collab],
+    [mode, collab, track],
   );
 
   /** The gallery: a video for a Shot, a photo or video for a Show (the web's `accept`). */
@@ -303,8 +310,24 @@ export default function Create() {
       {/* ── Left tools: one column (design CM2). The web's Show tools (Text,
           Album, Filters) and its sound button are not on the phone; see the
           header. ── */}
-      {wantsCamera && !camDenied && mode === "shot" && (
+      {mode === "shot" && (
         <View style={styles.leftTools}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={track ? `Sound: ${track.title}` : "Add sound"}
+            disabled={recording}
+            onPress={() => setSongsOpen(true)}
+            style={({ pressed }) => [styles.soundButton, recording && styles.dim, pressed && styles.pressed]}
+          >
+            <Music size={26} strokeWidth={2.4} color={track ? palette.accent : "#ffffff"} />
+            {track ? (
+              <Text numberOfLines={1} style={styles.soundLabel}>
+                {track.title}
+              </Text>
+            ) : null}
+          </Pressable>
+          {wantsCamera && !camDenied && (
+          <>
           <RailButton
             label={`Length: ${maxSeconds} seconds`}
             caption={`${maxSeconds}s`}
@@ -319,6 +342,8 @@ export default function Create() {
             </RailButton>
             {note === "effects" && <ConstructionNote side="right" />}
           </View>
+          </>
+          )}
         </View>
       )}
 
@@ -414,6 +439,17 @@ export default function Create() {
           )}
         </View>
       </View>
+
+      {songsOpen && (
+        <TrackPicker
+          bottomInset={insets.bottom}
+          onClose={() => setSongsOpen(false)}
+          onSelect={(t) => {
+            setTrack(t);
+            setSongsOpen(false);
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -500,6 +536,9 @@ const styles = StyleSheet.create({
   topButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 
   leftTools: { position: "absolute", left: 12, top: "50%", transform: [{ translateY: "-50%" }], zIndex: 30, alignItems: "center", gap: 14 },
+  // The web's sound button: w-14 py-1 gap-0.5, its title in 10px bold, lime once chosen.
+  soundButton: { width: 56, alignItems: "center", gap: 2, paddingVertical: 4 },
+  soundLabel: { maxWidth: 56, color: palette.accent, fontFamily: family.bold, fontSize: 10, ...PEEL },
   railButton: { width: 56, alignItems: "center", gap: 2, paddingVertical: 8 },
   sideLabel: { color: "#ffffff", fontFamily: family.bold, fontSize: 11, ...PEEL },
 

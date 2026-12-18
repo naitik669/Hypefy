@@ -25,7 +25,6 @@ import { rows } from "../query";
  *    phone has no view-recording yet — so nothing is marked seen and
  *    nothing is demoted. Recording views is a write and its own work.
  *  - **Affinity**, for the same reason Discover's feed has none here.
- *  - **Music** (`track`), saving, rehyping, the comment sheet.
  */
 
 /** The web's window. */
@@ -41,7 +40,7 @@ export const SHOT_LIMIT = 80;
  */
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
-  "save_count, repost_count, duration_secs, trim_start, trim_end, " +
+  "save_count, repost_count, duration_secs, trim_start, trim_end, track, clip_volume, " +
   "profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
@@ -71,6 +70,10 @@ export type Shot = {
   duration_secs: number | null;
   trim_start: number | null;
   trim_end: number | null;
+  /** The song stored beside the clip, as saved (parseTrack reads it). */
+  track?: unknown;
+  /** How loud the clip plays under its song (0228), read through shotSound. */
+  clip_volume?: unknown;
   profiles: ShotProfile | null;
 };
 

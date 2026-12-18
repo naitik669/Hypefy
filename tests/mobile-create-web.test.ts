@@ -73,7 +73,8 @@ describe("handing the pick to the editor", () => {
       expect(src).toMatch(/useState<string \| null>\(handedProblem\)/);
     }
     // 16 Dec 2026: a Show also carries on an Add yours's collab id, if it came with one.
-    expect(PHONE).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: toParams\(h\) \}\);/);
+    // 18 Dec 2026: a Shot also carries the camera's song (tests/mobile-shot-songs).
+    expect(PHONE).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: \{ \.\.\.toParams\(h\), \.\.\.\(track \? \{ sound: soundToParam\(track\) \} : \) \} \}\);/);
   });
 });
 

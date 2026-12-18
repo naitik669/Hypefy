@@ -19,6 +19,8 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
+import { shotMix } from "@/shots/song";
+import { preview } from "@/music/preview";
 import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, type ShotViewer } from "@/shots/viewer";
 import { ShareSheet } from "@/share/ShareSheet";
 import { Avatar } from "@/avatar";
@@ -316,9 +318,23 @@ function Reel({
     else player.pause();
   }, [active, paused, player]);
 
+  /*
+   * The song, and the clip under it (shots/song): the web's ReelCard plays
+   * the song for as long as this is the Shot on screen, playing and not
+   * muted, at the mix its author chose. The id, not the object, keys the
+   * claim, so a re-render does not start the song again.
+   */
+  const mix = shotMix(shot, { onScreen: active, playing: !paused, muted });
   useEffect(() => {
-    setMuted(player, muted);
-  }, [muted, player]);
+    setSound(player, mix.clipMuted, mix.clipVolume);
+  }, [mix.clipMuted, mix.clipVolume, player]);
+  const song = mix.song;
+  const songId = song?.id ?? null;
+  useEffect(() => {
+    if (!song) return;
+    return preview.claim(song, { loop: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId]);
 
   /*
    * The end of a trim, and the progress bar. expo-video loops the WHOLE
@@ -591,8 +607,9 @@ function Reel({
 function seek(player: VideoPlayer, t: number) {
   player.currentTime = t;
 }
-function setMuted(player: VideoPlayer, on: boolean) {
-  player.muted = on;
+function setSound(player: VideoPlayer, muted: boolean, volume: number) {
+  player.muted = muted;
+  player.volume = volume;
 }
 
 /**

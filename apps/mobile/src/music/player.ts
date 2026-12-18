@@ -36,6 +36,13 @@ export type PlayOpts = {
 export type Preview = {
   playPreview(track: Track, opts?: PlayOpts): void;
   ensurePlaying(track: Track, opts?: PlayOpts): void;
+  /**
+   * Plays for as long as the caller holds it (the web's claimPreview): the
+   * newest claim plays, and releasing hands the song back to the claim
+   * underneath, or pauses if there is none and it is still playing. So a
+   * Shot scrolled away late does not stop the song of the one after it.
+   */
+  claim(track: Track, opts?: PlayOpts): () => void;
   pause(): void;
   stop(): void;
   playingId(): string | null;
@@ -50,6 +57,7 @@ export function makePreview(audio: () => AudioLike): Preview {
   let playing: string | null = null;
   let loop: { id: string; start: number; end: number | null } | null = null;
   const listeners = new Set<() => void>();
+  const claims: { track: Track; opts?: PlayOpts }[] = [];
 
   const emit = () => listeners.forEach((l) => l());
   const get = () => (player ??= audio());
@@ -89,6 +97,26 @@ export function makePreview(audio: () => AudioLike): Preview {
     ensurePlaying(track, opts) {
       if (!track.preview) return;
       begin(track, opts);
+    },
+    claim(track, opts) {
+      const mine = { track, opts };
+      claims.push(mine);
+      if (track.preview) begin(track, opts);
+      return () => {
+        const i = claims.indexOf(mine);
+        if (i < 0) return;
+        const wasTop = i === claims.length - 1;
+        claims.splice(i, 1);
+        if (!wasTop) return;
+        const under = claims[claims.length - 1];
+        if (under) {
+          if (under.track.preview) begin(under.track, under.opts);
+        } else if (playing === track.id) {
+          player?.pause();
+          playing = null;
+          emit();
+        }
+      };
     },
     pause() {
       player?.pause();

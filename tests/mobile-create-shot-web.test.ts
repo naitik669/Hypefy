@@ -189,8 +189,9 @@ describe("the caption stage is the web's details page", () => {
 });
 
 describe("what is not ported is absent, not drawn dead, and says why", () => {
-  it("no Text, Add sound or Schedule anywhere on the screen", () => {
-    expect(PHONE).not.toMatch(/label="Text"|"Add sound"|>Schedule</);
+  // 18 Dec 2026: Add sound left this list; the editor's rail has it now (tests/mobile-shot-songs).
+  it("no Text or Schedule anywhere on the screen", () => {
+    expect(PHONE).not.toMatch(/label="Text"|>Schedule</);
     expect(PHONE_RAW).toMatch(/Not ported yet, and so missing from the rail or the card/);
   });
 });

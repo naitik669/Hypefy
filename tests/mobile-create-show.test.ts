@@ -299,7 +299,8 @@ describe("the screen", () => {
     // 14 Dec: the camera is the Create screen's (app/create/index.tsx), as
     // on the web; the post composer no longer has one.
     // 16 Dec 2026: a Show also carries on an Add yours's collab id, if it came with one.
-    expect(code("apps/mobile/app/create/index.tsx")).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \{\}\) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: toParams\(h\) \}\);/);
+    // 18 Dec 2026: a Shot also carries the camera's song (tests/mobile-shot-songs).
+    expect(code("apps/mobile/app/create/index.tsx")).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \{\}\) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: \{ \.\.\.toParams\(h\), \.\.\.\(track \? \{ sound: soundToParam\(track\) \} : \{\}\) \} \}\);/);
   });
 });
 

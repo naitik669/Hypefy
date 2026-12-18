@@ -15,7 +15,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { fromAsset, fromParams, type HandoffParams } from "@/create/handoff";
+import { fromAsset, fromParams, soundFromParam, type HandoffParams } from "@/create/handoff";
+import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
+import type { Track } from "@hypefy/core/track";
+import { TrackPicker } from "@/music/TrackPicker";
+import { preview } from "@/music/preview";
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
@@ -76,9 +80,12 @@ import { Editor, seek, type Tool } from "@/create/ShotEditor";
  *
  * Not ported yet, and so missing from the rail or the card rather than
  * drawn and dead: Text (the web runs its Show editor over the clip, which
- * the phone does not have), Add sound (the song search and its preview
- * player are web-only), and Schedule (it needs a date and time picker,
+ * the phone does not have), and Schedule (it needs a date and time picker,
  * which the phone's build does not include).
+ *
+ * Add sound (18 Dec 2026): the editor's rail opens the song picker the
+ * Show editor uses, the create screen can hand a song over (?sound=), and
+ * the song and the clip's level go in the row as the web writes them.
  *
  * Forced by the platform:
  * - the trim and cover bars are drawn with a PanResponder rather than the
@@ -146,8 +153,9 @@ const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
 };
 
 /** Silences or unsilences the player, for the same reason as seek. */
-function mute(player: VideoPlayer, on: boolean): void {
+function mute(player: VideoPlayer, on: boolean, volume: number): void {
   player.muted = on;
+  player.volume = volume;
 }
 
 type Stage =
@@ -166,7 +174,7 @@ export default function CreateShot() {
    * once, as the screen's starting state. Nothing handed over opens the
    * gallery instead, as before the create screen existed.
    */
-  const params = useLocalSearchParams<Record<keyof HandoffParams, string>>();
+  const params = useLocalSearchParams<Record<keyof HandoffParams | "sound", string>>();
   const [handed] = useState<PickedVideo | null>(() => {
     const h = fromParams(params);
     return h?.isVideo ? { uri: h.uri, mime: h.mime, size: h.size, duration: h.duration } : null;
@@ -178,6 +186,11 @@ export default function CreateShot() {
   const [trim, setTrim] = useState<Trim>(() =>
     handed ? defaultTrim(handed.duration, MAX_SHOT_SECS) : { start: 0, end: 0 },
   );
+  /** The song, from the create screen's Sound button or the editor's own. */
+  const [track, setTrack] = useState<Track | null>(() => soundFromParam(params.sound));
+  const [songsOpen, setSongsOpen] = useState(false);
+  /** The clip's level under the song: the web's DEFAULT_CLIP_UNDER_SONG until moved. */
+  const [clipVolume, setClipVolume] = useState(DEFAULT_CLIP_UNDER_SONG);
   const [coverTime, setCoverTime] = useState<number | null>(null);
   const [cover, setCover] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>(null);
@@ -288,6 +301,8 @@ export default function CreateShot() {
         commentsOff: closeComments,
         // Only once the columns exist; before that these are the defaults.
         settings: settingsReady ? settings : null,
+        track,
+        clipVolume,
       });
       if ("error" in result) {
         setError(result.error);
@@ -303,7 +318,7 @@ export default function CreateShot() {
       setError(e instanceof Error ? e.message : "Could not post that Shot.");
       setStage({ kind: "caption", video });
     }
-  }, [stage, coverTime, caption, trim, audience, closeComments, settingsReady, settings]);
+  }, [stage, coverTime, caption, trim, audience, closeComments, settingsReady, settings, track, clipVolume]);
 
   if (stage.kind === "picking") {
     return (
@@ -327,6 +342,7 @@ export default function CreateShot() {
 
   if (stage.kind === "edit") {
     return (
+      <>
       <Editor
         video={stage.video}
         trim={trim}
@@ -358,7 +374,23 @@ export default function CreateShot() {
         error={error}
         topInset={insets.top}
         bottomInset={insets.bottom}
+        track={track}
+        onPickSound={() => setSongsOpen(true)}
+        onClearSound={() => setTrack(null)}
+        clipVolume={clipVolume}
+        onClipVolume={setClipVolume}
       />
+      {songsOpen && (
+        <TrackPicker
+          bottomInset={insets.bottom}
+          onClose={() => setSongsOpen(false)}
+          onSelect={(t) => {
+            setTrack(t);
+            setSongsOpen(false);
+          }}
+        />
+      )}
+      </>
     );
   }
 
@@ -559,7 +591,14 @@ export default function CreateShot() {
       </Modal>
 
       {previewing && (
-        <PreviewPlayer video={video} trim={trim} topInset={insets.top} onClose={() => setPreviewing(false)} />
+        <PreviewPlayer
+          video={video}
+          trim={trim}
+          track={track}
+          clipVolume={clipVolume}
+          topInset={insets.top}
+          onClose={() => setPreviewing(false)}
+        />
       )}
     </KeyboardAvoidingView>
   );
@@ -628,11 +667,15 @@ function SettingRow({ label, on, onToggle, last }: { label: string; on: boolean;
 function PreviewPlayer({
   video,
   trim,
+  track,
+  clipVolume,
   topInset,
   onClose,
 }: {
   video: PickedVideo;
   trim: Trim;
+  track: Track | null;
+  clipVolume: number;
   topInset: number;
   onClose: () => void;
 }) {
@@ -641,9 +684,18 @@ function PreviewPlayer({
     p.loop = true;
     p.muted = false;
   });
+  // Heard as the feed will play it (shotSound): the song, and the clip at its level under it.
+  const sound = shotSound({ hasSong: !!track, muted, clipVolume });
   useEffect(() => {
-    mute(player, muted);
-  }, [muted, player]);
+    mute(player, sound.clipMuted, sound.clipVolume);
+  }, [sound.clipMuted, sound.clipVolume, player]);
+  const songId = track?.id ?? null;
+  useEffect(() => {
+    if (!track || !sound.songAudible) return;
+    return preview.claim(track, { loop: true, restart: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId, sound.songAudible]);
   useEffect(() => {
     seek(player, trim.start);
     player.play();
