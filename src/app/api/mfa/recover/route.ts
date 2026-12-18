@@ -20,6 +20,24 @@ import { createClient } from "@/lib/supabase/server";
  * them and under its own rate limit. A boolean posted by the browser would be
  * worth nothing.
  */
+/**
+ * GET /api/mfa/recover — `{ configured }`: whether this deployment can spend
+ * a recovery code at all.
+ *
+ * The web's Security page reads the service-role key on the server and
+ * refuses to enrol without it, because a factor nobody can remove turns a
+ * lost phone into a lost account. The phone has no server render to read it
+ * in, so it asks here and refuses the same way. One boolean, the one the web
+ * already shows every signed-in person by offering or refusing "Turn on" —
+ * unlike /api/readiness, which maps the whole deployment and stays admin-only.
+ */
+export async function GET() {
+  return NextResponse.json(
+    { configured: !!process.env.SUPABASE_SERVICE_ROLE_KEY },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
