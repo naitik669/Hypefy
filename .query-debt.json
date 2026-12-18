@@ -6,9 +6,11 @@
   "apps/mobile/src/notifications/PushNudge.tsx": 1,
   "packages/core/src/blocked.ts": 1,
   "packages/core/src/feed-quiet.ts": 1,
+  "packages/core/src/playlists.ts": 4,
   "packages/core/src/profile.ts": 2,
   "packages/core/src/show-keep.ts": 4,
   "packages/core/src/sound-lookup.ts": 1,
+  "packages/core/src/sound-shelf.ts": 1,
   "packages/core/src/your-activity.ts": 2,
   "src/app/(app)/admin/cosmetics/page.tsx": 2,
   "src/app/(app)/admin/reports/page.tsx": 6,
@@ -125,8 +127,6 @@
   "src/lib/circles.ts": 1,
   "src/lib/frames-load.ts": 1,
   "src/lib/native-push.ts": 1,
-  "src/lib/playlists.ts": 4,
   "src/lib/profile-share.ts": 1,
-  "src/lib/show-publish.ts": 1,
-  "packages/core/src/sound-shelf.ts": 1
+  "src/lib/show-publish.ts": 1
 }

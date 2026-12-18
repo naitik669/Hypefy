@@ -1,5 +1,5 @@
 import { Bookmark } from "lucide-react";
-import { folderFill, type Folder, type FolderCover } from "@/lib/folders";
+import { folderCells as cells, folderFill, type Folder } from "@/lib/folders";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 
 /**
@@ -14,16 +14,6 @@ export function SavedThumb({ thumb, video, alt = "" }: { thumb: string | null; v
   if (video)
     return <video poster={BLANK_POSTER} src={`${video}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />;
   return <span className="block h-full w-full bg-black/25" />;
-}
-
-/**
- * What the mosaic shows: a chosen cover first, then the newest things, four
- * at most.
- */
-function cells(folder: Pick<Folder, "coverUrl" | "covers">): FolderCover[] {
-  const newest = folder.covers.filter((c) => c.thumb || c.video);
-  if (!folder.coverUrl) return newest.slice(0, 4);
-  return [{ kind: "post" as const, thumb: folder.coverUrl, video: null }, ...newest.filter((c) => c.thumb !== folder.coverUrl)].slice(0, 4);
 }
 
 /** One to four pictures: one fills, two split, three is one tall and two
