@@ -10,7 +10,7 @@ import type { Track } from "@hypefy/core/track";
 import { TrackPicker } from "@/music/TrackPicker";
 import { MAX_SHOT_MB } from "@hypefy/core/poster-frames";
 import { MAX_SHOT_SECS } from "@hypefy/core/shot-trim";
-import { DURATIONS, fromAsset, nextDuration, soundToParam, toParams, type Duration, type Handoff } from "@/create/handoff";
+import { DURATIONS, fromAsset, nextDuration, soundFromParam, soundToParam, toParams, type Duration, type Handoff } from "@/create/handoff";
 import { family, palette, type } from "@/theme";
 
 /**
@@ -76,7 +76,7 @@ export default function Create() {
    * /create?mode=show&collab=). Show mode, on its camera, and the collab
    * goes on to the Show editor so the answer lands in the shared Show.
    */
-  const params = useLocalSearchParams<{ mode?: string; collab?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; collab?: string; sound?: string }>();
   const [collab] = useState(() => (typeof params.collab === "string" ? params.collab : ""));
   const [mode, setMode] = useState<Mode>(() => (params.mode === "show" ? "show" : "shot"));
   const [source, setSource] = useState<Source>(() => (params.mode === "show" ? "camera" : "pick"));
@@ -85,7 +85,8 @@ export default function Create() {
   const [maxSeconds, setMaxSeconds] = useState<Duration>(DURATIONS[0]);
   const [note, setNote] = useState<Note>(null);
   const [pickError, setPickError] = useState<string | null>(null);
-  const [track, setTrack] = useState<Track | null>(null);
+  /** ?sound=: "Use this sound" on a sound's page or in the Library (sounds/page.ts). */
+  const [track, setTrack] = useState<Track | null>(() => soundFromParam(params.sound));
   const [songsOpen, setSongsOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [recording, setRecording] = useState(false);

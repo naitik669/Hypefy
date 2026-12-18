@@ -111,7 +111,7 @@ describe("the screen (JSX, read as source)", () => {
   });
 
   it("post tiles open the post page, Shot tiles the reel at that Shot", () => {
-    const src = read("app/tag/[tag].tsx");
+    const src = read("src/tiles/ResultGrids.tsx");
     expect(src).toMatch(/pathname: "\/post\/\[id\]", params: \{ id: post\.id \}/);
     expect(src).toMatch(/pathname: "\/shots", params: \{ start: shot\.id \}/);
   });
