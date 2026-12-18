@@ -13,7 +13,9 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Svg, { Path } from "react-native-svg";
-import { ChevronRight, Music, Trash2, Undo2, X } from "lucide-react-native";
+import { ChevronRight, Music, PenLine, Trash2, Undo2, X } from "lucide-react-native";
+import type { Stroke } from "@hypefy/core/draw-brushes";
+import type { Drawing } from "@hypefy/core/draw-svg";
 import {
   MAX_LAYERS,
   MAX_LAYER_TEXT,
@@ -64,6 +66,7 @@ import { EmojiSheet, ShowTray, type TrayKey } from "@/create/ShowTray";
 import { ShowCardEditor } from "@/create/ShowCardEditor";
 import { EmbedEditor, EmbedSheet } from "@/create/ShowEmbeds";
 import { ShowMusicEditor } from "@/create/ShowMusicEditor";
+import { DrawLayer, DrawTools } from "@/create/ShowDraw";
 import { TrackPicker } from "@/music/TrackPicker";
 import { songPayload } from "@/music/tune";
 import type { EmbedState } from "@/shows/embeds";
@@ -162,6 +165,7 @@ function makeArrangePan(acts: Box<PanActs>, origin: Box<Point>): PanResponderIns
 export function ShowArrange({
   photoUri,
   initial,
+  initialStrokes = [],
   busy = false,
   onCancel,
   onDone,
@@ -171,9 +175,12 @@ export function ShowArrange({
   photoUri: string;
   /** An Add yours carried from the Show being answered, in the place it was. */
   initial: ShowLayer[];
+  /** What was drawn last time, coming back from the caption. */
+  initialStrokes?: Stroke[];
   busy?: boolean;
   onCancel: () => void;
-  onDone: (layers: ShowLayer[]) => void;
+  /** The layers, and what was drawn with the frame it was drawn on (web ShowDrawing), or null. */
+  onDone: (layers: ShowLayer[], drawing: Drawing | null) => void;
   topInset: number;
   bottomInset: number;
 }) {
@@ -190,6 +197,9 @@ export function ShowArrange({
   const [songs, setSongs] = useState(false);
   /** A song whose styles and part are being chosen, and how it was (web tuning). */
   const [tuning, setTuning] = useState<{ id: string; before: ShowLayer } | null>(null);
+  /** Drawing, and what has been drawn: painted into the photo when it is posted (web ShowEditor). */
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState<Stroke[]>(initialStrokes);
   /** What a picked post or Shot looks like, already in hand: the layer stores only its id. */
   const [embeds, setEmbeds] = useState<Record<string, EmbedState>>({});
   const live = useMemo<LiveState>(() => ({ ...ARRANGING, embeds }), [embeds]);
@@ -391,7 +401,7 @@ export function ShowArrange({
   const clockLayer = layers.find((l) => l.id === clocking) ?? null;
   const styled = layers.find((l) => l.id === styling?.id) ?? null;
   const tuned = layers.find((l) => l.id === tuning?.id) ?? null;
-  const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding || !!tuning || songs;
+  const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding || !!tuning || songs || drawing;
 
   return (
     <View
@@ -408,6 +418,8 @@ export function ShowArrange({
         {...pan.panHandlers}
       >
         <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Show" />
+        {/* What was drawn sits on the photo, under every sticker. */}
+        {frame && <DrawLayer strokes={strokes} frame={frame} />}
 
         {/* The bin, while something is dragged; drawn under the layers so the sticker passes over it. */}
         {drag && (
@@ -453,6 +465,9 @@ export function ShowArrange({
           </RailButton>
           <RailButton label="Add music" disabled={full} onPress={() => setSongs(true)}>
             <Music size={26} strokeWidth={2.5} color="#fff" />
+          </RailButton>
+          <RailButton label="Draw" onPress={() => setDrawing(true)}>
+            <PenLine size={26} strokeWidth={2.5} color="#fff" />
           </RailButton>
           <RailButton
             label="Undo"
@@ -539,7 +554,7 @@ export function ShowArrange({
         <Pressable
           accessibilityRole="button"
           disabled={busy}
-          onPress={() => onDone(readLayers(layers))}
+          onPress={() => onDone(readLayers(layers), strokes.length > 0 && frame ? { strokes, frame } : null)}
           style={({ pressed }) => [styles.next, { bottom: Math.max(24, bottomInset) }, pressed && styles.pressed, busy && styles.dim]}
         >
           <Text style={styles.nextText}>{busy ? "Posting…" : "Next"}</Text>
@@ -618,6 +633,19 @@ export function ShowArrange({
             setTuning(null);
           }}
           onDone={() => setTuning(null)}
+        />
+      )}
+
+      {drawing && frame && (
+        <DrawTools
+          frame={frame}
+          topInset={topInset}
+          bottomInset={bottomInset}
+          onStroke={(stroke) => setStrokes((all) => [...all, stroke])}
+          canUndo={strokes.length > 0}
+          onUndo={() => setStrokes((all) => all.slice(0, -1))}
+          onClear={() => setStrokes([])}
+          onDone={() => setDrawing(false)}
         />
       )}
 
