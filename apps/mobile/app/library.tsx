@@ -2,14 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ArrowDownUp, Bookmark, BookmarkMinus, ChevronLeft, LibraryBig, Search, X } from "lucide-react-native";
+import { ArrowDownUp, Bookmark, BookmarkMinus, ChevronLeft, FolderPlus, LibraryBig, Plus, Search, X } from "lucide-react-native";
 import { itemKey, mergeSaved, type SavedItem, type SavedOrder } from "@hypefy/core/saved";
+import { nextFolderColor, type Folder } from "@hypefy/core/folders";
+import type { Track } from "@hypefy/core/track";
 import { supabase } from "@/supabase";
 import { Grid } from "@/library/SavedGrid";
 import { PlaylistInvites } from "@/library/PlaylistInvites";
 import { Shelf } from "@/library/Shelf";
 import { LibrarySounds } from "@/library/LibrarySounds";
 import { everythingCovers, loadShelf, reloadFolders, type Shelf as ShelfData } from "@/library/shelf";
+import { FolderEditor } from "@/library/FolderEditor";
+import { PickSheet } from "@/library/PickSheet";
+import { SoundPlaylistSheet } from "@/library/SoundPlaylistSheet";
+import { createPlaylist, fileInto, words, type FolderDraft } from "@/library/edit";
 import { emptyTitle, loadLibrary, nextPage, searchSaved, unsaveItems, type LibraryStart } from "@/library/load";
 import { undoable } from "@/comments/actions";
 import { EmptyNote } from "@/settings/controls";
@@ -26,10 +32,13 @@ import { base, palette, family } from "@/theme";
  * Playlists shelf ("Everything" first, which jumps to All). A Sounds tab
  * beside Posts and Shots lists the sounds you kept.
  *
- * Not ported yet, each a gap and not a design choice: making a playlist
- * (the header's +, the shelf's dashed tile, the selection's Folder button)
- * and arranging the shelf by holding. A Shot saved with no poster shows the
- * tile's surface; the web asks the video for a frame.
+ * New playlist from the header's + (or the shelf's dashed tile while you
+ * have none); "N selected" can file the selection into a playlist (Folder),
+ * or into a new one made on the spot.
+ *
+ * Not ported yet, a gap and not a design choice: arranging the shelf by
+ * holding. A Shot saved with no poster shows the tile's surface; the web
+ * asks the video for a frame.
  *
  * Forced by the platform: the Undo, and every answer, is a strip at the
  * foot, not a toast.
@@ -93,6 +102,11 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
   const list = useRef<FlatList<number>>(null);
   /** Where the tabs row sits in the list, for "Everything" to scroll to. */
   const tabsAt = useRef(0);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [pickOpen, setPickOpen] = useState(false);
+  /** The editor was opened from the Folder sheet: make, then file the selection. */
+  const [makingForSelection, setMakingForSelection] = useState(false);
+  const [filing, setFiling] = useState<Track | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [order, setOrder] = useState<SavedOrder>("newest");
   const [posts, setPosts] = useState(start.posts);
@@ -221,6 +235,36 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
     });
   };
 
+  const refreshFolders = async () => {
+    const f = await reloadFolders(supabase as never);
+    if (f) setFolders(f);
+  };
+
+  /** The web's fileInto: the selection into a playlist, then a fresh shelf. */
+  const fileSelection = async (folder: Folder) => {
+    setPickOpen(false);
+    const problem = await fileInto(supabase as never, folder.id, [...selected.values()]);
+    if (problem) return setFailed(problem);
+    setFailed(words.added(folder.name));
+    setSelected(new Map());
+    void refreshFolders();
+  };
+
+  /** The web's createFolder: make one at the end; for a selection, file it in. */
+  const createFolder = async (draft: FolderDraft) => {
+    const made = await createPlaylist(supabase as never, userId, draft, folders);
+    if (!made) {
+      setFailed(words.makeFailed);
+      return false;
+    }
+    setFolders((all) => [...all, made]);
+    if (makingForSelection) {
+      setMakingForSelection(false);
+      void fileSelection(made);
+    } else setFailed(words.made(made.name));
+    return true;
+  };
+
   const visible = (list: SavedItem[]) => list.filter((i) => !hidden.has(itemKey(i)));
   const items = visible(tab === "posts" ? posts : tab === "shots" ? shots : mergeSaved(posts, shots, order, { posts: postsDone, shots: shotsDone }));
   const done = tab === "posts" ? postsDone : tab === "shots" ? shotsDone : postsDone && shotsDone;
@@ -243,6 +287,10 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
       <Text style={styles.title} numberOfLines={1}>
         {selected.size} selected
       </Text>
+      <Pressable accessibilityRole="button" onPress={() => setPickOpen(true)} style={styles.pill}>
+        <FolderPlus size={15} color={palette.foreground} />
+        <Text style={styles.pillText}>Folder</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={() => unsave([...selected.values()])} style={[styles.pill, styles.pillEnd]}>
         <BookmarkMinus size={15} color={palette.danger} />
         <Text style={[styles.pillText, styles.danger]}>Unsave</Text>
@@ -284,7 +332,13 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
       <View style={styles.w1} />
     </Bar>
   ) : (
-    <PlainHeader onSearch={() => setSearching(true)} />
+    <PlainHeader
+      onSearch={() => setSearching(true)}
+      onNew={() => {
+        setMakingForSelection(false);
+        setEditorOpen(true);
+      }}
+    />
   );
 
   const grid = (list: SavedItem[]) => (
@@ -329,13 +383,13 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
               <PlaylistInvites
                 initial={shelf.invites}
                 say={setFailed}
-                onJoined={() =>
-                  void reloadFolders(supabase as never).then((f) => {
-                    if (f) setFolders(f);
-                  })
-                }
+                onJoined={() => void refreshFolders()}
               />
               <Shelf
+                onNew={() => {
+                  setMakingForSelection(false);
+                  setEditorOpen(true);
+                }}
                 folders={folders}
                 all={{ count: start.total, covers: allCovers }}
                 onOpenAll={() => {
@@ -378,7 +432,7 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
           }
           renderItem={() =>
             tab === "sounds" ? (
-              <LibrarySounds userId={userId} initial={shelf.sounds} onError={setFailed} />
+              <LibrarySounds userId={userId} initial={shelf.sounds} onError={setFailed} onFile={setFiling} />
             ) : items.length === 0 && done ? (
               <EmptyNote icon={Bookmark} title={emptyTitle(tab)} text="Tap the bookmark on anything you want back." />
             ) : (
@@ -403,6 +457,29 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
           )}
         </View>
       )}
+
+      <FolderEditor
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        title="New playlist"
+        submitLabel={makingForSelection ? `Make and add ${selected.size}` : "Make playlist"}
+        initial={{ name: "", emoji: null, color: nextFolderColor(folders.length) }}
+        onSubmit={createFolder}
+      />
+      <PickSheet
+        open={pickOpen}
+        onClose={() => setPickOpen(false)}
+        title={`Add ${selected.size} to`}
+        folders={folders}
+        onPick={(f) => void fileSelection(f)}
+        onNew={() => {
+          // One sheet at a time (see Sheet.tsx): this one closes first.
+          setPickOpen(false);
+          setMakingForSelection(true);
+          setEditorOpen(true);
+        }}
+      />
+      {filing ? <SoundPlaylistSheet track={filing} onClose={() => setFiling(null)} say={setFailed} /> : null}
     </View>
   );
 }
@@ -420,7 +497,7 @@ function IconButton({ label, onPress, children }: { label: string; onPress: () =
   );
 }
 
-function PlainHeader({ onSearch }: { onSearch: () => void }) {
+function PlainHeader({ onSearch, onNew }: { onSearch: () => void; onNew?: () => void }) {
   return (
     <Bar>
       <IconButton label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}>
@@ -435,6 +512,11 @@ function PlainHeader({ onSearch }: { onSearch: () => void }) {
       <IconButton label="Search your Library" onPress={onSearch}>
         <Search size={20} color={palette.foreground} />
       </IconButton>
+      {onNew ? (
+        <IconButton label="New playlist" onPress={onNew}>
+          <Plus size={22} color={palette.foreground} />
+        </IconButton>
+      ) : null}
     </Bar>
   );
 }
