@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { createClient as createAdminClient, createClient as createTokenClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { bearerToken } from "@hypefy/core/account-delete";
 import { ipRateLimited } from "@/lib/api-guard";
 import { handleMediaRelease } from "@/lib/media-release-route";
 import { releaseDeps } from "@/lib/media-release-server";
@@ -10,6 +11,14 @@ import { releaseDeps } from "@/lib/media-release-server";
  * { commentId }. Removes the caller's own content files that nothing uses
  * any more: what a deleted post, Shot, Show or comment, or a failed upload,
  * leaves behind. Every rule, and why, in src/lib/media-release-route.ts.
+ *
+ * Signed in by the session cookie on the web, or by an
+ * `Authorization: Bearer <access token>` header from the phone, which has
+ * no cookie the site can read (the phone deletes Shots too, and without
+ * this their clip and poster stayed public). The rule is
+ * /api/account/delete's: a bearer token, when sent, is the ONLY credential
+ * considered, validated against GoTrue by getUser(token), and a bad one is
+ * a 401, never a fall-through to a cookie that happens to ride along.
  */
 export const runtime = "nodejs";
 
@@ -18,10 +27,14 @@ export async function POST(req: Request) {
   if (ipRateLimited(req, 120, 60 * 60 * 1000)) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
-  const supabase = await createClient();
+  const token = bearerToken(req.headers.get("authorization"));
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = token
+    ? await createTokenClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false },
+      }).auth.getUser(token)
+    : await (await createClient()).auth.getUser();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

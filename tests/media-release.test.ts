@@ -236,6 +236,8 @@ describe("the endpoint, called", () => {
       };
       return {
         createClient: () => ({
+          // The phone's token: "good" is A's session, anything else is no one.
+          auth: { getUser: async (token: string) => ({ data: { user: token === "good" ? { id: A } : null } }) },
           from: () => query(),
           storage: {
             from: (bucket: string) => ({
@@ -250,9 +252,9 @@ describe("the endpoint, called", () => {
     });
   });
 
-  const call = async (body: unknown) => {
+  const call = async (body: unknown, headers: Record<string, string> = {}) => {
     const { POST } = await import("@/app/api/media/release/route");
-    const res = await POST(new Request("https://app.hypefy.chat/api/media/release", { method: "POST", body: JSON.stringify(body), headers: { "x-forwarded-for": "1.2.3.4" } }));
+    const res = await POST(new Request("https://app.hypefy.chat/api/media/release", { method: "POST", body: JSON.stringify(body), headers: { "x-forwarded-for": "1.2.3.4", ...headers } }));
     return { status: res.status, body: await res.json() };
   };
 
@@ -279,6 +281,41 @@ describe("the endpoint, called", () => {
     stored.add(`shot-media/${A}/1.mp4`);
     expect((await call({ files: [{ bucket: "shot-media", path: `${A}/1.mp4` }] })).status).toBe(401);
     expect(stored.size).toBe(1);
+  });
+
+  // 18 Dec 2026: the phone deletes Shots, and has no cookie the site can read.
+  it("the phone's access token signs in, with no cookie at all", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    signedIn = null;
+    stored.add(`shot-media/${A}/1.mp4`);
+    expect(await call({ files: [{ bucket: "shot-media", path: `${A}/1.mp4` }] }, { authorization: "Bearer good" })).toEqual({
+      status: 200,
+      body: { removed: 1, kept: 0 },
+    });
+    expect(stored.size).toBe(0);
+  });
+
+  it("a bad token is a 401, never a fall-through to the cookie riding along", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    signedIn = A;
+    stored.add(`shot-media/${A}/1.mp4`);
+    expect((await call({ files: [{ bucket: "shot-media", path: `${A}/1.mp4` }] }, { authorization: "Bearer stolen" })).status).toBe(401);
+    expect(stored.size).toBe(1);
+  });
+
+  it("the token's owner is who the files are checked against", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    signedIn = B;
+    stored.add(`shot-media/${B}/1.mp4`);
+    // The cookie is B's, the token A's: B's file is not A's to remove.
+    expect((await call({ files: [{ bucket: "shot-media", path: `${B}/1.mp4` }] }, { authorization: "Bearer good" })).status).toBe(403);
+    expect(stored.size).toBe(1);
+  });
+
+  it("is open on the invite wall, which the phone can never pass", async () => {
+    const { isOpenPath } = await import("@/lib/invite-gate");
+    expect(isOpenPath("/api/media/release")).toBe(true);
+    expect(isOpenPath("/api/media/releasex")).toBe(false);
   });
 });
 
