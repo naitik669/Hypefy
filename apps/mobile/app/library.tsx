@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Image } from "expo-image";
-import { ArrowDownUp, Bookmark, BookmarkMinus, Check, ChevronLeft, Copy, LibraryBig, Play, Search, X } from "lucide-react-native";
+import { ArrowDownUp, Bookmark, BookmarkMinus, ChevronLeft, LibraryBig, Search, X } from "lucide-react-native";
 import { itemKey, mergeSaved, type SavedItem, type SavedOrder } from "@hypefy/core/saved";
-import { postThumbUrl } from "@hypefy/core/post-thumbs";
 import { supabase } from "@/supabase";
+import { Grid } from "@/library/SavedGrid";
+import { PlaylistInvites } from "@/library/PlaylistInvites";
+import { Shelf } from "@/library/Shelf";
+import { LibrarySounds } from "@/library/LibrarySounds";
+import { everythingCovers, loadShelf, reloadFolders, type Shelf as ShelfData } from "@/library/shelf";
 import { emptyTitle, loadLibrary, nextPage, searchSaved, unsaveItems, type LibraryStart } from "@/library/load";
 import { undoable } from "@/comments/actions";
 import { EmptyNote } from "@/settings/controls";
@@ -19,16 +22,21 @@ import { base, palette, family } from "@/theme";
  * selecting), "N selected" with Unsave and Undo, search through
  * search_saved, more as you near the bottom, and the web's empty states.
  *
- * Not ported yet, each a gap and not a design choice: **playlists** (the
- * shelf, invites, New playlist, the selection's Folder button) and the
- * **Sounds** tab. A Shot saved with no poster shows the tile's surface; the
- * web asks the video for a frame.
+ * Above the tabs, as on the web: invitations to playlists, then the
+ * Playlists shelf ("Everything" first, which jumps to All). A Sounds tab
+ * beside Posts and Shots lists the sounds you kept.
  *
- * Forced by the platform: the Undo is a strip at the foot, not a toast.
+ * Not ported yet, each a gap and not a design choice: making a playlist
+ * (the header's +, the shelf's dashed tile, the selection's Folder button)
+ * and arranging the shelf by holding. A Shot saved with no poster shows the
+ * tile's surface; the web asks the video for a frame.
+ *
+ * Forced by the platform: the Undo, and every answer, is a strip at the
+ * foot, not a toast.
  */
 
-type Tab = "all" | "posts" | "shots";
-type Loaded = { kind: "ready"; start: LibraryStart; userId: string } | { kind: "failed"; message: string };
+type Tab = "all" | "posts" | "shots" | "sounds";
+type Loaded = { kind: "ready"; start: LibraryStart; shelf: ShelfData; userId: string } | { kind: "failed"; message: string };
 
 const HEADER_H = 56;
 
@@ -41,7 +49,8 @@ export default function LibraryScreen() {
       if (res.error) throw new Error(`auth: ${res.error.message}`);
       const user = res.data.user;
       if (!user) return { kind: "failed", message: "You are signed out." };
-      return { kind: "ready", start: await loadLibrary(supabase as never, user.id), userId: user.id };
+      const [start, shelf] = await Promise.all([loadLibrary(supabase as never, user.id), loadShelf(supabase as never, user.id)]);
+      return { kind: "ready", start, shelf, userId: user.id };
     } catch (e) {
       return { kind: "failed", message: e instanceof Error ? e.message : "Could not load your Library." };
     }
@@ -75,11 +84,15 @@ export default function LibraryScreen() {
       </View>
     );
   }
-  return <Library start={state.start} userId={state.userId} />;
+  return <Library start={state.start} shelf={state.shelf} userId={state.userId} />;
 }
 
-function Library({ start, userId }: { start: LibraryStart; userId: string }) {
+function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfData; userId: string }) {
   const insets = useSafeAreaInsets();
+  const [folders, setFolders] = useState(shelf.folders);
+  const list = useRef<FlatList<number>>(null);
+  /** Where the tabs row sits in the list, for "Everything" to scroll to. */
+  const tabsAt = useRef(0);
   const [tab, setTab] = useState<Tab>("all");
   const [order, setOrder] = useState<SavedOrder>("newest");
   const [posts, setPosts] = useState(start.posts);
@@ -211,7 +224,15 @@ function Library({ start, userId }: { start: LibraryStart; userId: string }) {
   const visible = (list: SavedItem[]) => list.filter((i) => !hidden.has(itemKey(i)));
   const items = visible(tab === "posts" ? posts : tab === "shots" ? shots : mergeSaved(posts, shots, order, { posts: postsDone, shots: shotsDone }));
   const done = tab === "posts" ? postsDone : tab === "shots" ? shotsDone : postsDone && shotsDone;
-  const nothing = start.posts.length === 0 && start.shots.length === 0 && items.length === 0 && done;
+  const nothing =
+    start.posts.length === 0 &&
+    start.shots.length === 0 &&
+    shelf.sounds.length === 0 &&
+    shelf.invites.length === 0 &&
+    folders.length === 0 &&
+    items.length === 0 &&
+    done;
+  const allCovers = everythingCovers(order === "newest" ? mergeSaved(posts, shots, "newest", { posts: postsDone, shots: shotsDone }) : [], items, hidden);
   const chosen = new Set(selected.keys());
 
   const header = selecting ? (
@@ -296,50 +317,75 @@ function Library({ start, userId }: { start: LibraryStart; userId: string }) {
         </View>
       ) : (
         <FlatList
+          ref={list}
           data={[0]}
           keyExtractor={() => "grid"}
           onEndReachedThreshold={0.6}
           onEndReached={() => {
-            if (!done) void loadMore();
+            if (!done && tab !== "sounds") void loadMore();
           }}
           ListHeaderComponent={
-            <View style={styles.tabs}>
-              {(
-                [
-                  ["all", "All"],
-                  ["posts", "Posts"],
-                  ["shots", "Shots"],
-                ] as [Tab, string][]
-              ).map(([id, label]) => (
-                <Pressable
-                  key={id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: tab === id }}
-                  onPress={() => setTab(id)}
-                  style={[styles.tab, tab === id ? styles.tabOn : styles.tabOff]}
-                >
-                  <Text style={[styles.tabText, tab === id ? styles.tabTextOn : styles.tabTextOff]}>{label}</Text>
-                </Pressable>
-              ))}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={order === "newest" ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}
-                onPress={() => void flipOrder()}
-                style={styles.order}
-              >
-                <ArrowDownUp size={14} color={palette.muted} />
-                <Text style={styles.orderText}>{order === "newest" ? "Newest" : "Oldest"}</Text>
-              </Pressable>
-            </View>
+            <>
+              <PlaylistInvites
+                initial={shelf.invites}
+                say={setFailed}
+                onJoined={() =>
+                  void reloadFolders(supabase as never).then((f) => {
+                    if (f) setFolders(f);
+                  })
+                }
+              />
+              <Shelf
+                folders={folders}
+                all={{ count: start.total, covers: allCovers }}
+                onOpenAll={() => {
+                  setTab("all");
+                  list.current?.scrollToOffset({ offset: tabsAt.current, animated: true });
+                }}
+              />
+              <View style={styles.tabs} onLayout={(e) => (tabsAt.current = e.nativeEvent.layout.y)}>
+                {(
+                  [
+                    ["all", "All"],
+                    ["posts", "Posts"],
+                    ["shots", "Shots"],
+                    ["sounds", "Sounds"],
+                  ] as [Tab, string][]
+                ).map(([id, label]) => (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: tab === id }}
+                    onPress={() => setTab(id)}
+                    style={[styles.tab, tab === id ? styles.tabOn : styles.tabOff]}
+                  >
+                    <Text style={[styles.tabText, tab === id ? styles.tabTextOn : styles.tabTextOff]}>{label}</Text>
+                  </Pressable>
+                ))}
+                {tab !== "sounds" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={order === "newest" ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}
+                    onPress={() => void flipOrder()}
+                    style={styles.order}
+                  >
+                    <ArrowDownUp size={14} color={palette.muted} />
+                    <Text style={styles.orderText}>{order === "newest" ? "Newest" : "Oldest"}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </>
           }
           renderItem={() =>
-            items.length === 0 && done ? (
+            tab === "sounds" ? (
+              <LibrarySounds userId={userId} initial={shelf.sounds} onError={setFailed} />
+            ) : items.length === 0 && done ? (
               <EmptyNote icon={Bookmark} title={emptyTitle(tab)} text="Tap the bookmark on anything you want back." />
             ) : (
               grid(items)
             )
           }
-          ListFooterComponent={!done ? <View style={styles.more}>{loading && <ActivityIndicator color={palette.muted} />}</View> : undefined}
+          ListFooterComponent={!done && tab !== "sounds" ? <View style={styles.more}>{loading && <ActivityIndicator color={palette.muted} />}</View> : undefined}
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         />
       )}
@@ -393,59 +439,6 @@ function PlainHeader({ onSearch }: { onSearch: () => void }) {
   );
 }
 
-/** The web's SavedGrid on a phone: three to a row, gap-1 inside px-1. */
-function Grid({ items, selecting, selected, onToggle }: { items: SavedItem[]; selecting: boolean; selected: Set<string>; onToggle: (i: SavedItem) => void }) {
-  const { width } = useWindowDimensions();
-  const size = (width - 4 * 2 - 4 * 2) / 3;
-  return (
-    <View style={styles.grid}>
-      {items.map((i) => (
-        <Tile key={itemKey(i)} item={i} size={size} selecting={selecting} selected={selected.has(itemKey(i))} onToggle={() => onToggle(i)} />
-      ))}
-    </View>
-  );
-}
-
-/** SavedTile: tap opens, hold starts selecting; a Play or stack mark top right. */
-function Tile({ item, size, selecting, selected, onToggle }: { item: SavedItem; size: number; selecting: boolean; selected: boolean; onToggle: () => void }) {
-  const open = () => {
-    if (selecting) return onToggle();
-    if (item.kind === "post") router.push({ pathname: "/post/[id]", params: { id: item.id } });
-    else router.push({ pathname: "/shots", params: { start: item.id } });
-  };
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`${item.caption || (item.kind === "shot" ? "Shot" : "Post")}${selecting ? (selected ? ", selected" : ", not selected") : ""}`}
-      onPress={open}
-      onLongPress={() => {
-        if (!selecting) onToggle();
-      }}
-      style={[styles.tile, { width: size, height: size }]}
-    >
-      <View style={[styles.fill, selected && styles.shrunk]}>
-        {item.thumb ? (
-          <Image source={{ uri: item.kind === "post" ? postThumbUrl(item.thumb) : item.thumb }} style={styles.fill} contentFit="cover" />
-        ) : item.video ? null : (
-          <View style={styles.words}>
-            <Text style={styles.wordsText}>{item.caption?.slice(0, 60) ?? "Post"}</Text>
-          </View>
-        )}
-      </View>
-      {(item.kind === "shot" || item.multi) && (
-        <View style={styles.mark} pointerEvents="none">
-          {item.kind === "shot" ? <Play size={14} color="#ffffff" fill="#ffffff" /> : <Copy size={14} strokeWidth={2.4} color="#ffffff" />}
-        </View>
-      )}
-      {selecting && (
-        <View style={[styles.check, selected ? styles.checkOn : styles.checkOff]}>
-          {selected && <Check size={13} strokeWidth={3.2} color={palette.accentInk} />}
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   gap: { marginTop: 8, textAlign: "center", paddingHorizontal: 24 },
   // h-14 under the notch, gap-1, border-b border/60, chrome-bar, px-2.
@@ -481,16 +474,6 @@ const styles = StyleSheet.create({
   tabTextOff: { color: palette.muted },
   order: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   orderText: { color: palette.muted, fontFamily: family.bold, fontSize: 12 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 4 },
-  tile: { borderRadius: 10, overflow: "hidden", backgroundColor: palette.surface },
-  fill: { width: "100%", height: "100%", overflow: "hidden" },
-  shrunk: { transform: [{ scale: 0.88 }], borderRadius: 8 },
-  words: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
-  wordsText: { color: palette.muted, fontFamily: family.normal, fontSize: 11, lineHeight: 13, textAlign: "center" },
-  mark: { position: "absolute", right: 6, top: 6 },
-  check: { position: "absolute", left: 6, top: 6, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  checkOn: { backgroundColor: palette.accent },
-  checkOff: { backgroundColor: "rgba(0, 0, 0, 0.35)", borderWidth: 2, borderColor: "rgba(255, 255, 255, 0.8)" },
   more: { paddingVertical: 24, alignItems: "center" },
   emptyAll: { flex: 1 },
   cta: { alignSelf: "center", marginTop: -64, height: 44, justifyContent: "center", borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 20 },
