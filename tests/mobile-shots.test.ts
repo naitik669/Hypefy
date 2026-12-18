@@ -355,14 +355,16 @@ describe("the screen can be reached, and what it does not do", () => {
      * system share sheet with the Shot's link (the web's ShareButton opens
      * its own sheet, not ported). The rail is the web's five plus More.
      * 15 Dec 2026: it now opens the web's Send to sheet (mobile-share-sheet).
+     * 18 Dec 2026: More is gone; the rail is the web's five and the sound
+     * disc, which opens the sound card (mobile-shot-disc).
      */
     const src = body(SCREEN);
-    const rail = src.slice(src.indexOf("<View style={styles.rail}>"), src.indexOf("<SafetyMenu"));
+    const rail = src.slice(src.indexOf("<View style={styles.rail}>"), src.indexOf("<SoundCard"));
     expect(rail.length, "the rail block could not be found").toBeGreaterThan(0);
-    expect([...rail.matchAll(/<RailButton/g)].length).toBe(6);
+    expect([...rail.matchAll(/<RailButton/g)].length).toBe(5);
     expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
     expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>\s*<ShareIcon/);
-    expect(rail).toMatch(/onPress=\{\(\) => setMenuOpen\(true\)\}/);
+    expect(rail).toMatch(/<SoundDisc track=\{sound\} spinning=\{active && !paused\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
   });
 
   it("the author opens their profile, and nothing happens without a username", () => {

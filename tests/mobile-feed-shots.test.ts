@@ -176,6 +176,7 @@ describe("the screens", () => {
     expect(CARD).toMatch(/if \(player\.currentTime >= \(trim\.end \?\? Infinity\)\) seek\(player, trim\.start\)/);
     expect(CARD).toMatch(/"shot"\);/);
     expect(CARD).toMatch(/params: \{ start: shot\.id \}/);
-    expect(TAB).toMatch(/data=\{startAt\(shots, start\)\}/);
+    // 18 Dec 2026: Not interested takes a Shot off the reel (tests/mobile-shot-disc), around the same startAt.
+    expect(TAB).toMatch(/data=\{withoutDismissed\(startAt\(shots, start\), dismissed\)\}/);
   });
 });

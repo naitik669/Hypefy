@@ -316,10 +316,13 @@ describe("every surface the phone shows content on has the menu, wired", () => {
     expect(home).toMatch(/viewerId=\{viewerId\}/);
   });
 
-  it("a Shot has it on the rail, and its author's Shots leave the reel", () => {
+  // 18 Dec 2026: a Shot's report and block moved from the rail's ⋯ into the
+  // sound card the disc opens, as on the web (tests/mobile-shot-disc).
+  it("a Shot has it in its sound card, and its author's Shots leave the reel", () => {
     const shots = body("apps/mobile/app/(tabs)/shots.tsx");
     expect(shots).toMatch(/type: "shot" as const,\s*id: shot\.id,\s*authorId: shot\.user_id,/);
-    expect(shots).toMatch(/onPress=\{\(\) => setMenuOpen\(true\)\}/);
+    expect(shots).toMatch(/onReport: \(\) => setSafety\(\{ start: "report", profile: false \}\)/);
+    expect(shots).toMatch(/onBlock: \(\) => setSafety\(\{ start: "confirm", profile: true \}\)/);
     expect(shots).toMatch(/prev\?\.filter\(\(s\) => s\.user_id !== userId\)/);
   });
 
