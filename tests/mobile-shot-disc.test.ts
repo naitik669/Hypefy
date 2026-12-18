@@ -84,10 +84,12 @@ describe("the rail and the card", () => {
     expect(CARD).toMatch(/<SoundDisc track=\{track\} size=\{84\} spinning notched=\{false\} onPress=\{run\(actions\.onOpenSound\)\} \/>/);
   });
 
-  it("your own Shot: no Not interested, Mute or Report, and a second page of Share only", () => {
+  // 18 Dec 2026: the owner's rows are ported, so the second page opens on
+  // Share and goes on to "Your Shot" (tests/mobile-shot-owner.test.ts).
+  it("your own Shot: no Not interested, Mute or Report, and a second page that opens on Share", () => {
     expect(CARD).toMatch(/\{!isOwner && <MenuIcon icon=\{EyeOff\} label="Not interested"/);
     expect(CARD).toMatch(/\{!isOwner && \(\s*<>\s*<MenuIcon icon=\{UserMinus\}[\s\S]*?label="Report Shot"/);
-    expect(CARD).toMatch(/\{isOwner \? \(\s*<MoreGroup title="Share">/);
+    expect(CARD).toMatch(/\{isOwner \? \(\s*<>\s*<MoreGroup title="Share">/);
     expect(REEL).toMatch(/const isOwner = !!viewerId && viewerId === shot\.user_id;/);
   });
 
@@ -103,7 +105,11 @@ describe("the rail and the card", () => {
   it("every row that leaves the card closes it first", () => {
     expect(CARD).toMatch(/const run = \(fn: \(\) => void\) => \(\) => \{\s*onClose\(\);\s*fn\(\);\s*\};/);
     const rows = [...CARD.matchAll(/onPress=\{([^}]*)\}/g)].map((m) => m[1]);
-    const leaving = rows.filter((r) => r.includes("actions.") && r !== "actions.onToggleSave");
+    // Not these: the bookmark stays in the card, and (18 Dec 2026) the
+    // owner's Showcase and Archive are closed by the reel once they have
+    // gone through, as the web's are (tests/mobile-shot-owner.test.ts).
+    const stays = ["actions.onToggleSave", "actions.onToggleShowcase", "actions.onArchive"];
+    const leaving = rows.filter((r) => r.includes("actions.") && !stays.includes(r));
     expect(leaving.length).toBeGreaterThan(8);
     for (const r of leaving) expect(r, r).toMatch(/^run\(actions\.\w+\)$/);
   });
@@ -130,7 +136,9 @@ describe("Not interested (core shot-dismiss)", () => {
     expect(REEL).toMatch(/useEffect\(\(\) => \(\) => held\.forEach\(\(h\) => h\.flush\(\)\), \[held\]\);/);
   });
   it("the strip says the web's words and Undo puts it back", () => {
-    expect(REEL).toMatch(/\{QUIET_COPY\.shotRemoved\}/);
+    // 18 Dec 2026: the strip carries Delete's words too, so its text is the Undo's own.
+    expect(REEL).toMatch(/text: QUIET_COPY\.shotRemoved,/);
+    expect(REEL).toMatch(/\{undo\.text\}/);
     expect(REEL).toMatch(/<Pressable accessibilityRole="button" hitSlop=\{8\} onPress=\{undo\.run\}>/);
     expect(REEL).toMatch(/failed: \(\) => say\(QUIET_COPY\.shotHideFailed, "error"\)/);
   });

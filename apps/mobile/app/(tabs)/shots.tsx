@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -38,6 +39,22 @@ import { undoable } from "@/comments/actions";
 import { SoundDisc } from "@/music/SoundDisc";
 import { SoundCard } from "@/shots/SoundCard";
 import { NoticeStrip } from "@/settings/controls";
+import { Sheet } from "@/library/Sheet";
+import { setArchived, setCommentsOff } from "@hypefy/core/post-controls";
+import {
+  CAPTION_MAX,
+  OWNER_WORDS,
+  deleteShotRow,
+  deleteWithUndo,
+  loadOwnerState,
+  saveShotCaption,
+  setShotShowcase,
+} from "@/shots/owner";
+import type { OwnerRows } from "@/shots/SoundCard";
+import { releaseOnServer } from "@/media/release";
+import { siteOrigin } from "@/site";
+import { tolerate } from "@hypefy/core/query";
+import type { Session } from "@supabase/supabase-js";
 import { useNotice } from "@/settings/notice";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -76,10 +93,10 @@ export default function Shots() {
   const [muted, setMuted] = useState(false);
   /** The Shot a tap paused. Swiping to another clears it, so the next plays. */
   const [pausedId, setPausedId] = useState<string | null>(null);
-  /** Taken off the reel by Not interested this visit (core shot-dismiss). */
+  /** Taken off the reel this visit: Not interested (core shot-dismiss), or your own deleted or archived. */
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  /** The Undo strip for the last Not interested, while its window is open. */
-  const [undo, setUndo] = useState<{ run: () => void } | null>(null);
+  /** The Undo strip for the last Not interested or delete, while its window is open. */
+  const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null);
   const [notice, say] = useNotice();
   /** A held hide, flushed when the screen goes (the web flushes on pagehide). */
   const [held] = useState(() => new Set<{ flush: () => void }>());
@@ -113,6 +130,7 @@ export default function Shots() {
         },
         offerUndo: (run) =>
           setUndo({
+            text: QUIET_COPY.shotRemoved,
             run: () => {
               setUndo(null);
               run();
@@ -122,6 +140,58 @@ export default function Shots() {
       });
     },
     [viewerId, held, say],
+  );
+
+  /** Off the reel for good: your own, archived (the web's setDeleted, off every feed). */
+  const gone = useCallback((id: string) => setDismissed((d) => new Set(d).add(id)), []);
+
+  /** The web's deleteShot (shots/owner deleteWithUndo): off now, gone after Undo's window. */
+  const deleteShot = useCallback(
+    (shot: Shot) => {
+      deleteWithUndo({
+        drop: () => gone(shot.id),
+        restore: () =>
+          setDismissed((d) => {
+            const next = new Set(d);
+            next.delete(shot.id);
+            return next;
+          }),
+        remove: () => deleteShotRow(supabase as never, shot.id),
+        // The clip and poster, through the site: the row is already gone,
+        // and this never blocks or undoes it.
+        release: () =>
+          void accessToken().then((token) =>
+            releaseOnServer({
+              fetch: (url, init) => fetch(url, init),
+              origin: siteOrigin(),
+              token,
+              row: { media_url: shot.media_url, poster_url: shot.poster_url },
+            }),
+          ),
+        schedule: (commit) => {
+          const h = undoable(async () => {
+            held.delete(h);
+            setUndo(null);
+            await commit();
+          });
+          held.add(h);
+          return () => {
+            held.delete(h);
+            h.cancel();
+          };
+        },
+        offerUndo: (run) =>
+          setUndo({
+            text: OWNER_WORDS.deleted,
+            run: () => {
+              setUndo(null);
+              run();
+            },
+          }),
+        failed: (problem) => say(problem, "error"),
+      });
+    },
+    [gone, held, say],
   );
 
   /*
@@ -293,6 +363,8 @@ export default function Shots() {
               setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev)
             }
             onNotInterested={notInterested}
+            onDelete={deleteShot}
+            onGone={gone}
             say={say}
           />
         )}
@@ -319,7 +391,7 @@ export default function Shots() {
       {undo ? (
         <View style={[styles.strip, { bottom: navSpace(insets.bottom) + 16 }]}>
           <Text style={styles.stripText} numberOfLines={1}>
-            {QUIET_COPY.shotRemoved}
+            {undo.text}
           </Text>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={undo.run}>
             <Text style={styles.stripAction}>Undo</Text>
@@ -347,6 +419,8 @@ function Reel({
   onToggleMute,
   onBlocked,
   onNotInterested,
+  onDelete,
+  onGone,
   say,
 }: {
   shot: Shot;
@@ -367,6 +441,9 @@ function Reel({
   onBlocked: (userId: string) => void;
   /** Off the reel, with Undo (the screen runs core shot-dismiss). */
   onNotInterested: (id: string) => void;
+  /** Your own: deleted with Undo, or gone from the reel (archived). The screen runs both. */
+  onDelete: (shot: Shot) => void;
+  onGone: (id: string) => void;
   /** A line in the screen's notice strip, for the web's toasts. */
   say: (text: string, kind?: "success" | "error") => void;
 }) {
@@ -375,6 +452,12 @@ function Reel({
   const [soundSaved, setSoundSaved] = useState<boolean | undefined>(undefined);
   const [soundSavePending, setSoundSavePending] = useState(false);
   const [safety, setSafety] = useState<{ start: "report" | "confirm"; profile: boolean } | null>(null);
+  /** Your own Shot's rows in the card (shots/owner); undefined until read. */
+  const [owner, setOwner] = useState<OwnerRows>({ busy: null });
+  /** Rewriting the caption, with the words so far; and the caption as last saved here. */
+  const [editCaption, setEditCaption] = useState<string | null>(null);
+  const [savingCaption, setSavingCaption] = useState(false);
+  const [caption, setCaption] = useState<string | null>(shot.caption ?? null);
   const trim = trimOf(shot);
   const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
   const [saved, setSavedState] = useState(savedAtFirst);
@@ -494,7 +577,65 @@ function Reel({
     setCardOpen(true);
     if (!viewerId) return;
     void soundSaveState(supabase as never, viewerId, sound).then(setSoundSaved, () => setSoundSaved(undefined));
+    // Your own: whether it is on your Showcase and taking comments, read
+    // each time the card opens (the web reads them as its menu opens).
+    if (isOwner)
+      void loadOwnerState(supabase as never, shot.id).then(
+        (state) => setOwner((o) => ({ ...o, inShowcase: state?.inShowcase, commentsOff: state?.commentsOff })),
+        () => undefined,
+      );
   };
+
+  /** The web's saveCaption. */
+  async function saveCaption() {
+    if (editCaption === null || savingCaption) return;
+    setSavingCaption(true);
+    const saved = await saveShotCaption(supabase as never, shot.id, editCaption);
+    setSavingCaption(false);
+    if (!saved) {
+      say(OWNER_WORDS.captionFailed, "error");
+      return;
+    }
+    setCaption(saved.caption);
+    setEditCaption(null);
+    say(OWNER_WORDS.captionSaved, "success");
+  }
+
+  /** The web's toggleShotShowcase: the card closes either way. */
+  async function toggleShowcase() {
+    if (owner.inShowcase === undefined) return;
+    const next = !owner.inShowcase;
+    setOwner((o) => ({ ...o, busy: "showcase" }));
+    const ok = await setShotShowcase(supabase as never, shot.id, next);
+    setOwner((o) => ({ ...o, busy: null, inShowcase: ok ? next : o.inShowcase }));
+    if (!ok) say(OWNER_WORDS.showcaseFailed, "error");
+    setCardOpen(false);
+  }
+
+  /** The web's toggleShotComments: a switch, so the card stays open. */
+  async function toggleComments() {
+    if (owner.commentsOff === undefined) return;
+    const next = !owner.commentsOff;
+    setOwner((o) => ({ ...o, busy: "comments" }));
+    const problem = await setCommentsOff(supabase as never, "shot", shot.id, next);
+    setOwner((o) => ({ ...o, busy: null, commentsOff: problem ? o.commentsOff : next }));
+    if (problem) say(problem, "error");
+    else say(next ? OWNER_WORDS.commentsOff : OWNER_WORDS.commentsOn, "success");
+  }
+
+  /** The web's archiveShot: off every feed, this reel included. */
+  async function archive() {
+    setOwner((o) => ({ ...o, busy: "archive" }));
+    const problem = await setArchived(supabase as never, "shot", shot.id, true);
+    setOwner((o) => ({ ...o, busy: null }));
+    if (problem) {
+      say(problem, "error");
+      return;
+    }
+    setCardOpen(false);
+    onGone(shot.id);
+    say(OWNER_WORDS.archived, "success");
+  }
 
   /** The web's toggleSoundSave, kept the way the sound page keeps it. */
   async function toggleSoundSave() {
@@ -661,6 +802,7 @@ function Reel({
           who={who}
           face={<Avatar name={name} hue={profile?.avatar_hue ?? 200} size={18} src={profile?.avatar_url} />}
           saved={viewerId ? soundSaved : undefined}
+          owner={isOwner ? owner : undefined}
           actions={{
             onOpenSound: () => router.push({ pathname: "/sound/[trackId]", params: { trackId: sound.id } }),
             onToggleSave: () => void toggleSoundSave(),
@@ -671,6 +813,11 @@ function Reel({
             onSend: () => setShareOpen(true),
             onReportAccount: () => setSafety({ start: "report", profile: true }),
             onBlock: () => setSafety({ start: "confirm", profile: true }),
+            onEditCaption: () => setEditCaption(caption ?? ""),
+            onToggleShowcase: () => void toggleShowcase(),
+            onToggleComments: () => void toggleComments(),
+            onArchive: () => void archive(),
+            onDelete: () => onDelete(shot),
           }}
         />
       )}
@@ -707,7 +854,7 @@ function Reel({
             {profile?.username ? `@${profile.username}` : name}
           </Text>
         </Pressable>
-        {shot.caption ? (
+        {caption ? (
           <View>
             {/* Measured at full length, unseen, to know whether one line
                 cuts it short — the web's scrollHeight test. */}
@@ -716,10 +863,10 @@ function Reel({
               onTextLayout={(e) => setCaptionLong(e.nativeEvent.lines.length > 1)}
               aria-hidden
             >
-              {shot.caption}
+              {caption}
             </Text>
             <Text style={styles.caption} numberOfLines={captionOpen ? undefined : 1}>
-              {shot.caption}
+              {caption}
             </Text>
             {captionLong && (
               <Text
@@ -740,8 +887,56 @@ function Reel({
       </View>
 
       {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}
+
+      {/* The web's Edit caption sheet: the box, its count, Save caption. */}
+      {editCaption !== null && (
+        <Sheet
+          open
+          onClose={() => setEditCaption(null)}
+          title="Edit caption"
+          footer={
+            <Pressable
+              accessibilityRole="button"
+              disabled={savingCaption}
+              onPress={() => void saveCaption()}
+              style={[styles.saveCaption, savingCaption && styles.dim]}
+            >
+              {savingCaption ? (
+                <ActivityIndicator size="small" color={palette.accentInk} />
+              ) : (
+                <Text style={styles.saveCaptionText}>Save caption</Text>
+              )}
+            </Pressable>
+          }
+        >
+          <TextInput
+            autoFocus
+            multiline
+            value={editCaption}
+            onChangeText={(t) => setEditCaption(t.slice(0, CAPTION_MAX))}
+            maxLength={CAPTION_MAX}
+            accessibilityLabel="Caption"
+            placeholder="Say something about it…"
+            placeholderTextColor={palette.faint}
+            style={styles.captionInput}
+          />
+          <Text style={styles.captionCount}>
+            {editCaption.length}/{CAPTION_MAX}
+          </Text>
+        </Sheet>
+      )}
     </View>
   );
+}
+
+/** The session's access token, for the site's routes (the phone has no cookie there). */
+async function accessToken(): Promise<string | null> {
+  try {
+    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
+    return session?.access_token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Writes to the player, outside the component: the compiler forbids writing to a hook's value. */
@@ -791,6 +986,26 @@ function RailButton({
 const SHADOW = { textShadowColor: "rgba(0, 0, 0, 0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 };
 
 const styles = StyleSheet.create({
+  // The web's .input, rows={3}: rounded-2xl border surface px-4 py-3 text-sm.
+  captionInput: {
+    minHeight: 84,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    color: palette.foreground,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+    textAlignVertical: "top",
+  },
+  // text-right text-[11px] text-faint, inside gap-3
+  captionCount: { marginTop: 12, textAlign: "right", color: palette.faint, fontFamily: family.normal, fontSize: 11 },
+  // h-12 rounded-xl bg-accent text-sm font-bold text-accent-ink
+  saveCaption: { height: 48, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: palette.accent },
+  saveCaptionText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
+  dim: { opacity: 0.6 },
   // The Undo strip: the scheduled list's, over the reel.
   strip: {
     position: "absolute",

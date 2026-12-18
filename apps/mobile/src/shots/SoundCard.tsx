@@ -1,15 +1,21 @@
 import { useEffect, useState } from "react";
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import {
+  Archive,
   Ban,
   Bookmark,
+  BookmarkCheck,
   ChevronLeft,
   EyeOff,
   Flag,
   Link2,
+  MessageCircle,
+  MessageCircleOff,
   MoreHorizontal,
   Music,
+  Pencil,
   Send,
+  Trash2,
   UserMinus,
   X,
   type LucideIcon,
@@ -27,12 +33,12 @@ import { palette, family } from "@/theme";
  * 44px, so the cross lands where the disc was and a second press in the
  * same place closes it. Two pages: the sound and the one-tap actions, then
  * the ⋯ page with everything named and grouped — for someone else's Shot,
- * "This Shot" and the person; for your own, Share.
+ * "This Shot" and the person; for your own, Share, "Your Shot" (Edit
+ * caption, Showcase, the Comments switch, Archive) and Delete Shot.
  *
- * Not on the phone yet, a gap: the owner's "Your Shot" group (Edit
- * caption, Add to Showcase, the Comments switch, Archive) and Delete Shot.
- * Your own Shot's card offers what the phone can do, Share, and nothing
- * drawn dead.
+ * Your own Shot's Showcase and Comments rows wait, disabled, until the card
+ * has read where they stand (the web starts the switch at "on" and reads
+ * it as the page opens; a flip before that read would flip the wrong way).
  *
  * Forced by the platform: it grows in (scale and fade from the disc's
  * corner) and goes at once, without the web's 160ms shrink back into the
@@ -51,6 +57,20 @@ export type SoundCardActions = {
   onSend: () => void;
   onReportAccount: () => void;
   onBlock: () => void;
+  /** Your own Shot's: the card closes first for these two, as the web's closeThen. */
+  onEditCaption?: () => void;
+  onDelete?: () => void;
+  /** These the reel closes the card for, or not (Comments is a switch, and stays). */
+  onToggleShowcase?: () => void;
+  onToggleComments?: () => void;
+  onArchive?: () => void;
+};
+
+/** Your own Shot's rows: where they stand (undefined until read) and which is working. */
+export type OwnerRows = {
+  inShowcase?: boolean;
+  commentsOff?: boolean;
+  busy: "showcase" | "archive" | "comments" | null;
 };
 
 export function SoundCard({
@@ -60,6 +80,7 @@ export function SoundCard({
   who,
   face,
   saved,
+  owner,
   actions,
 }: {
   track: Track;
@@ -71,8 +92,10 @@ export function SoundCard({
   face: React.ReactNode;
   /** Whether the sound is in your Library; undefined draws no bookmark (core soundSaveState). */
   saved?: boolean;
+  owner?: OwnerRows;
   actions: SoundCardActions;
 }) {
+  const busy = owner?.busy ?? null;
   const { width } = useWindowDimensions();
   const [page, setPage] = useState<"main" | "more">("main");
   const [grow] = useState(() => new Animated.Value(0));
@@ -154,10 +177,45 @@ export function SoundCard({
           <>
             <ScrollView style={styles.moreScroll} contentContainerStyle={styles.more}>
               {isOwner ? (
-                <MoreGroup title="Share">
-                  <MoreRow icon={Send} label="Send in a chat" onPress={run(actions.onSend)} />
-                  <MoreRow icon={Link2} label="Copy link" onPress={run(actions.onCopyLink)} />
-                </MoreGroup>
+                <>
+                  <MoreGroup title="Share">
+                    <MoreRow icon={Send} label="Send in a chat" onPress={run(actions.onSend)} />
+                    <MoreRow icon={Link2} label="Copy link" onPress={run(actions.onCopyLink)} />
+                  </MoreGroup>
+                  {owner && actions.onEditCaption && actions.onToggleShowcase && actions.onToggleComments && actions.onArchive && actions.onDelete && (
+                    <>
+                      <MoreGroup title="Your Shot">
+                        <MoreRow icon={Pencil} label="Edit caption" onPress={run(actions.onEditCaption)} />
+                        <MoreRow
+                          icon={owner.inShowcase ? BookmarkCheck : Bookmark}
+                          label={owner.inShowcase ? "Remove from Showcase" : "Add to Showcase"}
+                          hint="Profile highlights"
+                          busy={busy === "showcase"}
+                          disabled={busy !== null || owner.inShowcase === undefined}
+                          onPress={actions.onToggleShowcase}
+                        />
+                        <MoreSwitch
+                          icon={owner.commentsOff ? MessageCircleOff : MessageCircle}
+                          label="Comments"
+                          checked={owner.commentsOff === false}
+                          disabled={busy !== null || owner.commentsOff === undefined}
+                          onChange={actions.onToggleComments}
+                        />
+                        <MoreRow
+                          icon={Archive}
+                          label="Archive"
+                          hint="Kept for you"
+                          busy={busy === "archive"}
+                          disabled={busy !== null}
+                          onPress={actions.onArchive}
+                        />
+                      </MoreGroup>
+                      <MoreGroup>
+                        <MoreRow icon={Trash2} label="Delete Shot" hint="5 seconds to undo" danger disabled={busy !== null} onPress={run(actions.onDelete)} />
+                      </MoreGroup>
+                    </>
+                  )}
+                </>
               ) : (
                 <>
                   <MoreGroup title="This Shot">
@@ -229,16 +287,75 @@ function MoreGroup({ title, face, children }: { title?: string; face?: React.Rea
   );
 }
 
-/** One named action on the second page. */
-function MoreRow({ icon: Icon, label, hint, danger, onPress }: { icon: LucideIcon; label: string; hint?: string; danger?: boolean; onPress: () => void }) {
+/** One named action on the second page; working, a spinner in place of the icon. */
+function MoreRow({
+  icon: Icon,
+  label,
+  hint,
+  danger,
+  busy,
+  disabled,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint?: string;
+  danger?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
   const ink = danger ? palette.danger : "#ffffff";
   return (
-    <Pressable accessibilityRole="menuitem" onPress={onPress} style={({ pressed }) => [styles.moreRow, pressed && styles.moreRowPressed]}>
-      <Icon size={19} color={ink} />
+    <Pressable
+      accessibilityRole="menuitem"
+      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.moreRow, pressed && styles.moreRowPressed, disabled && styles.disabled]}
+    >
+      {busy ? <ActivityIndicator size="small" color={ink} style={styles.spinner} /> : <Icon size={19} color={ink} />}
       <Text numberOfLines={1} style={[styles.moreLabel, { color: ink }]}>
         {label}
       </Text>
       {hint ? <Text style={styles.moreHint}>{hint}</Text> : null}
+    </Pressable>
+  );
+}
+
+/**
+ * An on/off setting on the second page, drawn as a switch (the web's
+ * MoreSwitch): grey when on, not lime — h-6 w-10 track, h-5 w-5 knob.
+ */
+function MoreSwitch({
+  icon: Icon,
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  icon: LucideIcon;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onChange}
+      style={[styles.moreRow, disabled && styles.disabled]}
+    >
+      <Icon size={19} color="#ffffff" />
+      <Text numberOfLines={1} style={[styles.moreLabel, { color: "#ffffff" }]}>
+        {label}
+      </Text>
+      <View style={[styles.track, { backgroundColor: checked ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.2)" }]}>
+        <View style={[styles.knob, checked ? styles.knobOn : styles.knobOff]} />
+      </View>
     </Pressable>
   );
 }
@@ -289,6 +406,12 @@ const styles = StyleSheet.create({
   moreRow: { height: 46, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14 },
   moreRowPressed: { backgroundColor: "rgba(255,255,255,0.05)" },
   moreLabel: { flex: 1, minWidth: 0, fontFamily: family.semibold, fontSize: 14 },
+  disabled: { opacity: 0.5 },
+  spinner: { width: 19, height: 19 },
+  track: { height: 24, width: 40, borderRadius: 12 },
+  knob: { position: "absolute", top: 2, height: 20, width: 20, borderRadius: 10, elevation: 2 },
+  knobOn: { left: 18, backgroundColor: "#000000" },
+  knobOff: { left: 2, backgroundColor: "#ffffff" },
   moreHint: { color: "rgba(255,255,255,0.5)", fontFamily: family.medium, fontSize: 12 },
   backRow: { height: 44, flexDirection: "row", alignItems: "center", paddingRight: 44 },
   back: { height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 8 },
