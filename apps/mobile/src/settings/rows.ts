@@ -34,7 +34,8 @@ export const LIST_ROWS = [
   { path: "/activity", label: "Your interactions", sub: "What you hyped, said, watched and rehyped" },
   { path: "/settings/archive", label: "Archive", sub: "Posts and Shots you took off without deleting" },
   { path: "/requests", label: "Follow requests", sub: "Received and sent" },
+  { path: "/create/scheduled", label: "Scheduled", sub: "Waiting to go out" },
 ] as const;
 
 /** The web's lists this app has no screen for yet, by label. */
-export const LISTS_NOT_YET = ["Scheduled"] as const;
+export const LISTS_NOT_YET: readonly string[] = [];
