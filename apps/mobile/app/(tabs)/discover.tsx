@@ -42,9 +42,9 @@ import { base, family, palette, radius, type } from "@/theme";
  *  - **The endless feed.** The web reads on past its 150-post pool; the
  *    phone shows the pool, 24 more at a time as you near the bottom, and stops.
  *  - **Hold to peek** (the web's GridPeek) on a tile.
- *  - **Tag pages** (/tag/…) and **the People grid** (/people): not on the
- *    phone, so tags are listed but do not open, and the "Find your people"
- *    card is left out rather than drawn leading nowhere.
+ *  - **The People grid** (/people): not on the phone, so the "Find your
+ *    people" card is left out rather than drawn leading nowhere. (Tags open
+ *    their page, app/tag/[tag], since 18 Dec 2026.)
  *  - **"Hyped by your people"** over the Shots view: it needs the hypes of
  *    the people you follow, which the phone does not read yet.
  */
@@ -240,7 +240,12 @@ export default function Discover() {
                 (data.tags.length > 0 ? (
                   <View style={styles.pt2}>
                     {data.tags.map((t) => (
-                      <View key={t.tag} style={styles.tagRow}>
+                      <Pressable
+                        key={t.tag}
+                        accessibilityRole="link"
+                        onPress={() => router.push({ pathname: "/tag/[tag]", params: { tag: t.tag } })}
+                        style={styles.tagRow}
+                      >
                         <View style={styles.tagMark}>
                           <Text style={styles.tagHash}>#</Text>
                         </View>
@@ -252,7 +257,7 @@ export default function Discover() {
                             {t.count} {t.count === 1 ? "post" : "posts"}
                           </Text>
                         </View>
-                      </View>
+                      </Pressable>
                     ))}
                   </View>
                 ) : (

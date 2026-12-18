@@ -385,7 +385,9 @@ describe("Topics you follow", () => {
     const src = read(TOPICS);
     expect(src).toContain('title="No topics yet" text="Follow a #hashtag from search to see it here."');
     expect(read(WEB_TOPICS)).toContain('text="Follow a #hashtag from search to see it here."');
-    expect(code(TOPICS)).toMatch(/router\.push\(\{ pathname: "\/search", params: \{ q: `#\$\{tag\}` \} \}\)/);
+    // 18 Dec 2026: a tag opens its page (app/tag/[tag]), as the web's
+    // tagHref; it opened Search for "#tag" while the phone had no tag page.
+    expect(code(TOPICS)).toMatch(/router\.push\(\{ pathname: "\/tag\/\[tag\]", params: \{ tag \} \}\)/);
     expect(code("apps/mobile/app/search.tsx")).toMatch(/useState\(typeof q === "string" \? q : ""\)/);
   });
 });
