@@ -7,31 +7,8 @@
  * column of its own.
  */
 
-export const BRUSHES = ["pen", "marker", "highlighter", "neon", "arrow", "eraser"] as const;
-export type Brush = (typeof BRUSHES)[number];
-
-export type Stroke = { brush: Brush; color: string; size: number; points: { x: number; y: number }[] };
-
-export const INKS = ["#ffffff", "#0a0a0a", "#a3e635", "#fde047", "#f472b6", "#38bdf8", "#ef4444", "#a855f7"];
-
-export const SIZE_MIN = 2;
-export const SIZE_MAX = 40;
-
-/** Each brush's own character, from the one size the slider sets. */
-export function brushStyle(brush: Brush, size: number) {
-  switch (brush) {
-    case "marker":
-      return { width: size * 1.8, alpha: 0.92, cap: "square" as CanvasLineCap, glow: 0 };
-    case "highlighter":
-      return { width: size * 3, alpha: 0.4, cap: "butt" as CanvasLineCap, glow: 0 };
-    case "neon":
-      return { width: size, alpha: 1, cap: "round" as CanvasLineCap, glow: size * 2.2 };
-    case "eraser":
-      return { width: size * 2.5, alpha: 1, cap: "round" as CanvasLineCap, glow: 0 };
-    default:
-      return { width: size, alpha: 1, cap: "round" as CanvasLineCap, glow: 0 };
-  }
-}
+export * from "@hypefy/core/draw-brushes";
+import { brushStyle, coverFit, type Stroke } from "@hypefy/core/draw-brushes";
 
 /** A smooth line through the points: midpoints joined by curves, so a fast stroke is not a polygon. */
 function trace(ctx: CanvasRenderingContext2D, points: Stroke["points"]) {
@@ -102,20 +79,6 @@ export function paintStroke(ctx: CanvasRenderingContext2D, s: Stroke) {
 export function paintAll(ctx: CanvasRenderingContext2D, strokes: Stroke[], width: number, height: number) {
   ctx.clearRect(0, 0, width, height);
   for (const s of strokes) paintStroke(ctx, s);
-}
-
-/**
- * Where the frame sits over the photo, which fills it by covering: the
- * scale from photo pixels to frame pixels, and how much of the photo is
- * cut off on each axis.
- */
-export function coverFit(photo: { width: number; height: number }, frame: { width: number; height: number }) {
-  const scale = Math.max(frame.width / photo.width, frame.height / photo.height);
-  return {
-    scale,
-    offsetX: (photo.width * scale - frame.width) / 2,
-    offsetY: (photo.height * scale - frame.height) / 2,
-  };
 }
 
 /**
