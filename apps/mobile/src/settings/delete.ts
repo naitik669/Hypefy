@@ -1,4 +1,10 @@
 import {
+  sendStepUpCode,
+  stepUpMethod,
+  verifyStepUpCode,
+  type StepUpCodeAuth,
+} from "@hypefy/core/step-up";
+import {
   requestAccountDeletion,
   type DeleteResult,
   type DeleteTransport,
@@ -36,21 +42,41 @@ export type DeleteAuth = {
     listFactors(): Promise<{ data: { all?: Factor[] | null } | null }>;
     challengeAndVerify(args: { factorId: string; code: string }): Promise<{ error: unknown }>;
   };
-  getUser(): Promise<{ data: { user: { email?: string | null } | null } }>;
+  getUser(): Promise<{
+    data: { user: { email?: string | null; identities?: { provider?: string | null }[] | null } | null };
+  }>;
   signInWithPassword(args: { email: string; password: string }): Promise<{ error: unknown }>;
   getSession(): Promise<{ data: { session: { access_token: string } | null } }>;
   signOut(args: { scope: "local" }): Promise<unknown>;
-};
+} & StepUpCodeAuth;
 
-export type StepUp = { mode: "totp"; factorId: string } | { mode: "password" };
+export type StepUp =
+  | { mode: "totp"; factorId: string }
+  | { mode: "password" }
+  | { mode: "email_code"; email: string };
 
-/** Which challenge "Confirm it's you" shows, decided as the web decides it. */
+/**
+ * Which challenge "Confirm it's you" shows, decided as the web decides it
+ * (@hypefy/core/step-up): the authenticator when there is one, the password
+ * when the account has one, and otherwise a code emailed to the account —
+ * an account made with "Continue with Google" has no password to type.
+ */
 export async function stepUpFor(auth: DeleteAuth): Promise<StepUp> {
-  const { data } = await auth.mfa.listFactors();
-  const verified = (data?.all ?? []).find(
-    (f) => f.factor_type === "totp" && f.status === "verified",
-  );
-  return verified ? { mode: "totp", factorId: verified.id } : { mode: "password" };
+  const [{ data }, { data: who }] = await Promise.all([auth.mfa.listFactors(), auth.getUser()]);
+  const factors = data?.all ?? [];
+  const method = stepUpMethod({ factors, identities: who.user?.identities });
+  if (method === "totp") {
+    const verified = factors.find((f) => f.factor_type === "totp" && f.status === "verified");
+    return { mode: "totp", factorId: verified?.id ?? "" };
+  }
+  if (method === "email_code") return { mode: "email_code", email: who.user?.email ?? "" };
+  return { mode: "password" };
+}
+
+/** Email the one-time code. Returns the message to show, or null when sent. */
+export async function sendIdentityCode(auth: DeleteAuth, email: string): Promise<string | null> {
+  const sent = await sendStepUpCode(auth, email);
+  return sent.ok ? null : sent.error;
 }
 
 /**
@@ -67,6 +93,10 @@ export async function confirmIdentity(
   step: StepUp,
   value: string,
 ): Promise<string | null> {
+  if (step.mode === "email_code") {
+    const checked = await verifyStepUpCode(auth, step.email, value);
+    return checked.ok ? null : checked.error;
+  }
   const entered = step.mode === "totp" ? value.replace(/\D/g, "") : value;
   if (!entered.trim()) {
     return step.mode === "totp" ? "Enter the 6-digit code." : "Enter your password.";
