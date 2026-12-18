@@ -122,7 +122,9 @@ describe("the rest of the card", () => {
     expect(WEB).toMatch(/const \[muted, setMuted\] = useState\(false\);/);
     expect(PHONE).toMatch(/const \[muted, setMuted\] = useState\(false\);/);
     expect(PHONE).toMatch(/muted=\{muted\}/);
-    expect(REEL).toMatch(/useEffect\(\(\) => \{\s*setMuted\(player, muted\);\s*\}, \[muted, player\]\);/);
+    // 18 Dec 2026: the switch now goes through the Shot's mix (shots/song), which mutes clip and song together.
+    expect(REEL).toMatch(/shotMix\(shot, \{ onScreen: active, playing: !paused, muted \}\)/);
+    expect(REEL).toMatch(/useEffect\(\(\) => \{\s*setSound\(player, mix\.clipMuted, mix\.clipVolume\);\s*\}, \[mix\.clipMuted, mix\.clipVolume, player\]\);/);
   });
 
   it("the words: p-4 pr-16 gap-2, a 38 avatar gap-2.5 from the @handle, a one-line caption", () => {

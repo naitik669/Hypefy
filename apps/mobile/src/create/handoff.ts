@@ -1,3 +1,5 @@
+import { parseTrack, type Track } from "@hypefy/core/track";
+
 /**
  * Handing what was picked or recorded on the create screen to the editor
  * that finishes it (create-shot, create-show), as route params.
@@ -89,4 +91,23 @@ export const DURATIONS = [15, 30, 60] as const;
 export type Duration = (typeof DURATIONS)[number];
 export function nextDuration(d: Duration): Duration {
   return DURATIONS[(DURATIONS.indexOf(d) + 1) % DURATIONS.length];
+}
+
+/**
+ * The song chosen on the create screen, carried to the Shot editor as one
+ * route param (the web keeps it in CreateScreen's state). Read back through
+ * parseTrack, so a param that is not a song is no song.
+ */
+export function soundToParam(track: Track | null): string {
+  return track ? JSON.stringify(track) : "";
+}
+
+export function soundFromParam(v: string | string[] | undefined): Track | null {
+  const s = Array.isArray(v) ? v[0] : v;
+  if (!s) return null;
+  try {
+    return parseTrack(JSON.parse(s));
+  } catch {
+    return null;
+  }
 }

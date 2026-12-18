@@ -381,7 +381,8 @@ describe("the screen can be reached, and what it does not do", () => {
 
   it("and what is not ported is written down", () => {
     const src = read(LOAD);
-    for (const absent of ["Ghost Share", "seen penalty", "Affinity", "Music"]) {
+    // 18 Dec 2026: Music left this list; the reel plays a Shot's song now (tests/mobile-shot-songs).
+    for (const absent of ["Ghost Share", "seen penalty", "Affinity"]) {
       expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
     }
   });

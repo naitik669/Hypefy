@@ -9,6 +9,8 @@ import { shotAudienceRow } from "@hypefy/core/shot-audience-row";
 import { readAudience, type ShowAudience } from "@hypefy/core/show-audience";
 import { fitWithin } from "@hypefy/core/upload-size";
 import { shotSettingsRow, type ShotSettings } from "@hypefy/core/shot-settings";
+import { clipVolumeToStore } from "@hypefy/core/shot-playback";
+import type { Track } from "@hypefy/core/track";
 import { COMMENTS_STILL_ON } from "./post";
 import { decodePng } from "./png";
 import { hashOf, type PhotoBucket, type Render } from "./photo-prep";
@@ -36,11 +38,20 @@ import { hashOf, type PhotoBucket, type Render } from "./photo-prep";
  * set_comments_off once the row exists, because comments_off is SELECT-only
  * for authenticated.
  *
- * Not ported yet: a song and the clip's level under it, words and emoji
- * over the clip, scheduling, and removing the files of a Shot that failed
+ * A song goes in the row beside the clip, as the web stores it, with the
+ * clip's level under it only when there is a song (clipVolumeToStore, the
+ * web's mixOf), so a Shot without one sends the insert it always did.
+ *
+ * Not ported yet: words and emoji over the clip, scheduling, and removing the files of a Shot that failed
  * half-way (the web's release endpoint takes a browser cookie, not a
  * phone's token).
  */
+
+/** The web's mixOf: a clip level only beside a song, otherwise nothing. */
+function mixOf(a: { track?: Track | null; clipVolume?: number | null }): { clip_volume?: number } {
+  const v = clipVolumeToStore(!!a.track, a.clipVolume);
+  return v === null ? {} : { clip_volume: v };
+}
 
 /** The bucket the web writes Shots to. */
 export const SHOT_BUCKET = "shot-media";
@@ -198,6 +209,9 @@ export async function publishShot(
     commentsOff?: boolean;
     /** More settings; null when the database has no columns for them yet. */
     settings?: Partial<ShotSettings> | null;
+    /** The song chosen in the editor, and the clip's level under it. */
+    track?: Track | null;
+    clipVolume?: number | null;
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string; notice?: string } | { error: string }> {
@@ -239,13 +253,14 @@ export async function publishShot(
       media_url: mediaUrl,
       caption: caption || null,
       poster_url: posterUrl,
-      track: null,
+      track: args.track ?? null,
       hashtags: tagsToStore(extractHashtags(caption)),
       mentions: extractMentions(caption),
       duration_secs: duration > 0 ? Number(duration.toFixed(3)) : null,
       ...shotAudienceRow(readAudience(args.audience)),
       ...trimToStore(args.trim, duration),
       ...shotSettingsRow(args.settings),
+      ...mixOf(args),
     })
     .select("id")
     .single();

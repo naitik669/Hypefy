@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
-import { ArrowLeft, ImageIcon, Scissors } from "lucide-react-native";
+import { ArrowLeft, ImageIcon, Music, Scissors, Volume2, VolumeX, X } from "lucide-react-native";
+import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
+import type { Track } from "@hypefy/core/track";
+import { preview } from "@/music/preview";
+import { mixAfterDrag } from "@/shots/song";
 import { MAX_SHOT_SECS, clampTrim, fmtSecs, type Trim } from "@hypefy/core/shot-trim";
 import { clampCoverTime } from "@hypefy/core/cover-time";
 import { trimProblem, type PickedVideo } from "@/create/shot";
@@ -13,6 +17,12 @@ import { palette, type, family, radius } from "@/theme";
  * under it. Moved out of app/create-shot.tsx so the Show creator can use
  * it too, as the web's video Show goes through the same editor with
  * `maxSecs` set to MAX_SHOW_SECS, because a Show plays only 30 seconds.
+ *
+ * Sound (18 Dec 2026), when the caller passes `onPickSound`: the rail's
+ * "Add sound" opens the creator's song picker; the chosen song sits in a
+ * row under the clip with a listen switch, a remove and the Clip sound
+ * level, heard here as the feed will play it (shotSound). Only the Shot
+ * creator passes it: the phone's Show editor adds its song as a sticker.
  */
 
 /**
@@ -41,6 +51,11 @@ export function Editor({
   topInset,
   bottomInset,
   maxSecs = MAX_SHOT_SECS,
+  track = null,
+  onPickSound,
+  onClearSound,
+  clipVolume,
+  onClipVolume,
 }: {
   video: PickedVideo;
   trim: Trim;
@@ -56,6 +71,14 @@ export function Editor({
   bottomInset: number;
   /** The longest window it may select: a Shot's 60, a Show's 30 (the web's maxSecs). */
   maxSecs?: number;
+  /** The chosen song, if any. */
+  track?: Track | null;
+  /** Opens the song picker, which the creator owns. No Sound button without it. */
+  onPickSound?: () => void;
+  onClearSound?: () => void;
+  /** The clip's level under its song, 0 to 1, and its setter. */
+  clipVolume?: number;
+  onClipVolume?: (v: number) => void;
 }) {
   const player = useVideoPlayer(video.uri, (p) => {
     p.loop = true;
@@ -66,6 +89,24 @@ export function Editor({
   // The web's rule, live: the red bar shows and Next holds while it fails.
   const blocked = trimProblem(trim, maxSecs);
   const [area, setArea] = useState({ width: 0, height: 0 });
+  /*
+   * The web's `listening`: on from the start, so the mix is heard as it will
+   * be. The same rule as the feed (shotSound), and the song plays round
+   * while it is audible; leaving the editor lets it go.
+   */
+  const [listening, setListening] = useState(true);
+  const mixLevel = clipVolume ?? DEFAULT_CLIP_UNDER_SONG;
+  const sound = shotSound({ hasSong: !!track, muted: !listening, clipVolume: mixLevel });
+  useEffect(() => {
+    setClipSound(player, sound.clipMuted, sound.clipVolume);
+  }, [player, sound.clipMuted, sound.clipVolume]);
+  const songId = track?.id ?? null;
+  useEffect(() => {
+    if (!track || !sound.songAudible) return;
+    return preview.claim(track, { loop: true });
+    // The id, not the object: a re-render must not restart the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId, sound.songAudible]);
 
   // Trim plays the window on a loop, so the trim is something you watch;
   // Cover holds the chosen frame still, as the web's editor does.
@@ -128,10 +169,42 @@ export function Editor({
             Icon={Scissors}
           />
           <ToolButton label="Cover" on={tool === "cover"} onPress={() => toggle("cover")} Icon={ImageIcon} />
+          {onPickSound && (
+            <ToolButton label={track ? "Sound" : "Add sound"} on={!!track} onPress={onPickSound} Icon={Music} />
+          )}
         </View>
 
         {(blocked ?? error) && <Text style={styles.blocked}>{blocked ?? error}</Text>}
       </View>
+
+      {/* The chosen song, where you can see it is chosen and drop it. */}
+      {track && !tool && (
+        <View style={[styles.soundRow, { paddingBottom: Math.max(12, bottomInset) }]}>
+          <View style={styles.soundLine}>
+            <Music size={16} color={palette.accent} />
+            <Text numberOfLines={1} style={styles.soundTitle}>
+              {track.title}
+              {track.artist ? <Text style={styles.soundArtist}> · {track.artist}</Text> : null}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={listening ? "Stop listening" : "Listen to the mix"}
+              accessibilityState={{ selected: listening }}
+              hitSlop={6}
+              onPress={() => setListening((v) => !v)}
+              style={styles.soundIcon}
+            >
+              {listening ? <Volume2 size={16} color="rgba(255,255,255,0.7)" /> : <VolumeX size={16} color="rgba(255,255,255,0.7)" />}
+            </Pressable>
+            {onClearSound && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove sound" hitSlop={6} onPress={onClearSound} style={styles.soundIcon}>
+                <X size={16} color="rgba(255,255,255,0.5)" />
+              </Pressable>
+            )}
+          </View>
+          {onClipVolume && <MixBar level={mixLevel} onChange={onClipVolume} />}
+        </View>
+      )}
 
       {tool && (
         <View style={[styles.panel, { paddingBottom: Math.max(12, bottomInset) }]}>
@@ -153,9 +226,64 @@ export function Editor({
           </Text>
         </View>
       )}
-      {!tool && <View style={{ height: bottomInset }} />}
+      {!tool && !track && <View style={{ height: bottomInset }} />}
     </View>
   );
+}
+
+/** Writes the clip's sound, outside the component (the compiler forbids writing to a hook's value). */
+function setClipSound(player: VideoPlayer, muted: boolean, volume: number) {
+  player.muted = muted;
+  player.volume = volume;
+}
+
+/**
+ * The web's "Clip sound" range: how loud the clip plays under the song,
+ * 0 to 100% in steps of 5, with the number beside it.
+ */
+function MixBar({ level, onChange }: { level: number; onChange: (v: number) => void }) {
+  const [width, onLayout] = useBarWidth();
+  const at = useRef({ level, width, from: level, onChange });
+  useEffect(() => {
+    Object.assign(at.current, { level, width, onChange });
+  });
+  const pan = useMixPan(at);
+  const pct = Math.round(level * 100);
+  return (
+    <View style={styles.mixRow}>
+      <Text style={styles.mixLabel}>Clip sound</Text>
+      <View
+        style={styles.mixTrack}
+        onLayout={onLayout}
+        {...pan.panHandlers}
+        accessibilityRole="adjustable"
+        accessibilityLabel="Clip sound under the song"
+        accessibilityValue={{ min: 0, max: 100, now: pct }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(e) => onChange(Math.min(1, Math.max(0, Math.round((level + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05)) * 20) / 20)))}
+      >
+        <View style={styles.mixRail} />
+        <View style={[styles.mixFill, { width: `${pct}%` }]} />
+        <View style={[styles.mixThumb, { left: Math.max(0, (width * pct) / 100 - 8) }]} />
+      </View>
+      <Text style={styles.mixValue}>{pct}%</Text>
+    </View>
+  );
+}
+
+/** A PanResponder made once; it reads the bar's state when a drag happens, never during render. */
+function useMixPan(at: { current: { level: number; width: number; from: number; onChange: (v: number) => void } }) {
+  const [pan] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        at.current.from = at.current.level;
+      },
+      onPanResponderMove: (_, g) => at.current.onChange(mixAfterDrag(at.current.from, g.dx, at.current.width)),
+    }),
+  );
+  return pan;
 }
 
 /** The web's ToolButton: a 44 rounded tile, lime when on, a 10px label under it. */
@@ -389,5 +517,19 @@ const styles = StyleSheet.create({
     backgroundColor: palette.accent,
   },
   coverHandle: { backgroundColor: palette.foreground },
+  // The sound row: border-t border-white/10 px-4 py-3, gap-2.5.
+  soundRow: { borderTopWidth: 1, borderTopColor: WHITE_10, paddingHorizontal: 16, paddingTop: 12, gap: 10 },
+  soundLine: { flexDirection: "row", alignItems: "center", gap: 10 },
+  soundTitle: { flex: 1, minWidth: 0, color: "#fff", fontSize: type.sm, fontFamily: family.semibold },
+  soundArtist: { color: "rgba(255,255,255,0.5)", fontFamily: family.normal },
+  soundIcon: { padding: 4, borderRadius: 999 },
+  mixRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  mixLabel: { color: "rgba(255,255,255,0.8)", fontSize: type.xs, fontFamily: family.bold },
+  // A tall touch area around the web's 4px track.
+  mixTrack: { flex: 1, minWidth: 0, height: 24, justifyContent: "center" },
+  mixRail: { position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.2)" },
+  mixFill: { position: "absolute", left: 0, height: 4, borderRadius: 2, backgroundColor: palette.accent },
+  mixThumb: { position: "absolute", width: 16, height: 16, borderRadius: 8, backgroundColor: palette.accent },
+  mixValue: { width: 36, textAlign: "right", color: "rgba(255,255,255,0.6)", fontSize: type.xs, fontFamily: family.normal, fontVariant: ["tabular-nums"] },
   readout: { color: palette.muted, fontSize: type.xs, fontFamily: family.normal, textAlign: "center" },
 });
