@@ -1,4 +1,4 @@
-import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from "react-native-svg";
 import { palette } from "@/theme";
 
 /**
@@ -162,6 +162,46 @@ export function RehypeIcon({ size = 22, active = false, color }: { size?: number
       {["M13 18H7a2 2 0 0 1-2-2V6", "m2 9 3-3 3 3", "M11 6h6a2 2 0 0 1 2 2v10", "m22 15-3 3-3-3"].map((d) => (
         <Path key={d} d={d} stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
       ))}
+    </Svg>
+  );
+}
+
+/**
+ * Ghost Share's mark (web src/components/ui/GhostShareIcon.tsx): the share
+ * arrow, its tail breaking into dashes and fading out. Drawn on 16x16, as
+ * the web's.
+ */
+export function GhostShareIcon({ size = 20, color }: { size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M2 13.2 L5.6 9.6" strokeDasharray="1.1 2.5" opacity={0.4} />
+      <Path d="M7.2 8 L10 5.2" strokeDasharray="2 2.3" opacity={0.75} />
+      <Path d="M9 2.8 H13.2 V7" />
+      <Path d="M13.2 2.8 L11.4 4.6" />
+    </Svg>
+  );
+}
+
+/**
+ * Spotlight's mark (web src/components/diary/SpotlightIcon.tsx): two pages
+ * leaning on each other, the back one cut away where the front overlaps it,
+ * the front one carrying a spark. One mask id per use is not needed here:
+ * react-native-svg scopes ids to their own Svg.
+ */
+export function SpotlightIcon({ size = 24, strokeWidth = 2.3, color }: { size?: number; strokeWidth?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox={BOX} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Defs>
+        <Mask id="spot" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+          <Rect width="24" height="24" fill="white" stroke="none" />
+          <Rect x="9.4" y="3.4" width="11.2" height="15.2" rx="3.3" transform="rotate(9 15 11)" fill="black" stroke="black" strokeWidth={strokeWidth + 2.4} />
+        </Mask>
+      </Defs>
+      <Rect x="3.3" y="5.6" width="10.6" height="14.4" rx="3.1" transform="rotate(-13 8.6 12.8)" mask="url(#spot)" />
+      <Rect x="9.4" y="3.4" width="11.2" height="15.2" rx="3.3" transform="rotate(9 15 11)" />
+      <G transform="rotate(9 15 11)">
+        <Path d="M15 7.1 Q15.4 10.6 18.9 11 Q15.4 11.4 15 14.9 Q14.6 11.4 11.1 11 Q14.6 10.6 15 7.1 Z" fill={color} stroke={color} strokeWidth={0.8} />
+      </G>
     </Svg>
   );
 }

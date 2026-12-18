@@ -4,31 +4,11 @@ import { useSyncExternalStore } from "react";
 import { Bug } from "lucide-react";
 import { LOADED_BUILD } from "@/lib/app-version";
 import { isNative } from "@/lib/native";
+import { SUPPORT_EMAIL, problemMailto } from "@hypefy/core/report-problem";
 
-export const SUPPORT_EMAIL = "support@hypefy.chat";
+export { SUPPORT_EMAIL, problemMailto };
+
 const noop = () => () => {};
-
-/**
- * The email a problem report opens: a subject, room to write, and the three
- * facts support always has to ask for (which build, app or web, what
- * device), already filled in below a line.
- */
-export function problemMailto(build: string, native: boolean, userAgent: string): string {
-  const body = [
-    "What happened:",
-    "",
-    "",
-    "What you expected:",
-    "",
-    "",
-    "----",
-    "Please leave this in. It tells us which version you have.",
-    `Build: ${build}`,
-    `Where: ${native ? "Android app" : "Web"}`,
-    `Device: ${userAgent}`,
-  ].join("\n");
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Problem with Hypefy")}&body=${encodeURIComponent(body)}`;
-}
 
 /**
  * "Report a problem", for when something in the app itself is broken.
