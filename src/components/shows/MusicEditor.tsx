@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LayerBody } from "@/components/shows/LayerView";
 import { StyleCarousel } from "@/components/shows/StyleCarousel";
 import { ensurePreviewPlaying, parseTrack, stopPreview } from "@/lib/music";
+import { clampStart, soundGraph } from "@hypefy/core/music-window";
 import {
   MUSIC_LENGTHS,
   SONG_SPAN,
@@ -67,23 +68,7 @@ const STYLE_NAME: Record<MusicStyle, string> = {
 /** The carousel's order: Music only first, Banner where the eye lands. */
 const ORDER: MusicStyle[] = ["only", "type", "banner", "cd", "waves", "cover"];
 
-/** A sound graph for a song that has none to read: fixed per song, so it does not shuffle. */
-export function soundGraph(seed: string, bars: number): number[] {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  const out: number[] = [];
-  for (let i = 0; i < bars; i++) {
-    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-    const wobble = (h % 1000) / 1000;
-    out.push(0.25 + 0.75 * Math.abs(Math.sin(i * 0.45) * Math.cos(i * 0.13)) * (0.55 + 0.45 * wobble));
-  }
-  return out;
-}
-
-/** Where a part of `length` seconds may start, kept inside the song. */
-export function clampStart(start: number, length: number): number {
-  return Math.min(Math.max(0, Math.round(start * 2) / 2), SONG_SPAN - length);
-}
+export { clampStart, soundGraph };
 
 /**
  * A song on a Show, being arranged.

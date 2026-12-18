@@ -128,5 +128,5 @@
   "src/lib/playlists.ts": 4,
   "src/lib/profile-share.ts": 1,
   "src/lib/show-publish.ts": 1,
-  "src/lib/sound-shelf.ts": 1
+  "packages/core/src/sound-shelf.ts": 1
 }
