@@ -142,8 +142,10 @@ describe("what a tap opens", () => {
     });
   });
 
-  it("a tag, Search for it", () => {
-    expect(calloutFor(layer("hashtag", { tag: "diwali" }))?.to).toEqual({ route: "/search?q=%23diwali" });
+  // 18 Dec 2026: the phone has the tag page now, so a tag opens it, as the web's does.
+  it("a tag, its page", () => {
+    expect(calloutFor(layer("hashtag", { tag: "diwali" }))?.to).toEqual({ route: "/tag/diwali" });
+    expect(calloutFor(layer("hashtag", { tag: "a b" }))?.to).toEqual({ route: "/tag/a%20b" });
   });
 
   it("a link, the whole address, named by its host", () => {
@@ -161,9 +163,10 @@ describe("what a tap opens", () => {
     expect(c?.sub).toBe("Delhi, India");
   });
 
-  it("a song names itself and has nowhere to go; Music only is not pressable", () => {
-    const song = { id: "s", title: "T", artist: "A", artwork: null, preview: null };
-    expect(calloutFor(layer("music", song))).toEqual({ kind: "Song", title: "T", sub: "A", to: null, up: false });
+  // 18 Dec 2026: the phone has the sound page now, so Open song goes there, as the web's does.
+  it("a song opens its sound page; Music only is not pressable", () => {
+    const song = { id: "s/1", title: "T", artist: "A", artwork: null, preview: null };
+    expect(calloutFor(layer("music", song))).toEqual({ kind: "Song", title: "T", sub: "A", go: "Open song", to: { route: "/sound/s%2F1" }, up: false });
     expect(calloutFor(layer("music", { ...song, style: "only" }))).toBeNull();
   });
 

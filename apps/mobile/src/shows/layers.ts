@@ -115,11 +115,8 @@ export function linkHost(url: string): string {
  * to the Show (the web's PRESSABLE, for the kinds the phone draws).
  *
  * The web's first tap names the destination and the second goes; the phone
- * keeps that step. Where the destinations differ it is because the phone
- * has no such screen yet, and each is said here:
- * - a tag opens Search for it; the web has a tag page the phone does not.
- * - a song has no "Open song" button; the web's sound page is not on the
- *   phone. The callout still names the song and its artist.
+ * keeps that step, and the destinations are the web's: a tag opens its page
+ * (/tag/, 18 Dec 2026) and a song its sound page (/sound/).
  */
 export function calloutFor(layer: ShowLayer): Callout | null {
   const up = layer.y > CALLOUT_FLIP_Y;
@@ -134,7 +131,7 @@ export function calloutFor(layer: ShowLayer): Callout | null {
         kind: "Tag",
         title: `#${tag}`,
         go: "Open tag",
-        to: { route: `/search?q=${encodeURIComponent(`#${tag}`)}` },
+        to: { route: `/tag/${encodeURIComponent(tag)}` },
         up,
       };
     }
@@ -158,7 +155,7 @@ export function calloutFor(layer: ShowLayer): Callout | null {
       const song = layer.payload as MusicPayload;
       // "Music only" draws nothing for a viewer, so there is nothing to press.
       if (song.style === "only") return null;
-      return { kind: "Song", title: song.title, sub: song.artist, to: null, up };
+      return { kind: "Song", title: song.title, sub: song.artist, go: "Open song", to: { route: `/sound/${encodeURIComponent(song.id)}` }, up };
     }
     default:
       return null;

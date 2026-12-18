@@ -3,7 +3,6 @@ import { router } from "expo-router";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Play } from "lucide-react-native";
-import type { TagPost, TagShot } from "@hypefy/core/tag-lookup";
 import { postThumbUrl } from "@hypefy/core/post-thumbs";
 import { palette, family } from "@/theme";
 
@@ -12,6 +11,11 @@ import { palette, family } from "@/theme";
  * PostTileGrid, with the section heading over them. Moved out of the tag
  * page (app/tag/[tag].tsx) so the sound page draws the same tiles.
  */
+
+/** As much of a Shot as a tile draws (the web's ShotResult). */
+export type ShotTileItem = { id: string; poster_url: string | null; caption: string | null };
+/** As much of a post as a tile draws (the web's PostTile). */
+export type PostTileItem = { id: string; image_url: string | null; image_urls: string[] | null; caption: string | null; body: string | null };
 
 /** mb-2 px-4 text-xs bold uppercase tracking-widest text-faint. */
 export function Heading({ children }: { children: string }) {
@@ -37,7 +41,7 @@ export function Grid<T>({ items, render }: { items: T[]; render: (item: T) => Re
 }
 
 /** The web's ShotResultsGrid cell: 9:16, rounded-xl, Play top right, the caption on a scrim. */
-export function ShotTile({ shot }: { shot: TagShot }) {
+export function ShotTile({ shot }: { shot: ShotTileItem }) {
   return (
     <Pressable
       accessibilityRole="link"
@@ -70,7 +74,7 @@ export function ShotTile({ shot }: { shot: TagShot }) {
 }
 
 /** The web's PostTileGrid cell: square, rounded-xl, the first photo or the words. */
-export function PostTile({ post }: { post: TagPost }) {
+export function PostTile({ post }: { post: PostTileItem }) {
   const image = post.image_urls?.[0] ?? post.image_url;
   const words = post.caption ?? post.body ?? "";
   return (

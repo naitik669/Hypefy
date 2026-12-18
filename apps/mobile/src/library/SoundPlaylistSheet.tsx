@@ -15,7 +15,8 @@ import { palette, family } from "@/theme";
  * it should be in and press Done; it is put in exactly those and kept in
  * your Library either way.
  */
-export function SoundPlaylistSheet({ track, onClose, say }: { track: Track; onClose: () => void; say: (t: string) => void }) {
+/** `onClose(true)` once it was filed: filing a sound keeps it in the Library too (the web's onClose(changed)). */
+export function SoundPlaylistSheet({ track, onClose, say }: { track: Track; onClose: (changed?: boolean) => void; say: (t: string) => void }) {
   const [playlists, setPlaylists] = useState<Folder[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -51,13 +52,13 @@ export function SoundPlaylistSheet({ track, onClose, say }: { track: Track; onCl
       return;
     }
     say(picked.size ? `In ${picked.size} ${picked.size === 1 ? "playlist" : "playlists"}` : "Taken out of your playlists");
-    onClose();
+    onClose(true);
   };
 
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={() => onClose(false)}
       title="Add to a playlist"
       footer={
         <Pressable accessibilityRole="button" disabled={saving || playlists === null} onPress={() => void done()} style={[styles.done, (saving || playlists === null) && styles.dim]}>

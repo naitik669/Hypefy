@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
 import { ListPlus, Music, X } from "lucide-react-native";
 import { unsaveSound } from "@hypefy/core/sound-shelf";
 import type { Track } from "@hypefy/core/track";
@@ -8,7 +9,8 @@ import { preview } from "@/music/preview";
 import { EmptyNote } from "@/settings/controls";
 import { SoundRow } from "@/library/SoundRow";
 import { REMOVE_FAILED, SOUNDS_EMPTY } from "@/library/shelf";
-import { palette } from "@/theme";
+import { composerRouteFor } from "@/sounds/page";
+import { family, palette, radius } from "@/theme";
 
 /**
  * The Library's Sounds tab: the web's LibrarySounds — play one, or take it
@@ -17,8 +19,7 @@ import { palette } from "@/theme";
  * …and Add to a playlist (the web's SoundPlaylistSheet, opened by the
  * caller through `onFile`).
  *
- * Not ported yet, a gap: **Use** (the Shot composer cannot take a sound on
- * the phone).
+ * …and **Use**, the camera on Shot with the song chosen (sounds/page.ts).
  */
 export function LibrarySounds({ userId, initial, onError, onFile }: { userId: string; initial: Track[]; onError: (message: string) => void; onFile: (track: Track) => void }) {
   const [sounds, setSounds] = useState(initial);
@@ -44,6 +45,9 @@ export function LibrarySounds({ userId, initial, onError, onFile }: { userId: st
           track={t}
           right={
             <View style={styles.right}>
+              <Pressable accessibilityRole="link" onPress={() => router.push(composerRouteFor(t))} style={styles.use}>
+                <Text style={styles.useText}>Use</Text>
+              </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Add ${t.title} to a playlist`} onPress={() => onFile(t)} style={styles.x}>
                 <ListPlus size={18} color={palette.muted} />
               </Pressable>
@@ -66,5 +70,8 @@ export function LibrarySounds({ userId, initial, onError, onFile }: { userId: st
 const styles = StyleSheet.create({
   list: { paddingBottom: 16 },
   right: { flexDirection: "row", alignItems: "center", gap: 4 },
+  // rounded-pill border border-border px-3 py-1.5 text-xs font-bold text-foreground
+  use: { borderRadius: radius.pill, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12, paddingVertical: 6 },
+  useText: { color: palette.foreground, fontFamily: family.bold, fontSize: 12 },
   x: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 });
