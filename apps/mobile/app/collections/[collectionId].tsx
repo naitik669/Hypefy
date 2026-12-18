@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-import { ChevronLeft, FolderOpen, Pause, Play, Plus, X } from "lucide-react-native";
-import { folderPaint } from "@hypefy/core/folders";
+import { ChevronLeft, FolderInput, FolderMinus, FolderOpen, ImageIcon, Pause, Pencil, Play, Plus, X } from "lucide-react-native";
+import { folderPaint, nextFolderColor, type Folder } from "@hypefy/core/folders";
+import { itemKey, type SavedItem } from "@hypefy/core/saved";
 import { loadPlaylistSounds, nextInQueue, removePlaylistSound, type PlaylistSound } from "@hypefy/core/playlists";
 import type { Track } from "@hypefy/core/track";
 import { supabase } from "@/supabase";
@@ -14,6 +15,12 @@ import { EmptyNote, NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { FolderArt } from "@/library/FolderArt";
 import { Grid } from "@/library/SavedGrid";
+import { FolderEditor } from "@/library/FolderEditor";
+import { PickSheet } from "@/library/PickSheet";
+import { AddPicker } from "@/library/AddPicker";
+import { reloadFolders } from "@/library/shelf";
+import { createPlaylist, deletePlaylist, fileInto, savePlaylist, setCover, takeOut, words, type FolderDraft } from "@/library/edit";
+import { undoable } from "@/comments/actions";
 import { SoundRow } from "@/library/SoundRow";
 import { PLAYLIST_EMPTY, countLine, loadPlaylist, type PlaylistDb, type PlaylistPage } from "@/library/playlist";
 import { base, palette, family } from "@/theme";
@@ -24,10 +31,16 @@ import { base, palette, family } from "@/theme";
  * sounds with "Play sounds" (one after another, stopping at the end), then
  * everything in it, newest in first. Tap a thing to open it.
  *
- * Not ported yet, each a gap and not a design choice: Add and Edit (and
- * the header's pencil), the people it is shared with (invite, leave), and
- * holding things to select them (cover, move, take out). Those come with
- * making and editing playlists.
+ * Add fills it from what you saved; Edit (or the pencil) changes its name,
+ * emoji and colour, or deletes it (its owner only; what was in it stays
+ * saved). Hold anything to select: one picture can be made the cover, and
+ * any number moved to another playlist or taken out (with Undo).
+ *
+ * Not ported yet, a gap and not a design choice: the people it is shared
+ * with (invite, leave).
+ *
+ * Forced by the platform: the delete confirmation is the system's Alert,
+ * and answers and Undo are a strip at the foot, not toasts.
  *
  * Forced by the platform: the light from above is an SVG radial in the
  * playlist's colour, where the web masks the tile's own CSS gradient.
@@ -37,12 +50,18 @@ const db = supabase as unknown as PlaylistDb;
 export default function PlaylistScreen() {
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
   const [page, setPage] = useState<PlaylistPage | "loading" | "failed">("loading");
+  const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    loadPlaylist(db, String(collectionId))
-      .then((p) => {
+    Promise.all([supabase.auth.getUser(), loadPlaylist(db, String(collectionId))])
+      .then(([me, p]) => {
         if (cancelled) return;
+        if (me.error || !me.data.user) {
+          router.replace("/");
+          return;
+        }
+        setUserId(me.data.user.id);
         // Invited but not answered: back to the Library, where it is answered.
         if (p.kind === "not-member") router.replace("/library");
         else setPage(p);
@@ -55,7 +74,7 @@ export default function PlaylistScreen() {
     };
   }, [collectionId]);
 
-  if (page === "loading" || page === "failed" || page.kind !== "ready") {
+  if (page === "loading" || page === "failed" || page.kind !== "ready" || !userId) {
     return (
       <View style={base.screen}>
         <SettingsHeader title="Playlist" />
@@ -71,19 +90,145 @@ export default function PlaylistScreen() {
       </View>
     );
   }
-  return <Playlist page={page} />;
+  return <Playlist page={page} userId={userId} />;
 }
 
-function Playlist({ page }: { page: Extract<PlaylistPage, { kind: "ready" }> }) {
+function Playlist({ page, userId }: { page: Extract<PlaylistPage, { kind: "ready" }>; userId: string }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { folder, items, role } = page;
+  const { role } = page;
+  const owner = role === "owner";
+  const [folder, setFolder] = useState(page.folder);
+  const [items, setItems] = useState(page.items);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, SavedItem>>(new Map());
   const [soundCount, setSoundCount] = useState(0);
   const [notice, say] = useNotice();
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [others, setOthers] = useState<Folder[]>([]);
+  const [undo, setUndo] = useState<{ text: string; cancel: () => void } | null>(null);
+  /** A take-out still inside its Undo window, run when the screen closes. */
+  const pending = useRef<{ flush: () => void } | null>(null);
+  useEffect(() => () => pending.current?.flush(), []);
+
+  const selecting = selected.size > 0;
+  const shown = items.filter((i) => !hidden.has(itemKey(i)));
   const paint = folderPaint(folder.color, folder.id);
-  const art = { ...folder, covers: items.slice(0, 4).map((i) => ({ kind: i.kind, thumb: i.thumb, video: i.video })) };
+  const art = { ...folder, covers: shown.slice(0, 4).map((i) => ({ kind: i.kind, thumb: i.thumb, video: i.video })) };
   const hero = Math.min(width * 0.46, 210);
-  const total = items.length + soundCount;
+  const total = shown.length + soundCount;
+  const only = selected.size === 1 ? [...selected.values()][0] : null;
+  const isCover = !!only?.thumb && only.thumb === folder.coverUrl;
+
+  const reload = async () => {
+    const got = await loadPlaylist(db, folder.id).catch(() => null);
+    if (got?.kind === "ready") setItems(got.items);
+  };
+
+  const toggle = (item: SavedItem) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      const k = itemKey(item);
+      if (next.has(k)) next.delete(k);
+      else next.set(k, item);
+      return next;
+    });
+
+  const save = async (draft: FolderDraft) => {
+    const problem = await savePlaylist(db as never, folder.id, draft);
+    if (problem) {
+      say(problem, "error");
+      return false;
+    }
+    setFolder({ ...folder, ...draft });
+    return true;
+  };
+
+  const confirmDelete = () => {
+    setEditing(false);
+    Alert.alert(words.deleteTitle(folder.name), words.deleteBody, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          void deletePlaylist(db as never, folder.id).then((problem) => {
+            if (problem) say(problem, "error");
+            else router.replace("/library");
+          }),
+      },
+    ]);
+  };
+
+  const cover = async () => {
+    if (!only?.thumb) return;
+    const next = isCover ? null : only.thumb;
+    const problem = await setCover(db as never, folder.id, next);
+    if (problem) return say(problem, "error");
+    setFolder({ ...folder, coverUrl: next });
+    setSelected(new Map());
+    say(words.cover(next !== null));
+  };
+
+  const takeOutSelected = () => {
+    pending.current?.flush();
+    const list = [...selected.values()];
+    const keys = list.map(itemKey);
+    const unhide = () => setHidden((prev) => new Set([...prev].filter((k) => !keys.includes(k))));
+    setHidden((prev) => new Set([...prev, ...keys]));
+    setSelected(new Map());
+    const held = undoable(async () => {
+      pending.current = null;
+      setUndo(null);
+      const problem = await takeOut(db as never, folder.id, list);
+      if (problem) {
+        unhide();
+        say(problem, "error");
+        return;
+      }
+      setItems((all) => all.filter((i) => !keys.includes(itemKey(i))));
+      unhide();
+    });
+    pending.current = held;
+    setUndo({
+      text: words.takenOut(list.length),
+      cancel: () => {
+        held.cancel();
+        pending.current = null;
+        setUndo(null);
+        unhide();
+      },
+    });
+  };
+
+  const openMove = async () => {
+    setOthers((await reloadFolders(db as never)) ?? []);
+    setMoving(true);
+  };
+
+  const moveTo = async (target: Folder) => {
+    setMoving(false);
+    const list = [...selected.values()];
+    const problem = await fileInto(db as never, target.id, list, folder.id);
+    if (problem) return say(problem, "error");
+    const keys = new Set(list.map(itemKey));
+    setItems((all) => all.filter((i) => !keys.has(itemKey(i))));
+    setSelected(new Map());
+    say(words.moved(target.name));
+  };
+
+  const makeAndMove = async (draft: FolderDraft) => {
+    const made = await createPlaylist(db as never, userId, draft, others);
+    if (!made) {
+      say(words.makeFailed, "error");
+      return false;
+    }
+    void moveTo(made);
+    return true;
+  };
 
   return (
     <View style={base.screen}>
@@ -105,30 +250,128 @@ function Playlist({ page }: { page: Extract<PlaylistPage, { kind: "ready" }> }) 
             {folder.emoji ? <Text style={styles.name}>{folder.emoji}</Text> : null}
             <Text style={[styles.name, styles.shrink]}>{folder.name}</Text>
           </View>
-          <Text style={styles.count}>{countLine(total, role === "owner", folder.ownerUsername)}</Text>
+          <Text style={styles.count}>{countLine(total, owner, folder.ownerUsername)}</Text>
+          <View style={styles.buttons}>
+            <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={styles.add}>
+              <Plus size={17} strokeWidth={2.6} color={palette.accentInk} />
+              <Text style={styles.addText}>Add</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setEditing(true)} style={styles.edit}>
+              <Text style={styles.editText}>Edit</Text>
+            </Pressable>
+          </View>
         </View>
 
         <PlaylistSounds playlistId={folder.id} onCount={setSoundCount} say={say} />
 
-        {items.length === 0 && soundCount === 0 ? (
+        {shown.length === 0 && soundCount === 0 ? (
           <EmptyNote icon={Plus} title={PLAYLIST_EMPTY.title} text={PLAYLIST_EMPTY.text} />
-        ) : items.length === 0 ? null : (
-          <Grid items={items} selecting={false} selected={new Set()} onToggle={() => undefined} />
+        ) : shown.length === 0 ? null : (
+          <Grid items={shown} selecting={selecting} selected={new Set(selected.keys())} onToggle={toggle} />
         )}
       </ScrollView>
 
-      {/* No bar: the back button floats on the playlist's light, with its own backing. */}
-      <View style={[styles.header, { paddingTop: insets.top, height: insets.top + 56 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/library"))}
-          style={styles.back}
-        >
-          <ChevronLeft size={24} color={palette.foreground} />
-        </Pressable>
-      </View>
-      <NoticeStrip text={notice} bottom={insets.bottom + 16} />
+      {selecting ? (
+        <View style={[styles.header, styles.bar, { paddingTop: insets.top, height: insets.top + 56 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Stop selecting" onPress={() => setSelected(new Map())} style={styles.icon}>
+            <X size={22} color={palette.foreground} />
+          </Pressable>
+          <Text style={styles.selTitle} numberOfLines={1}>
+            {selected.size} selected
+          </Text>
+          {/* Makes the one picture chosen the cover; pressed when it already is, and pressing it then goes back to the newest. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isCover ? "Stop using as cover" : "Use as cover"}
+            accessibilityState={{ selected: isCover, disabled: !only?.thumb }}
+            disabled={!only?.thumb}
+            onPress={() => void cover()}
+            style={[styles.pill, isCover && styles.pillOn, !only?.thumb && styles.faded]}
+          >
+            <ImageIcon size={15} color={isCover ? palette.accent : palette.foreground} />
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => void openMove()} style={styles.pill}>
+            <FolderInput size={15} color={palette.foreground} />
+            <Text style={styles.pillText}>Move</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Take out of playlist" onPress={takeOutSelected} style={[styles.pill, styles.pillEnd]}>
+            <FolderMinus size={15} color={palette.danger} />
+          </Pressable>
+        </View>
+      ) : (
+        // No bar: the buttons float on the playlist's light, with their own backing.
+        <View style={[styles.header, { paddingTop: insets.top, height: insets.top + 56 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/library"))}
+            style={styles.back}
+          >
+            <ChevronLeft size={24} color={palette.foreground} />
+          </Pressable>
+          <View style={styles.flex} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Edit playlist" onPress={() => setEditing(true)} style={styles.back}>
+            <Pencil size={18} color={palette.foreground} />
+          </Pressable>
+        </View>
+      )}
+
+      {undo ? (
+        <View style={[styles.strip, { bottom: insets.bottom + 16 }]}>
+          <Text style={styles.stripText}>{undo.text}</Text>
+          <Pressable accessibilityRole="button" onPress={undo.cancel} hitSlop={8}>
+            <Text style={styles.stripAction}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <NoticeStrip text={notice} bottom={insets.bottom + 16} />
+      )}
+
+      <FolderEditor
+        open={editing}
+        onClose={() => setEditing(false)}
+        title="Edit playlist"
+        submitLabel="Save"
+        initial={{ name: folder.name, emoji: folder.emoji, color: folder.color }}
+        preview={art}
+        onSubmit={save}
+        // Only its owner can delete a playlist; a member leaves it instead.
+        onDelete={owner ? confirmDelete : undefined}
+      />
+      {adding ? (
+        <AddPicker
+          folderId={folder.id}
+          folderName={folder.name}
+          userId={userId}
+          inFolder={new Set(shown.map(itemKey))}
+          say={(t) => say(t, "error")}
+          onClose={(changed) => {
+            setAdding(false);
+            if (changed) void reload();
+          }}
+        />
+      ) : null}
+      <PickSheet
+        open={moving}
+        onClose={() => setMoving(false)}
+        title={`Move ${selected.size} to`}
+        folders={others}
+        exclude={folder.id}
+        onPick={(f) => void moveTo(f)}
+        onNew={() => {
+          // One sheet at a time (see Sheet.tsx): this one closes first.
+          setMoving(false);
+          setMaking(true);
+        }}
+      />
+      <FolderEditor
+        open={making}
+        onClose={() => setMaking(false)}
+        title="New playlist"
+        submitLabel={`Make and move ${selected.size}`}
+        initial={{ name: "", emoji: null, color: nextFolderColor(others.length) }}
+        onSubmit={makeAndMove}
+      />
     </View>
   );
 }
@@ -266,4 +509,38 @@ const styles = StyleSheet.create({
   playAll: { height: 32, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 14 },
   playAllText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: 12 },
   x: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1 },
+  // mt-4 flex gap-2
+  buttons: { marginTop: 16, flexDirection: "row", gap: 8 },
+  // h-10 rounded-pill bg-accent px-5 text-sm extrabold
+  add: { height: 40, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 20 },
+  addText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: 14 },
+  // h-10 rounded-pill bg-elevated px-5 text-sm bold ring-1 ring-border
+  edit: { height: 40, justifyContent: "center", borderRadius: 999, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 20 },
+  editText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
+  // selecting: border-b border-border/60 bg-background/90
+  bar: { gap: 4, backgroundColor: "rgba(10, 10, 10, 0.9)", borderBottomWidth: 1, borderBottomColor: "rgba(42, 42, 42, 0.6)" },
+  icon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  selTitle: { flex: 1, paddingHorizontal: 4, color: palette.foreground, fontFamily: family.extrabold, fontSize: 17, fontVariant: ["tabular-nums"] },
+  // h-9 rounded-pill bg-elevated px-3 text-xs bold ring-1 ring-border
+  pill: { height: 36, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: palette.elevated, borderWidth: 1, borderColor: palette.border, paddingHorizontal: 12 },
+  pillOn: { borderColor: "rgba(163, 230, 53, 0.6)" },
+  pillEnd: { marginRight: 4 },
+  pillText: { color: palette.foreground, fontFamily: family.bold, fontSize: 12 },
+  faded: { opacity: 0.4 },
+  strip: {
+    position: "absolute",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 999,
+    backgroundColor: palette.elevated,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  stripText: { color: palette.foreground, fontFamily: family.semibold, fontSize: 12 },
+  stripAction: { color: palette.accent, fontFamily: family.bold, fontSize: 12 },
 });

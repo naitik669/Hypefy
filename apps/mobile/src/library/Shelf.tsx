@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
-import { Users } from "lucide-react-native";
+import { Plus, Users } from "lucide-react-native";
 import type { Folder, FolderCover } from "@hypefy/core/folders";
 import { FolderArt } from "@/library/FolderArt";
 import { shareFoot } from "@/library/shelf";
@@ -10,11 +10,22 @@ import { palette, family } from "@/theme";
  * Your playlists, three to a row, with "Everything" first: the web's
  * FolderShelf.
  *
+ * While you have none, a dashed "New playlist" tile opens the editor.
+ *
  * Not ported yet: holding a playlist to pick the grid up and drag it into a
- * new order, and the dashed "New playlist" tile (it opens the editor, which
- * comes with making and editing playlists). Both are gaps, not choices.
+ * new order. A gap, not a choice.
  */
-export function Shelf({ folders, all, onOpenAll }: { folders: Folder[]; all: { count: number | null; covers: FolderCover[] }; onOpenAll: () => void }) {
+export function Shelf({
+  folders,
+  all,
+  onOpenAll,
+  onNew,
+}: {
+  folders: Folder[];
+  all: { count: number | null; covers: FolderCover[] };
+  onOpenAll: () => void;
+  onNew: () => void;
+}) {
   const { width } = useWindowDimensions();
   // px-4, grid-cols-3 gap-x-3
   const size = (width - 16 * 2 - 12 * 2) / 3;
@@ -63,6 +74,14 @@ export function Shelf({ folders, all, onOpenAll }: { folders: Folder[]; all: { c
             </Pressable>
           );
         })}
+        {folders.length === 0 ? (
+          <Pressable accessibilityRole="button" onPress={onNew} style={{ width: size }}>
+            <View style={[styles.dashed, { width: size, height: size }]}>
+              <Plus size={24} color={palette.muted} />
+            </View>
+            <Text style={[styles.name, styles.muted]}>New playlist</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -81,6 +100,9 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 13 },
   footRow: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
   users: { marginLeft: 2 },
+  // aspect-square rounded-[22px] border-2 border-dashed border-border
+  dashed: { borderRadius: 22, borderWidth: 2, borderStyle: "dashed", borderColor: palette.border, alignItems: "center", justifyContent: "center" },
+  muted: { color: palette.muted },
   // text-[11px] tabular-nums text-muted
   count: { color: palette.muted, fontFamily: family.normal, fontSize: 11, fontVariant: ["tabular-nums"] },
 });

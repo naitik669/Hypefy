@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Music, X } from "lucide-react-native";
+import { ListPlus, Music, X } from "lucide-react-native";
 import { unsaveSound } from "@hypefy/core/sound-shelf";
 import type { Track } from "@hypefy/core/track";
 import { supabase } from "@/supabase";
@@ -14,11 +14,13 @@ import { palette } from "@/theme";
  * The Library's Sounds tab: the web's LibrarySounds — play one, or take it
  * out of your Library (put back with the web's words if that is refused).
  *
- * Not ported yet, each a gap: **Use** (the Shot composer cannot take a
- * sound on the phone) and **Add to a playlist** (the playlist sheet comes
- * with making and editing playlists).
+ * …and Add to a playlist (the web's SoundPlaylistSheet, opened by the
+ * caller through `onFile`).
+ *
+ * Not ported yet, a gap: **Use** (the Shot composer cannot take a sound on
+ * the phone).
  */
-export function LibrarySounds({ userId, initial, onError }: { userId: string; initial: Track[]; onError: (message: string) => void }) {
+export function LibrarySounds({ userId, initial, onError, onFile }: { userId: string; initial: Track[]; onError: (message: string) => void; onFile: (track: Track) => void }) {
   const [sounds, setSounds] = useState(initial);
   // Leaving the Library stops what it was playing, as the web's does.
   useEffect(() => () => preview.stop(), []);
@@ -41,14 +43,19 @@ export function LibrarySounds({ userId, initial, onError }: { userId: string; in
           key={t.id}
           track={t}
           right={
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${t.title} from your Library`}
-              onPress={() => void remove(t)}
-              style={styles.x}
-            >
-              <X size={16} color={palette.faint} />
-            </Pressable>
+            <View style={styles.right}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Add ${t.title} to a playlist`} onPress={() => onFile(t)} style={styles.x}>
+                <ListPlus size={18} color={palette.muted} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${t.title} from your Library`}
+                onPress={() => void remove(t)}
+                style={styles.x}
+              >
+                <X size={16} color={palette.faint} />
+              </Pressable>
+            </View>
           }
         />
       ))}
@@ -58,5 +65,6 @@ export function LibrarySounds({ userId, initial, onError }: { userId: string; in
 
 const styles = StyleSheet.create({
   list: { paddingBottom: 16 },
+  right: { flexDirection: "row", alignItems: "center", gap: 4 },
   x: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 });
