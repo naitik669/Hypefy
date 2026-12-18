@@ -67,3 +67,14 @@ export function visibleDecoration(
 
 /** Columns every select that draws a name or avatar needs. */
 export const COSMETIC_COLUMNS = "is_premium, name_font, name_glow, avatar_decoration";
+
+/**
+ * Whether someone may use an item. Mirrors owns_product (0090): free is
+ * everyone's; Premium unlocks Premium items AND the Shop; a Shop item bought
+ * outright stays yours without Premium.
+ */
+export function unlocked(tier: "free" | "premium" | "shop", id: string, owned: string[], isPremium: boolean): boolean {
+  if (tier === "free") return true;
+  if (tier === "premium") return isPremium;
+  return isPremium || owned.includes(id);
+}

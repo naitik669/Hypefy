@@ -2,6 +2,7 @@ import { DECORATIONS, NAME_FONTS, NAME_GLOWS, type Tier } from "@/lib/cosmetics"
 import { NAMEPLATES } from "@/lib/nameplates";
 import { BUBBLE_STYLES } from "@/lib/bubble-styles";
 import { FEATURES } from "@hypefy/core/feature-registry";
+import { unlocked } from "@hypefy/core/cosmetic-tiers";
 
 /**
  * Everything the Marketplace lists, in one shape, with the filter and sort
@@ -133,16 +134,9 @@ export function isOwned(item: MarketItem, owned: string[], isPremium: boolean): 
   return unlocked(item.tier, item.id, owned, isPremium);
 }
 
-/**
- * Whether someone may use an item. Mirrors owns_product (0090): free is
- * everyone's; Premium unlocks Premium items AND the Shop; a Shop item bought
- * outright stays yours without Premium.
- */
-export function unlocked(tier: "free" | "premium" | "shop", id: string, owned: string[], isPremium: boolean): boolean {
-  if (tier === "free") return true;
-  if (tier === "premium") return isPremium;
-  return isPremium || owned.includes(id);
-}
+// Moved to @hypefy/core/cosmetic-tiers so the Expo app's Your style uses the
+// same rule; re-exported so callers did not have to change.
+export { unlocked } from "@hypefy/core/cosmetic-tiers";
 
 /**
  * The Marketplace as places: a home with one card per category, and a page
