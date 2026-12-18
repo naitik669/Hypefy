@@ -379,8 +379,8 @@ export function ProfileBody({
                 </View>
                 <View style={styles.stats}>
                   <Stat n={view.stats.posts} label="Posts" />
-                  <Stat n={view.stats.followers} label="Followers" />
-                  <Stat n={view.stats.following} label="Following" />
+                  <Stat n={view.stats.followers} label="Followers" list={p.username ? { username: p.username, list: "followers" } : undefined} />
+                  <Stat n={view.stats.following} label="Following" list={p.username ? { username: p.username, list: "following" } : undefined} />
                 </View>
               </View>
 
@@ -691,13 +691,28 @@ function Shell({
   );
 }
 
-/** FollowStats: flex-1 columns, the count at text-xl extrabold, the label xs muted. */
-function Stat({ n, label }: { n: number; label: string }) {
-  return (
-    <View style={styles.stat}>
+/**
+ * FollowStats: flex-1 columns, the count at text-xl extrabold, the label xs
+ * muted. Followers and Following open their lists, as the web's links do;
+ * without a username there is nowhere to go, so they stay plain.
+ */
+function Stat({ n, label, list }: { n: number; label: string; list?: { username: string; list: "followers" | "following" } }) {
+  const body = (
+    <>
       <Text style={styles.statN}>{formatCount(n)}</Text>
       <Text style={styles.statL}>{label}</Text>
-    </View>
+    </>
+  );
+  return list ? (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => router.push({ pathname: "/follows/[username]/[list]", params: list })}
+      style={({ pressed }) => [styles.stat, pressed && { opacity: 0.7 }]}
+    >
+      {body}
+    </Pressable>
+  ) : (
+    <View style={styles.stat}>{body}</View>
   );
 }
 
