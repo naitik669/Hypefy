@@ -2,14 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { Image } from "expo-image";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { Check, Hash, Play, Plus } from "lucide-react-native";
-import { TAG_PAGE_SIZE, type TagPost, type TagShot } from "@hypefy/core/tag-lookup";
+import { Check, Hash, Plus } from "lucide-react-native";
+import { TAG_PAGE_SIZE } from "@hypefy/core/tag-lookup";
 import { soundCountLine } from "@hypefy/core/sound-lookup";
-import { postThumbUrl } from "@hypefy/core/post-thumbs";
 import { supabase } from "@/supabase";
 import { followNotice, loadTagPage, toggleTagFollow, type TagView } from "@/tags/page";
+import { Grid, Heading, PostTile, ShotTile } from "@/tiles/ResultGrids";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
@@ -180,86 +178,6 @@ export default function TagScreen() {
   );
 }
 
-/** mb-2 px-4 text-xs bold uppercase tracking-widest text-faint. */
-function Heading({ children }: { children: string }) {
-  return <Text style={styles.heading}>{children.toUpperCase()}</Text>;
-}
-
-/** grid-cols-3 gap-1.5 px-1.5, rows of three so a short last row keeps the column width. */
-function Grid<T>({ items, render }: { items: T[]; render: (item: T) => React.ReactNode }) {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += 3) rows.push(items.slice(i, i + 3));
-  return (
-    <View style={styles.grid}>
-      {rows.map((row, i) => (
-        <View key={i} style={styles.gridRow}>
-          {row.map(render)}
-          {Array.from({ length: 3 - row.length }).map((_, j) => (
-            <View key={`f${j}`} style={styles.filler} />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The web's ShotResultsGrid cell: 9:16, rounded-xl, Play top right, the caption on a scrim. */
-function ShotTile({ shot }: { shot: TagShot }) {
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={shot.caption ? `Shot: ${shot.caption}` : "Shot"}
-      onPress={() => router.push({ pathname: "/shots", params: { start: shot.id } })}
-      style={styles.shotTile}
-    >
-      {shot.poster_url ? <Image source={{ uri: shot.poster_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-      <View style={styles.play}>
-        <Play size={14} color="#ffffff" fill="#ffffff" />
-      </View>
-      {shot.caption ? (
-        <>
-          <Svg style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
-            <Defs>
-              <LinearGradient id={`tag-shot-${shot.id}`} x1="0" y1="1" x2="0" y2="0">
-                <Stop offset="0" stopColor="#000000" stopOpacity={0.75} />
-                <Stop offset="1" stopColor="#000000" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill={`url(#tag-shot-${shot.id})`} />
-          </Svg>
-          <Text style={styles.shotCaption} numberOfLines={2}>
-            {shot.caption}
-          </Text>
-        </>
-      ) : null}
-    </Pressable>
-  );
-}
-
-/** The web's PostTileGrid cell: square, rounded-xl, the first photo or the words. */
-function PostTile({ post }: { post: TagPost }) {
-  const image = post.image_urls?.[0] ?? post.image_url;
-  const words = post.caption ?? post.body ?? "";
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={words ? `Post: ${words}` : "Post"}
-      onPress={() => router.push({ pathname: "/post/[id]", params: { id: post.id } })}
-      style={styles.postTile}
-    >
-      {image ? (
-        <Image source={{ uri: postThumbUrl(image) }} style={StyleSheet.absoluteFill} contentFit="cover" />
-      ) : (
-        <View style={styles.words}>
-          <Text style={styles.wordsText} numberOfLines={5}>
-            {words}
-          </Text>
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   gap: { marginTop: 8, textAlign: "center", paddingHorizontal: 24 },
   // flex-col gap-4 px-4 pt-4; the row gap-4; h-16 w-16 rounded-2xl bg-surface.
@@ -279,30 +197,7 @@ const styles = StyleSheet.create({
   followTextOff: { color: palette.accentInk },
   // flex-col gap-6 pt-6
   sections: { gap: 24, paddingTop: 24 },
-  heading: { marginBottom: 8, paddingHorizontal: 16, color: palette.faint, fontFamily: family.bold, fontSize: 12, letterSpacing: 1.2 },
   cta: { alignSelf: "center", marginTop: -16, height: 40, justifyContent: "center", borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 20 },
   ctaText: { color: palette.accentInk, fontFamily: family.bold, fontSize: 14 },
-  grid: { gap: 6, paddingHorizontal: 6 },
-  gridRow: { flexDirection: "row", gap: 6 },
-  filler: { flex: 1 },
-  shotTile: { flex: 1, aspectRatio: 9 / 16, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface },
-  play: { position: "absolute", right: 6, top: 6 },
-  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 44 },
-  shotCaption: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 6,
-    paddingBottom: 4,
-    color: "#ffffff",
-    fontFamily: family.semibold,
-    fontSize: 10,
-    lineHeight: 12,
-  },
-  postTile: { flex: 1, aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: palette.surface },
-  // flex items-center p-2 text-[11px] leading-snug text-muted, five lines.
-  words: { flex: 1, justifyContent: "center", padding: 8 },
-  wordsText: { color: palette.muted, fontFamily: family.normal, fontSize: 11, lineHeight: 15 },
   capped: { paddingHorizontal: 32, textAlign: "center", color: palette.faint, fontFamily: family.normal, fontSize: 12 },
 });
