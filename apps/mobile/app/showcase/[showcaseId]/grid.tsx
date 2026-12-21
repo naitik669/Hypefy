@@ -22,8 +22,21 @@ import * as Haptics from "expo-haptics";
 import { Minus, MoreHorizontal, Play, Plus } from "lucide-react-native";
 import type { Session } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
-import { STRIP_HOLD_MS, moveItem, removalMayDelete, type BoardEntry } from "@hypefy/core/showcase-board";
-import { addBoardItems, deleteBoard, removeBoardItem, renameBoard, saveBoardOrder } from "@hypefy/core/showcase-edit";
+import { STRIP_HOLD_MS, coverChoices, moveItem, removalMayDelete, type BoardEntry } from "@hypefy/core/showcase-board";
+import {
+  addBoardItems,
+  deleteBoard,
+  removeBoardItem,
+  renameBoard,
+  saveBoardOrder,
+  setBoardCover,
+  setBoardStyle,
+} from "@hypefy/core/showcase-edit";
+import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
+import { hashOf, type Render } from "@/create/photo-prep";
+import { COVER_EDGE, COVER_WORDS, uploadCover } from "@/showcase/cover";
 import { ShareIcon } from "@/glyphs";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX } from "@/phosphor-paths";
 import { supabase } from "@/supabase";
@@ -41,7 +54,7 @@ import {
   type Addable,
   type TileGrid,
 } from "@/showcase/edit";
-import { AddSheet, MenuSheet, RenameSheet, type MenuChoice } from "@/showcase/OwnerSheets";
+import { AddSheet, CoverSheet, MenuSheet, RenameSheet, type MenuChoice } from "@/showcase/OwnerSheets";
 import { siteOrigin } from "@/site";
 
 /**
@@ -61,7 +74,9 @@ import { siteOrigin } from "@/site";
  * holding a tile, or Rearrange, puts the grid into edit mode: the header
  * says Done, every tile rocks and shows its minus, a finger drags a tile
  * through the others, and a dashed + adds. Done saves the order (core's
- * showcase-edit, the web's own writes). Not ported yet: Edit cover.
+ * showcase-edit, the web's own writes). Edit cover picks a still from the
+ * board or a photo, or goes back to the first item, and sets the colour
+ * and emoji (src/showcase/cover.ts for the photo).
  *
  * Forced by the platform: the web's toasts are a line under the cover
  * (the phone has no toast), and its confirm dialogs are the system's.
@@ -74,6 +89,18 @@ const release = phoneRelease({
   token: async () =>
     tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session").session?.access_token ?? null,
 });
+
+const render: Render = async (uri, size, format, quality) => {
+  const context = ImageManipulator.manipulate(uri);
+  context.resize(size);
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({
+    format: format === "png" ? SaveFormat.PNG : SaveFormat.JPEG,
+    compress: quality,
+  });
+  const res = await fetch(saved.uri);
+  return res.arrayBuffer();
+};
 
 type TileHandlers = { grant(itemId: string, x: number, y: number): void; move(x: number, y: number): void; end(): void };
 
@@ -154,7 +181,9 @@ export default function ShowcaseGridScreen() {
   const [entries, setEntries] = useState<BoardEntry[]>([]);
   const [title, setTitle] = useState("");
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "rename" | "add">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "rename" | "add" | "cover">(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [style, setStyle] = useState<{ color: string | null; emoji: string | null }>({ color: null, emoji: null });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [still, setStill] = useState(false);
@@ -185,6 +214,8 @@ export default function ShowcaseGridScreen() {
     if (got.found) {
       setEntries(got.found.entries);
       setTitle(got.found.title);
+      setCoverUrl(got.found.coverUrl);
+      setStyle({ color: got.found.color, emoji: got.found.emoji });
       stored.current = new Map(got.found.entries.map((e, i) => [e.itemId, i]));
     }
   }, []);
@@ -317,7 +348,7 @@ export default function ShowcaseGridScreen() {
         style: "destructive",
         onPress: async () => {
           // An uploaded cover is this board's own file too (the web's list).
-          const ownFiles = [...entries.map((e) => e.ownFile), board.coverUrl];
+          const ownFiles = [...entries.map((e) => e.ownFile), coverUrl];
           const problem = await deleteBoard(supabase as never, release, board.id, ownFiles);
           if (problem) {
             setNote(problem);
@@ -331,10 +362,35 @@ export default function ShowcaseGridScreen() {
 
   function choose(choice: MenuChoice, board: BoardGrid) {
     setSheet(null);
-    if (choice === "rename") setSheet("rename");
+    if (choice === "cover") setSheet("cover");
+    else if (choice === "rename") setSheet("rename");
     else if (choice === "add") setSheet("add");
     else if (choice === "rearrange") startEditing();
     else askDelete(board);
+  }
+
+  async function pickCover(board: BoardGrid, url: string | null): Promise<string | null> {
+    const problem = await setBoardCover(supabase as never, release, board.id, url, coverUrl);
+    if (problem) return problem;
+    setCoverUrl(url);
+    setSheet(null);
+    return null;
+  }
+
+  async function uploadCoverPhoto(board: BoardGrid): Promise<string | null> {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: false, quality: 1 });
+    const asset = result.canceled ? null : result.assets[0];
+    if (!asset) return null;
+    if (asset.type === "video") return COVER_WORDS.notPhoto;
+    return uploadCover(supabase as never, {
+      userId: board.userId,
+      photo: async () => ({
+        bytes: await render(asset.uri, fitWithin(asset.width, asset.height, COVER_EDGE), "jpeg", UPLOAD_QUALITY),
+        hash: await hashOf(asset.uri, render),
+      }),
+      pick: (url) => pickCover(board, url),
+      release,
+    });
   }
 
   async function reload() {
@@ -375,7 +431,7 @@ export default function ShowcaseGridScreen() {
     );
   }
 
-  const hero = gridHero(grid.coverUrl, entries);
+  const hero = gridHero(coverUrl, entries);
   const size = { width: tile, height: Math.round((tile * 4) / 3) };
   const rotate = editing && !still ? jiggle.interpolate({ inputRange: [0, 1], outputRange: ["-1.2deg", "1.2deg"] }) : null;
 
@@ -421,7 +477,7 @@ export default function ShowcaseGridScreen() {
           </Svg>
           <View style={styles.coverText}>
             <Text style={styles.title} numberOfLines={1}>
-              {grid.emoji ? `${grid.emoji} ` : ""}
+              {style.emoji ? `${style.emoji} ` : ""}
               {title}
             </Text>
             <Text style={styles.count}>
@@ -497,6 +553,21 @@ export default function ShowcaseGridScreen() {
       {isOwner && (
         <>
           <MenuSheet open={sheet === "menu"} title={title} onClose={() => setSheet(null)} onChoose={(c) => choose(c, grid)} />
+          <CoverSheet
+            open={sheet === "cover"}
+            current={coverUrl}
+            choices={coverChoices(entries)}
+            style={grid.styling ? style : null}
+            onClose={() => setSheet(null)}
+            onPick={(url) => pickCover(grid, url)}
+            onUpload={() => uploadCoverPhoto(grid)}
+            onStyle={async (next) => {
+              const problem = await setBoardStyle(supabase as never, grid.id, next);
+              if (problem) return problem;
+              setStyle(next);
+              return null;
+            }}
+          />
           <RenameSheet
             open={sheet === "rename"}
             initial={title}

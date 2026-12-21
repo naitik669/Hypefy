@@ -193,7 +193,8 @@ describe("the screen", () => {
   });
 
   it("delete releases the board's own files, cover included, and leaves", () => {
-    expect(page).toMatch(/const ownFiles = \[\.\.\.entries\.map\(\(e\) => e\.ownFile\), board\.coverUrl\];/);
+    // The cover as it is now (Edit cover can change it): tests/mobile-showcase-cover.test.ts.
+    expect(page).toMatch(/const ownFiles = \[\.\.\.entries\.map\(\(e\) => e\.ownFile\), coverUrl\];/);
     expect(page).toMatch(/await deleteBoard\(supabase as never, release, board\.id, ownFiles\);\s*if \(problem\) \{\s*setNote\(problem\);\s*return;\s*\}\s*router\.replace\("\/profile"\);/);
     expect(page).toContain("Alert.alert(`Delete ${title}?`, EDIT_WORDS.deleteBody");
   });
@@ -209,11 +210,14 @@ describe("the screen", () => {
     expect(page).toContain("scrollEnabled={!editing}");
   });
 
-  it("the menu has the web's rows, but not Edit cover yet", () => {
-    for (const row of ["Rename", "Rearrange or remove", "Add Shows", "Delete Showcase"]) {
+  it("the menu has the web's rows, in its order", () => {
+    // 21 Dec 2026 (later): Edit cover joined, first, as on the web.
+    const rows = ["Edit cover", "Rename", "Rearrange or remove", "Add Shows", "Delete Showcase"];
+    const at = rows.map((r) => sheets.indexOf(`label="${r}"`));
+    expect(at.every((n, i) => n > -1 && (i === 0 || n > at[i - 1]))).toBe(true);
+    for (const row of rows) {
       expect(sheets).toContain(`label="${row}"`);
       expect(WEB_GRID).toMatch(new RegExp(`>\\s*${row}\\s*</MenuRow>`));
     }
-    expect(sheets).not.toContain("Edit cover");
   });
 });
