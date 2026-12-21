@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { Plus } from "lucide-react-native";
 import Svg, { Path } from "react-native-svg";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX } from "@/phosphor-paths";
 import { supabase } from "@/supabase";
@@ -20,10 +21,14 @@ import { loadBoards, type Board } from "@/showcase/boards";
  *   web draws the clip's first frame with a <video> per tile; the phone
  *   would need a video player per tile to do that.
  *
- * Not ported yet: making and editing boards (the web's "New" tile, its
- * /showcase/new and the grid page). Your own empty rail is therefore left
- * out rather than shown as a heading with nowhere to go, the way the web
- * leaves out someone else's.
+ * - The boards are read again each time the profile comes back into view,
+ *   so one made on /showcase/new is there when you come back from it. The
+ *   web page is drawn afresh on each visit.
+ *
+ * Your own rail starts with the web's dashed "New" tile and shows even with
+ * no boards, because the heading is where you go to make the first one;
+ * someone else's empty rail is left out (21 Dec 2026). Not ported yet:
+ * editing a board (the owner's side of the grid page).
  */
 
 function Television({ size, color }: { size: number; color: string }) {
@@ -36,21 +41,25 @@ function Television({ size, color }: { size: number; color: string }) {
   );
 }
 
-export function ShowcaseRail({ userId }: { userId: string }) {
+export function ShowcaseRail({ userId, isOwn }: { userId: string; isOwn: boolean }) {
   const [boards, setBoards] = useState<Board[] | null>(null);
 
-  useEffect(() => {
-    let dropped = false;
-    void (async () => {
-      const found = await loadBoards(supabase as never, userId);
-      if (!dropped) setBoards(found);
-    })();
-    return () => {
-      dropped = true;
-    };
-  }, [userId]);
+  useFocusEffect(
+    useCallback(() => {
+      let dropped = false;
+      void (async () => {
+        const found = await loadBoards(supabase as never, userId);
+        if (!dropped) setBoards(found);
+      })();
+      return () => {
+        dropped = true;
+      };
+    }, [userId]),
+  );
 
-  if (!boards || boards.length === 0) return null;
+  if (!boards) return null;
+  // Someone else's empty profile carries no empty heading; your own does.
+  if (boards.length === 0 && !isOwn) return null;
 
   return (
     <View style={styles.rail}>
@@ -59,6 +68,25 @@ export function ShowcaseRail({ userId }: { userId: string }) {
         <Text style={styles.headingText}>SHOWCASE</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+        {isOwn && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New Showcase"
+            onPress={() => router.push("/showcase/new")}
+            style={styles.item}
+          >
+            {({ pressed }) => (
+              <>
+                <View style={[styles.newTile, pressed && styles.newTilePressed]}>
+                  <Plus size={20} strokeWidth={3} color={pressed ? palette.accent : palette.faint} />
+                </View>
+                <Text style={styles.newText} numberOfLines={1}>
+                  New
+                </Text>
+              </>
+            )}
+          </Pressable>
+        )}
         {boards.map((b) => (
           <Pressable
             key={b.id}
@@ -144,5 +172,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   emojiText: { fontSize: 11, lineHeight: 13 },
+  newTile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: palette.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  newTilePressed: { borderColor: palette.accent },
+  newText: { width: "100%", textAlign: "center", color: palette.muted, fontSize: 11, fontFamily: family.semibold },
   title: { width: "100%", textAlign: "center", color: palette.foreground, fontSize: 11, fontFamily: family.semibold },
 });

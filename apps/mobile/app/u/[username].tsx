@@ -481,7 +481,7 @@ export function ProfileBody({
 
             {/* Showcase boards, between the header and the tabs as on the
                 web, and not on a private account you can't see. */}
-            {!view.locked && <ShowcaseRail userId={p.id} />}
+            {!view.locked && <ShowcaseRail userId={p.id} isOwn={view.isOwn} />}
 
             {/* The tab row: mt-2, border-y, each tab flex-1 py-3 text-sm
                 semibold with a 2px line beneath, lime under the one you
