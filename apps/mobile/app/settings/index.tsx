@@ -1,13 +1,18 @@
+import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Archive, BarChart3, Bell, CalendarClock, Hash, HelpCircle, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
+import { Archive, BarChart3, ChevronRight, Bell, CalendarClock, Hash, HelpCircle, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
 import { LIST_ROWS, SETTINGS_ROWS } from "@/settings/rows";
 import { SignOutRow } from "@/auth/SignOutRow";
 import { siteOrigin } from "@/site";
+import { SectionLabel } from "@/settings/controls";
+import { getPrivateProfile } from "@hypefy/core/profile";
+import { inviteRowSub } from "@/invite/load";
+import { supabase } from "@/supabase";
 import { base, palette, type, family } from "@/theme";
 
 const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/settings/account": Shield, "/settings/security": ShieldCheck, "/settings/privacy": Lock, "/settings/notifications": Bell, "/settings/topics": Hash, "/creator": BarChart3, "/library": LibraryBig, "/hypers": Star, "/activity": History, "/settings/archive": Archive, "/requests": UserPlus, "/create/scheduled": CalendarClock } as const;
@@ -25,7 +30,7 @@ const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/
  * screen this app does not have (src/settings/rows.ts lists both). Left off
  * rather than drawn as rows that go nowhere — an honest absence over a row
  * that looks tappable and does nothing:
- *  - Marketplace; the invite row; Moderation — porting gaps, each back as
+ *  - Marketplace; Moderation — porting gaps, each back as
  *    its screen is ported. Moderation is also behind the invite gate on the
  *    website, which the phone's browser cannot pass.
  *  - The Accounts switcher and the Premium row: the phone holds one
@@ -36,6 +41,17 @@ const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/
 export default function Settings() {
   const insets = useSafeAreaInsets();
   const site = siteOrigin();
+  // Who joined with their invite: theirs alone to read (my_private_profile).
+  const [joined, setJoined] = useState(0);
+  useEffect(() => {
+    let dropped = false;
+    void getPrivateProfile(supabase as never).then((mine) => {
+      if (!dropped) setJoined(mine?.referralCount ?? 0);
+    });
+    return () => {
+      dropped = true;
+    };
+  }, []);
 
   return (
     <View style={base.screen}>
@@ -69,6 +85,27 @@ export default function Settings() {
           ))}
         </SettingsCard>
 
+        <View>
+          <SectionLabel gap={8}>Friends</SectionLabel>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Invite friends"
+            onPress={() => router.push("/settings/invite")}
+            style={({ pressed }) => [styles.invite, pressed && styles.invitePressed]}
+          >
+            <View style={styles.inviteIcon}>
+              <UserPlus size={20} color={palette.accent} />
+            </View>
+            <View style={styles.inviteText}>
+              <Text style={styles.inviteLabel}>Invite friends</Text>
+              <Text style={styles.inviteSub} numberOfLines={1}>
+                {inviteRowSub(joined)}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={palette.faint} />
+          </Pressable>
+        </View>
+
         <SettingsCard title="Support">
           <SettingsRow
             first
@@ -101,6 +138,12 @@ export default function Settings() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 8, gap: 24 },
+  invite: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 16 },
+  invitePressed: { backgroundColor: "rgba(255,255,255,0.03)" },
+  inviteIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(163,230,53,0.1)", alignItems: "center", justifyContent: "center" },
+  inviteText: { flex: 1, minWidth: 0 },
+  inviteLabel: { color: palette.foreground, fontSize: 14, fontFamily: family.semibold },
+  inviteSub: { color: palette.muted, fontSize: 12, fontFamily: family.normal },
   legal: {
     flexDirection: "row",
     flexWrap: "wrap",
