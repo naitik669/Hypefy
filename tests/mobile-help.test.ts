@@ -61,11 +61,13 @@ describe("the glossary is the web's", () => {
         if (e.link) {
           expect(e.link.label).toBe(web[i].label);
           expect(e.link.path).toBe(web[i].href);
+          // A route is a file, or a folder's index (app/shows/index.tsx since 21 Dec 2026).
           const route = e.link.path === "/shots" ? "apps/mobile/app/(tabs)/shots.tsx" : `apps/mobile/app${e.link.path}.tsx`;
-          expect(existsSync(route), route).toBe(true);
+          const index = `apps/mobile/app${e.link.path}/index.tsx`;
+          expect(existsSync(route) || existsSync(index), route).toBe(true);
         } else if (web[i].href) {
           // Left off on purpose: the phone has no screen for these yet.
-          expect(["/shows", "/messages/spotlight"]).toContain(web[i].href);
+          expect(["/messages/spotlight"]).toContain(web[i].href);
         }
       });
     });

@@ -4,10 +4,9 @@
  * the way the site does. tests/mobile-help.test.ts holds every sentence to
  * the web's source.
  *
- * The links go to this app's own screens. Two of the web's are left off,
- * because the phone has no screen for them yet and a link that goes nowhere
- * is worse than none: Show's "Your Shows" and Spotlight's "Open Spotlight".
- * The words stay.
+ * The links go to this app's own screens. One of the web's is left off,
+ * because the phone has no screen for it yet and a link that goes nowhere
+ * is worse than none: Spotlight's "Open Spotlight". The words stay.
  *
  * Plain data with no imports, so a Node test can read it as a value.
  */
@@ -38,6 +37,7 @@ export const HELP_CONTENT: readonly HelpEntry[] = [
     icon: "show",
     term: "Show",
     what: "A moment that disappears after 24 hours — unless you keep it, in which case it stays on your profile.",
+    link: { label: "Your Shows", path: "/shows" },
   },
   {
     icon: "spotlight",
