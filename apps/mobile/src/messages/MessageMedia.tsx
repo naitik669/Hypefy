@@ -78,7 +78,7 @@ export function GiphyStickerPicture({ giphy, messageId }: { giphy: GiphySticker;
 }
 
 /** Resolves a chat body to a loadable URL: signed for a photo, as-is for a GIF. */
-function useLoadable(url: string): string | null {
+export function useLoadable(url: string): string | null {
   const [state, setState] = useState<{ for: string; src: string | null } | null>(null);
   useEffect(() => {
     let dropped = false;
