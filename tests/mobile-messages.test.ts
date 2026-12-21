@@ -377,10 +377,11 @@ describe("the screens can be reached, and left", () => {
     expect(src).toMatch(/router\.back\(\)/);
   });
 
-  it("and its header opens the other person's profile", () => {
+  it("and its header opens the chat's info page, a DM's and a group's (21 Dec 2026)", () => {
+    // Was: a DM's header opened their profile and a group's opened nothing,
+    // because the phone had no info page. The web's header links to it.
     const src = body(THREAD);
-    expect(src).toMatch(/pathname: "\/u\/\[username\]"/);
-    expect(src).toMatch(/disabled=\{!header\.other\?\.username\}/);
+    expect(src.match(/onPress=\{\(\) => router\.push\(\{ pathname: "\/chat-info\/\[id\]", params: \{ id \} \}\)\}/g)).toHaveLength(2);
   });
 
   it("the inbox reloads on focus, or a read chat still looks unread", () => {
