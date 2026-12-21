@@ -134,9 +134,13 @@ export type BoardGrid = {
   userId: string;
   title: string;
   coverUrl: string | null;
+  /** The board's colour key, for the owner's cover sheet. */
+  color: string | null;
   emoji: string | null;
   username: string | null;
   entries: BoardEntry[];
+  /** Whether colour and emoji can be saved (the style columns answered). */
+  styling: boolean;
 };
 
 /**
@@ -154,7 +158,14 @@ export async function loadBoardGrid(client: BoardClient, showcaseId: string): Pr
       .maybeSingle(),
   );
   if (boardRes.error) throw new Error("That board didn't load.");
-  const b = boardRes.data as { id: string; user_id: string; title: string; cover_url: string | null; emoji?: string | null } | null;
+  const b = boardRes.data as {
+    id: string;
+    user_id: string;
+    title: string;
+    cover_url: string | null;
+    color?: string | null;
+    emoji?: string | null;
+  } | null;
   if (!b) return null;
 
   const [itemsRes, ownerRes] = await Promise.all([
@@ -168,9 +179,11 @@ export async function loadBoardGrid(client: BoardClient, showcaseId: string): Pr
     userId: b.user_id,
     title: b.title,
     coverUrl: b.cover_url ?? null,
+    color: b.color ?? null,
     emoji: b.emoji ?? null,
     username: owner?.username ?? null,
     entries: boardEntries((itemsRes.data ?? []) as BoardRow[]),
+    styling: boardRes.styling,
   };
 }
 
