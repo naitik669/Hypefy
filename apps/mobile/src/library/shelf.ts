@@ -76,3 +76,18 @@ export function shareFoot(f: Pick<Folder, "isOwner" | "memberCount" | "ownerUser
 /** The web's words. */
 export const SOUNDS_EMPTY = { title: "No sounds in your Library", text: "Tap the sound on any Shot, then the bookmark on its page." };
 export const REMOVE_FAILED = "Couldn't remove that. Try again.";
+
+/** The web's toast when a new order could not be saved. */
+export const ORDER_FAILED = "Couldn't save that order";
+
+/** The shelf in its new order, positions renumbered (the web's optimistic setFolders). */
+export function applyOrder<F extends { id: string; position: number }>(folders: readonly F[], ids: readonly string[]): F[] {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  return ids.flatMap((id, i) => (byId.has(id) ? [{ ...byId.get(id)!, position: i }] : []));
+}
+
+/** Saves the order through reorder_folders (0075). False when refused. */
+export async function saveOrder(db: ShelfDb, ids: readonly string[]): Promise<boolean> {
+  const res = await db.rpc("reorder_folders", { p_ids: [...ids] });
+  return !res.error;
+}

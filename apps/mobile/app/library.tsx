@@ -11,7 +11,7 @@ import { Grid } from "@/library/SavedGrid";
 import { PlaylistInvites } from "@/library/PlaylistInvites";
 import { Shelf } from "@/library/Shelf";
 import { LibrarySounds } from "@/library/LibrarySounds";
-import { everythingCovers, loadShelf, reloadFolders, type Shelf as ShelfData } from "@/library/shelf";
+import { ORDER_FAILED, applyOrder, everythingCovers, loadShelf, reloadFolders, saveOrder, type Shelf as ShelfData } from "@/library/shelf";
 import { FolderEditor } from "@/library/FolderEditor";
 import { PickSheet } from "@/library/PickSheet";
 import { SoundPlaylistSheet } from "@/library/SoundPlaylistSheet";
@@ -36,8 +36,8 @@ import { base, palette, family } from "@/theme";
  * have none); "N selected" can file the selection into a playlist (Folder),
  * or into a new one made on the spot.
  *
- * Not ported yet, a gap and not a design choice: arranging the shelf by
- * holding. A Shot saved with no poster shows the tile's surface; the web
+ * Hold a playlist to arrange the shelf (src/library/Shelf.tsx). Not ported
+ * yet, a gap: a Shot saved with no poster shows the tile's surface; the web
  * asks the video for a frame.
  *
  * Forced by the platform: the Undo, and every answer, is a strip at the
@@ -99,6 +99,8 @@ export default function LibraryScreen() {
 function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfData; userId: string }) {
   const insets = useSafeAreaInsets();
   const [folders, setFolders] = useState(shelf.folders);
+  /** A playlist is lifted on the shelf: the list holds still under it. */
+  const [shelfLifted, setShelfLifted] = useState(false);
   const list = useRef<FlatList<number>>(null);
   /** Where the tabs row sits in the list, for "Everything" to scroll to. */
   const tabsAt = useRef(0);
@@ -240,6 +242,15 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
     if (f) setFolders(f);
   };
 
+  /** The web's reorder: the new order at once, saved behind it; a refusal says so and reloads. */
+  const reorder = async (ids: string[]) => {
+    setFolders((all) => applyOrder(all, ids));
+    if (!(await saveOrder(supabase as never, ids))) {
+      setFailed(ORDER_FAILED);
+      void refreshFolders();
+    }
+  };
+
   /** The web's fileInto: the selection into a playlist, then a fresh shelf. */
   const fileSelection = async (folder: Folder) => {
     setPickOpen(false);
@@ -372,6 +383,7 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
       ) : (
         <FlatList
           ref={list}
+          scrollEnabled={!shelfLifted}
           data={[0]}
           keyExtractor={() => "grid"}
           onEndReachedThreshold={0.6}
@@ -391,6 +403,8 @@ function Library({ start, shelf, userId }: { start: LibraryStart; shelf: ShelfDa
                   setEditorOpen(true);
                 }}
                 folders={folders}
+                onReorder={(ids) => void reorder(ids)}
+                onLift={setShelfLifted}
                 all={{ count: start.total, covers: allCovers }}
                 onOpenAll={() => {
                   setTab("all");
