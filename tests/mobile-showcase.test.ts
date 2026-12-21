@@ -203,7 +203,8 @@ describe("the screens", () => {
 
   it("the rail sits between the profile header and its tabs, not on a locked account", () => {
     const profile = code("apps/mobile/app/u/[username].tsx");
-    const at = profile.indexOf("{!view.locked && <ShowcaseRail userId={p.id} />}");
+    // 21 Dec 2026: the rail is told whose it is, for the New tile.
+    const at = profile.indexOf("{!view.locked && <ShowcaseRail userId={p.id} isOwn={view.isOwn} />}");
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(profile.indexOf("<View style={styles.tabBar}>"));
   });
@@ -212,7 +213,8 @@ describe("the screens", () => {
     expect(rail).toMatch(/const TILE = 56;/);
     expect(rail).toMatch(/borderRadius: 18,/);
     expect(rail).toMatch(/onPress=\{\(\) => router\.push\(`\/showcase\/\$\{b\.id\}`\)\}/);
-    expect(rail).toMatch(/if \(!boards \|\| boards\.length === 0\) return null;/);
+    // 21 Dec 2026: an empty rail hides only on someone else's profile
+    // (tests/mobile-showcase-make.test.ts pins that).
   });
 
   it("a board plays through the Show screen, without its menu, saying where you are", () => {
