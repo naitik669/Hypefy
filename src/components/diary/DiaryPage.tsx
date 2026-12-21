@@ -1,5 +1,9 @@
 import { DIARY_HOURS } from "@/lib/diary";
 import { COLOR_GROUPS, DIARY_COLORS, type DiaryColor } from "@hypefy/core/diary-colors";
+// colorKey, pageStops, lineSize and fillSize moved to @hypefy/core/page-look so the
+// phone draws a page reply in the same colours. Re-exported for importers.
+import { colorKey, fillSize, lineSize, pageStops } from "@hypefy/core/page-look";
+export { colorKey, fillSize, lineSize, pageStops };
 
 /**
  * How a Diary page looks — shared by the cards, the composer, full-screen and
@@ -54,31 +58,6 @@ export function noteSize(text: string): { size: number; clamp: number } {
  * would run off the edge). Measured for a card about 250px wide inside; wider
  * cards simply have room to spare.
  */
-/**
- * The size for a caption kept to one line, as a photo page's is.
- *
- * Short words stay big; past about twenty characters it settles at 26px and
- * stops shrinking, because a caption small enough to fit sixty characters
- * across a card is too small to read. Anything that still does not fit
- * travels instead (see PageCaption) — so this only has to be close, and the
- * floor matters more than the arithmetic.
- */
-export function lineSize(text: string, inside = 250): number {
-  const n = Math.max(1, Array.from(text.trim()).length);
-  // Bold letters average about 0.55em across a whole line, wider than the
-  // 0.68em-per-character estimate fillSize uses on a single long word.
-  return Math.max(26, Math.min(44, Math.floor(inside / (0.55 * n))));
-}
-
-export function fillSize(text: string, inside = 250): number {
-  const t = text.trim();
-  const n = Array.from(t).length;
-  const byLength = n <= 3 ? 104 : n <= 6 ? 84 : n <= 10 ? 60 : n <= 16 ? 46 : n <= 24 ? 38 : n <= 36 ? 31 : n <= 48 ? 26 : 22;
-  // Bold letters run about 0.68em wide; an emoji counts as a letter.
-  const longest = Math.max(1, ...t.split(/\s+/).map((w) => Array.from(w).length));
-  const byWord = Math.floor(inside / (0.68 * longest));
-  return Math.max(18, Math.min(byLength, byWord));
-}
 
 /**
  * The page colours for an author's hue.
@@ -115,10 +94,6 @@ export function pageColorGroups(hue: number) {
   }));
 }
 
-/** A colour's key, or "ink" for anything unknown or unset. */
-export function colorKey(color: string | null | undefined): DiaryColor {
-  return DIARY_COLORS.some((c) => c.key === color) ? (color as DiaryColor) : "ink";
-}
 
 /** What a swatch shows for a colour. */
 export function swatchOf(color: DiaryColor, hue: number): string {
@@ -129,27 +104,6 @@ export function swatchOf(color: DiaryColor, hue: number): string {
   return `linear-gradient(135deg, hsl(${c.hue} ${c.sat + 10}% ${52 + l * 1.5}%), hsl(${h2} ${c.sat}% ${(c.hue2 === undefined ? 26 : 34) + l}%))`;
 }
 
-/**
- * The page for a Diary: its chosen colour, or Ink in the author's hue. Same
- * four surfaces as pageTint, so every place a page is drawn takes either.
- * A Glow colour runs from its first ink at the top to its second at the foot.
- */
-export function pageStops(color: string | null | undefined, hue: number): { from: string; to: string; glow: string } {
-  const c = DIARY_COLORS.find((d) => d.key === colorKey(color))!;
-  if (c.key === "ink") {
-    return { from: `hsl(${hue} 10% 14%)`, to: `hsl(${hue} 8% 9.5%)`, glow: `hsl(${hue} 55% 42% / 0.22)` };
-  }
-  const { hue: h, sat: s } = c;
-  const h2 = c.hue2 ?? h;
-  const blend = c.hue2 !== undefined;
-  const l = c.lum ?? 0;
-  const s2 = Math.max(0, s - 6);
-  return {
-    from: `hsl(${h} ${s}% ${(blend ? 31 : 29) + l}%)`,
-    to: `hsl(${h2} ${s2}% ${(blend ? 19 : 15) + l / 2}%)`,
-    glow: `hsl(${h} ${s + 10}% 58% / 0.32)`,
-  };
-}
 
 export function diaryTheme(color: string | null | undefined, hue: number) {
   const c = DIARY_COLORS.find((d) => d.key === colorKey(color))!;

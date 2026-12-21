@@ -5,35 +5,10 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/Avatar";
 import { ShareMore, type SharedShotAuthor } from "@/components/messages/SharedShotCard";
 
-/** The whole card, frame included. Wider than a shared Shot: posts are usually square or landscape. */
-export const POST_CARD_W = 200;
-/** Tallest a photo gets in a chat: the feed's own 4:5. */
-const TALLEST = 4 / 5;
-/** Widest: 16:9. Past that a panorama becomes a strip. */
-const WIDEST = 16 / 9;
-
-/**
- * The photo's shape, as width over height.
- *
- * Posts store their composed shape (posts.aspect_ratio), so this is right on
- * the first frame; a post from before that column existed falls back to its
- * picture's own size once it loads, and to a square until then. Exported for
- * tests.
- */
-export function postCardRatio(ratio: number | null | undefined): number {
-  if (typeof ratio !== "number" || !(ratio > 0)) return 1;
-  return Math.min(Math.max(ratio, TALLEST), WIDEST);
-}
-
-/**
- * Which photo the card shows: the one that was shared, when the message says,
- * and there is such a photo; otherwise the first. Exported for tests.
- */
-export function sharedSlide(urls: string[] | null | undefined, slide: number | null | undefined): number {
-  const n = urls?.length ?? 0;
-  if (n === 0 || typeof slide !== "number" || !Number.isFinite(slide)) return 0;
-  return Math.min(Math.max(Math.trunc(slide), 0), n - 1);
-}
+// The card's width and shape rules moved to @hypefy/core/shared-cards so
+// the phone's card draws at the same size. Re-exported for importers.
+import { POST_CARD_W, postCardRatio, sharedSlide } from "@hypefy/core/shared-cards";
+export { POST_CARD_W, postCardRatio, sharedSlide };
 
 export type SharedPost = {
   id: string;

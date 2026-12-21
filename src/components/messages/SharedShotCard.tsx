@@ -15,25 +15,10 @@ import { BLANK_POSTER } from "@/lib/blank-poster";
 const BOLT =
   "M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z";
 
-/** Every shared Shot is this wide, so a thread of them lines up. */
-export const SHOT_CARD_W = 148;
-/** The tallest a card gets: a phone Shot, 9:16. */
-const TALLEST = 9 / 16;
-/** The shortest: 4:3. Wider clips are cropped to it rather than shrinking to a sliver. */
-const SHORTEST = 4 / 3;
-
-/**
- * The card's shape, as width over height, from the clip's own size.
- *
- * Shots do not store their shape, so it is read off the poster (or the video,
- * when there is no poster) once it loads. Until then, and for anything that
- * cannot be measured, a phone Shot's 9:16 — which is what nearly all of them
- * are. Exported for tests.
- */
-export function shotCardRatio(width: number, height: number): number {
-  if (!(width > 0) || !(height > 0)) return TALLEST;
-  return Math.min(Math.max(width / height, TALLEST), SHORTEST);
-}
+// The card's width and shape rule moved to @hypefy/core/shared-cards so
+// the phone's card draws at the same size. Re-exported for importers.
+import { SHOT_CARD_W, SHOT_CARD_TALLEST, shotCardRatio } from "@hypefy/core/shared-cards";
+export { SHOT_CARD_W, shotCardRatio };
 
 export type SharedShot = {
   id: string;
@@ -72,7 +57,7 @@ export function SharedShotCard({
   /** Opens the message's own menu. See ShareMore. */
   onMore?: (rect: DOMRect) => void;
 } & Omit<React.ComponentProps<typeof Link>, "href">) {
-  const [ratio, setRatio] = useState(TALLEST);
+  const [ratio, setRatio] = useState(SHOT_CARD_TALLEST);
   const name = author?.username ?? author?.display_name ?? "Someone";
 
   return (
