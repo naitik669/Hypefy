@@ -10,7 +10,7 @@ import { palette, family } from "@/theme";
  * the 17px extrabold title beside it, and the border/60 rule beneath — the
  * same header Discover, Search and Activity draw.
  */
-export function SettingsHeader({ title }: { title: string }) {
+export function SettingsHeader({ title, right }: { title: string; right?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingTop: insets.top, height: 56 + insets.top }]}>
@@ -25,6 +25,7 @@ export function SettingsHeader({ title }: { title: string }) {
       <Text style={styles.heading} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>
+      {right ? <View style={styles.right}>{right}</View> : null}
     </View>
   );
 }
@@ -48,4 +49,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     letterSpacing: -0.425,
   },
+  // The web's PageHeader `right` slot, at the bar's end.
+  right: { paddingRight: 8, flexDirection: "row", alignItems: "center" },
 });

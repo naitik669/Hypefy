@@ -300,7 +300,9 @@ describe("the board as a page (grid), 16 Dec 2026", () => {
     const page = code("apps/mobile/app/showcase/[showcaseId]/grid.tsx");
     expect(page).toMatch(/onPress=\{\(\) => router\.push\(`\/showcase\/\$\{grid\.id\}\?at=\$\{i\}`\)\}/);
     expect(page).toMatch(/onPress=\{\(\) => router\.push\(`\/showcase\/\$\{grid\.id\}`\)\}/);
-    expect(page).toMatch(/\{grid\.entries\.length === 0 && <Text style=\{styles\.empty\}>Nothing here yet\.<\/Text>\}/);
+    // 21 Dec 2026: the owner's empty board points at ⋯, as the web's does
+    // (tests/mobile-showcase-edit.test.ts pins the owner's words).
+    expect(page).toMatch(/\{entries\.length === 0 && <Text style=\{styles\.empty\}>\{isOwner \? EDIT_WORDS\.menuEmpty : "Nothing here yet\."\}<\/Text>\}/);
   });
 
   it("the player starts where the grid sent you, and an empty board opens as its grid", () => {
