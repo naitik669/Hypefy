@@ -145,3 +145,64 @@ export function outsideLine(totals: Record<string, number>): string | null {
     ? "Everybody who saw your work already follows you."
     : `${pct}% of the people who saw your work don't follow you yet.`;
 }
+
+/* ── Insights (the web's /profile/insights) ──────────────────────────── */
+
+export type SeriesPoint = { day: string; hypes: number; comments: number; saves: number; follows: number };
+export type Insights = {
+  items: ItemRow[];
+  totals: { views: number; reach: number; reachFollowing: number; reachNew: number; hypes: number; comments: number; saves: number };
+  visits: { visits: number; visitors: number };
+  series: SeriesPoint[];
+  /** Followers gained across the tracked days, or null with fewer than two. */
+  followerDelta: number | null;
+};
+
+/**
+ * The web's five reads, in its order: every item (up to 200), the totals
+ * (their own query, never a sum of the capped list), thirty days of
+ * engagement, profile visits (counts only) and the daily follower history.
+ */
+export async function loadInsights(db: CreatorDb, viewerId: string): Promise<Insights> {
+  const [items, totals, series, visits, history] = await Promise.all([
+    db.rpc("creator_item_stats", { p_limit: 200 }),
+    db.rpc("creator_totals"),
+    db.rpc("get_creator_timeseries", { p_days: 30 }),
+    db.rpc("profile_view_stats", { p_days: 30 }),
+    db.from("creator_daily_stats").select("day, views, followers").eq("user_id", viewerId).order("day", { ascending: false }).limit(30),
+  ]);
+  const t = record(must(totals, "your totals"));
+  const v = record(must(visits, "your profile visits"));
+  const days = oldestFirst((must(history, "your daily numbers") ?? []) as DailyRow[]);
+  return {
+    items: (must(items, "your posts") ?? []) as ItemRow[],
+    totals: {
+      views: t.views ?? 0,
+      reach: t.reach ?? 0,
+      reachFollowing: t.reach_following ?? 0,
+      reachNew: t.reach_new ?? 0,
+      hypes: t.hypes ?? 0,
+      comments: t.comments ?? 0,
+      saves: t.saves ?? 0,
+    },
+    visits: { visits: v.visits ?? 0, visitors: v.visitors ?? 0 },
+    series: (must(series, "your engagement") ?? []) as SeriesPoint[],
+    followerDelta: days.length >= 2 ? (days[days.length - 1].followers ?? 0) - (days[0].followers ?? 0) : null,
+  };
+}
+
+/** "+3 followers since tracking began" (the web's line). */
+export function followerDeltaLine(delta: number): string {
+  return `${delta >= 0 ? "+" : ""}${delta} follower${Math.abs(delta) === 1 ? "" : "s"} since tracking began`;
+}
+
+/** The reach split: the share of people reached who don't follow you, and the line under it. */
+export function reachSplit(following: number, fresh: number): { pct: number; line: string } | null {
+  const total = following + fresh;
+  if (total <= 0) return null;
+  const pct = Math.round((fresh / total) * 100);
+  return {
+    pct,
+    line: pct >= 50 ? "Most of your reach is people who don't follow you yet." : "Most of your reach is people who already follow you.",
+  };
+}

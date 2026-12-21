@@ -59,9 +59,6 @@ import { base, palette, family } from "@/theme";
  * named in the address (?tab=), as on the web.
  *
  * Forced by the platform, and so different here:
- *  - **"Totals and the full list" is left off**: it opens the web's
- *    /profile/insights, which the phone does not have, and a link to the
- *    website would meet the invite wall (tests/relays-open).
  *  - **An item's numbers open in a Modal sheet**, the platform's sheet, not
  *    the web's BottomSheet; its "Open post" goes to the phone's own screens.
  *  - **A refused read says so** rather than drawing zeroes
@@ -368,6 +365,10 @@ function OverviewTab({ overview }: { overview: Overview }) {
           </Pressable>
         </View>
       ) : null}
+      <Pressable accessibilityRole="link" onPress={() => router.push("/insights")} style={styles.fullList}>
+        <Text style={styles.fullListText}>Totals and the full list</Text>
+        <ChevronRight size={17} color={palette.faint} />
+      </Pressable>
     </View>
   );
 }
@@ -609,6 +610,8 @@ function Row({ label, value, foot }: { label: string; value: string; foot?: stri
 }
 
 const styles = StyleSheet.create({
+  fullList: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 16, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, paddingHorizontal: 16, paddingVertical: 14 },
+  fullListText: { color: palette.foreground, fontSize: 14, fontFamily: family.semibold },
   flex: { flex: 1, minWidth: 0 },
   dim: { opacity: 0.6 },
   gap8: { marginTop: 8 },
