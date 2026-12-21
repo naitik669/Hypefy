@@ -213,7 +213,6 @@ describe("drawn as the web draws it", () => {
     "Save changes",
     "Use a preset",
     "Premium: GIF banners play on your profile.",
-    "GIF banners come with Premium.",
     "Colours your profile and card for everyone who visits.",
     "Topics you want more of. These shape your feed.",
     "3–20 characters: a–z, 0–9, dot, underscore.",
@@ -224,6 +223,16 @@ describe("drawn as the web draws it", () => {
     const plain = words.replace("&apos;", "'");
     expect(web.includes(words) || web.includes(plain), "the web no longer says it").toBe(true);
     expect(readFileSync(SCREEN, "utf8").includes(plain)).toBe(true);
+  });
+
+  // 18 Dec 2026 (Play listing kit): the web's "GIF banners come with
+  // Premium." stays off the phone. Premium is sold only on the website, and
+  // Play bars in-app messaging that leads to another way to pay.
+  it("never tells anyone to get Premium; only an owner hears what it does", () => {
+    expect(WEB_FORM).toContain("GIF banners come with Premium.");
+    const src = code(SCREEN);
+    expect(src).not.toMatch(/come with Premium/);
+    expect(src).toMatch(/\{isPremium && <Text style=\{styles\.bannerNote\}>Premium: GIF banners play on your profile\.<\/Text>\}/);
   });
 
   it("the photo is 80 at rounded 24, lifted 28 into the banner, inside a 4px background ring", () => {
