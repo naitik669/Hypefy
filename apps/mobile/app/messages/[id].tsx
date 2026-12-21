@@ -131,8 +131,6 @@ import { base, palette, family, type } from "@/theme";
  *  - No call button in the header: calls run on the browser's WebRTC, and
  *    this build carries no native WebRTC module. A button that cannot ring
  *    is worse than no button.
- *  - The header opens the person's profile, not the chat's info page, which
- *    the phone does not have yet. A group's header opens nothing.
  *  - No microphone in the empty composer: the web shows one for voice notes,
  *    and the phone cannot record or play one yet. The send key appears as
  *    soon as there is something to send, as on the web.
@@ -592,7 +590,12 @@ export default function Thread() {
           <ChevronLeft size={24} color={palette.foreground} />
         </Pressable>
         {header && header.isGroup ? (
-          <View style={styles.who}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Group info"
+            onPress={() => router.push({ pathname: "/chat-info/[id]", params: { id } })}
+            style={styles.who}
+          >
             <GroupMark size={36} icon={18} />
             <View style={styles.whoText}>
               <Text style={styles.title} numberOfLines={1}>
@@ -602,19 +605,14 @@ export default function Thread() {
                 {header.memberCount} members
               </Text>
             </View>
-          </View>
+          </Pressable>
         ) : header ? (
+          // The chat's info page, as the web's header links (21 Dec 2026);
+          // their profile is one tap on from there.
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={`${header.title}'s profile`}
-            disabled={!header.other?.username}
-            onPress={() =>
-              header.other?.username &&
-              router.push({
-                pathname: "/u/[username]",
-                params: { username: header.other.username },
-              })
-            }
+            accessibilityLabel="Chat info"
+            onPress={() => router.push({ pathname: "/chat-info/[id]", params: { id } })}
             style={styles.who}
           >
             <View>
