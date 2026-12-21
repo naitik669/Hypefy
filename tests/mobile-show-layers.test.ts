@@ -286,7 +286,8 @@ describe("the sizes are the web's", () => {
   // 17 Dec 2026: and a Shot or Hype card, which open their screen, but not
   // in the editor's preview.
   it("only the kinds that open or answer something take a finger", () => {
-    expect(PHONE).toMatch(/pointerEvents=\{tap \|\| ANSWERED\.has\(layer\.type\) \|\| \(OPENS\.has\(layer\.type\) && !live\.preview\) \? "box-none" : "none"\}/);
+    // `results`: the author's own answerable sticker opens its results (21 Dec 2026).
+    expect(PHONE).toMatch(/pointerEvents=\{tap \|\| results \|\| ANSWERED\.has\(layer\.type\) \|\| \(OPENS\.has\(layer\.type\) && !live\.preview\) \? "box-none" : "none"\}/);
     expect([...OPENS].sort()).toEqual(["hypecard", "shot"]);
   });
 });
@@ -306,6 +307,7 @@ describe("the viewer draws them", () => {
   // 16 Dec 2026: `away` joined the list (a screen pushed over the viewer
   // holds it too; tests/mobile-shows-watch.test.ts).
   it("an open callout holds the Show", () => {
-    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen \|\| away;/);
+    // The results sheet holds it too (21 Dec 2026).
+    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen \|\| results !== null \|\| away;/);
   });
 });

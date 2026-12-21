@@ -16,7 +16,7 @@ import { supabase } from "@/supabase";
 import { family } from "@/theme";
 import { Plate, ink } from "@/shows/plate";
 import type { PollState } from "@/shows/answer";
-import { answerQuiz, joinAddYours, meterHypes, newestAdded, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
+import { answerQuiz, joinAddYours, meterHypes, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
 import { carryLayer } from "@/shows/carry";
 
 /**
@@ -29,11 +29,8 @@ import { carryLayer } from "@/shows/carry";
  * past where it is let go (the web's overshoot transition), and a finished
  * countdown walks its last seconds down without the web's confetti.
  *
- * Not ported yet: the author's results sheet, and the shared Show's own
- * page (the web's /shows/collab/<id>, with its members and invites). The
- * author's "See what people added" plays what was added as one reel
- * instead; linking out to the web page would only reach the invite wall,
- * which the app can never pass (tests/relays-open.test.ts).
+ * A tap on your own sticker opens its results (src/shows/ResultsSheet.tsx,
+ * via LayerStack).
  */
 
 /** The brand's lime, for the one mark that speaks for everybody (web HYPE_LIME). */
@@ -376,11 +373,8 @@ export function ShowAddYours({
   async function go() {
     if (preview || !showId || busy || !addYours.collabId) return;
     if (isAuthor) {
-      setBusy(true);
-      const first = await newestAdded(supabase as never, addYours.collabId);
-      setBusy(false);
-      if (first) router.push(`/shows/${first}`);
-      else setProblem("Nobody has added one yet");
+      // The shared Show's own page, as the web's (app/shows/collab, 21 Dec 2026).
+      router.push({ pathname: "/shows/collab/[collabId]", params: { collabId: addYours.collabId } });
       return;
     }
     setBusy(true);

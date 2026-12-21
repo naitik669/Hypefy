@@ -21,6 +21,7 @@ import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
 import { SafetyMenu } from "@/safety/SafetyMenu";
+import { ResultsSheet } from "@/shows/ResultsSheet";
 import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
 import { LayerStack } from "@/shows/LayerStack";
@@ -178,6 +179,8 @@ export function OneShow({
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const width = frame.width;
   const [calloutOpen, setCalloutOpen] = useState(false);
+  /** Which of your own stickers' results are open; null is closed (the web's `results`). */
+  const [results, setResults] = useState<string | null>(null);
   const [clipSecs, setClipSecs] = useState<number | null>(null);
   /*
    * Another screen pushed over this one (a profile from a mention, the Show
@@ -193,7 +196,7 @@ export function OneShow({
       return () => setAway(true);
     }, []),
   );
-  const paused = held || menuOpen || calloutOpen || away;
+  const paused = held || menuOpen || calloutOpen || results !== null || away;
   const undrawn = hasUndrawn(show.layers);
 
   // The Show's song plays while it is up, pauses with its clock (hold, menu,
@@ -315,6 +318,7 @@ export function OneShow({
           answers,
           stickers,
           isAuthor: viewerId === show.user_id,
+          onResults: viewerId === show.user_id ? setResults : undefined,
           hyped,
           embeds,
           // The Hype meter hypes, never un-hypes; the server says whether it took.
@@ -383,6 +387,10 @@ export function OneShow({
             <Text style={styles.note}>{"This Show has stickers the app can't show yet. Open it on the web to see everything."}</Text>
           ) : null}
         </View>
+      )}
+
+      {viewerId === show.user_id && (
+        <ResultsSheet showId={show.id} layers={show.layers} focus={results} onClose={() => setResults(null)} />
       )}
 
       {hasMenu && (
