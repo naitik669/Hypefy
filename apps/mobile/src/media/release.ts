@@ -1,4 +1,4 @@
-import { filesOf } from "@hypefy/core/media-release";
+import { filesOf, type StoredFile } from "@hypefy/core/media-release";
 
 /**
  * The web's releaseMedia (src/lib/media-release-client.ts), from the phone:
@@ -13,6 +13,9 @@ import { filesOf } from "@hypefy/core/media-release";
  *
  * Best effort and never throws, as the web's: the row is already gone, and
  * a file that stays is a cost, not a break.
+ *
+ * Takes a deleted row (its files are worked out) or the files themselves,
+ * as the web's takes { row } or { files } (21 Dec 2026, for Showcases).
  */
 export type ReleaseFetch = (
   url: string,
@@ -23,9 +26,8 @@ export async function releaseOnServer(args: {
   fetch: ReleaseFetch;
   origin: string;
   token: string | null;
-  row: unknown;
-}): Promise<boolean> {
-  const files = filesOf(args.row);
+} & ({ row: unknown } | { files: StoredFile[] })): Promise<boolean> {
+  const files = "files" in args ? args.files : filesOf(args.row);
   if (files.length === 0) return true;
   if (!args.token) return false;
   try {
