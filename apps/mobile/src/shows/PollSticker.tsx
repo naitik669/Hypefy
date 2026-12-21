@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { pollLeaders, pollPercents } from "@hypefy/core/post-poll";
@@ -23,9 +24,8 @@ import { castVote, chosen, pollSeed, sendAnswer, type PollState } from "@/shows/
  * - The fills do not slide to their size (the web's 600ms transition).
  * - The dashed bar before a Split poll is answered is drawn as dashes.
  *
- * Not ported yet: the author's results sheet (a tap on your own poll), and
- * the page of answers to your own question, which the web opens from it;
- * the phone says to read them on the web.
+ * A tap on your own poll opens its results (src/shows/ResultsSheet.tsx, via
+ * LayerStack); your own question links to its answers (/show-answers).
  */
 
 const LETTERS = "ABCDEF";
@@ -403,7 +403,10 @@ export function ShowQuestion({
     <Plate css={look.box} style={{ gap: 10, width: 230 }}>
       <Text style={ink(look.title, 12.5)}>{question.prompt}</Text>
       {isAuthor ? (
-        <Text style={sub(12, { fontFamily: family.bold, paddingVertical: 9 })}>Read the answers on the web</Text>
+        // Your own question is a way into the answers, not a box to fill in (the web's).
+        <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/show-answers/[showId]", params: { showId } })}>
+          <Text style={sub(12, { fontFamily: family.bold, paddingVertical: 9 })}>Read the answers →</Text>
+        </Pressable>
       ) : already ? (
         <View style={{ gap: 6 }}>
           <Text style={sub(12)}>Sent — only they see it.</Text>

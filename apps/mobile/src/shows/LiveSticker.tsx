@@ -29,11 +29,8 @@ import { carryLayer } from "@/shows/carry";
  * past where it is let go (the web's overshoot transition), and a finished
  * countdown walks its last seconds down without the web's confetti.
  *
- * Not ported yet: the author's results sheet, and the shared Show's own
- * page (the web's /shows/collab/<id>, with its members and invites). The
- * author's "See what people added" plays what was added as one reel
- * instead; linking out to the web page would only reach the invite wall,
- * which the app can never pass (tests/relays-open.test.ts).
+ * A tap on your own sticker opens its results (src/shows/ResultsSheet.tsx,
+ * via LayerStack).
  */
 
 /** The brand's lime, for the one mark that speaks for everybody (web HYPE_LIME). */

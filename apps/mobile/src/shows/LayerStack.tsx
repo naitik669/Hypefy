@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isResultKind } from "@hypefy/core/show-results";
 import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
@@ -72,6 +73,12 @@ export type LiveState = {
   preview?: boolean;
   /** What the embedded posts, Shots, pages and Hype cards look like now (embeds.ts). */
   embeds?: Record<string, EmbedState>;
+  /**
+   * The author's tap on one of their own answerable stickers: open the
+   * results at it (the web's LayerView onResults). Nothing on your own Show
+   * asks you to vote, so a tap is free to mean "show me".
+   */
+  onResults?: (layerId: string) => void;
 };
 
 const DESIGN_BOX = DESIGN_WIDTH * 2;
@@ -111,6 +118,7 @@ export function LayerStack({
       {drawn.map((layer) => {
         const at = placeLayer(layer, frame);
         const tap = calloutFor(layer);
+        const results = !live.preview && live.isAuthor && live.onResults && isResultKind(layer.type) ? live.onResults : null;
         const look = lookFor(layer.type, layer.look, layer.tint);
         const body = <LayerBody layer={layer} look={look} live={live} onTyping={setTyping} />;
         if (!body) return null;
@@ -124,7 +132,7 @@ export function LayerStack({
             ]}
           >
             <View
-              pointerEvents={tap || ANSWERED.has(layer.type) || (OPENS.has(layer.type) && !live.preview) ? "box-none" : "none"}
+              pointerEvents={tap || results || ANSWERED.has(layer.type) || (OPENS.has(layer.type) && !live.preview) ? "box-none" : "none"}
               style={{ transform: [{ rotate: at.rotate }, { scale: at.scale }] }}
               onLayout={(e: LayoutChangeEvent) => {
                 const h = e.nativeEvent.layout.height;
@@ -137,6 +145,10 @@ export function LayerStack({
                   accessibilityLabel={`${tap.kind}: ${tap.title}`}
                   onPress={() => setOpen((was) => (was === layer.id ? null : layer.id))}
                 >
+                  {body}
+                </Pressable>
+              ) : results ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="See results" onPress={() => results(layer.id)}>
                   {body}
                 </Pressable>
               ) : (
