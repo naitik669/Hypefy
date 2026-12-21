@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { ChevronLeft, Compass, Play, Search } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Compass, Play, Search } from "lucide-react-native";
+import { PEOPLE_WORDS } from "@/people/hidden";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { reshuffle, type Mixed } from "@hypefy/core/discover-mix";
@@ -42,9 +43,6 @@ import { base, family, palette, radius, type } from "@/theme";
  *  - **The endless feed.** The web reads on past its 150-post pool; the
  *    phone shows the pool, 24 more at a time as you near the bottom, and stops.
  *  - **Hold to peek** (the web's GridPeek) on a tile.
- *  - **The People grid** (/people): not on the phone, so the "Find your
- *    people" card is left out rather than drawn leading nowhere. (Tags open
- *    their page, app/tag/[tag], since 18 Dec 2026.)
  *  - **"Hyped by your people"** over the Shots view: it needs the hypes of
  *    the people you follow, which the phone does not read yet.
  */
@@ -214,6 +212,7 @@ export default function Discover() {
                   <Empty title="No Shots fired yet" text="Be the first one on the reel." />
                 ))}
 
+              {cat === "People" && <PeopleGridLink />}
               {cat === "People" &&
                 (data.people.length > 0 || data.newPeople.length > 0 ? (
                   <>
@@ -555,7 +554,38 @@ function Empty({ title, text, cta, onCta }: { title: string; text: string; cta?:
   );
 }
 
+/** The way into the People grid, at the top of the People chip (the web's PeopleGridLink). */
+function PeopleGridLink() {
+  return (
+    <Pressable accessibilityRole="link" onPress={() => router.push("/people")} style={({ pressed }) => [styles.peopleLink, pressed && styles.peopleLinkPressed]}>
+      <View style={styles.peopleLinkText}>
+        <Text style={styles.peopleLinkTitle}>{PEOPLE_WORDS.title}</Text>
+        <Text style={styles.peopleLinkSub}>{PEOPLE_WORDS.linkSub}</Text>
+      </View>
+      <ChevronRight size={18} color={palette.muted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  peopleLink: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  peopleLinkPressed: { backgroundColor: palette.elevated },
+  peopleLinkText: { flex: 1, minWidth: 0 },
+  peopleLinkTitle: { color: palette.foreground, fontSize: 15, fontFamily: family.extrabold, letterSpacing: -0.2 },
+  peopleLinkSub: { marginTop: 2, color: palette.muted, fontSize: 12, fontFamily: family.normal },
   pullBox: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: "rgba(10, 10, 10, 0.96)", borderBottomWidth: 1, borderBottomColor: "rgba(42, 42, 42, 0.6)" },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
