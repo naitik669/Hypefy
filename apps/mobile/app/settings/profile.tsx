@@ -359,9 +359,16 @@ export default function EditProfile() {
               />
               {form.bannerUrl && <Pill label="Use a preset" icon="x" quiet onPress={() => set("bannerUrl", null)} />}
             </View>
-            <Text style={styles.bannerNote}>
-              {isPremium ? "Premium: GIF banners play on your profile." : "GIF banners come with Premium."}
-            </Text>
+            {/*
+              Forced by the platform (Play's Payments policy): the web's
+              "GIF banners come with Premium." is left out. Premium is sold
+              only on the website, and Play bars in-app messaging that leads
+              to a payment method other than its own billing. Someone who
+              already has Premium is told what it does here; nobody is told
+              to get it. (The phone cannot upload a GIF banner either: the
+              system picker's crop writes a still.)
+            */}
+            {isPremium && <Text style={styles.bannerNote}>Premium: GIF banners play on your profile.</Text>}
             {!form.bannerUrl && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets}>
                 {BANNERS.map((b) => {
