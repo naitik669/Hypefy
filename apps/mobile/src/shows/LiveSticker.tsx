@@ -16,7 +16,7 @@ import { supabase } from "@/supabase";
 import { family } from "@/theme";
 import { Plate, ink } from "@/shows/plate";
 import type { PollState } from "@/shows/answer";
-import { answerQuiz, joinAddYours, meterHypes, newestAdded, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
+import { answerQuiz, joinAddYours, meterHypes, sendSlider, sliderAt, toggleReminder } from "@/shows/stickers";
 import { carryLayer } from "@/shows/carry";
 
 /**
@@ -373,11 +373,8 @@ export function ShowAddYours({
   async function go() {
     if (preview || !showId || busy || !addYours.collabId) return;
     if (isAuthor) {
-      setBusy(true);
-      const first = await newestAdded(supabase as never, addYours.collabId);
-      setBusy(false);
-      if (first) router.push(`/shows/${first}`);
-      else setProblem("Nobody has added one yet");
+      // The shared Show's own page, as the web's (app/shows/collab, 21 Dec 2026).
+      router.push({ pathname: "/shows/collab/[collabId]", params: { collabId: addYours.collabId } });
       return;
     }
     setBusy(true);

@@ -163,10 +163,12 @@ describe("the sticker, as the web draws it", () => {
     expect(go.slice(join, carry)).toMatch(/if \(!result\.ok\) \{\s*setProblem\(result\.problem\);\s*return;\s*\}/);
   });
 
-  it("the author's tap plays what people added, as one reel (the phone has no Shared Show page yet)", () => {
+  it("the author's tap opens the shared Show's page, as the web's", () => {
+    // Changed 21 Dec 2026: it played the newest added Show while the phone
+    // had no Shared Show page; app/shows/collab/[collabId] is that page now.
     const author = body.slice(body.indexOf("if (isAuthor) {"), body.indexOf("setBusy(true);\n    const result"));
-    expect(author).toMatch(/const first = await newestAdded\(supabase as never, addYours\.collabId\);/);
-    expect(author).toMatch(/if \(first\) router\.push\(`\/shows\/\$\{first\}`\);\s*else setProblem\("Nobody has added one yet"\);\s*return;/);
+    expect(author).toMatch(/router\.push\(\{ pathname: "\/shows\/collab\/\[collabId\]", params: \{ collabId: addYours\.collabId \} \}\);\s*return;/);
+    expect(author).not.toContain("newestAdded");
     // Not a link to the web's page: that sits behind the invite wall.
     expect(body).not.toMatch(/Linking|siteOrigin/);
     expect(webBody).toMatch(/router\.push\(`\/shows\/collab\/\$\{addYours\.collabId\}`\)/);
