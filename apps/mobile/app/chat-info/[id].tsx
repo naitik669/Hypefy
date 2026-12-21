@@ -24,6 +24,9 @@ import {
 import { displayNameFor } from "@hypefy/core/nicknames";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
+import type { Shared, SharedTab } from "@hypefy/core/chat-shared";
+import { NO_SHARED, SHARED_TAB_LABELS, loadShared } from "@/messages/shared";
+import { SHARED_TAB_ICONS, SharedPanel } from "@/messages/SharedPanel";
 import { Sheet } from "@/library/Sheet";
 import { SettingsHeader } from "@/settings/Header";
 import { NoticeStrip } from "@/settings/controls";
@@ -70,13 +73,14 @@ import { family, palette } from "@/theme";
  * Forced by the platform: toasts are the notice strip, confirms are the
  * system's, and the ⋯ menu is a sheet.
  *
- * Not ported yet: the Shared section (and its media page), the group
- * photo, Chat theme (the phone draws chats in the default look), and the
+ * Shared is the web's section (src/messages/SharedPanel.tsx); the web's
+ * separate /media page only repeats it full screen and is not ported.
+ * Not ported yet: the group photo, Chat theme (the phone draws chats in the default look), and the
  * group's invite link, which hands out /join/ links that are behind the
  * invite wall.
  */
 
-type Section = "members" | "privacy";
+type Section = "members" | "shared" | "privacy";
 
 function NicknameSheet({
   member,
@@ -220,6 +224,8 @@ export default function ChatInfoScreen() {
   const [shared, setShared] = useState<Record<string, string>>({});
   const [personal, setPersonal] = useState<Record<string, string>>({});
   const [section, setSection] = useState<Section>("privacy");
+  const [files, setFiles] = useState<Shared>(NO_SHARED);
+  const [sharedTab, setSharedTab] = useState<SharedTab>("media");
   const [busy, setBusy] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState(false);
@@ -237,12 +243,13 @@ export default function ChatInfoScreen() {
 
   const load = useCallback(async () => {
     const user = (await supabase.auth.getUser()).data.user;
-    if (!user) return { user: null, found: null, names: { shared: {}, personal: {} } };
-    const [found, names] = await Promise.all([
+    if (!user) return { user: null, found: null, names: { shared: {}, personal: {} }, files: NO_SHARED };
+    const [found, names, files] = await Promise.all([
       loadChatInfo(supabase as never, conversationId, user.id),
       loadNicknames(supabase as never, conversationId),
+      loadShared(supabase as never, conversationId),
     ]);
-    return { user: user.id, found, names };
+    return { user: user.id, found, names, files };
   }, [conversationId]);
 
   const apply = useCallback((got: Awaited<ReturnType<typeof load>>) => {
@@ -250,6 +257,7 @@ export default function ChatInfoScreen() {
     setInfo(got.found);
     setShared(got.names.shared);
     setPersonal(got.names.personal);
+    setFiles(got.files);
     if (got.found) {
       setName(got.found.title);
       // A group opens on its people, as on the web; a DM has no Members.
@@ -488,8 +496,10 @@ export default function ChatInfoScreen() {
   const namingMember = chat.members.find((m) => m.id === naming) ?? null;
   const sections: { id: Section; label: string; count: string }[] = [
     ...(chat.isGroup ? [{ id: "members" as const, label: "Members", count: String(chat.members.length) }] : []),
+    { id: "shared", label: "Shared", count: String(files.media.length + files.posts.length + files.more.length) },
     { id: "privacy", label: "Privacy", count: privacyOn ? `${privacyOn} on` : "Off" },
   ];
+  const people = Object.fromEntries(chat.members.map((m) => [m.id, { name: m.name, hue: m.hue, avatarUrl: m.avatarUrl }]));
 
   return (
     <View style={styles.screen}>
@@ -683,6 +693,32 @@ export default function ChatInfoScreen() {
           </View>
         )}
 
+        {section === "shared" && (
+          <View>
+            <View style={styles.sharedTabs} accessibilityRole="tablist" accessibilityLabel="Shared in this chat">
+              {SHARED_TAB_ICONS.map(({ id: kind, Icon }) => {
+                const on = sharedTab === kind;
+                return (
+                  <Pressable
+                    key={kind}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${SHARED_TAB_LABELS[kind]}, ${files[kind].length}`}
+                    onPress={() => setSharedTab(kind)}
+                    style={[styles.sharedTab, on && styles.sharedTabOn]}
+                  >
+                    <Icon size={18} strokeWidth={2.2} color={on ? palette.accentInk : palette.foreground} />
+                    <Text style={[styles.sharedCount, on && styles.sharedCountOn]}>{files[kind].length}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.sharedBody}>
+              <SharedPanel shared={files} me={me} people={people} isGroup={chat.isGroup} tab={sharedTab} />
+            </View>
+          </View>
+        )}
+
         {section === "privacy" && (
           <View style={styles.pad}>
             <View style={styles.card}>
@@ -858,6 +894,12 @@ const styles = StyleSheet.create({
   tabCount: { color: palette.faint, fontSize: 11, fontFamily: family.semibold },
   tabCountOn: { color: palette.accentInk, opacity: 0.7 },
   pad: { marginHorizontal: 16 },
+  sharedTabs: { marginHorizontal: 16, flexDirection: "row", gap: 6, borderRadius: 16, backgroundColor: palette.surface, padding: 6 },
+  sharedTab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 12, paddingVertical: 10, backgroundColor: "rgba(0,0,0,0.25)" },
+  sharedTabOn: { backgroundColor: palette.accent },
+  sharedCount: { color: palette.muted, fontSize: 12, fontFamily: family.bold },
+  sharedCountOn: { color: palette.accentInk },
+  sharedBody: { paddingTop: 4 },
   card: { borderRadius: 16, backgroundColor: palette.surface, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   rowIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
