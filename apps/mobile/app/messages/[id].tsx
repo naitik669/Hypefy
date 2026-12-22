@@ -85,11 +85,17 @@ import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
 import { cardOf, cardRoute, withCard } from "@/messages/cards";
 import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
+import { albumOf, voiceOf } from "@/messages/bubbles";
+import { VoiceBubble } from "@/messages/VoiceBubble";
+import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
 import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
 import { renderWithManipulator } from "@/create/render";
 import type { Picked } from "@/create/photo-prep";
-import { loadShelves, sendStickerTo, type Shelves } from "@/stickers/store";
+import { listMyPacks, loadShelves, savePack, sendStickerTo, type Shelves } from "@/stickers/store";
+import { packCardState, readPackCard, type PackCardState, type StickerPack } from "@hypefy/core/sticker-packs";
+import { cardAddError, packMaker, railWith } from "@/stickers/packs";
+import { PackCardBubble } from "@/stickers/PackCard";
 import { searchGifs, sendGifTo, type GifFetch, type PhoneGif } from "@/stickers/gifs";
 import { siteOrigin } from "@/site";
 import { tolerate } from "@hypefy/core/query";
@@ -165,6 +171,41 @@ export default function Thread() {
   /** A photo picked to go with the next Send, the draft as its caption. */
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [shelves, setShelves] = useState<Shelves | null>(null);
+  /*
+   * Your packs, for whether a pack card says Add pack, In your stickers or
+   * Yours already (core packCardState). Read only once the thread holds a
+   * pack card, as the web does (hasPackCards).
+   */
+  const [packRail, setPackRail] = useState<StickerPack[]>([]);
+  const [packAdding, setPackAdding] = useState<string | null>(null);
+  const [packErrors, setPackErrors] = useState<Record<string, string>>({});
+  const hasPackCards = (messages ?? []).some((m) => m.kind === "sticker_pack");
+  useEffect(() => {
+    if (!hasPackCards) return;
+    let live = true;
+    void listMyPacks(supabase as never).then((r) => {
+      if (!live) return;
+      if (r.ok) setPackRail(r.value);
+      else console.warn("[thread] packs not read", r.error);
+    });
+    return () => {
+      live = false;
+    };
+  }, [hasPackCards]);
+
+  /** The web's addPackFromCard: add without leaving the chat, the error on the card. */
+  async function addPackFromCard(msgId: string, code: string) {
+    if (packAdding) return;
+    setPackAdding(msgId);
+    setPackErrors(({ [msgId]: _gone, ...rest }) => rest);
+    const res = await savePack(supabase as never, code);
+    setPackAdding(null);
+    if (!res.ok) {
+      setPackErrors((e) => ({ ...e, [msgId]: cardAddError(res.error) }));
+      return;
+    }
+    setPackRail((rail) => railWith(rail, res.value));
+  }
   const [shelvesError, setShelvesError] = useState<string | null>(null);
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
   /** The held message, and when it was held: the edit window is judged then, as the web's menu.at. */
@@ -719,6 +760,22 @@ export default function Thread() {
                     ? { name: header?.title ?? "", hue: header?.other?.avatar_hue ?? 280, avatarUrl: header?.other?.avatar_url ?? null }
                     : null
                 }
+                pack={(() => {
+                  const card = readPackCard({ kind, is_unsent: item.is_unsent ?? false, metadata: item.metadata });
+                  if (!card) return null;
+                  return {
+                    state: packCardState(card, me, packRail),
+                    by: packMaker(card.ownerId, me, (uid) => header?.members[uid]?.name ?? null),
+                    busy: packAdding === item.id,
+                    error: packErrors[item.id] ?? null,
+                    onAdd: () => void addPackFromCard(item.id, card.code),
+                  };
+                })()}
+                albumSender={
+                  mine
+                    ? { name: "You", hue: 280, avatarUrl: null }
+                    : { name: who?.name ?? header?.title ?? "Someone", hue: who?.hue ?? 280, avatarUrl: who?.avatarUrl ?? null }
+                }
                 onReactions={() => setReactionSheet(item.id)}
                 onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
                 receipt={myLast?.id === item.id ? receipt : null}
@@ -932,6 +989,8 @@ function Row({
   quote,
   reacts,
   pageOwner,
+  pack,
+  albumSender,
   onReactions,
   onHold,
   receipt,
@@ -949,6 +1008,10 @@ function Row({
   reacts: ReactionChip[];
   /** Whose page a page reply answers: theirs when you sent it, else yours (null). */
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
+  /** A pack card's button, worked out for whoever is reading; null when it is not one. */
+  pack: PackView | null;
+  /** Who sent an album, for its viewer: "You" on yours. */
+  albumSender: { name: string; hue: number; avatarUrl: string | null };
   onReactions: () => void;
   /** Absent for a message that has gone: nothing to act on. */
   onHold?: () => void;
@@ -1015,7 +1078,7 @@ function Row({
                 {quote.text}
               </Text>
             )}
-            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} />
+            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} pack={pack} albumSender={albumSender} />
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
                 {reacts.map((r) => (
@@ -1066,18 +1129,27 @@ function TIME_BELOW_HERE(m: ChatMessage): boolean {
   if (m.is_unsent || m.removed_at) return false;
   const drawn = drawnAs(m);
   if (drawn && drawn.as !== "media") return true;
+  // A pack card has no bubble to hold its time either (the web's list includes sticker_pack).
+  if (readPackCard({ kind: m.kind ?? "text", is_unsent: false, metadata: m.metadata })) return true;
   return TIME_BELOW.has(m.kind ?? "text");
 }
+
+/** A pack card's button and line, for whoever is reading (built in the list). */
+type PackView = { state: PackCardState; by: string | null; busy: boolean; error: string | null; onAdd: () => void };
 
 function Bubble({
   message,
   mine,
   onHold,
   pageOwner,
+  pack,
+  albumSender,
 }: {
   message: ChatMessage;
   mine: boolean;
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
+  pack: PackView | null;
+  albumSender: { name: string; hue: number; avatarUrl: string | null };
   /** Absent for a message that has gone. */
   onHold?: () => void;
 }) {
@@ -1110,6 +1182,38 @@ function Bubble({
   }
   if (card?.as === "page") {
     return <PageReplyCard page={card.page} body={card.body} mine={mine} owner={pageOwner} messageId={message.id} onHold={onHold} />;
+  }
+  const packCard = !gone && pack ? readPackCard({ kind: message.kind ?? "text", is_unsent: false, metadata: message.metadata }) : null;
+  if (packCard && pack) {
+    return (
+      <PackCardBubble
+        card={packCard}
+        state={pack.state}
+        by={pack.by}
+        mine={mine}
+        busy={pack.busy}
+        error={pack.error}
+        onAdd={pack.onAdd}
+        onOpen={() => router.push({ pathname: "/stickers/p/[code]", params: { code: packCard.code } })}
+        onHold={onHold}
+      />
+    );
+  }
+  const voice = !gone && message.kind === "voice" ? voiceOf(message.body) : null;
+  if (voice) return <VoiceBubble voice={voice} mine={mine} onHold={onHold} />;
+  const album = !gone && message.kind === "album" ? albumOf(message.body) : null;
+  if (album) {
+    return (
+      <AlbumFolder
+        album={album}
+        mine={mine}
+        messageId={message.id}
+        senderId={message.sender_id}
+        at={message.created_at}
+        sender={albumSender}
+        onHold={onHold}
+      />
+    );
   }
 
   if (drawn?.as === "media") {

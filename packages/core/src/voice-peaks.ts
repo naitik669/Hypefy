@@ -93,3 +93,32 @@ export function barCount(width: number): number {
   const room = width - BUBBLE_CHROME;
   return Math.max(12, Math.min(PEAK_COUNT, Math.round(room / BAR_PITCH)));
 }
+
+/* ── Moved from the web's VoiceMessage, so the phone's bubble matches ── */
+
+const BARS = 28;
+
+/**
+ * The fallback shape, for notes recorded before notes carried their own.
+ *
+ * Deliberately gentle and low-contrast: it is standing in for information
+ * nobody has, and it should not look as confident as a real waveform sitting
+ * next to it in the same thread.
+ */
+function staticBar(i: number): number {
+  const x = i / BARS;
+  const h =
+    Math.abs(Math.sin(x * Math.PI * 7.5)) * 55 +
+    Math.abs(Math.sin(x * Math.PI * 2.9 + 1.1)) * 28 +
+    Math.abs(Math.cos(x * Math.PI * 11.2 + 0.4)) * 12 +
+    10;
+  return Math.min(95, Math.max(10, h));
+}
+
+export const STATIC_BARS = Array.from({ length: BARS }, (_, i) => staticBar(i));
+
+export function voiceClock(secs: number) {
+  const m = Math.floor(secs / 60);
+  const s = String(Math.floor(secs % 60)).padStart(2, "0");
+  return `${m}:${s}`;
+}
