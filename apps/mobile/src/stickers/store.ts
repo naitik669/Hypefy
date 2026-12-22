@@ -1,6 +1,6 @@
 import { GIPHY_STICKER_META } from "@hypefy/core/giphy-sticker";
 import { emptyShelfText, type Shelf } from "@hypefy/core/sticker-rail";
-import { readPacks, type StickerPack } from "@hypefy/core/sticker-packs";
+import { readPack, readPacks, type StickerPack } from "@hypefy/core/sticker-packs";
 import { readStickerRow, recentStickers, unkeptGiphyUrl, type Sticker } from "@hypefy/core/stickers";
 
 /**
@@ -99,4 +99,34 @@ export async function sendStickerTo(client: StickerClient, conversationId: strin
  */
 export function phoneEmptyText(shelf: Shelf): string {
   return shelf.kind === "yours" ? "Make your first one on the web." : emptyShelfText(shelf);
+}
+
+/* ── Packs: the web's sticker-pack-store reads, for cards and the pack page ── */
+
+function onePack(data: unknown, error: { message: string } | null): Result<StickerPack> {
+  if (error) return { ok: false, error: error.message };
+  const pack = readPack(data);
+  return pack ? { ok: true, value: pack } : { ok: false, error: "That pack couldn't be read." };
+}
+
+/** Your rail: the packs you made, then the ones you added. What a card's button is decided against. */
+export async function listMyPacks(client: StickerClient): Promise<Result<StickerPack[]>> {
+  const { data, error } = await client.rpc("my_sticker_packs");
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, value: readPacks(data) };
+}
+
+/** A pack by its code, as its page opens it; null when no pack opens with it. */
+export async function packByCode(client: StickerClient, code: string): Promise<Result<StickerPack | null>> {
+  const { data, error } = await client.rpc("sticker_pack_by_code", { p_code: code });
+  if (error) return { ok: false, error: error.message };
+  if (data === null || data === undefined) return { ok: true, value: null };
+  const pack = readPack(data);
+  return pack ? { ok: true, value: pack } : { ok: false, error: "That pack couldn't be read." };
+}
+
+/** Add someone's pack to your rail, from its card or its page. */
+export async function savePack(client: StickerClient, code: string): Promise<Result<StickerPack>> {
+  const { data, error } = await client.rpc("save_sticker_pack", { p_code: code });
+  return onePack(data, error);
 }
