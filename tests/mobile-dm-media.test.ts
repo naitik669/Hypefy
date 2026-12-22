@@ -153,8 +153,10 @@ describe("the bubbles", () => {
 
   it("the thread asks for metadata and draws through drawnAs, never for a removed message", () => {
     // metadata is still asked for; the select goes on past it since 15 Dec
-    // 2026 (reply_to_id, pinned_at, edited_at for the web's quote, label, "edited").
-    expect(readFileSync("apps/mobile/src/messages/load.ts", "utf8")).toMatch(/removed_at, metadata, reply_to_id, pinned_at, edited_at";/);
+    // 2026 (reply_to_id, pinned_at, edited_at for the web's quote, label, "edited"),
+    // and since 22 Dec on to post_id, shot_id and their cards' joins
+    // (tests/mobile-chat-cards.test.ts holds those).
+    expect(readFileSync("apps/mobile/src/messages/load.ts", "utf8")).toMatch(/removed_at, metadata, reply_to_id, pinned_at, edited_at, post_id, shot_id, /);
     expect(THREAD).toMatch(/const drawn = gone \? null : drawnAs\(message\);/);
     expect(THREAD).toMatch(/!gone && !drawn && message\.kind && message\.kind !== "text"/);
   });

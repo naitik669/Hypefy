@@ -10,42 +10,10 @@ import { diaryTheme, fillSize } from "@/components/diary/DiaryPage";
 import { DIARY_HOURS, pageText } from "@/lib/diary";
 import { isEmojiReply } from "@hypefy/core/inbox-preview";
 
-/**
- * The page a DM answers, as send_page_reply copied it into the message —
- * so it still shows after the page itself has gone.
- */
-export type PageSnapshot = {
-  text: string;
-  color: string | null;
-  hue: number;
-  writtenAt: string | null;
-  /** The page's photo, when it had one. */
-  imageUrl: string | null;
-  track: { title: string; artist?: string | null; artwork?: string | null } | null;
-};
-
-/** The snapshot from a message's metadata, or null if it has none. */
-export function pageSnapshot(metadata: unknown): PageSnapshot | null {
-  const page = (metadata as { page?: Record<string, unknown> } | null)?.page;
-  if (!page || typeof page.text !== "string") return null;
-  const track = page.track as { title?: unknown; artist?: unknown; artwork?: unknown } | null;
-  return {
-    text: page.text,
-    color: typeof page.color === "string" ? page.color : null,
-    hue: typeof page.hue === "number" ? page.hue : 280,
-    writtenAt: typeof page.written_at === "string" ? page.written_at : null,
-    // Only a stored picture: this came out of a message, so it is not trusted to be one.
-    imageUrl: typeof page.image_url === "string" && page.image_url.startsWith("https://") ? page.image_url : null,
-    track:
-      track && typeof track.title === "string"
-        ? {
-            title: track.title,
-            artist: String(track.artist ?? ""),
-            artwork: typeof track.artwork === "string" && track.artwork ? track.artwork : null,
-          }
-        : null,
-  };
-}
+// pageSnapshot moved to @hypefy/core/page-look so the phone reads the same
+// snapshot. Re-exported for importers.
+import { pageSnapshot, type PageSnapshot } from "@hypefy/core/page-look";
+export { pageSnapshot, type PageSnapshot };
 
 // Moved to core (the inbox preview needs it on both clients); re-exported
 // so existing importers are unchanged.

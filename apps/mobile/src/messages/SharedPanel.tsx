@@ -144,7 +144,7 @@ export function SharedPanel({
 }
 
 /** A still from a clip, taken once the signed link is in hand. */
-function useStill(src: string | null): string | null {
+export function useStill(src: string | null): string | null {
   const [still, setStill] = useState<{ for: string; uri: string | null } | null>(null);
   useEffect(() => {
     if (!src) return;
