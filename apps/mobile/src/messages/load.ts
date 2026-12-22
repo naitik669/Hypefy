@@ -1,5 +1,6 @@
 import { rows, row } from "../query";
 import { inboxPreview } from "@hypefy/core/inbox-preview";
+import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS, type SharedPostRow, type SharedShotRow } from "./cards";
 
 /**
  * Messages: the inbox, and one thread.
@@ -52,7 +53,8 @@ export const THREAD_PAGE = 50;
  * the phone makes gets an entry there.
  */
 export const MESSAGE_COLUMNS =
-  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at, metadata, reply_to_id, pinned_at, edited_at";
+  "id, conversation_id, sender_id, body, kind, created_at, is_unsent, removed_at, metadata, reply_to_id, pinned_at, edited_at, post_id, shot_id, " +
+  `post:posts(${SHARED_POST_COLUMNS}), shot:shots(${SHARED_SHOT_COLUMNS})`;
 
 /** A reaction row, as the web's thread reads them (message_reactions). */
 export const REACTION_COLUMNS = "message_id, user_id, emoji";
@@ -115,6 +117,11 @@ export type ChatMessage = {
   pinned_at?: string | null;
   /** Changed after sending: "edited ·" before the time. */
   edited_at?: string | null;
+  /** A shared post or Shot, and the card's row (cards.ts), joined in. */
+  post_id?: string | null;
+  shot_id?: string | null;
+  post?: SharedPostRow | null;
+  shot?: SharedShotRow | null;
 };
 
 export type ReactionRow = { message_id: string; user_id: string; emoji: string };

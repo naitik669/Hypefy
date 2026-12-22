@@ -9,6 +9,7 @@ import { SEARCH_POST_COLUMNS } from "../apps/mobile/src/search/load";
 import { SHOT_COLUMNS } from "../apps/mobile/src/shots/load";
 import { MESSAGE_COLUMNS, REACTION_COLUMNS } from "../apps/mobile/src/messages/load";
 import { EDIT_COLUMNS } from "../apps/mobile/src/profile/edit";
+import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS } from "../apps/mobile/src/messages/cards";
 import {
   NOTIF_COLUMNS,
   POST_THUMB_COLUMNS,
@@ -87,6 +88,10 @@ const SELECTS: ReadonlyArray<readonly [string, string, string]> = [
   ["the reel", "shots", SHOT_COLUMNS],
   ["a thread", "messages", MESSAGE_COLUMNS],
   ["a thread's reactions", "message_reactions", REACTION_COLUMNS],
+  // The post and Shot a thread joins in for its cards: posts and shots
+  // name their pictures differently, the mix-up this file exists for.
+  ["a thread's shared post", "posts", SHARED_POST_COLUMNS],
+  ["a thread's shared Shot", "shots", SHARED_SHOT_COLUMNS],
   ["edit profile", "profiles", EDIT_COLUMNS],
   ["activity", "notifications", NOTIF_COLUMNS],
   // Activity's four thumbnail reads, each naming a different table's
@@ -132,7 +137,7 @@ describe("every column the phone selects exists in the schema", () => {
      * column does.
      */
     const src = readFileSync(TYPES, "utf8");
-    for (const select of [POST_COLUMNS, DISCOVER_POST_COLUMNS, SEARCH_POST_COLUMNS]) {
+    for (const select of [POST_COLUMNS, DISCOVER_POST_COLUMNS, SEARCH_POST_COLUMNS, SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS]) {
       const m = select.match(/profiles!(\w+)\(/);
       expect(m, "the posts select no longer names its profile join").toBeTruthy();
       expect(

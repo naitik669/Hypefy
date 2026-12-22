@@ -83,6 +83,8 @@ import { DisplayName } from "@/cosmetics/DisplayName";
 import { Nameplate } from "@/cosmetics/Nameplate";
 import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
+import { cardOf, cardRoute, withCard } from "@/messages/cards";
+import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
 import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
 import { renderWithManipulator } from "@/create/render";
@@ -264,6 +266,13 @@ export default function Thread() {
             if (prev.some((m) => m.id === next.id)) return prev;
             return [...prev, next];
           });
+          // A realtime row carries no joined post or Shot: read the card
+          // (the web's hydratePost / hydrateShot), and draw it once it is in.
+          if ((next.kind === "post" && next.post_id) || (next.kind === "shot" && next.shot_id)) {
+            void withCard(supabase as never, next).then((full) => {
+              if (full !== next) setMessages((prev) => (prev ? prev.map((m) => (m.id === full.id ? { ...m, post: full.post, shot: full.shot } : m)) : prev));
+            });
+          }
           // Somebody else's, arriving while the chat is open: read.
           if (meRef.current && next.sender_id !== meRef.current) void markRead(supabase as never, id);
         },
@@ -705,6 +714,11 @@ export default function Thread() {
                 }
                 quote={replied ? { name: nameOf(replied.sender_id), text: quoteSnippet(replied) } : null}
                 reacts={reacts}
+                pageOwner={
+                  mine
+                    ? { name: header?.title ?? "", hue: header?.other?.avatar_hue ?? 280, avatarUrl: header?.other?.avatar_url ?? null }
+                    : null
+                }
                 onReactions={() => setReactionSheet(item.id)}
                 onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
                 receipt={myLast?.id === item.id ? receipt : null}
@@ -917,6 +931,7 @@ function Row({
   sender,
   quote,
   reacts,
+  pageOwner,
   onReactions,
   onHold,
   receipt,
@@ -932,6 +947,8 @@ function Row({
   sender: { name: string; nameplate: string | null } | null;
   quote: { name: string; text: string } | null;
   reacts: ReactionChip[];
+  /** Whose page a page reply answers: theirs when you sent it, else yours (null). */
+  pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
   onReactions: () => void;
   /** Absent for a message that has gone: nothing to act on. */
   onHold?: () => void;
@@ -998,7 +1015,7 @@ function Row({
                 {quote.text}
               </Text>
             )}
-            <Bubble message={message} mine={mine} onHold={onHold} />
+            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} />
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
                 {reacts.map((r) => (
@@ -1056,9 +1073,11 @@ function Bubble({
   message,
   mine,
   onHold,
+  pageOwner,
 }: {
   message: ChatMessage;
   mine: boolean;
+  pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
   /** Absent for a message that has gone. */
   onHold?: () => void;
 }) {
@@ -1072,6 +1091,26 @@ function Bubble({
   const drawn = gone ? null : drawnAs(message);
   const unsupported = !gone && !drawn && message.kind && message.kind !== "text";
   const when = timeLabel(message.created_at);
+  const card = cardOf(message);
+
+  if (card?.as === "post") {
+    return (
+      <SharedPostCard
+        post={card.post}
+        author={card.author}
+        slide={card.slide}
+        showCaption={card.showCaption}
+        onOpen={() => router.push(cardRoute(card))}
+        onMore={onHold}
+      />
+    );
+  }
+  if (card?.as === "shot") {
+    return <SharedShotCard shot={card.shot} author={card.author} onOpen={() => router.push(cardRoute(card))} onMore={onHold} />;
+  }
+  if (card?.as === "page") {
+    return <PageReplyCard page={card.page} body={card.body} mine={mine} owner={pageOwner} messageId={message.id} onHold={onHold} />;
+  }
 
   if (drawn?.as === "media") {
     return <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onHold} />;
