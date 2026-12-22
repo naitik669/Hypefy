@@ -85,6 +85,9 @@ import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
 import { cardOf, cardRoute, withCard } from "@/messages/cards";
 import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
+import { albumOf, voiceOf } from "@/messages/bubbles";
+import { VoiceBubble } from "@/messages/VoiceBubble";
+import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
 import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
 import { renderWithManipulator } from "@/create/render";
@@ -719,6 +722,11 @@ export default function Thread() {
                     ? { name: header?.title ?? "", hue: header?.other?.avatar_hue ?? 280, avatarUrl: header?.other?.avatar_url ?? null }
                     : null
                 }
+                albumSender={
+                  mine
+                    ? { name: "You", hue: 280, avatarUrl: null }
+                    : { name: who?.name ?? header?.title ?? "Someone", hue: who?.hue ?? 280, avatarUrl: who?.avatarUrl ?? null }
+                }
                 onReactions={() => setReactionSheet(item.id)}
                 onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
                 receipt={myLast?.id === item.id ? receipt : null}
@@ -932,6 +940,7 @@ function Row({
   quote,
   reacts,
   pageOwner,
+  albumSender,
   onReactions,
   onHold,
   receipt,
@@ -949,6 +958,8 @@ function Row({
   reacts: ReactionChip[];
   /** Whose page a page reply answers: theirs when you sent it, else yours (null). */
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
+  /** Who sent an album, for its viewer: "You" on yours. */
+  albumSender: { name: string; hue: number; avatarUrl: string | null };
   onReactions: () => void;
   /** Absent for a message that has gone: nothing to act on. */
   onHold?: () => void;
@@ -1015,7 +1026,7 @@ function Row({
                 {quote.text}
               </Text>
             )}
-            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} />
+            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} albumSender={albumSender} />
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
                 {reacts.map((r) => (
@@ -1074,10 +1085,12 @@ function Bubble({
   mine,
   onHold,
   pageOwner,
+  albumSender,
 }: {
   message: ChatMessage;
   mine: boolean;
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
+  albumSender: { name: string; hue: number; avatarUrl: string | null };
   /** Absent for a message that has gone. */
   onHold?: () => void;
 }) {
@@ -1110,6 +1123,22 @@ function Bubble({
   }
   if (card?.as === "page") {
     return <PageReplyCard page={card.page} body={card.body} mine={mine} owner={pageOwner} messageId={message.id} onHold={onHold} />;
+  }
+  const voice = !gone && message.kind === "voice" ? voiceOf(message.body) : null;
+  if (voice) return <VoiceBubble voice={voice} mine={mine} onHold={onHold} />;
+  const album = !gone && message.kind === "album" ? albumOf(message.body) : null;
+  if (album) {
+    return (
+      <AlbumFolder
+        album={album}
+        mine={mine}
+        messageId={message.id}
+        senderId={message.sender_id}
+        at={message.created_at}
+        sender={albumSender}
+        onHold={onHold}
+      />
+    );
   }
 
   if (drawn?.as === "media") {

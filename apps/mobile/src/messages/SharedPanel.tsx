@@ -277,7 +277,7 @@ function VoiceRow({ url, duration, meta }: { url: string; duration?: number; met
 }
 
 /** The web's AlbumViewer, cut to what the Shared screen asks of it: swipe, sender, time, close. */
-function SharedViewer({
+export function SharedViewer({
   items,
   start,
   sender,
