@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
-import { BarChart3, LibraryBig, Settings, Share2 } from "lucide-react-native";
+import { BarChart3, IdCard, LibraryBig, Settings, Share2 } from "lucide-react-native";
 import { profileShareMessage } from "@/invite/load";
 import { ProfileBody } from "../u/[username]";
 import { SignOutRow } from "@/auth/SignOutRow";
@@ -105,7 +105,7 @@ export default function ProfileTab() {
         <>
           {/* The web's /profile puts Edit profile, its card, Library,
               Insights, Invite and Settings in the seat Follow takes on
-              someone else's profile. The card button is not ported yet. */}
+              someone else's profile. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
@@ -114,6 +114,17 @@ export default function ProfileTab() {
           >
             <Text style={styles.editText}>Edit profile</Text>
           </Pressable>
+          {/* Your card — the web's IdCard button beside Edit profile. */}
+          {username ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Your profile card"
+              onPress={() => router.push({ pathname: "/card/[username]", params: { username } })}
+              style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+            >
+              <IdCard size={18} color={palette.foreground} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="Library"
