@@ -945,8 +945,11 @@ describe("sharing the card shares the card", () => {
   it("the code can be drawn where there is no canvas", () => {
     // hypefy-qr used to be marked client-only, which made every export
     // of it unreachable from the server that renders the preview.
+    // The SVG drawing now lives in core (moved so the phone can draw it);
+    // the web module re-exports it, so the preview reaches it either way.
     const qr = read("src/lib/hypefy-qr.ts");
     expect(qr.startsWith('"use client"')).toBe(false);
-    expect(qr).toContain("export function hypefyQrSvg");
+    expect(qr).toContain('export * from "@hypefy/core/qr-code";');
+    expect(read("packages/core/src/qr-code.ts")).toContain("export function hypefyQrSvg");
   });
 });

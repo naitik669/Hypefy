@@ -24,6 +24,7 @@ import {
 import { bannerColors } from "@hypefy/core/banner-colors";
 import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
+import { loadEntryShow } from "@/profile/card";
 import { firstMedia, loadUserPosts, type GridPost } from "@/profile/posts";
 import { startChat } from "@/messages/new-chat";
 import {
@@ -96,6 +97,8 @@ export function ProfileBody({
   const [pending, setPending] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  /** The live Show a tap on the photo opens (the web's entryShowId), or null. */
+  const [entryShow, setEntryShow] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
@@ -119,7 +122,10 @@ export function ProfileBody({
       const grid = found.locked
         ? []
         : await loadUserPosts(supabase as never, found.profile.id);
-      return { kind: "ok" as const, view: found, posts: grid, viewerId };
+      // Not fatal: a profile whose live Show could not be looked up still
+      // opens, and its photo opens the card instead.
+      const entryShow = await loadEntryShow(supabase as never, found.profile.id, found.locked).catch(() => null);
+      return { kind: "ok" as const, view: found, posts: grid, viewerId, entryShow };
     } catch (e) {
       return {
         kind: "failed" as const,
@@ -142,6 +148,7 @@ export function ProfileBody({
     setView(result.view);
     setPosts(result.posts);
     setViewerId(result.viewerId);
+    setEntryShow(result.entryShow);
     setState(result.view.state);
   }, []);
 
@@ -370,13 +377,28 @@ export function ProfileBody({
                 {/* 84, rounded-[26px], ring-4 ring-background drawn OUTSIDE
                     the photo (so the box is 92 and sits 4 out on every
                     side), -mt-11 up into the banner, with its shadow. */}
-                <View style={styles.avatarSlot}>
+                {/* The web's ProfileAvatar: a tap watches their live Show if
+                    they have one, otherwise opens the profile card; holding
+                    always opens the card. */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={entryShow ? `Watch ${name}'s Show` : `Open ${name}'s profile card`}
+                  onPress={() => {
+                    if (entryShow) router.push({ pathname: "/shows/[showId]", params: { showId: entryShow } });
+                    else if (p.username) router.push({ pathname: "/card/[username]", params: { username: p.username } });
+                  }}
+                  onLongPress={() => {
+                    if (p.username) router.push({ pathname: "/card/[username]", params: { username: p.username } });
+                  }}
+                  delayLongPress={LONG_PRESS_MS}
+                  style={({ pressed }) => [styles.avatarSlot, pressed && styles.avatarPressed]}
+                >
                   <AvatarFrame wearer={p} size={AVATAR}>
                     <View style={styles.avatarRing}>
                       <Avatar name={name} hue={view.hue} size={AVATAR} src={p.avatar_url} radius={26} />
                     </View>
                   </AvatarFrame>
-                </View>
+                </Pressable>
                 <View style={styles.stats}>
                   <Stat n={view.stats.posts} label="Posts" />
                   <Stat n={view.stats.followers} label="Followers" list={p.username ? { username: p.username, list: "followers" } : undefined} />
@@ -716,6 +738,9 @@ function Stat({ n, label, list }: { n: number; label: string; list?: { username:
   );
 }
 
+/** ProfileAvatar's hold before a press counts as a long press. */
+const LONG_PRESS_MS = 450;
+
 /** ProfileAvatar's size on the web. */
 const AVATAR = 84;
 
@@ -742,6 +767,8 @@ const styles = StyleSheet.create({
 
   topRow: { flexDirection: "row", alignItems: "flex-end", gap: 16 },
   // -mt-11 (44) up into the banner, the 4px ring taken back off the margins.
+  // active:scale-[0.98]
+  avatarPressed: { transform: [{ scale: 0.98 }] },
   avatarSlot: {
     marginTop: -44,
     width: AVATAR,

@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { Camera, Check, X } from "lucide-react-native";
+import { Camera, Check, ChevronRight, IdCard, X } from "lucide-react-native";
 import { BANNERS } from "@hypefy/core/profile";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { supabase } from "@/supabase";
@@ -290,6 +290,23 @@ export default function EditProfile() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 128 }}
       >
         <Text style={styles.lead}>Update how you appear on Hypefy.</Text>
+        {/* The web's Profile card row: your links on the card, edited on the card's own screen. */}
+        {original ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push({ pathname: "/card/[username]", params: { username: original, edit: "1" } })}
+            style={({ pressed }) => [styles.cardRow, pressed && styles.cardRowPressed]}
+          >
+            <View style={styles.cardRowIcon}>
+              <IdCard size={18} color={palette.accent} />
+            </View>
+            <View style={styles.cardRowWords}>
+              <Text style={styles.cardRowTitle}>Profile card</Text>
+              <Text style={styles.cardRowSub}>Your links on the card</Text>
+            </View>
+            <ChevronRight size={18} color={palette.muted} />
+          </Pressable>
+        ) : null}
         <View style={styles.body}>
           {/* Banner + avatar preview: overflow-hidden rounded-2xl border. */}
           <View style={styles.preview}>
@@ -605,6 +622,26 @@ function Field({ label, sub, children }: { label: string; sub?: string; children
 }
 
 const styles = StyleSheet.create({
+  // mx-4 mt-3 flex gap-3 rounded-2xl border border-border bg-surface px-4 py-3
+  cardRow: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  cardRowPressed: { backgroundColor: palette.elevated, transform: [{ scale: 0.99 }] },
+  // h-9 w-9 rounded-[11px] bg-accent/15
+  cardRowIcon: { width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(163,230,53,0.15)" },
+  cardRowWords: { flex: 1, minWidth: 0 },
+  cardRowTitle: { fontFamily: family.bold, fontSize: 14, color: palette.foreground },
+  cardRowSub: { fontFamily: family.normal, fontSize: 12, color: palette.muted },
   // px-5 pb-1 pt-1 text-sm text-muted
   lead: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 4, color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
   // flex flex-col gap-6 px-5 pt-4
