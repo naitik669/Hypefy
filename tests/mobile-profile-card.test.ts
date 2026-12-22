@@ -3,8 +3,13 @@ import { readFileSync } from "node:fs";
 import { hueFromId, PUBLIC_PROFILE_COLUMNS } from "@hypefy/core/profile";
 import { remarkRows } from "@hypefy/core/card-remarks";
 import {
+  addCardLink,
   cardData,
   handleLine,
+  linkProblem,
+  normaliseLink,
+  removeCardLink,
+  type LinkClient,
   idRows,
   loadCard,
   loadEntryShow,
@@ -303,8 +308,8 @@ describe("the screen, read as source", () => {
   const faces = code("apps/mobile/src/profile/CardFaces.tsx");
 
   it("puts the profile address in the code and shares the card's", () => {
-    expect(screen).toMatch(/<IdFace[^>]*url=\{profileUrl\(data\.username\)\}/);
-    expect(screen).toMatch(/Share\.share\(\{ title: `\$\{data\.name\} on Hypefy`, message: cardUrl\(data\.username\) \}\)/);
+    expect(screen).toMatch(/<IdFace[^>]*url=\{profileUrl\(card\.username\)\}/);
+    expect(screen).toMatch(/Share\.share\(\{ title: `\$\{card\.name\} on Hypefy`, message: cardUrl\(card\.username\) \}\)/);
   });
 
   it("draws the code with core's SVG drawing", () => {
@@ -324,5 +329,116 @@ describe("the screen, read as source", () => {
       /onPress=\{\(\) => \{\s*if \(entryShow\) router\.push\(\{ pathname: "\/shows\/\[showId\]", params: \{ showId: entryShow \} \}\);\s*else if \(p\.username\) router\.push\(\{ pathname: "\/card\/\[username\]"/,
     );
     expect(profile).toMatch(/onLongPress=\{\(\) => \{\s*if \(p\.username\) router\.push\(\{ pathname: "\/card\/\[username\]"/);
+  });
+});
+
+/* ── Editing the card ─────────────────────────────────────────────────── */
+
+describe("normaliseLink stores what the web's URL would", () => {
+  const typed = [
+    "example.com",
+    "Example.COM/Shop",
+    "https://a.b?x=1",
+    "http://a.b:80/x",
+    "https://a.b:443/x",
+    "https://a.b:8443/",
+    "www.instagram.com/maya_",
+    "a.b#frag",
+    "HTTPS://X.Y/Path",
+    "  linktr.ee/maya  ",
+  ];
+  for (const t of typed) {
+    it(t.trim(), () => {
+      const raw = t.trim();
+      const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      expect(normaliseLink(t)).toBe(new URL(candidate).toString());
+    });
+  }
+
+  it("refuses what is not a web address", () => {
+    for (const bad of ["", "   ", "not a url", "https://", "javascript:alert(1)", "ftp://a.b"]) {
+      expect(normaliseLink(bad), bad).toBeNull();
+    }
+  });
+});
+
+describe("linkProblem: the web's words before an insert", () => {
+  it("asks for a label first, then a real address", () => {
+    expect(linkProblem("  ", "a.b")).toEqual({ error: "Give the button a label." });
+    // Both wrong: the label is asked for first, as the web asks.
+    expect(linkProblem("", "not a url")).toEqual({ error: "Give the button a label." });
+    expect(linkProblem("Shop", "not a url")).toEqual({ error: "That does not look like a web address." });
+    expect(linkProblem(" Shop ", "a.b/x")).toEqual({ label: "Shop", url: "https://a.b/x" });
+  });
+});
+
+function linkFake(answer: { data?: unknown; error?: unknown }) {
+  const seen: unknown[][] = [];
+  const client = {
+    from(table: string) {
+      seen.push(["from", table]);
+      return {
+        insert(values: Record<string, unknown>) {
+          seen.push(["insert", values]);
+          return {
+            select(cols: string) {
+              seen.push(["select", cols]);
+              return { single: () => Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null }) };
+            },
+          };
+        },
+        delete() {
+          seen.push(["delete"]);
+          return {
+            eq(col: string, v: string) {
+              seen.push(["eq", col, v]);
+              return Promise.resolve({ data: null, error: answer.error ?? null });
+            },
+          };
+        },
+      };
+    },
+  };
+  return { client: client as unknown as LinkClient, seen };
+}
+
+describe("adding and removing links", () => {
+  it("inserts at the end, as its owner, and hands back the row", async () => {
+    const row = { id: "l9", label: "Shop", url: "https://a.b/", position: 2 };
+    const { client, seen } = linkFake({ data: row });
+    expect(await addCardLink(client, "u-1", { label: "Shop", url: "https://a.b/" }, 2)).toEqual({ ok: true, link: row });
+    expect(seen).toEqual([
+      ["from", "profile_links"],
+      ["insert", { user_id: "u-1", label: "Shop", url: "https://a.b/", position: 2 }],
+      ["select", "id, label, url, position"],
+    ]);
+  });
+
+  it("says the cap when the database refuses for it, and a plain failure otherwise", async () => {
+    const capped = await addCardLink(linkFake({ error: { message: "at most 8 links" } }).client, "u", { label: "a", url: "b" }, 8);
+    expect(capped).toEqual({ ok: false, error: "A card holds up to 8 links." });
+    const other = await addCardLink(linkFake({ error: { message: "boom" } }).client, "u", { label: "a", url: "b" }, 0);
+    expect(other).toEqual({ ok: false, error: "Could not save that link." });
+  });
+
+  it("deletes by id, and reports a refusal", async () => {
+    const ok = linkFake({});
+    expect(await removeCardLink(ok.client, "l1")).toBe(true);
+    expect(ok.seen).toEqual([["from", "profile_links"], ["delete"], ["eq", "id", "l1"]]);
+    expect(await removeCardLink(linkFake({ error: { message: "no" } }).client, "l1")).toBe(false);
+  });
+
+  it("opens the editor only on your own card, from Edit profile's Profile card row", () => {
+    const screen = code("apps/mobile/app/card/[username].tsx");
+    expect(screen).toMatch(/useState<"card" \| "edit">\(edit === "1" \? "edit" : "card"\)/);
+    expect(screen).toMatch(/pane === "edit" && card\.isOwn \?/);
+    const settings = code("apps/mobile/app/settings/profile.tsx");
+    expect(settings).toMatch(/pathname: "\/card\/\[username\]", params: \{ username: original, edit: "1" \}/);
+  });
+
+  it("holds a removal for Undo before deleting", () => {
+    const editor = code("apps/mobile/src/profile/CardEditor.tsx");
+    const body = editor.slice(editor.indexOf("function remove("), editor.indexOf("const canAdd"));
+    expect(body).toMatch(/onChange\(links\.filter\(\(l\) => l\.id !== id\)\);\s*const held = undoable\(async \(\) => \{[\s\S]*removeCardLink\(client, id\)/);
   });
 });

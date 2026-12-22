@@ -13,6 +13,7 @@ import { setFollow } from "@/profile/load";
 import { loadCard, type CardClient, type CardData, type CardFollow } from "@/profile/card";
 import { CardFront, IdFace } from "@/profile/CardFaces";
 import { FlipCard } from "@/profile/FlipCard";
+import { CardEditor } from "@/profile/CardEditor";
 import { facing } from "@/profile/flip";
 import { base, family, palette } from "@/theme";
 
@@ -29,7 +30,7 @@ import { base, family, palette } from "@/theme";
  * open on the invite wall, so the link works for whoever receives it.
  */
 export default function CardScreen() {
-  const { username } = useLocalSearchParams<{ username: string }>();
+  const { username, edit } = useLocalSearchParams<{ username: string; edit?: string }>();
   const insets = useSafeAreaInsets();
   const [loaded, setLoaded] = useState<{ data: CardData; links: ProfileLink[]; follow: CardFollow } | null | undefined>(
     undefined,
@@ -37,6 +38,8 @@ export default function CardScreen() {
   const [failed, setFailed] = useState(false);
   const [half, setHalf] = useState(0);
   const [photoOpen, setPhotoOpen] = useState(false);
+  /** ?edit=1 opens the editor, but only on your own card, as on the web. */
+  const [pane, setPane] = useState<"card" | "edit">(edit === "1" ? "edit" : "card");
 
   useEffect(() => {
     let dropped = false;
@@ -57,12 +60,13 @@ export default function CardScreen() {
     };
   }, [username]);
 
-  const data = loaded?.data ?? null;
-  const edge = accentById(data?.accentId).color;
+  const card = loaded?.data ?? null;
+  const accent = accentById(card?.accentId);
+  const edge = accent.color;
 
   function share() {
-    if (!data) return;
-    void Share.share({ title: `${data.name} on Hypefy`, message: cardUrl(data.username) }).catch(() => {});
+    if (!card) return;
+    void Share.share({ title: `${card.name} on Hypefy`, message: cardUrl(card.username) }).catch(() => {});
   }
 
   return (
@@ -84,7 +88,7 @@ export default function CardScreen() {
       </View>
       {loaded === undefined ? (
         <ActivityIndicator style={styles.spinner} color={palette.muted} />
-      ) : !loaded || !data ? (
+      ) : !loaded || !card ? (
         <Text style={styles.note}>{failed ? "Couldn't load this card. Try again later." : "There's no profile with that name."}</Text>
       ) : (
         <ScrollView
@@ -92,31 +96,42 @@ export default function CardScreen() {
           contentContainerStyle={[styles.body, { paddingBottom: Math.max(24, insets.bottom) }]}
         >
           <View style={styles.column}>
-            <FlipCard
-              half={half}
-              onTurn={(dir) => setHalf((h) => h + dir)}
-              label={facing(half) === "back" ? `${data.name}'s Hypefy ID` : `${data.name}'s profile card`}
-              front={
-                <CardFront
-                  data={data}
-                  links={loaded.links}
-                  loading={false}
-                  edge={edge}
-                  follow={loaded.follow ? <CardFollowButton targetId={data.userId} given={loaded.follow} /> : null}
-                  onPhoto={() => setPhotoOpen(true)}
-                  onShare={share}
-                  onFlip={() => setHalf((h) => h + 1)}
-                />
-              }
-              back={<IdFace data={data} url={profileUrl(data.username)} edge={edge} onFlip={() => setHalf((h) => h + 1)} />}
-            />
+            {pane === "edit" && card.isOwn ? (
+              <CardEditor
+                userId={card.userId}
+                links={loaded.links}
+                accent={accent.color}
+                accentInk={accent.ink}
+                onChange={(links) => setLoaded((l) => (l ? { ...l, links } : l))}
+                onDone={() => setPane("card")}
+              />
+            ) : (
+              <FlipCard
+                half={half}
+                onTurn={(dir) => setHalf((h) => h + dir)}
+                label={facing(half) === "back" ? `${card.name}'s Hypefy ID` : `${card.name}'s profile card`}
+                front={
+                  <CardFront
+                    data={card}
+                    links={loaded.links}
+                    loading={false}
+                    edge={edge}
+                    follow={loaded.follow ? <CardFollowButton targetId={card.userId} given={loaded.follow} /> : null}
+                    onPhoto={() => setPhotoOpen(true)}
+                    onShare={share}
+                    onFlip={() => setHalf((h) => h + 1)}
+                  />
+                }
+                back={<IdFace data={card} url={profileUrl(card.username)} edge={edge} onFlip={() => setHalf((h) => h + 1)} />}
+              />
+            )}
           </View>
         </ScrollView>
       )}
-      {photoOpen && data?.avatarUrl ? (
+      {photoOpen && card?.avatarUrl ? (
         <Modal transparent animationType="fade" onRequestClose={() => setPhotoOpen(false)} statusBarTranslucent>
           <Pressable accessibilityLabel="Close photo" onPress={() => setPhotoOpen(false)} style={styles.viewer}>
-            <Image source={{ uri: avatarFullUrl(data.avatarUrl) }} style={styles.viewerPhoto} contentFit="contain" />
+            <Image source={{ uri: avatarFullUrl(card.avatarUrl) }} style={styles.viewerPhoto} contentFit="contain" />
           </Pressable>
         </Modal>
       ) : null}

@@ -1,5 +1,5 @@
 import { hueFromId, pronounLabel, PUBLIC_PROFILE_COLUMNS } from "@hypefy/core/profile";
-import { anthemLine, memberNumber, memberSince, type ProfileLink } from "@hypefy/core/profile-card";
+import { anthemLine, MAX_LINKS as MAX_LINKS_N, memberNumber, memberSince, type ProfileLink } from "@hypefy/core/profile-card";
 import { remarkRows, type RemarkSource } from "@hypefy/core/card-remarks";
 import { row, rows } from "@hypefy/core/query";
 import { loadFollowState, loadStats, type ProfileStats } from "./load";
@@ -215,4 +215,80 @@ export async function loadEntryShow(
     .limit(1);
   const first = rows<{ id: string }>(res, "entry show")[0];
   return first?.id ?? null;
+}
+
+/* ── Editing the card: the web's ProfileCardEditor ─────────────────────── */
+
+export { MAX_LINKS } from "@hypefy/core/profile-card";
+
+/**
+ * A typed address as the web stores it: "example.com" becomes
+ * "https://example.com/", anything already carrying a scheme is kept, and
+ * the scheme and host are lower-cased with a "/" for a bare host — what
+ * the web's `new URL(candidate).toString()` hands the insert.
+ *
+ * Written out rather than calling URL because React Native's URL is a
+ * partial polyfill: on Hermes its getters are not all implemented, so the
+ * web's `parsed.protocol` check cannot be relied on there. The tests hold
+ * this to Node's URL for the addresses people type.
+ */
+export function normaliseLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const m = /^(https?):\/\/([^\s/?#@]+)([/?#][^\s]*)?$/i.exec(candidate);
+  if (!m) return null;
+  const scheme = m[1].toLowerCase();
+  let host = m[2].toLowerCase();
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.?(:\d{1,5})?$/.test(host)) return null;
+  // URL drops the scheme's own port.
+  if ((scheme === "https" && host.endsWith(":443")) || (scheme === "http" && host.endsWith(":80"))) {
+    host = host.replace(/:\d+$/, "");
+  }
+  const rest = m[3] ?? "/";
+  return `${scheme}://${host}${rest.startsWith("/") ? rest : `/${rest}`}`;
+}
+
+/** The web's checks before an insert, in its words; the database re-checks shape and the cap. */
+export function linkProblem(label: string, url: string): { error: string } | { label: string; url: string } {
+  const trimmed = label.trim();
+  if (!trimmed) return { error: "Give the button a label." };
+  const href = normaliseLink(url);
+  if (!href) return { error: "That does not look like a web address." };
+  return { label: trimmed, url: href };
+}
+
+type Single = PromiseLike<Answer>;
+export type LinkClient = {
+  from(table: string): {
+    insert(values: Record<string, unknown>): { select(columns: string): { single(): Single } };
+    delete(): { eq(column: string, value: string): Single };
+  };
+};
+
+/**
+ * Add a link button at the end. Writes go straight to profile_links under
+ * RLS, as the web's do — the owner policy is what authorises them.
+ */
+export async function addCardLink(
+  client: LinkClient,
+  userId: string,
+  link: { label: string; url: string },
+  position: number,
+): Promise<{ ok: true; link: ProfileLink } | { ok: false; error: string }> {
+  const res = await client
+    .from("profile_links")
+    .insert({ user_id: userId, label: link.label, url: link.url, position })
+    .select(LINK_COLUMNS)
+    .single();
+  if (res.error) {
+    const message = String((res.error as { message?: unknown }).message ?? "");
+    return { ok: false, error: message.includes("at most") ? `A card holds up to ${MAX_LINKS_N} links.` : "Could not save that link." };
+  }
+  return { ok: true, link: res.data as ProfileLink };
+}
+
+/** Delete a link. Held for Undo by the caller first, as the web holds it. */
+export async function removeCardLink(client: LinkClient, id: string): Promise<boolean> {
+  const res = await client.from("profile_links").delete().eq("id", id);
+  return !res.error;
 }
