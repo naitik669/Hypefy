@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
-import { Settings, LibraryBig } from "lucide-react-native";
+import { BarChart3, LibraryBig, Settings, Share2 } from "lucide-react-native";
+import { profileShareMessage } from "@/invite/load";
 import { ProfileBody } from "../u/[username]";
 import { SignOutRow } from "@/auth/SignOutRow";
 import { base, palette, type, family } from "@/theme";
@@ -104,8 +105,7 @@ export default function ProfileTab() {
         <>
           {/* The web's /profile puts Edit profile, its card, Library,
               Insights, Invite and Settings in the seat Follow takes on
-              someone else's profile. The card, Insights and Invite buttons
-              are not ported yet. */}
+              someone else's profile. The card button is not ported yet. */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
@@ -122,6 +122,25 @@ export default function ProfileTab() {
           >
             <LibraryBig size={18} color={palette.foreground} />
           </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Insights"
+            onPress={() => router.push("/insights")}
+            style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+          >
+            <BarChart3 size={18} color={palette.foreground} />
+          </Pressable>
+          {/* The web's InviteIconButton: shares your profile link with ?ref. */}
+          {profileShareMessage(username) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share profile"
+              onPress={() => void Share.share({ message: profileShareMessage(username)! }).catch(() => {})}
+              style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+            >
+              <Share2 size={18} color={palette.foreground} />
+            </Pressable>
+          )}
           {/* Where the website keeps it: profile, then Settings, which has
               the sign-out. The public /delete-account page tells people to
               go exactly this way. */}
