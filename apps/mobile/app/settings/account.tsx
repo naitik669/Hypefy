@@ -4,25 +4,30 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
 import { SettingsHeader } from "@/settings/Header";
+import { AccountForms } from "@/settings/AccountForms";
+import { DataExport } from "@/settings/DataExport";
 import { DeleteAccount } from "@/settings/DeleteAccount";
+import { NoticeStrip } from "@/settings/controls";
+import { useNotice } from "@/settings/notice";
 import { SignOutRow } from "@/auth/SignOutRow";
 import { base, palette } from "@/theme";
 
 /**
  * Settings → Account — the website's /settings/account, in the order the
- * website stacks it: sign-out, then the Danger zone at the bottom.
+ * website stacks it: email, password, the data download, sign-out, then the
+ * Danger zone at the bottom.
  *
- * What the web page has above those and this does not: changing the email
- * and the password, Spotify, and the data download. Those screens are not
- * ported; the deletion that Google Play requires inside the app is.
+ * What the web page has and this does not is Spotify, which the website only
+ * shows where its credentials are configured.
  *
  * The username is read here because it is the word typed to arm deletion.
  * Without one the word is "delete", exactly as on the web.
  */
 export default function AccountSettings() {
   const insets = useSafeAreaInsets();
+  const [notice, say] = useNotice();
   const [state, setState] = useState<
-    { kind: "loading" } | { kind: "ready"; username: string | null } | { kind: "failed"; message: string }
+    { kind: "loading" } | { kind: "ready"; username: string | null; email: string } | { kind: "failed"; message: string }
   >({ kind: "loading" });
 
   useEffect(() => {
@@ -41,7 +46,7 @@ export default function AccountSettings() {
           .maybeSingle();
         if (readError) throw readError;
         const username = (row as { username?: string | null } | null)?.username ?? null;
-        if (!cancelled) setState({ kind: "ready", username });
+        if (!cancelled) setState({ kind: "ready", username, email: data.user.email ?? "" });
       } catch (e) {
         if (!cancelled) {
           setState({
@@ -79,10 +84,13 @@ export default function AccountSettings() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
         >
+          <AccountForms currentEmail={state.email} />
+          <DataExport onFailed={(text) => say(text, "error")} />
           <SignOutRow />
           <DeleteAccount username={state.username} />
         </ScrollView>
       )}
+      <NoticeStrip text={notice} bottom={insets.bottom + 24} />
     </KeyboardAvoidingView>
   );
 }
