@@ -181,20 +181,3 @@ export async function signOutOthers(auth: SecurityAuth, db: SecurityDb): Promise
   await db.rpc("log_security_alert", { p_body: "Signed out of all other devices" });
   return true;
 }
-
-/**
- * The QR as SVG markup for react-native-svg's SvgXml. GoTrue hands back the
- * SVG itself, which the web wraps in a data: URL for an <img>; a version
- * that already sends the data: URL is unwrapped rather than drawn as nothing.
- */
-export function qrXml(qr: string): string {
-  const prefix = /^data:image\/svg\+xml(;[^,]*)?,/.exec(qr);
-  if (!prefix) return qr;
-  const rest = qr.slice(prefix[0].length);
-  if (prefix[1]?.includes("base64")) return globalThis.atob ? globalThis.atob(rest) : rest;
-  try {
-    return decodeURIComponent(rest);
-  } catch {
-    return rest;
-  }
-}

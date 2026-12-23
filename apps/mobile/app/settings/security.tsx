@@ -46,7 +46,6 @@ import {
   confirmEnrol,
   generateCodes,
   loadTwoFactor,
-  qrXml,
   recoveryReady,
   signOutOthers,
   startEnrol,
@@ -55,6 +54,7 @@ import {
   type SecurityDb,
 } from "@/settings/security";
 import { base, palette, type, family } from "@/theme";
+import { authenticatorQrSvg } from "@hypefy/core/authenticator-qr";
 
 /**
  * Settings → Security — the website's /settings/security: two-factor,
@@ -334,7 +334,7 @@ export default function SecuritySettings() {
               </View>
               {/* White plate, as on the web: an inverted QR fails on many cameras. */}
               <View style={styles.plate}>
-                <SvgXml xml={qrXml(stage.qr)} width={168} height={168} />
+                <SvgXml xml={authenticatorQrSvg(stage.qr)} width={168} height={168} />
               </View>
               <Pressable
                 accessibilityRole="button"
