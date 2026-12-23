@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { TwoFactorSection } from "@/components/settings/TwoFactorSection";
+import { TwoStepSwitches } from "@/components/settings/TwoStepSwitches";
 import { SessionsCard } from "@/components/settings/SessionsCard";
 
 /**
@@ -27,12 +27,15 @@ export default async function SecuritySettingsPage() {
   return (
     <>
       <PageHeader title="Security" showBack />
-      <div className="flex flex-col gap-4 px-4 pb-10 pt-4">
-        <TwoFactorSection
+      <div className="flex flex-col gap-6 px-4 pb-10 pt-4">
+        <TwoStepSwitches
           userId={user.id}
           recoveryConfigured={recoveryConfigured}
         />
-        <SessionsCard />
+        <section>
+          <h2 className="mb-3 px-1 text-sm font-bold">Where you&apos;re signed in</h2>
+          <SessionsCard />
+        </section>
       </div>
     </>
   );

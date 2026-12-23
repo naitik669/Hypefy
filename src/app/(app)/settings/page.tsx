@@ -62,7 +62,7 @@ const ITEMS = [
   {
     href: "/settings/security",
     label: "Security",
-    sub: "Two-factor, recovery codes, devices",
+    sub: "Two-step verification, backup codes, devices",
     icon: ShieldCheck,
   },
   {

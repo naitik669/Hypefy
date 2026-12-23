@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   if (!code.trim()) {
-    return NextResponse.json({ error: "Enter a recovery code." }, { status: 400 });
+    return NextResponse.json({ error: "Enter a backup code." }, { status: 400 });
   }
 
   const { data: ok, error: rpcError } = await supabase.rpc(
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
   // Best-effort all the same — the recovery has already succeeded, and failing
   // the request over a notification would be absurd.
   await supabase.rpc("log_security_alert", {
-    p_body: "Two-factor was turned off with a recovery code",
+    p_body: "Two-factor was turned off with a backup code",
   });
 
   return NextResponse.json({ ok: true });

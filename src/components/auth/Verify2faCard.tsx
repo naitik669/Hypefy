@@ -105,7 +105,7 @@ export function Verify2faCard() {
               "Open your authenticator app and type the 6-digit code for Hypefy."
             ) : (
               <>
-                Enter one of your recovery codes to{" "}
+                Enter one of your backup codes to{" "}
                 <strong className="text-foreground">turn two-factor off</strong>.
                 You&apos;ll be signed out everywhere and can sign in with just
                 your password, then set up a new authenticator.
@@ -177,7 +177,7 @@ export function Verify2faCard() {
             className="text-xs font-semibold text-muted underline transition-colors hover:text-foreground"
           >
             {mode === "totp"
-              ? "Lost your authenticator? Use a recovery code"
+              ? "Lost your authenticator? Use a backup code"
               : "Back to entering a code"}
           </button>
           <button

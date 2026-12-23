@@ -76,7 +76,7 @@ export async function spendRecoveryCode(
   typed: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const code = typed.trim();
-  if (!code) return { ok: false, error: "Enter a recovery code." };
+  if (!code) return { ok: false, error: "Enter a backup code." };
   if (!token) return { ok: false, error: "Sign in again, then use your code." };
   try {
     const res = await transport(`${site}/api/mfa/recover`, {
