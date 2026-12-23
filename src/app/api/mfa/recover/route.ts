@@ -8,6 +8,10 @@ import { createClient } from "@/lib/supabase/server";
 /**
  * POST /api/mfa/recover — spend a recovery code to turn two-factor OFF.
  *
+ * Only phones that have not updated since 0244 call this. Since then a code
+ * lets its session in and two-step stays on (@hypefy/core/session-proofs).
+ * GET below is still how both clients learn that recovery is set up.
+ *
  * Not "sign in with a recovery code", which is what everyone expects and what
  * cannot be built: Postgres cannot mint a GoTrue JWT, and GoTrue exposes no
  * endpoint that trades an application secret for an AAL2 session. mfa.verify()

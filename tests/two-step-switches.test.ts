@@ -195,7 +195,7 @@ describe("turning things off", () => {
     expect(server.log).not.toContain("unenroll f1");
     await press(host.querySelector<HTMLElement>("[data-confirm]"));
     expect(host.querySelector("[data-confirm]")).toBeNull();
-    expect(stepUp.asked).toEqual([{ maxAge: 0 }]);
+    expect(stepUp.asked).toEqual([{ maxAge: 0, backup: true }]);
     expect(server.log).toEqual(expect.arrayContaining(["unenroll f1", "clear_mfa_recovery_codes"]));
     expect(lit("Authenticator app")).toBe(false);
     expect(lit("Backup codes")).toBe(false);

@@ -1,4 +1,5 @@
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { changeProblem, confirmPassword, type ProofSide } from "@hypefy/core/session-proofs";
 import { hasPasswordIdentity } from "@hypefy/core/step-up";
 import { exportFileName, gatherExport, type ExportDb } from "@hypefy/core/account-export";
 
@@ -12,7 +13,7 @@ import { exportFileName, gatherExport, type ExportDb } from "@hypefy/core/accoun
  * because @/supabase and Expo's modules cannot be evaluated by Vitest.
  */
 
-type AuthError = { message?: string } | null;
+type AuthError = { code?: string; message?: string } | null;
 type Factor = { factor_type?: string | null; status?: string | null };
 
 /** The slice of `supabase.auth` this needs. */
@@ -24,7 +25,7 @@ export type AccountAuth = {
     error?: unknown;
   }>;
   updateUser(change: { email: string } | { password: string }): Promise<{ error: AuthError }>;
-  signInWithPassword(args: { email: string; password: string }): Promise<{ error: AuthError }>;
+  getSession(): Promise<{ data: { session: { access_token: string } | null } }>;
   mfa: { listFactors(): Promise<{ data: { all?: Factor[] | null } | null; error: AuthError }> };
 };
 
@@ -84,10 +85,9 @@ export function canSavePassword(hasPassword: boolean | null, current: string, ne
 /**
  * Change the password, or set the first one on an account made with Google.
  *
- * The current password is checked by signing in with it, but NOT on an
- * account with two-factor on: that sign-in mints a new session at aal1 and
- * demotes the live one, which the database then refuses. Those accounts
- * confirm with their authenticator, which leaves the session where it is.
+ * The current password is checked by signing in with it beside this session,
+ * but NOT on an account with a second step on: its password alone is refused.
+ * Those accounts confirm with that step instead.
  *
  * A factor list that could not be read therefore stops here. Reading it as
  * "no factor" would take exactly the path the paragraph above rules out.
@@ -96,6 +96,7 @@ export async function savePassword(
   auth: AccountAuth,
   db: AccountDb,
   confirm: AskIdentity,
+  side: ProofSide,
   input: { hasPassword: boolean | null; current: string; next: string; email: string },
 ): Promise<Said> {
   if (!canSavePassword(input.hasPassword, input.current, input.next)) return null;
@@ -107,18 +108,18 @@ export async function savePassword(
       const { data, error } = await auth.mfa.listFactors();
       if (error) return { ok: false, text: OFFLINE };
       const totp = (data?.all ?? []).some((f) => f.factor_type === "totp" && f.status === "verified");
-      // Email codes on is the same trap: a password sign-in owes one.
+      // The same with email codes on.
       const who = await auth.getUser();
       if (who.error) return { ok: false, text: OFFLINE };
       if (totp || emailStepOn(who.data.user)) {
         if (!(await confirm())) return null;
       } else {
-        const { error: wrong } = await auth.signInWithPassword({ email: input.email, password: input.current });
-        if (wrong) return { ok: false, text: "Current password is incorrect." };
+        const problem = await confirmPassword(auth, side, input.email, input.current, "Current password is incorrect.");
+        if (problem) return { ok: false, text: problem };
       }
     }
     const { error } = await auth.updateUser({ password: input.next });
-    if (error) return { ok: false, text: error.message || OFFLINE };
+    if (error) return { ok: false, text: changeProblem(error, OFFLINE) };
   } catch {
     return { ok: false, text: OFFLINE };
   }

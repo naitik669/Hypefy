@@ -12,12 +12,12 @@ import {
 import { router } from "expo-router";
 import { ArrowLeft, KeyRound, Mail, ShieldCheck } from "lucide-react-native";
 import { supabase } from "@/supabase";
-import { cleanCode, findTotpFactor, spendRecoveryCode, verifyCode } from "@/auth/second-factor";
+import { cleanCode, findTotpFactor, verifyCode } from "@/auth/second-factor";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
 import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/auth/useCountdown";
-import { siteOrigin } from "@/site";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -26,9 +26,7 @@ import { base, palette, type, family, radius } from "@/theme";
  * (src/auth/entry.ts decides). Same heading, same copy, same miss messages,
  * and its own sign-out, because this session cannot reach Settings.
  *
- * A recovery code works here too. It goes to the site's /api/mfa/recover
- * with this session's access token, because the phone has no cookie, and it
- * turns two-factor off rather than signing in.
+ * A backup code works here too: it lets this session in, and two-step stays on.
  *
  * Not here: a guard on every screen. The web checks each request;
  * the phone checks at launch and at every sign-in, which are the only ways
@@ -140,21 +138,14 @@ export default function Verify2fa() {
     if (busy || !recoveryCode.trim()) return;
     setBusy(true);
     setError(null);
-    const stored = await supabase.auth.getSession().catch(() => null);
-    const result = await spendRecoveryCode(
-      (url, init) => fetch(url, init),
-      siteOrigin(),
-      stored?.data.session?.access_token ?? null,
-      recoveryCode,
-    );
-    if (!result.ok) {
-      setBusy(false);
-      setError(result.error);
+    const problem = await spendBackupCode(supabase as unknown as ProofDb, recoveryCode);
+    setBusy(false);
+    if (problem) {
+      setError(problem);
       return;
     }
-    // Two-factor is off. Signed out everywhere, as the words above promise.
-    await supabase.auth.signOut().catch(() => {});
-    router.replace("/signin");
+    // Two-step stays on. The entry router asks the database, which knows.
+    router.replace("/");
   }
 
   async function signOut() {
@@ -189,9 +180,7 @@ export default function Verify2fa() {
         ) : mode === "email" ? (
           sent ? `We sent a code to ${email}.` : "We're emailing you a code."
         ) : (
-          <>
-            Enter one of your backup codes to <Text style={styles.strong}>turn two-factor off</Text>. You{"'"}ll be signed out everywhere and can sign in with just your password, then turn it on again.
-          </>
+          "Enter one of your backup codes. Each one works once."
         )}
       </Text>
 
@@ -239,7 +228,7 @@ export default function Verify2fa() {
         {!loaded && mode === "totp" ? (
           <ActivityIndicator color={palette.accentInk} />
         ) : (
-          <Text style={styles.primaryText}>{busy ? "Checking…" : mode !== "recovery" ? "Continue" : "Turn off two-factor"}</Text>
+          <Text style={styles.primaryText}>{busy ? "Checking…" : "Continue"}</Text>
         )}
       </Pressable>
 
@@ -330,7 +319,6 @@ const styles = StyleSheet.create({
     letterSpacing: 8,
   },
   recoveryInput: { fontSize: type.lg, letterSpacing: 0 },
-  strong: { color: palette.foreground },
   error: { marginTop: 10, color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
   primary: {
     marginTop: 20,

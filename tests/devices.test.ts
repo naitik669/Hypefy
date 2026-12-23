@@ -281,7 +281,9 @@ describe("the phone reporting itself", () => {
     const clock = { t: 0 };
     const seen = createDeviceSeen({
       label: "Hypefy on Android",
-      rpc: async (fn, a) => (log.push(`${fn} ${a.p_session_id} ${a.p_label}`), { error: fail.on ? {} : null }),
+      // A backup code would answer yes here; this session has given none.
+      rpc: async (fn, a) =>
+        fn === "second_factor_ok" ? { data: false, error: null } : (log.push(`${fn} ${a.p_session_id} ${a.p_label}`), { error: fail.on ? {} : null }),
       tagPush: async () => void log.push("tag"),
       now: () => clock.t,
     });

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { tidyRecoveryCode } from "@hypefy/core/recovery-code";
-import { spendRecoveryCode } from "../apps/mobile/src/auth/second-factor";
 import { wordDifferences } from "./helpers/screen-words";
 
 /**
@@ -110,39 +109,7 @@ describe("the phone spends one with its own sign-in", () => {
   });
 });
 
-describe("the phone's side", () => {
-  const answer = (ok: boolean, body: unknown) => {
-    const calls: { url: string; init: { method: string; headers: Record<string, string>; body: string } }[] = [];
-    return { calls, transport: async (url: string, init: (typeof calls)[number]["init"]) => (calls.push({ url, init }), { ok, json: async () => body }) };
-  };
-
-  it("sends the code to the site as this person", async () => {
-    const { calls, transport } = answer(true, { ok: true });
-    expect(await spendRecoveryCode(transport, "https://site", "tok", " ab12c-3de45 ")).toEqual({ ok: true });
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://site/api/mfa/recover");
-    expect(calls[0].init.method).toBe("POST");
-    expect(calls[0].init.headers.Authorization).toBe("Bearer tok");
-    expect(JSON.parse(calls[0].init.body)).toEqual({ code: "ab12c-3de45" });
-  });
-
-  it("says the site's own words when it is refused, and something when there are none", async () => {
-    const no = answer(false, { error: "That code isn't valid, or it has already been used." });
-    expect(await spendRecoveryCode(no.transport, "https://site", "tok", "x")).toEqual({
-      ok: false,
-      error: "That code isn't valid, or it has already been used.",
-    });
-    const offline = async () => Promise.reject(new Error("network"));
-    expect(await spendRecoveryCode(offline, "https://site", "tok", "x")).toEqual({ ok: false, error: "Couldn't use that code." });
-  });
-
-  it("without a code or a session, nothing is sent", async () => {
-    const { calls, transport } = answer(true, {});
-    expect((await spendRecoveryCode(transport, "https://site", "tok", "  ")).ok).toBe(false);
-    expect((await spendRecoveryCode(transport, "https://site", null, "ab12c-3de45")).ok).toBe(false);
-    expect(calls).toHaveLength(0);
-  });
-
+describe("the code screens", () => {
   it("the two code screens say the same things", () => {
     // "Enter" on the web is the key, not a word.
     const diff = wordDifferences(["src/components/auth/Verify2faCard.tsx"], ["apps/mobile/app/verify-2fa.tsx", "apps/mobile/src/auth/second-factor.ts"]);

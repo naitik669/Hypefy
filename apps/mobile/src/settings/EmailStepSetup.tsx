@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { createClient } from "@supabase/supabase-js";
 import {
   finishEmailStep,
   startEmailStep,
@@ -10,7 +9,8 @@ import {
 } from "@hypefy/core/email-step";
 import { resendLabel, type SendResult } from "@hypefy/core/step-up";
 import { useCountdown } from "@/auth/useCountdown";
-import { supabase, supabaseAnonKey, supabaseUrl } from "@/supabase";
+import { createSideClient } from "@/auth/side";
+import { supabase } from "@/supabase";
 import { palette, type, family } from "@/theme";
 
 /**
@@ -31,12 +31,7 @@ export function EmailStepSetup({
   onDone: () => void;
 }) {
   // Keeps no session: see @hypefy/core/email-step.
-  const [side] = useState(
-    () =>
-      createClient(supabaseUrl, supabaseAnonKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      }) as unknown as SideClient,
-  );
+  const [side] = useState(() => createSideClient() as unknown as SideClient);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");

@@ -147,6 +147,9 @@ export async function confirmEnrol(
  * With email codes on, the codes stay, and this session may have been in on
  * the authenticator alone: once it is gone the database refuses it until an
  * emailed code is typed. So the alert is written first, and says "being".
+ *
+ * Someone who lost it confirmed with a backup code instead, and the auth
+ * server refuses them: the database removes it for a code spent just now.
  */
 export async function turnOff(
   auth: SecurityAuth,
@@ -156,13 +159,17 @@ export async function turnOff(
 ): Promise<boolean> {
   if (email) {
     await db.rpc("log_security_alert", { p_body: "The authenticator app is being turned off" });
-    return !(await auth.mfa.unenroll({ factorId })).error;
+    return removeFactor(auth, db, factorId);
   }
-  const { error } = await auth.mfa.unenroll({ factorId });
-  if (error) return false;
+  if (!(await removeFactor(auth, db, factorId))) return false;
   await db.rpc("clear_mfa_recovery_codes");
   await db.rpc("log_security_alert", { p_body: "Two-factor authentication was turned off" });
   return true;
+}
+
+async function removeFactor(auth: SecurityAuth, db: SecurityDb, factorId: string): Promise<boolean> {
+  if (!(await auth.mfa.unenroll({ factorId })).error) return true;
+  return !(await db.rpc("remove_authenticator", { p_factor: factorId })).error;
 }
 
 /** A new set of backup codes, or null when there is none to show. Replaces the old set. */

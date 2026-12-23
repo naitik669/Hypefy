@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { resendLabel, type SendResult } from "@hypefy/core/step-up";
+import { LOST_APP, type ProofDb, type ProofSide } from "@hypefy/core/session-proofs";
+import { createSideClient } from "@/auth/side";
 import { useCountdown } from "@/auth/useCountdown";
 import { supabase } from "@/supabase";
 import { confirmIdentity, sendIdentityCode, stepUpFor, type DeleteAuth, type StepUp } from "@/settings/delete";
@@ -17,8 +19,10 @@ import { palette, type, family } from "@/theme";
  * the life of the tab, and an app left open has no such end.
  */
 const auth = supabase.auth as unknown as DeleteAuth;
+const db = supabase as unknown as ProofDb;
 
-export function useStepUp() {
+/** `backup`: a backup code will do, because the change does not need the auth server's own second step. */
+export function useStepUp({ backup = false }: { backup?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const waiting = useRef<((ok: boolean) => void) | null>(null);
 
@@ -39,10 +43,12 @@ export function useStepUp() {
   // Leaving the screen is backing out, not a promise left hanging.
   useEffect(() => () => waiting.current?.(false), []);
 
-  return { ask, stepUp: open ? <StepUpCard onDone={finish} /> : null };
+  return { ask, stepUp: open ? <StepUpCard backup={backup} onDone={finish} /> : null };
 }
 
-function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
+function StepUpCard({ backup, onDone }: { backup: boolean; onDone: (ok: boolean) => void }) {
+  // Keeps no session: see @hypefy/core/session-proofs.
+  const [side] = useState(() => createSideClient() as unknown as ProofSide);
   const [step, setStep] = useState<StepUp | null>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +64,7 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
         if (!live) return;
         setStep(next);
         if (next.mode !== "email_code") return;
-        const sent = await sendIdentityCode(auth, next.email);
+        const sent = await sendIdentityCode(side.auth, next.email);
         if (!live) return;
         if (sent.ok) {
           setNote(`We sent a code to ${next.email}.`);
@@ -71,11 +77,11 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
     return () => {
       live = false;
     };
-  }, [startWait]);
+  }, [side, startWait]);
 
   const resend = async (email: string) => {
     setError(null);
-    const sent = await sendIdentityCode(auth, email).catch(
+    const sent = await sendIdentityCode(side.auth, email).catch(
       (): SendResult => ({ ok: false, error: "Couldn't send the code. Try again in a minute." }),
     );
     if (sent.ok) {
@@ -88,7 +94,7 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
     if (!step || busy || !value.trim()) return;
     setBusy(true);
     setError(null);
-    const problem = await confirmIdentity(auth, step, value).catch(
+    const problem = await confirmIdentity(auth, step, value, side, db).catch(
       () => "Couldn't reach Hypefy. Check your connection and try again.",
     );
     setBusy(false);
@@ -119,16 +125,17 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
                 : "Enter your password to continue."}
           </Text>
           <TextInput
-            accessibilityLabel={isCode ? "Code" : "Password"}
+            key={step.mode}
+            accessibilityLabel={isCode ? "Code" : step.mode === "backup" ? "Backup code" : "Password"}
             value={value}
             onChangeText={(v) => setValue(isCode ? v.replace(/\D/g, "") : v)}
-            placeholder={isCode ? "000000" : "Your password"}
+            placeholder={isCode ? "000000" : step.mode === "backup" ? "xxxxx-xxxxx" : "Your password"}
             placeholderTextColor={palette.faint}
-            secureTextEntry={!isCode}
+            secureTextEntry={step.mode === "password"}
             keyboardType={isCode ? "number-pad" : "default"}
             // Supabase email codes are 6 digits by default and can be set to 8.
             maxLength={step.mode === "totp" ? 6 : step.mode === "email_code" ? 8 : undefined}
-            autoComplete={isCode ? "one-time-code" : "current-password"}
+            autoComplete={isCode ? "one-time-code" : step.mode === "backup" ? "off" : "current-password"}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
@@ -150,6 +157,21 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
           <Text style={wait > 0 ? styles.sub : styles.resend}>{resendLabel(wait)}</Text>
         </Pressable>
       ) : null}
+      {isCode && backup ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => {
+            setStep({ mode: "backup" });
+            setValue("");
+            setError(null);
+            setNote(null);
+          }}
+        >
+          <Text style={[styles.sub, styles.link]}>Use a backup code instead</Text>
+        </Pressable>
+      ) : null}
+      {step?.mode === "totp" && !backup ? <Text style={styles.sub}>{LOST_APP}</Text> : null}
       <View style={styles.pair}>
         <Pressable accessibilityRole="button" onPress={() => onDone(false)} style={[styles.half, styles.cancel]}>
           <Text style={styles.cancelText}>Cancel</Text>
@@ -169,6 +191,7 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
 }
 
 const styles = StyleSheet.create({
+  link: { textDecorationLine: "underline" },
   card: {
     gap: 10,
     borderRadius: 16,

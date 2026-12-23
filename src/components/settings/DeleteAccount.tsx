@@ -31,7 +31,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
     // Typing the username guards against a mis-tap. This guards against
     // someone else holding an unlocked phone — a different problem, and the
     // one where "irreversible" actually bites.
-    if (!(await requireStepUp({ maxAge: 0 }))) return;
+    if (!(await requireStepUp({ maxAge: 0, backup: true }))) return;
     setBusy(true);
     setError(null);
     // Same origin, so the session cookie is the credential and no token is sent.

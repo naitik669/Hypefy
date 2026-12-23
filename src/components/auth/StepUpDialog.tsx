@@ -5,13 +5,21 @@ import { createPortal } from "react-dom";
 import { ShieldCheck, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shieldProps } from "@/lib/overlay-shield";
+import { createSideClient } from "@/lib/supabase/side";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import {
+  confirmEmailCode,
+  confirmPassword,
+  LOST_APP,
+  spendBackupCode,
+  type ProofDb,
+  type ProofSide,
+} from "@hypefy/core/session-proofs";
 import { useCountdown } from "@/lib/useCountdown";
 import {
   resendLabel,
   sendStepUpCode,
   stepUpMethod,
-  verifyStepUpCode,
   type StepUpMethod,
 } from "@hypefy/core/step-up";
 
@@ -35,9 +43,10 @@ const STAMP_KEY = "hypefy.stepup.at";
 export function useStepUp() {
   const supabase = createClient();
   const [open, setOpen] = useState(false);
+  const [backup, setBackup] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
 
-  const request = useCallback((opts?: { maxAge?: number }) => {
+  const request = useCallback((opts?: { maxAge?: number; /** A backup code will do: the change does not need the auth server's own second step. */ backup?: boolean }) => {
     const age = opts?.maxAge ?? FRESH_MS;
     // A recent step-up counts again, so changing two settings in a row
     // doesn't mean two challenges. Passing maxAge: 0 opts out — turning 2FA
@@ -46,14 +55,15 @@ export function useStepUp() {
       const at = Number(sessionStorage.getItem(STAMP_KEY) ?? 0);
       if (at && Date.now() - at < age) return Promise.resolve(true);
     }
+    setBackup(!!opts?.backup);
     setOpen(true);
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
     });
   }, []);
 
-  const finish = useCallback((ok: boolean) => {
-    if (ok) {
+  const finish = useCallback((ok: boolean, once = false) => {
+    if (ok && !once) {
       try {
         sessionStorage.setItem(STAMP_KEY, String(Date.now()));
       } catch {
@@ -66,7 +76,7 @@ export function useStepUp() {
   }, []);
 
   const dialog = open ? (
-    <StepUpPrompt supabase={supabase} onDone={finish} />
+    <StepUpPrompt supabase={supabase} backup={backup} onDone={finish} />
   ) : null;
 
   return { requireStepUp: request, stepUpDialog: dialog };
@@ -74,12 +84,18 @@ export function useStepUp() {
 
 function StepUpPrompt({
   supabase,
+  backup,
   onDone,
 }: {
   supabase: ReturnType<typeof createClient>;
-  onDone: (ok: boolean) => void;
+  backup: boolean;
+  /** `once`: true for this change only, not for the next five minutes. */
+  onDone: (ok: boolean, once?: boolean) => void;
 }) {
-  const [mode, setMode] = useState<"loading" | StepUpMethod>("loading");
+  const [mode, setMode] = useState<"loading" | "backup" | StepUpMethod>("loading");
+  // A password or an emailed code starts a session. Typed here, it is not
+  // this browser's: it only vouches for it (@hypefy/core/session-proofs).
+  const [side] = useState(() => createSideClient() as unknown as ProofSide);
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [factorId, setFactorId] = useState<string | null>(null);
@@ -108,7 +124,7 @@ function StepUpPrompt({
         if (method === "email_code") {
           const address = user?.email ?? "";
           setEmail(address);
-          const sent = await sendStepUpCode(supabase.auth, address);
+          const sent = await sendStepUpCode(side.auth, address);
           if (!live) return;
           if (sent.ok) {
             setNotice(`We sent a code to ${address}.`);
@@ -121,11 +137,11 @@ function StepUpPrompt({
     return () => {
       live = false;
     };
-  }, [supabase, startWait]);
+  }, [supabase, side, startWait]);
 
   async function resend() {
     setError(null);
-    const sent = await sendStepUpCode(supabase.auth, email);
+    const sent = await sendStepUpCode(side.auth, email);
     if (sent.ok) {
       setNotice(`New code sent to ${email}.`);
       startWait(sent.wait);
@@ -152,39 +168,22 @@ function StepUpPrompt({
       return;
     }
 
-    // Emailed code, for accounts with no factor and no password.
-    if (mode === "email_code") {
-      const checked = await verifyStepUpCode(supabase.auth, email, value);
-      setBusy(false);
-      if (!checked.ok) {
-        setError(checked.error);
-        setValue("");
-        return;
-      }
-      onDone(true);
-      return;
+    let problem: string | null;
+    if (mode === "backup") {
+      problem = await spendBackupCode(supabase as unknown as ProofDb, value);
+    } else if (mode === "email_code") {
+      problem = await confirmEmailCode(supabase.auth, side, email, value);
+    } else {
+      const { data: { user } } = await supabase.auth.getUser();
+      problem = await confirmPassword(supabase.auth, side, user?.email ?? "", value);
     }
-
-    // Password path, for accounts with no factor.
-    //
-    // NOTE: signInWithPassword mints a NEW session, at aal1. That is harmless
-    // here precisely because this branch only runs when there is no factor —
-    // for an MFA account it would demote the live session and bounce them to
-    // the challenge screen mid-action. That is why the branch above exists.
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const { error: err } = await supabase.auth.signInWithPassword({
-      email: user?.email ?? "",
-      password: value,
-    });
     setBusy(false);
-    if (err) {
-      setError("That password isn't right.");
+    if (problem) {
+      setError(problem);
       setValue("");
       return;
     }
-    onDone(true);
+    onDone(true, mode === "backup");
   }
 
   const isCode = mode === "totp" || mode === "email_code";
@@ -206,6 +205,8 @@ function StepUpPrompt({
                 ? "Enter the current code from your authenticator app."
                 : mode === "email_code"
                   ? "Enter the code we emailed you."
+                  : mode === "backup"
+                    ? "Enter one of your backup codes. Each one works once."
                   : "Enter your password to continue."}
             </p>
           </div>
@@ -228,9 +229,10 @@ function StepUpPrompt({
           <>
             <input
               autoFocus
-              type={isCode ? "text" : "password"}
+              key={mode}
+              type={isCode || mode === "backup" ? "text" : "password"}
               inputMode={isCode ? "numeric" : undefined}
-              autoComplete={isCode ? "one-time-code" : "current-password"}
+              autoComplete={isCode ? "one-time-code" : mode === "backup" ? "off" : "current-password"}
               // Supabase email codes are 6 digits by default and can be set to 8.
               maxLength={mode === "totp" ? 6 : mode === "email_code" ? 8 : undefined}
               value={value}
@@ -242,7 +244,7 @@ function StepUpPrompt({
               onKeyDown={(e) => {
                 if (e.key === "Enter") submit();
               }}
-              placeholder={isCode ? "000000" : "Your password"}
+              placeholder={isCode ? "000000" : mode === "backup" ? "xxxxx-xxxxx" : "Your password"}
               className={`w-full rounded-xl border border-border bg-surface px-4 py-3 outline-none focus:border-white/25 ${
                 isCode
                   ? "text-center font-mono text-lg tracking-[0.3em]"
@@ -261,6 +263,21 @@ function StepUpPrompt({
                 {resendLabel(wait)}
               </button>
             )}
+            {isCode && backup && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("backup");
+                  setValue("");
+                  setError(null);
+                  setNotice(null);
+                }}
+                className="mt-2 block text-xs font-semibold text-muted underline underline-offset-2"
+              >
+                Use a backup code instead
+              </button>
+            )}
+            {mode === "totp" && !backup && <p className="mt-2 text-xs text-muted">{LOST_APP}</p>}
             <div className="mt-4 flex gap-2">
               <button
                 type="button"

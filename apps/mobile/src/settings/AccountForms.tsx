@@ -12,6 +12,8 @@ import {
   type AccountDb,
   type Said,
 } from "@/settings/account";
+import type { ProofSide } from "@hypefy/core/session-proofs";
+import { createSideClient } from "@/auth/side";
 import { useStepUp } from "@/settings/StepUp";
 import { palette, type, family } from "@/theme";
 
@@ -72,6 +74,8 @@ function PasswordCard({ email }: { email: string }) {
   const { ask, stepUp } = useStepUp();
   // An account made with Google has no password, so there is no current one
   // to ask for. null until that has been read.
+  // Keeps no session: see @hypefy/core/session-proofs.
+  const [side] = useState(() => createSideClient() as unknown as ProofSide);
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -93,7 +97,7 @@ function PasswordCard({ email }: { email: string }) {
     if (busy) return;
     setBusy(true);
     setSaid(null);
-    const result = await savePassword(auth, db, ask, { hasPassword, current, next, email });
+    const result = await savePassword(auth, db, ask, side, { hasPassword, current, next, email });
     setBusy(false);
     setSaid(result);
     if (result?.ok) {

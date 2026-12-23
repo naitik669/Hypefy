@@ -100,7 +100,7 @@ export default function SecuritySettings() {
   const [busy, setBusy] = useState(false);
   /** Which row "Confirm it's you" is open under. */
   const [asking, setAsking] = useState<Asking>(null);
-  const { ask, stepUp } = useStepUp();
+  const { ask, stepUp } = useStepUp({ backup: true });
   const [notice, say] = useNotice();
 
   const load = useCallback(
@@ -240,7 +240,7 @@ export default function SecuritySettings() {
       return;
     }
     if (email) {
-      const inside = await stillIn(supabase.auth).catch(() => false);
+      const inside = await stillIn(supabase.auth, db).catch(() => false);
       if (!inside) {
         router.replace("/verify-2fa");
         return;

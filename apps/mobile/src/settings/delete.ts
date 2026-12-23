@@ -1,11 +1,11 @@
 import {
   sendStepUpCode,
   stepUpMethod,
-  verifyStepUpCode,
   type SendResult,
   type StepUpCodeAuth,
 } from "@hypefy/core/step-up";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { confirmEmailCode, confirmPassword, spendBackupCode, type ProofDb, type ProofSide } from "@hypefy/core/session-proofs";
 import {
   requestAccountDeletion,
   type DeleteResult,
@@ -53,15 +53,15 @@ export type DeleteAuth = {
       } | null;
     };
   }>;
-  signInWithPassword(args: { email: string; password: string }): Promise<{ error: unknown }>;
   getSession(): Promise<{ data: { session: { access_token: string } | null } }>;
   signOut(args: { scope: "local" }): Promise<unknown>;
-} & StepUpCodeAuth;
+};
 
 export type StepUp =
   | { mode: "totp"; factorId: string }
   | { mode: "password" }
-  | { mode: "email_code"; email: string };
+  | { mode: "email_code"; email: string }
+  | { mode: "backup" };
 
 /**
  * Which challenge "Confirm it's you" shows, decided as the web decides it
@@ -82,7 +82,7 @@ export async function stepUpFor(auth: DeleteAuth): Promise<StepUp> {
 }
 
 /** Email the one-time code. */
-export async function sendIdentityCode(auth: DeleteAuth, email: string): Promise<SendResult> {
+export async function sendIdentityCode(auth: StepUpCodeAuth, email: string): Promise<SendResult> {
   return sendStepUpCode(auth, email);
 }
 
@@ -91,19 +91,18 @@ export async function sendIdentityCode(auth: DeleteAuth, email: string): Promise
  * unlocked phone. Returns the message to show, or null when it passed.
  *
  * The TOTP branch raises the live session to aal2, which the route requires
- * of an account with a factor. The password branch mints a new aal1 session,
- * harmless precisely because it only runs when there is no factor — the
- * same reasoning StepUpDialog.tsx records.
+ * of an account with a factor. A password or an emailed code goes to the side
+ * client, which vouches for this session instead of replacing it.
  */
 export async function confirmIdentity(
   auth: DeleteAuth,
   step: StepUp,
   value: string,
+  side: ProofSide,
+  db: ProofDb,
 ): Promise<string | null> {
-  if (step.mode === "email_code") {
-    const checked = await verifyStepUpCode(auth, step.email, value);
-    return checked.ok ? null : checked.error;
-  }
+  if (step.mode === "backup") return spendBackupCode(db, value);
+  if (step.mode === "email_code") return confirmEmailCode(auth, side, step.email, value);
   const entered = step.mode === "totp" ? value.replace(/\D/g, "") : value;
   if (!entered.trim()) {
     return step.mode === "totp" ? "Enter the 6-digit code." : "Enter your password.";
@@ -118,11 +117,7 @@ export async function confirmIdentity(
   const {
     data: { user },
   } = await auth.getUser();
-  const { error } = await auth.signInWithPassword({
-    email: user?.email ?? "",
-    password: entered,
-  });
-  return error ? "That password isn't right." : null;
+  return confirmPassword(auth, side, user?.email ?? "", entered);
 }
 
 /**

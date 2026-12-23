@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
-import { entryFor, loadProfileGate, routeFor, type Entry } from "@/auth/entry";
+import type { ProofDb } from "@hypefy/core/session-proofs";
+import { entryFor, loadProfileGate, routeFor, stillOwes, type Entry } from "@/auth/entry";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -39,10 +40,11 @@ export default function Index() {
         const session = data?.session ?? null;
         // The profile is read only for a session that is otherwise in:
         // an error, no session or an owed code decide without it.
-        const first = entryFor({ session, error });
+        const passed = !!session && !error && !(await stillOwes(session, supabase as unknown as ProofDb));
+        const first = entryFor({ session, error, passed });
         if (first.kind !== "home" || !session) return first;
         const profile = await loadProfileGate(supabase as never, session.user.id);
-        return entryFor({ session, error, profile });
+        return entryFor({ session, error, profile, passed });
       } catch (e) {
         return entryFor({
           session: null,

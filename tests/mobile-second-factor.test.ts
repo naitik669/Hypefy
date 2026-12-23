@@ -159,7 +159,7 @@ describe("every way in goes through the step", () => {
 
   it("launch goes through entryFor, whose route includes the code screen", () => {
     const src = body("apps/mobile/app/index.tsx");
-    expect(src).toMatch(/const first = entryFor\(\{ session, error \}\);/);
+    expect(src).toMatch(/const passed = !!session && !error && !\(await stillOwes\(session, supabase as unknown as ProofDb\)\);\s*const first = entryFor\(\{ session, error, passed \}\);/);
     expect(src).toMatch(/const to = routeFor\(next\);\s*if \(to\) router\.replace\(to\);/);
   });
 

@@ -93,7 +93,7 @@ describe("turning it on", () => {
 
   it("the code's own session turns it on, and this browser carries on with it", async () => {
     expect(await finish("123 456")).toBeNull();
-    expect(log).toEqual(["side finish_email_step", "main takes the code's session", "main end_my_session old"]);
+    expect(log).toEqual(["side finish_email_step", "main takes the code's session", "main take_over_session"]);
   });
 
   it("with an authenticator this session still counts, so it is left alone", async () => {
@@ -112,7 +112,7 @@ describe("turning it on", () => {
   it("does not end its own session when the new one could not be taken", async () => {
     fails.add("set");
     expect(await finish("123456")).toBeNull();
-    expect(log).not.toContain("main end_my_session old");
+    expect(log).not.toContain("main take_over_session");
   });
 });
 
@@ -137,10 +137,12 @@ describe("signing in, and off again", () => {
     expect(await stopEmailStep(main().db)).toBe(false);
   });
 
-  it("after the authenticator goes, only a session from an emailed code is still in", async () => {
-    expect(await stillIn(main(CODE).raw)).toBe(true);
-    expect(await stillIn(main(APP).raw)).toBe(false);
-    expect(log).toEqual(["main refresh", "main refresh"]);
+  it("after the authenticator goes, only an emailed or a backup code keeps a session in", async () => {
+    const answers = (data: unknown): EmailStepDb => ({ rpc: async (fn) => (log.push(fn), { data, error: null }) });
+    expect(await stillIn(main(CODE).raw, answers(false))).toBe(true);
+    expect(await stillIn(main(APP).raw, answers(false))).toBe(false);
+    expect(await stillIn(main(APP).raw, answers(true))).toBe(true);
+    expect(log).toEqual(["main refresh", "main refresh", "second_factor_ok", "main refresh", "second_factor_ok"]);
   });
 
   it("the question says what is left", () => {

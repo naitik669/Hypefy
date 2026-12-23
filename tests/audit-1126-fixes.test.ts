@@ -173,15 +173,21 @@ describe("step-up: the screens use it", () => {
 
   it("the dialog picks its challenge with stepUpMethod and sends the code for email_code", () => {
     expect(dialog).toMatch(/stepUpMethod\(\{\s*factors: all,\s*identities: user\?\.identities,\s*emailStep: emailStepOn\(user\),\s*\}\)/);
-    expect(dialog).toMatch(/if \(method === "email_code"\) \{[\s\S]{0,200}sendStepUpCode\(supabase\.auth, address\)/);
+    expect(dialog).toMatch(/if \(method === "email_code"\) \{[\s\S]{0,200}sendStepUpCode\(side\.auth, address\)/);
   });
 
   it("and checks the code before it reports success", () => {
     const submit = body(dialog, "submit");
     const branch = submit.slice(submit.indexOf(`if (mode === "email_code")`));
-    expect(branch).toMatch(/verifyStepUpCode\(supabase\.auth, email, value\)/);
-    expect(branch.indexOf("verifyStepUpCode")).toBeLessThan(branch.indexOf("onDone(true)"));
-    expect(branch.slice(0, branch.indexOf("onDone(true)"))).toMatch(/if \(!checked\.ok\)[\s\S]*?return;/);
+    expect(branch).toMatch(/problem = await confirmEmailCode\(supabase\.auth, side, email, value\)/);
+    expect(branch.indexOf("confirmEmailCode")).toBeLessThan(branch.indexOf("onDone(true"));
+    expect(branch.slice(0, branch.indexOf("onDone(true"))).toMatch(/if \(problem\) \{[\s\S]*?return;/);
+    // A backup code answers for this one change, not for the next five minutes:
+    // the auth server would refuse a new password or email after it.
+    expect(branch).toContain('onDone(true, mode === "backup")');
+    expect(dialog).toMatch(/\(ok: boolean, once = false\) => \{\s*if \(ok && !once\) \{/);
+    // Typed in the live client, either would sign this browser in twice.
+    expect(dialog).not.toMatch(/supabase\.auth\.(signInWithPassword|verifyOtp|signInWithOtp)/);
   });
 
   it("a Google-only account sets a password behind the step-up, with no current password asked", () => {

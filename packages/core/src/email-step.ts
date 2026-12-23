@@ -9,6 +9,7 @@
  */
 import { readSessionId } from "./login-alert";
 import { inboxProven } from "./mfa-gate";
+import { askWhetherIn } from "./session-proofs";
 import { sendStepUpCode, verifyStepUpCode, type SendResult, type StepUpCodeAuth } from "./step-up";
 
 type Tokens = { access_token: string; refresh_token: string };
@@ -73,11 +74,18 @@ export async function finishEmailStep({
   // A password session no longer does, so this client takes over the one the
   // code started. If that fails the next screen asks for a code: not an error.
   const proven = (await side.auth.getSession()).data.session;
-  const old = await sessionIdOf(auth);
   if (proven) {
     const { access_token, refresh_token } = proven;
     const swapped = await auth.setSession({ access_token, refresh_token });
-    if (!swapped.error) await endOld(db, old);
+    // The same browser: it keeps its name and its alerts, and raises neither
+    // a "New sign-in" nor a "Signed out" (0244).
+    if (!swapped.error) {
+      try {
+        await db.rpc("take_over_session");
+      } catch {
+        /* the old one stays listed until it expires or is signed out */
+      }
+    }
   }
   return null;
 }
@@ -118,14 +126,17 @@ async function endOld(db: EmailStepDb, id: string | null): Promise<void> {
 
 /**
  * After the authenticator goes and email codes stay: is this session still
- * in? Only if it was started with an emailed code. If not, the caller goes to
- * the code screen, which is where the database would send it anyway.
+ * in? Only if it was started with an emailed code, or let in by a backup
+ * code. If not, the caller goes to the code screen, which is where the
+ * database would send it anyway.
  */
 export async function stillIn(
   auth: Pick<EmailStepAuth, "getSession"> & { refreshSession(): Promise<unknown> },
+  db: EmailStepDb,
 ): Promise<boolean> {
   await auth.refreshSession();
-  return inboxProven((await auth.getSession()).data.session?.access_token);
+  if (inboxProven((await auth.getSession()).data.session?.access_token)) return true;
+  return (await askWhetherIn(db)) === "in";
 }
 
 /** What turning one step off leaves, for the question that asks. */
