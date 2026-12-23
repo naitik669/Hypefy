@@ -1,4 +1,5 @@
-export default function AuthLayout({
+/** The dark room a single centred card stands in: account switcher, reset password, two-factor. */
+export function AuthCardFrame({
   children,
 }: {
   children: React.ReactNode;

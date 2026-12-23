@@ -36,8 +36,8 @@ function tsxFiles(dir = "src"): string[] {
 const PINNED = new Set([
   // Static pages with their own layout chrome.
   "src/app/(legal)/layout.tsx",
-  // A progress bar through setup, not a header.
-  "src/components/onboarding/SetupStepper.tsx",
+  // The desktop half-page picture beside the sign-up form, not a header.
+  "src/components/auth/flow/FlowScreen.tsx",
   // A zero-height positioning anchor for the chat backdrop.
   "src/components/messages/ChatAmbient.tsx",
   // Loading placeholders, never scrolled and never interactive.

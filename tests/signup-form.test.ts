@@ -12,7 +12,7 @@ import { MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
 
 const nav = vi.hoisted(() => ({ pushed: [] as string[] }));
 const auth = vi.hoisted(() => ({
-  signUps: [] as { email: string; password: string }[],
+  signUps: [] as { email: string; password: string; options?: { data?: Record<string, unknown> } }[],
   result: { data: { user: { id: "u1", identities: [] as unknown[] }, session: null }, error: null } as unknown,
 }));
 
@@ -23,16 +23,13 @@ vi.mock("@/lib/pending-oauth", () => ({ stashPendingOAuth: () => {} }));
 vi.mock("@/lib/saved-accounts", () => ({ upsertSavedAccount: () => {} }));
 vi.mock("@/lib/e2ee/vault", () => ({ confirmRecovery: async () => true, ensureEncryption: async () => ({ state: "none" }) }));
 vi.mock("@/components/e2ee/RecoveryCodeScreen", () => ({ RecoveryCodeScreen: () => null }));
-vi.mock("@/components/ui/DateOfBirthPicker", () => ({
-  DateOfBirthPicker: (p: { value: string; onChange: (v: string) => void }) =>
-    createElement("input", { "data-dob": true, value: p.value, onChange: (e: { target: { value: string } }) => p.onChange(e.target.value) }),
-}));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
+    from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
     auth: {
       getSession: async () => ({ data: { session: null } }),
-      signUp: async (a: { email: string; password: string }) => {
-        auth.signUps.push({ email: a.email, password: a.password });
+      signUp: async (a: (typeof auth.signUps)[number]) => {
+        auth.signUps.push(a);
         return auth.result;
       },
     },
@@ -83,25 +80,38 @@ describe("the sign-up form", () => {
     const { AuthCard } = await import("@/components/auth/AuthCard");
     await act(async () => root.render(createElement(AuthCard, { mode: "signup" } as never)));
   }
+  /** The first screen: claim a name, and go on once it is known to be free. */
+  async function claim(name = "maya") {
+    await open();
+    await fill("input", name);
+    await vi.waitFor(() => expect(host.textContent).toContain(`@${name} is free.`));
+    await act(async () => submit().click());
+  }
   async function fill(selector: string, value: string) {
-    const input = host.querySelector(selector) as HTMLInputElement;
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const input = host.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
+    const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const set = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
     await act(async () => {
       set.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     });
+  }
+  async function birthday() {
+    await fill('[autocomplete="bday-day"]', "14");
+    await fill("select", "7");
+    await fill('[autocomplete="bday-year"]', "2000");
   }
   const hint = () => host.querySelector("[data-missing]")?.textContent ?? null;
   const submit = () => host.querySelector('button[type="submit"]') as HTMLButtonElement;
 
   it("says what is still needed, and stops saying it once everything is in", async () => {
-    await open();
+    await claim();
     expect(submit().disabled).toBe(true);
     expect(hint()).toMatch(/email/);
     await fill('input[type="email"]', "maya@example.test");
     await fill('input[type="password"]', "longenough");
     expect(hint()).toMatch(/date of birth/);
-    await fill("[data-dob]", "2000-01-01");
+    await birthday();
     expect(hint()).toMatch(/Tick the box/);
     await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     expect(hint()).toBeNull();
@@ -109,22 +119,24 @@ describe("the sign-up form", () => {
   });
 
   it("asks new accounts for eight characters", async () => {
-    await open();
+    await claim();
     expect((host.querySelector('input[type="password"]') as HTMLInputElement).minLength).toBe(8);
   });
 
   it("does not tell anyone that an email already has an account", async () => {
     // What the provider returns for an address that is already registered,
     // when it is hiding that fact: a user with no identities, and no email.
-    await open();
+    await claim();
     await fill('input[type="email"]', "taken@example.test");
     await fill('input[type="password"]', "longenough");
-    await fill("[data-dob]", "2000-01-01");
+    await birthday();
     await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     await act(async () => {
       submit().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(auth.signUps).toHaveLength(1);
+    // The birthday is written once and can't be changed, so it must be the one typed.
+    expect(auth.signUps[0].options?.data).toMatchObject({ date_of_birth: "2000-08-14", claimed_username: "maya" });
     // The same screen a brand new address gets.
     expect(nav.pushed).toEqual(["/check-email?email=taken%40example.test"]);
     expect(nav.pushed.join("")).not.toContain("exists=1");

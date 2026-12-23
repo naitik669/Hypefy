@@ -324,6 +324,9 @@ describe("where the storage modules ended up", () => {
     // in the Keychain or Keystore — async, and a different interface. Also
     // the reason the report-only CSP exists.
     "src/lib/saved-accounts.ts": "holds auth tokens",
+    // Web-only by nature: it carries a name across the page loads of a web
+    // sign-up. The phone app keeps its own, in memory.
+    "src/lib/claimed-name.ts": "survives a page load",
     // The web implementation itself.
     "src/lib/kv-web.ts": "is the web store",
   };

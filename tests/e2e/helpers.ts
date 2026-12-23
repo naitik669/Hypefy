@@ -37,8 +37,11 @@ export function needsAccount() {
 /** Sign in through the real /signin UI and land on an authenticated page. */
 export async function signIn(page: Page) {
   await page.goto("/signin");
-  await page.getByPlaceholder("Enter your email address").fill(TEST_EMAIL);
-  const pw = page.getByPlaceholder("Password");
+  // Two steps: who you are, then your password.
+  const who = page.getByLabel("Username or email", { exact: true });
+  await who.fill(TEST_EMAIL);
+  await who.press("Enter");
+  const pw = page.getByLabel("Password", { exact: true });
   await pw.fill(TEST_PASSWORD);
   // Submit via Enter — avoids an actionability wait on the submit button.
   await pw.press("Enter");

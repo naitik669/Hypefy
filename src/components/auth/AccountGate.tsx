@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, Plus, Check, Loader2, X } from "lucide-react";
+import { Plus, Check, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
+import { AuthCardFrame } from "@/components/auth/AuthCardFrame";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { AccountSwitchOverlay } from "@/components/auth/AccountSwitchOverlay";
 import {
@@ -82,26 +83,12 @@ export function AccountGate({ mode }: { mode: "signin" | "signup" }) {
 
   if (!ready) return null;
   if (!addMode) return <AuthCard mode={mode} />;
-  if (showForm) {
-    return (
-      <div className="w-full max-w-[360px]">
-        <button
-          type="button"
-          onClick={() => setShowForm(false)}
-          className="mb-3 flex items-center gap-1 text-sm font-medium text-muted transition-colors hover:text-foreground"
-        >
-          <ChevronLeft size={16} />
-          Back to accounts
-        </button>
-        <AuthCard mode={mode} />
-      </div>
-    );
-  }
+  if (showForm) return <AuthCard mode={mode} onExit={() => setShowForm(false)} />;
 
   const name = (a: SavedAccount) => a.displayName ?? a.username ?? a.email;
 
   return (
-    <div className="w-full max-w-[360px]">
+    <AuthCardFrame>
       <div className="animate-rise relative overflow-hidden rounded-[28px] border border-white/10 bg-white/[0.04] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
         <div
           aria-hidden
@@ -197,6 +184,6 @@ export function AccountGate({ mode }: { mode: "signin" | "signup" }) {
           </a>
         </p>
       </div>
-    </div>
+    </AuthCardFrame>
   );
 }

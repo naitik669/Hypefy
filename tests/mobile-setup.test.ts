@@ -293,15 +293,10 @@ function body(path: string): string {
 }
 
 describe("one set of rules with the web", () => {
-  const stepper = readFileSync("src/components/onboarding/SetupStepper.tsx", "utf8");
   const action = readFileSync("src/app/setup-profile/actions.ts", "utf8");
 
-  it("the same steps, labels and colours", () => {
-    for (const s of STEPS) {
-      expect(stepper).toContain(`{ key: "${s.key}", label: "${s.label}", optional: ${s.optional} }`);
-    }
-    expect(stepper).toContain(`const HUES = [${HUES.join(", ")}];`);
-  });
+  // The steps themselves differ for one release: the website moved to the new
+  // sign-up on 23 Dec 2026 and the phone app follows in its own change.
 
   it("the same username rule and the same refusals", () => {
     expect(action).toContain("/^[a-z0-9_.]{3,20}$/");

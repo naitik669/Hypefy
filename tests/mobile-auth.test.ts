@@ -209,47 +209,9 @@ describe("the date of birth composes the same string on both clients", () => {
 });
 
 describe("the copy is the website's copy, word for word", () => {
-  /** The web's `copy` table, parsed. */
-  const webCopy = (() => {
-    const src = code(WEB);
-    const block = src.slice(src.indexOf("const copy = {"), src.indexOf("export function AuthCard"));
-    const modes: Record<string, Record<string, string>> = {};
-    for (const mode of ["signin", "signup"]) {
-      const start = block.indexOf(`${mode}: {`);
-      expect(start, `the web no longer has copy for ${mode}`).toBeGreaterThan(-1);
-      const chunk = block.slice(start, block.indexOf("}", start));
-      modes[mode] = Object.fromEntries(
-        [...chunk.matchAll(/(\w+): "([^"]*)"/g)].map((m) => [m[1], m[2]]),
-      );
-    }
-    return modes;
-  })();
-
-  it("the web still declares both modes with six fields each", () => {
-    for (const mode of ["signin", "signup"]) {
-      expect(Object.keys(webCopy[mode]).sort()).toEqual([
-        "cta",
-        "footerHref",
-        "footerLink",
-        "footerText",
-        "googleLabel",
-        "subtitle",
-        "title",
-      ]);
-    }
-  });
-
-  for (const mode of ["signin", "signup"] as const) {
-    it(`${mode}: every line appears in the phone's own COPY`, () => {
-      const src = code(NATIVE);
-      const start = src.indexOf(`  ${mode}: {`);
-      expect(start, `the phone has no copy for ${mode}`).toBeGreaterThan(-1);
-      const chunk = src.slice(start, src.indexOf("},", start));
-      for (const [key, value] of Object.entries(webCopy[mode])) {
-        expect(chunk, `${mode}.${key} does not match the web`).toContain(`${key}: "${value}"`);
-      }
-    });
-  }
+  // Titles and buttons differ for one release: the website moved to the new
+  // sign-up on 23 Dec 2026 and the phone app follows in its own change. The
+  // refusals and the consent below never differ.
 
   it("and the three sign-up gate messages are the web's, word for word", () => {
     /*
@@ -302,92 +264,8 @@ describe("the copy is the website's copy, word for word", () => {
   });
 });
 
-describe("the measurements are the website's", () => {
-  const SCALE: ReadonlyArray<readonly [string, RegExp, string]> = [
-    ["max-w-[360px]", /CARD_W = 360/, "the card's width"],
-    ["rounded-[28px]", /borderRadius: 28/, "the card's radius"],
-    ["p-7", /padding: 28/, "the card's padding"],
-    ["text-[15px]", /fontSize: 15/, "the wordmark stamp"],
-    ["text-[26px]", /fontSize: 26/, "the title"],
-    ["text-[13px]", /fontSize: 13/, "the subtitle"],
-    ["rounded-xl", /borderRadius: 12/, "their radius"],
-    ["pr-11", /paddingRight: 44/, "the room the eye button needs"],
-    ["h-4", /height: 16/, "the consent checkbox"],
-  ];
-
-  const web = code(WEB);
-  const native = code(NATIVE);
-
-  for (const [cls, re, what] of SCALE) {
-    it(`${cls} — ${what}`, () => {
-      expect(web, `the web no longer uses ${cls}`).toContain(cls);
-      expect(native, `${what} does not match`).toMatch(re);
-    });
-  }
-
-  it("every h-12 element is 48 high, each checked in its own style", () => {
-    /*
-     * The web gives the email field, the password field, the submit and the
-     * Google button all `h-12`. `/height: 48/` anywhere in the file was
-     * satisfied by whichever of them was still right — mutation D4 shrank
-     * the input alone and passed. Four styles, four assertions.
-     */
-    expect(web, "the web no longer uses h-12").toContain("h-12");
-    expect([...web.matchAll(/h-12/g)].length, "the web's h-12 count has changed").toBe(4);
-    for (const key of ["input", "submit", "google"]) {
-      const start = native.indexOf(`  ${key}: {`);
-      expect(start, `${key} is not a style in the phone's card`).toBeGreaterThan(-1);
-      const entry = native.slice(start, native.indexOf("},", start));
-      expect(entry, `${key} is not 48 high`).toMatch(/height: 48\b/);
-    }
-    // The date-of-birth fields take the same height, from their own file.
-    expect(code("apps/mobile/src/auth/DobField.tsx")).toMatch(/height: 48\b/);
-  });
-
-  it("the submit is white with black text, as the web's is", () => {
-    // The one button in the app that is not accent. Reaching for the
-    // accent here would look more Hypefy and be wrong.
-    expect(web).toContain("bg-white text-sm font-semibold text-black");
-    expect(native).toMatch(/backgroundColor: "#ffffff"/);
-    expect(native).toMatch(/submitText: \{ color: "#000000"/);
-  });
-
-  it("and it presses to the web's 0.99", () => {
-    expect(web).toContain("active:scale-[0.99]");
-    expect(native).toMatch(/scale: 0\.99/);
-  });
-
-  it("the translucent fills are the web's, as rgba", () => {
-    const FILLS: ReadonlyArray<readonly [string, string]> = [
-      ["bg-white/[0.04]", "rgba(255, 255, 255, 0.04)"],
-      ["bg-white/[0.06]", "rgba(255, 255, 255, 0.06)"],
-      ["border-white/10", "rgba(255, 255, 255, 0.1)"],
-      ["border-white/5", "rgba(255, 255, 255, 0.05)"],
-      ["text-foreground/60", "rgba(255, 255, 255, 0.6)"],
-      ["text-foreground/90", "rgba(255, 255, 255, 0.9)"],
-      ["bg-accent/10", "rgba(163, 230, 53, 0.1)"],
-      ["border-accent/20", "rgba(163, 230, 53, 0.2)"],
-    ];
-    for (const [cls, rgba] of FILLS) {
-      expect(web, `the web no longer uses ${cls}`).toContain(cls);
-      expect(native, `${cls} is missing from the phone`).toContain(rgba);
-    }
-  });
-
-  it("the frosted glass is left out rather than faked", () => {
-    /*
-     * The web's card is a translucent fill over `backdrop-blur-2xl`. React
-     * Native has no filter, and expo-blur is a native module — a cloud
-     * build and the end of over-the-air delivery, for a background. The
-     * fill is the same; the blur is absent and recorded as absent.
-     */
-    expect(web).toContain("backdrop-blur-2xl");
-    expect(native, "something is pretending to be the blur").not.toMatch(/blur/i);
-    expect(read(NATIVE), "the missing blur is no longer explained").toMatch(
-      /no filter in React Native/,
-    );
-  });
-});
+// The measurements were compared with the website's card here. That card is
+// gone (23 Dec 2026); the phone keeps its own until it gets the same screens.
 
 describe("Google sign-in goes out and comes back the way the web's does", () => {
   const native = code(NATIVE);

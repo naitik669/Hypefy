@@ -2,14 +2,14 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/auth-user";
 import { getProfile } from "@/lib/profile";
-import { IntroCarousel } from "@/components/onboarding/IntroCarousel";
+import { Welcome } from "@/components/onboarding/Welcome";
 import { DesktopLanding } from "@/components/onboarding/DesktopLanding";
 
 /**
- * Intro slides. Route guard:
+ * The signed-out front door. Route guard:
  *  - logged-in + complete profile → /home
  *  - logged-in + incomplete       → /setup-profile
- *  - logged-out                   → show the intro carousel
+ *  - logged-out                   → Welcome on a phone, the landing page on a desktop
  */
 export default async function OnboardingPage() {
   const supabase = await createClient();
@@ -20,12 +20,12 @@ export default async function OnboardingPage() {
     redirect(profile?.profileCompleted ? "/home" : "/setup-profile");
   }
 
-  // The phone's carousel below lg, the desktop front door (L1) from lg.
+  // The phone's Welcome below lg, the desktop front door (L1) from lg.
   // Chosen in CSS, not by measuring, so the server renders the right one.
   return (
     <>
       <div data-intro-phone className="lg:hidden">
-        <IntroCarousel />
+        <Welcome />
       </div>
       <div data-intro-desktop className="hidden lg:block">
         <DesktopLanding />

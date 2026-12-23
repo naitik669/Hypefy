@@ -8,7 +8,7 @@ cannot sign in.
 | File | Dashboard template | Used by |
 | --- | --- | --- |
 | `magic-link.html` | **Magic Link** | two-step verification, and "Email me a code instead" |
-| `confirm-signup.html` | **Confirm signup** | a new account, and Resend on the check-email screen |
+| `confirm-signup.html` | **Confirm signup** | a new account, and "Send again" on the check-email screen |
 | `reset-password.html` | **Reset Password** | "Forgot password" |
 | `change-email.html` | **Change Email Address** | Settings → Account → change email |
 
@@ -26,17 +26,18 @@ Adding `{{ .Token }}` is the whole fix.
 
 ## Codes vs links
 
-Only **Magic Link** prints `{{ .Token }}`. The other two are link-based by
-design and must keep `{{ .ConfirmationURL }}`:
+**Magic Link** and **Confirm signup** print `{{ .Token }}`. All but Magic
+Link must keep `{{ .ConfirmationURL }}`:
 
 - **Reset Password** — the link carries the recovery code to
   `/auth/callback?next=/reset-password`, the only route to the
   set-a-new-password screen. A code cannot reach it, so swapping one in
   would break recovery outright.
 - **Confirm signup** — `signUp()` passes
-  `emailRedirectTo = <origin>/auth/callback`, and no screen in the app asks
-  a new account for a typed confirmation code. A code here would be an
-  instruction nothing can carry out.
+  `emailRedirectTo = <origin>/auth/callback`, so the button still works. Since
+  23 Dec 2026 `/check-email` also takes the code, so the template prints both.
+  Until this version is pasted into the dashboard the email has only the
+  button, which is why that page mentions it.
 
 **Change Email Address** is sent TWICE with Secure email change on — once
 to the old address, once to the new — and the change lands only when both
@@ -58,5 +59,6 @@ Until then, a busy hour silently stops people signing in.
 
 - **Authentication → Providers → Email → Email OTP Expiration.** The default
   is 3600s (1 hour), which is long for a second factor. 600s is reasonable.
-- OTP length defaults to 6. `Verify2StepCard` enables its submit button at 6
-  characters, so if you change the length, change that check too.
+- OTP length defaults to 6. The code page takes 6 to 10 digits, so a
+  longer code works without a change; a shorter one needs `CODE_LENGTH` in
+  `packages/core/src/signup-flow.ts`.

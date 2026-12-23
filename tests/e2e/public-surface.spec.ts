@@ -16,8 +16,11 @@ import { noHorizontalScroll } from "./helpers";
 test.describe("the auth wall holds", () => {
   test("the sign-in page offers a real form", async ({ page }) => {
     await page.goto("/signin");
-    await expect(page.getByPlaceholder("Enter your email address")).toBeVisible();
-    await expect(page.getByPlaceholder("Password")).toBeVisible();
+    const who = page.getByLabel("Username or email", { exact: true });
+    await expect(who).toBeVisible();
+    await who.fill("someone@example.com");
+    await who.press("Enter");
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   });
 
   test("an app route sends a signed-out visitor away", async ({ page }) => {

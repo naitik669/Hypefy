@@ -124,8 +124,12 @@ function clickableNonInteractive(): Hit[] {
  *
  * 52 → 53 on 16 Dec: the Activity drawer's dimmed page (ActivityDrawer),
  * a backdrop that closes the drawer, which Escape and the rail's star also do.
+ *
+ * 53 → 54 on 23 Dec: the box around a search dropdown (PickField). A tap on
+ * its empty part puts the cursor in the field inside it, which the keyboard
+ * reaches by itself.
  */
-const CEILING = 53;
+const CEILING = 54;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {

@@ -1,15 +1,11 @@
-import { Verify2StepCard } from "@/components/auth/Verify2StepCard";
+import { CodeScreen } from "@/components/auth/CodeScreen";
 
-export default async function Verify2StepPage({
+/** "Email me a code" lands here. The address is older than the screen, and emails in flight use it. */
+export default async function SignInCodePage({
   searchParams,
 }: {
-  searchParams: Promise<{ email?: string; reason?: string }>;
+  searchParams: Promise<{ email?: string }>;
 }) {
-  const { email, reason } = await searchParams;
-  return (
-    <Verify2StepCard
-      email={email ?? ""}
-      reason={reason === "otp" ? "otp" : "two-step"}
-    />
-  );
+  const { email } = await searchParams;
+  return <CodeScreen kind="signin" email={email ?? ""} />;
 }

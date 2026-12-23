@@ -1,4 +1,4 @@
-import { CheckEmailCard } from "@/components/auth/CheckEmailCard";
+import { CodeScreen } from "@/components/auth/CodeScreen";
 
 export default async function CheckEmailPage({
   searchParams,
@@ -6,5 +6,5 @@ export default async function CheckEmailPage({
   searchParams: Promise<{ email?: string }>;
 }) {
   const { email } = await searchParams;
-  return <CheckEmailCard email={email ?? ""} />;
+  return <CodeScreen kind="signup" email={email ?? ""} />;
 }
