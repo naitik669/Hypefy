@@ -8,7 +8,6 @@ import {
   confirmEnrol,
   generateCodes,
   loadTwoFactor,
-  qrXml,
   recoveryReady,
   signOutOthers,
   startEnrol,
@@ -267,15 +266,6 @@ describe("sign out everywhere else", () => {
     const f = fakes({ signOutError: new Error("x") });
     expect(await signOutOthers(f.auth, f.db)).toBe(false);
     expect(f.log).toEqual(["signout others"]);
-  });
-});
-
-describe("the QR", () => {
-  it("raw SVG passes through; a data: URL is unwrapped", () => {
-    expect(qrXml("<svg a='1'/>")).toBe("<svg a='1'/>");
-    expect(qrXml("data:image/svg+xml;utf-8,<svg/>")).toBe("<svg/>");
-    expect(qrXml("data:image/svg+xml;utf8,%3Csvg%2F%3E")).toBe("<svg/>");
-    expect(qrXml(`data:image/svg+xml;base64,${btoa("<svg/>")}`)).toBe("<svg/>");
   });
 });
 

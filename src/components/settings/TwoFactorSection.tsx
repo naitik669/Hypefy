@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { RecoveryCodes } from "@/components/settings/RecoveryCodes";
 import { removeSavedAccount } from "@/lib/saved-accounts";
 import { useStepUp } from "@/components/auth/StepUpDialog";
+import { authenticatorQrSrc } from "@hypefy/core/authenticator-qr";
 
 /**
  * Fixed, so cleanup is deterministic. Supabase rejects a duplicate friendly
@@ -116,7 +117,7 @@ export function TwoFactorSection({
       return;
     }
     setFactorId(data.id);
-    // Supabase hands back the rendered SVG. Re-encoding data.totp.uri with a
+    // Supabase hands back the rendered picture. Re-encoding data.totp.uri with a
     // QR library would just be a second place for the secret to leak.
     setQr(data.totp.qr_code);
     setSecret(data.totp.secret);
@@ -295,7 +296,7 @@ export function TwoFactorSection({
           <div className="mx-auto rounded-xl bg-white p-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`data:image/svg+xml;utf-8,${qr}`}
+              src={authenticatorQrSrc(qr)}
               alt="Two-factor setup QR code"
               width={168}
               height={168}
