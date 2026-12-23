@@ -2,6 +2,7 @@ import "react-native-url-polyfill/auto";
 import { createClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import { secureSessionStore } from "@/session-store";
+import { createOwedWatch } from "@/auth/second-factor-owed";
 
 /**
  * The Supabase client, for the phone.
@@ -55,7 +56,11 @@ export const supabaseUrl = url;
 /** Public by design and bounded by RLS; a signed upload sends it as the client would. */
 export const supabaseAnonKey = anonKey;
 
+/** Sees every answer from the database; app/_layout.tsx says where to go. */
+export const secondFactorOwed = createOwedWatch((input, init) => fetch(input, init));
+
 export const supabase = createClient(url, anonKey, {
+  global: { fetch: secondFactorOwed.fetch },
   auth: {
     storage: secureSessionStore,
     persistSession: true,

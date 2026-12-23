@@ -101,9 +101,10 @@ export async function loadProfileGate(
  *    offline. They are as fresh as the last token refresh (at most an hour);
  *    a factor added on the web since then is seen at the next refresh.
  *
- * NOT the enforcement boundary, on either client: RLS does not check aal,
- * so a password alone still reaches the database directly. That is a
- * backend gap and is recorded in the 13 Dec phone audit, not fixed here.
+ * NOT the enforcement boundary, on either client. That is the database
+ * (migration 0241), which refuses a session still owing its code whatever
+ * the app shows. When it refuses one this function had let through, because
+ * the stored factors were out of date, second-factor-owed.ts picks it up.
  */
 export function owesSecondFactor(session: unknown): boolean {
   const s = session as {

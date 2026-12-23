@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppState, View } from "react-native";
@@ -64,12 +64,41 @@ function useLiveUpdates() {
   }, []);
 }
 
+/**
+ * The database wants a code this phone did not know was owed. See
+ * auth/second-factor-owed.ts.
+ *
+ * @/supabase is imported here and not at the top because it throws when its
+ * settings are missing, and that must reach the reporter above rather than
+ * stop this file from loading.
+ */
+function useSecondFactorOwed() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    void import("@/supabase").then(({ secondFactorOwed, supabase }) => {
+      if (gone) return;
+      stop = secondFactorOwed.listen(async () => {
+        // Fresh factors, or no session if it was signed out elsewhere. The
+        // launch router then sends them to the code screen or to sign in.
+        await supabase.auth.refreshSession();
+        router.replace("/");
+      });
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   // A tapped notification has to reach a screen, and the tap that LAUNCHED
   // the app happened before any screen existed. See notifications/taps.ts.
   usePushTaps();
   useLiveUpdates();
+  useSecondFactorOwed();
 
   useEffect(() => {
     let cancelled = false;
