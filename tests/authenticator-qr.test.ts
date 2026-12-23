@@ -27,6 +27,9 @@ async function throughTheClient(): Promise<string> {
     .join(".");
   const client = createClient("http://auth.test", "anon", {
     auth: { persistSession: false, autoRefreshToken: false },
+    // GitHub's checks run on Node 20, which has no WebSocket of its own, and
+    // the client refuses to be made without one. Nothing here opens a socket.
+    realtime: { transport: class {} as never },
     global: {
       fetch: async (url) =>
         Response.json(
