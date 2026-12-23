@@ -1,16 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeft, KeyRound, Mail, ShieldCheck } from "lucide-react-native";
 import { supabase } from "@/supabase";
 import { cleanCode, findTotpFactor, verifyCode } from "@/auth/second-factor";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
@@ -18,13 +8,20 @@ import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
 import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/auth/useCountdown";
-import { base, palette, type, family, radius } from "@/theme";
+import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
+import { createSideClient } from "@/auth/side";
+import { Field } from "@/auth/flow/Field";
+import { Big, FlowScreen, Message, TextLink } from "@/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
+import { palette, family } from "@/theme";
 
 /**
  * /verify-2fa, as the web has it: where a session that has not cleared its
  * second factor lands, after a password or Google sign-in and at launch
- * (src/auth/entry.ts decides). Same heading, same copy, same miss messages,
- * and its own sign-out, because this session cannot reach Settings.
+ * (src/auth/entry.ts decides). It carries on from the password page: the same
+ * banner, photo and name, and one lit field. "Not you?" signs out, because this
+ * session cannot reach Settings. Back does nothing special until a backup code
+ * is being typed: a slip on Android's Back must not sign anyone out.
  *
  * A backup code works here too: it lets this session in, and two-step stays on.
  *
@@ -36,12 +33,15 @@ import { base, palette, type, family, radius } from "@/theme";
  */
 export default function Verify2fa() {
   const [factorId, setFactorId] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [misses, setMisses] = useState(0);
-  const [mode, setMode] = useState<"totp" | "email" | "recovery">("totp");
+  /** Null until it is known which code to ask for. */
+  const [mode, setMode] = useState<"totp" | "email" | "recovery" | null>(null);
+  const [person, setPerson] = useState<SignInPerson | null>(null);
+  /** Counts up to ask again which codes there are, after that failed. */
+  const [tries, setTries] = useState(0);
   const [recoveryCode, setRecoveryCode] = useState("");
 
   /** The address codes go to, when they are on for this account. */
@@ -62,33 +62,39 @@ export default function Verify2fa() {
 
   useEffect(() => {
     let cancelled = false;
+    /*
+     * Their photo and name, as the password page had them. Asked as nobody:
+     * until the code is in, the database refuses this session everything,
+     * their own profile included.
+     */
+    void supabase.auth.getSession().then(async (here) => {
+      const id = here.data.session?.user?.id;
+      const found = id ? await readSignInPerson(createSideClient() as unknown as PersonDb, "id", id) : null;
+      if (!cancelled) setPerson(found);
+    }).catch(() => {});
+    // Which ways in there are could not be read. Say so, rather than show a
+    // screen that asks for a code nobody was sent.
+    const unknown = () => {
+      if (!cancelled) setError("Couldn't reach Hypefy. Check your connection and try again.");
+    };
     void Promise.all([findTotpFactor(supabase.auth), supabase.auth.getUser()])
       .then(([id, who]) => {
         if (cancelled) return;
+        if (who.error) return unknown();
         setFactorId(id);
-        // Whether codes go by email could not be read. Say so, rather than
-        // show a screen that asks for a code nobody was sent.
-        if (who.error) {
-          setError("Couldn't reach Hypefy. Check your connection and try again.");
-          return;
-        }
         const address = emailStepOn(who.data.user) ? (who.data.user?.email ?? null) : null;
         setEmail(address);
         // The only way in is the email, so it goes at once. With an
         // authenticator as well, it waits to be asked for.
-        if (address && !id) {
-          setMode("email");
-          void sendCode(address);
-        }
+        const byEmail = !!address && !id;
+        setMode(byEmail ? "email" : "totp");
+        if (byEmail) void sendCode(address);
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
+      .catch(unknown);
     return () => {
       cancelled = true;
     };
-  }, [sendCode]);
+  }, [sendCode, tries]);
 
   async function verifyEmail() {
     if (!email || code.length < 6 || busy) return;
@@ -153,191 +159,131 @@ export default function Verify2fa() {
     router.replace("/onboarding");
   }
 
-  const ready = !busy && (mode === "totp"
-      ? code.length === 6 && !!factorId
-      : mode === "email"
-        ? code.length >= 6 && !!email
-        : !!recoveryCode.trim());
+  const ready =
+    mode === "recovery" ? !!recoveryCode.trim() : mode === "email" ? code.length >= 6 && !!email : code.length === 6 && !!factorId;
+
+  function submit() {
+    if (busy || !ready) return;
+    void (mode === "recovery" ? recover() : mode === "email" ? verifyEmail() : verify());
+  }
+
+  const typed = (next: string) => {
+    setCode(next);
+    setError(null);
+  };
+  const backToCode = () => show(factorId ? "totp" : "email");
 
   return (
-    <KeyboardAvoidingView
-      style={[base.screen, styles.page]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <FlowScreen
+      onBack={mode === "recovery" ? backToCode : undefined}
+      top={personBanner(person)}
+      footer={
+        mode ? (
+          <Big disabled={busy || !ready} onPress={submit}>{busy ? "Checking…" : "Continue"}</Big>
+        ) : error ? (
+          <Big
+            onPress={() => {
+              setError(null);
+              setTries((n) => n + 1);
+            }}
+          >
+            Try again
+          </Big>
+        ) : undefined
+      }
     >
-      <View style={styles.mark}>
-        {mode === "totp" ? (
-          <ShieldCheck size={24} color={palette.accent} />
-        ) : mode === "email" ? (
-          <Mail size={24} color={palette.accent} />
-        ) : <KeyRound size={24} color={palette.accent} />}
+      {person && <PersonPhoto person={person} onLeave={() => void signOut()} />}
+      <View>
+        <PersonName>{person ? `Hi, ${person.name}` : "One more step"}</PersonName>
+        <Text style={styles.sub}>
+          {mode === "totp" ? (
+            "Open your authenticator app and type the code for Hypefy."
+          ) : mode === "recovery" ? (
+            "Enter one of your backup codes. Each one works once."
+          ) : mode === "email" && sent ? (
+            <>
+              We sent a code to <Text style={styles.strong}>{email}</Text>.
+            </>
+          ) : mode === "email" && !error ? (
+            "We're emailing you a code."
+          ) : null}
+        </Text>
       </View>
-      <Text style={styles.title}>
-        {mode !== "recovery" ? "Enter your code" : factorId ? "Lost your authenticator?" : "Can't get the email?"}
-      </Text>
-      <Text style={styles.sub}>
-        {mode === "totp" ? (
-          "Open your authenticator app and type the 6-digit code for Hypefy."
-        ) : mode === "email" ? (
-          sent ? `We sent a code to ${email}.` : "We're emailing you a code."
-        ) : (
-          "Enter one of your backup codes. Each one works once."
-        )}
-      </Text>
 
-      {mode !== "recovery" ? (
-        <TextInput
-          key={mode}
-          accessibilityLabel="Code"
+      {mode === "email" && (
+        <Field
+          key="email"
+          code
+          label="Code from your email"
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="one-time-code"
           autoFocus
-          // Supabase email codes are 6 digits by default and can be set to 8.
-          maxLength={mode === "email" ? 8 : 6}
+          // Eight on live. Six is let through too: it is a setting in Supabase.
+          placeholder="8 digits"
           value={code}
-          onChangeText={(t) => setCode(mode === "email" ? t.replace(/\D/g, "") : cleanCode(t))}
-          onSubmitEditing={() => void (mode === "email" ? verifyEmail() : verify())}
-          placeholder="000000"
-          placeholderTextColor={palette.faint}
-          style={styles.input}
+          onChange={(t) => typed(t.replace(/\D/g, "").slice(0, 8))}
+          onSubmitEditing={submit}
+          error={error}
         />
-      ) : (
-        <TextInput
+      )}
+      {mode === "totp" && (
+        <Field
+          key="totp"
+          code
+          label="Code from your app"
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          autoFocus
+          placeholder="6 digits"
+          value={code}
+          onChange={(t) => typed(cleanCode(t))}
+          onSubmitEditing={submit}
+          error={error}
+        />
+      )}
+      {mode === "recovery" && (
+        <Field
           key="recovery"
-          accessibilityLabel="Backup code"
+          code
+          label="Backup code"
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
-          value={recoveryCode}
-          onChangeText={setRecoveryCode}
-          onSubmitEditing={() => void recover()}
           placeholder="xxxxx-xxxxx"
-          placeholderTextColor={palette.faint}
-          style={[styles.input, styles.recoveryInput]}
+          value={recoveryCode}
+          onChange={(t) => {
+            setRecoveryCode(t);
+            setError(null);
+          }}
+          onSubmitEditing={submit}
+          error={error}
         />
       )}
-      {error && <Text style={styles.error}>{error}</Text>}
+      {!mode && error && <Message>{error}</Message>}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !ready, busy }}
-        disabled={!ready}
-        onPress={() => void (mode === "totp" ? verify() : mode === "email" ? verifyEmail() : recover())}
-        style={[styles.primary, !ready && styles.off]}
-      >
-        {!loaded && mode === "totp" ? (
-          <ActivityIndicator color={palette.accentInk} />
-        ) : (
-          <Text style={styles.primaryText}>{busy ? "Checking…" : "Continue"}</Text>
-        )}
-      </Pressable>
-
-      <View style={styles.links}>
-        {mode === "email" ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={wait > 0}
-            onPress={() => email && void sendCode(email)}
-            hitSlop={8}
-          >
-            <Text style={styles.note}>{resendLabel(wait)}</Text>
-          </Pressable>
-        ) : null}
-        {mode === "totp" && email ? (
-          <Pressable accessibilityRole="button" onPress={() => show("email")} hitSlop={8}>
-            <Text style={styles.note}>Email me a code instead</Text>
-          </Pressable>
-        ) : null}
-        {mode === "email" && factorId ? (
-          <Pressable accessibilityRole="button" onPress={() => show("totp")} hitSlop={8}>
-            <Text style={styles.note}>Use your authenticator app instead</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => show(mode !== "recovery" ? "recovery" : factorId ? "totp" : "email")}
-          hitSlop={8}
-        >
-          <Text style={styles.note}>
-            {mode === "recovery"
-              ? "Back to entering a code"
-              : factorId
-                ? "Lost your authenticator? Use a backup code"
-                : "Can't get the email? Use a backup code"}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sign out and use a different account"
-          onPress={() => void signOut()}
-          hitSlop={6}
-          style={styles.signOut}
-        >
-          <ArrowLeft size={13} color={palette.faint} />
-          <Text style={styles.signOutText}>Sign out and use a different account</Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+      {mode && (
+        <View style={styles.links}>
+          {mode === "recovery" ? (
+            <TextLink strong="Back to entering a code" onPress={backToCode} />
+          ) : (
+            <TextLink strong="Use a backup code" onPress={() => show("recovery")} />
+          )}
+          {mode === "email" && (
+            <TextLink disabled={wait > 0} strong={resendLabel(wait)} onPress={() => email && void sendCode(email)} />
+          )}
+          {mode === "totp" && email && <TextLink strong="Email me a code instead" onPress={() => show("email")} />}
+          {mode === "email" && factorId && <TextLink strong="Use your authenticator app instead" onPress={() => show("totp")} />}
+        </View>
+      )}
+      {!person && <TextLink strong="Not you?" onPress={() => void signOut()} />}
+    </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { justifyContent: "center", paddingHorizontal: 24, gap: 0 },
-  mark: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    marginBottom: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    // The web's bg-accent/15: accent #a3e635 at 15%.
-    backgroundColor: "rgba(163,230,53,0.15)",
-  },
-  title: {
-    color: palette.foreground,
-    fontFamily: family.extrabold,
-    fontSize: type.xxl,
-    letterSpacing: -0.5,
-  },
-  sub: {
-    marginTop: 6,
-    color: palette.muted,
-    fontFamily: family.normal,
-    fontSize: type.sm,
-  },
-  input: {
-    marginTop: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surface,
-    paddingVertical: 16,
-    textAlign: "center",
-    color: palette.foreground,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    fontSize: type.xxl,
-    letterSpacing: 8,
-  },
-  recoveryInput: { fontSize: type.lg, letterSpacing: 0 },
-  error: { marginTop: 10, color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
-  primary: {
-    marginTop: 20,
-    minHeight: 48,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: palette.accent,
-  },
-  off: { opacity: 0.4 },
-  primaryText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  links: { marginTop: 20, alignItems: "center", gap: 12 },
-  note: {
-    color: palette.muted,
-    fontFamily: family.semibold,
-    fontSize: type.xs,
-    textAlign: "center",
-    textDecorationLine: "underline",
-  },
-  signOut: { flexDirection: "row", alignItems: "center", gap: 6 },
-  signOutText: { color: palette.faint, fontFamily: family.semibold, fontSize: type.xs },
+  sub: { marginTop: 6, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16, lineHeight: 24 },
+  strong: { color: palette.foreground, fontFamily: family.bold },
+  links: { marginTop: -8, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16 },
 });

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { tidyRecoveryCode } from "@hypefy/core/recovery-code";
 import { wordDifferences } from "./helpers/screen-words";
@@ -109,7 +110,18 @@ describe("the phone spends one with its own sign-in", () => {
   });
 });
 
+const strip = (s: string) =>
+  s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/^import[\s\S]*?;$/gm, "");
+
 describe("the code screens", () => {
+  it("the phone's reads the person signed out, and its Back never signs anyone out", () => {
+    // Android's own Back does whatever onBack does. The web's is driven in email-step.test.ts.
+    const code = strip(readFileSync("apps/mobile/app/verify-2fa.tsx", "utf8"));
+    expect(code.match(/readSignInPerson\([^)]*\)[^)]*\)/g)).toEqual(['readSignInPerson(createSideClient() as unknown as PersonDb, "id", id)']);
+    expect(code).toContain('onBack={mode === "recovery" ? backToCode : undefined}');
+    expect(code).toContain('const backToCode = () => show(factorId ? "totp" : "email");');
+  });
+
   it("the two code screens say the same things", () => {
     // "Enter" on the web is the key, not a word.
     const diff = wordDifferences(["src/components/auth/Verify2faCard.tsx"], ["apps/mobile/app/verify-2fa.tsx", "apps/mobile/src/auth/second-factor.ts"]);

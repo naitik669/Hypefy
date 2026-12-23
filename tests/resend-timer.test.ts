@@ -136,7 +136,7 @@ describe("every screen that sends a code", () => {
     const code = strip(read(f));
     const label = code.indexOf("{resendLabel(wait)}");
     expect(label).toBeGreaterThan(0);
-    const button = code.slice(Math.max(code.lastIndexOf("<button", label), code.lastIndexOf("<Pressable", label)), label);
+    const button = code.slice(Math.max(...["<button", "<Pressable", "<TextLink"].map((tag) => code.lastIndexOf(tag, label))), label);
     expect(button).toMatch(/disabled=\{(busy \|\| )?wait > 0\}/);
     expect(code).toMatch(/startWait\((result|sent)\.wait\)/);
     expect(code).not.toContain("Send a new code");

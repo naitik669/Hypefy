@@ -90,6 +90,10 @@
 .flow-note { padding-top: 7px; font-size: 14px; font-weight: 600; line-height: 1.35; color: #b4b4b4; }
 .flow-bad .flow-note { color: #fca5a5; }
 
+.flow-code :is(.flow-box, input) { height: 72px; }
+.flow-code input { padding-top: 24px; font-size: 26px; font-weight: 800; letter-spacing: .1em; }
+.flow-code .flow-box :placeholder-shown:not(:focus) ~ label { transform: translateY(16px) scale(1.3); }
+
 /* The same box as a button, for a value picked in a sheet. */
 .flow-choice { width: 100%; text-align: left; cursor: pointer; }
 /* Lit up is for typing; this has focus back once its sheet has closed. */
