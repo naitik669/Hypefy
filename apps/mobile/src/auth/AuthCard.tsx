@@ -9,14 +9,11 @@ import {
   ageFromDob,
   signupMissing,
 } from "@hypefy/core/signup-check";
+import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
-import { avatarFullUrl } from "@hypefy/core/avatar-variants";
-import { hueFromId } from "@hypefy/core/profile";
 import { tolerate } from "@hypefy/core/query";
-import { Image } from "expo-image";
 import { supabase } from "@/supabase";
-import { Avatar } from "@/avatar";
 import { routeAfterSignIn } from "@/auth/entry";
 import { siteOrigin } from "@/site";
 import { palette, family } from "@/theme";
@@ -24,6 +21,7 @@ import { GoogleGlyph } from "@/auth/GoogleGlyph";
 import { DobField } from "@/auth/DobField";
 import { Field } from "@/auth/flow/Field";
 import { Big, FlowScreen, Message, PhoneSoon, Sub, TextLink, Title, WayTabs } from "@/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
 import { PhotoWall } from "@/auth/flow/PhotoWall";
 import { keepBirthday, keepClaimedName } from "@/auth/signing-up";
 import { Sheet } from "@/library/Sheet";
@@ -54,14 +52,11 @@ import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
 
 type Mode = "signin" | "signup";
 
-/** Whose photo and name sit beside the password. */
-type Person = { name: string; username: string; avatarUrl: string | null; avatarHue: number; bannerUrl: string | null };
-
 export function AuthCard({ mode }: { mode: Mode }) {
   const [step, setStep] = useState<"first" | "second">("first");
   const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
-  const [person, setPerson] = useState<Person | null>(null);
+  const [person, setPerson] = useState<SignInPerson | null>(null);
   const [looking, setLooking] = useState(false);
   /** Asking for the email a code or a reset link goes to. */
   const [sheet, setSheet] = useState<"code" | "reset" | null>(null);
@@ -167,28 +162,11 @@ export function AuthCard({ mode }: { mode: Mode }) {
       setError("Enter your username or email.");
       return;
     }
-    let found: Person | null = null;
+    let found: SignInPerson | null = null;
     if (who.kind === "username") {
       setLooking(true);
-      // Only decoration: without it the password step shows the name alone.
-      const p = tolerate(
-        await supabase
-          .from("profiles")
-          .select("id, display_name, username, avatar_url, avatar_hue, banner_url")
-          .eq("username", who.username)
-          .maybeSingle(),
-        "who is signing in",
-      ) as { id: string; display_name: string | null; username: string; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null } | null;
+      found = await readSignInPerson(supabase as unknown as PersonDb, "username", who.username);
       setLooking(false);
-      if (p) {
-        found = {
-          name: p.display_name ?? p.username,
-          username: p.username,
-          avatarUrl: p.avatar_url,
-          avatarHue: p.avatar_hue ?? hueFromId(p.id),
-          bannerUrl: p.banner_url,
-        };
-      }
     }
     setPerson(found);
     setStep("second");
@@ -542,13 +520,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
     <>
       <FlowScreen
         onBack={toFirst}
-        top={
-          person?.bannerUrl ? (
-            <View style={styles.banner}>
-              <Image source={{ uri: person.bannerUrl }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
-            </View>
-          ) : undefined
-        }
+        top={personBanner(person)}
         footer={
           <Big disabled={loading || !password} onPress={() => void submit()}>
             {loading ? "Please wait…" : "Sign in"}
@@ -557,16 +529,9 @@ export function AuthCard({ mode }: { mode: Mode }) {
       >
         {person ? (
           <>
-            <View style={[styles.faceRow, !!person.bannerUrl && styles.faceOverBanner]}>
-              <View style={styles.face}>
-                <Avatar name={person.name} hue={person.avatarHue} src={avatarFullUrl(person.avatarUrl)} size={112} />
-              </View>
-              <TextLink strong="Not you?" onPress={toFirst} />
-            </View>
+            <PersonPhoto person={person} onLeave={toFirst} />
             <View>
-              <Text accessibilityRole="header" numberOfLines={1} style={styles.personName}>
-                {person.name}
-              </Text>
+              <PersonName>{person.name}</PersonName>
               <Text style={styles.personUser}>@{person.username}</Text>
             </View>
           </>
@@ -669,11 +634,6 @@ const styles = StyleSheet.create({
   wallTop: { height: 380, overflow: "hidden" },
   wall: { left: -50, right: -50, top: -70 },
   wallGap: { height: 170 },
-  banner: { height: 220 },
-  faceRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  faceOverBanner: { paddingTop: 60 },
-  face: { marginLeft: -5, borderRadius: 39, backgroundColor: palette.background, padding: 5 },
-  personName: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 36, lineHeight: 42, letterSpacing: -1.4 },
   personUser: { marginTop: 2, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16 },
   helpers: { marginTop: -8, flexDirection: "row", justifyContent: "space-between" },
   sheet: { gap: 16, paddingTop: 8, paddingBottom: 8 },

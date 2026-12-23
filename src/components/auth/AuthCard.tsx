@@ -9,31 +9,27 @@ import { takeReturnPath } from "@/lib/return-path";
 import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
-import { Avatar } from "@/components/ui/Avatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
 import { Field } from "@/components/auth/flow/Field";
 import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayTabs } from "@/components/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
 import { PhotoWall } from "@/components/auth/flow/PhotoWall";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
 import { keepClaimedName, readClaimedName } from "@/lib/claimed-name";
 import { useFlowStep } from "@/lib/useFlowStep";
 import { useUsernameCheck } from "@/lib/useUsernameCheck";
-import { hueFromId } from "@/lib/profile";
-import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { isNative } from "@/lib/native";
 import { startNativeGoogleSignIn } from "@/lib/native-auth";
 import { stashPendingOAuth } from "@/lib/pending-oauth";
 import { confirmRecovery, ensureEncryption } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
+import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { MIN_AGE, MIN_PASSWORD, ageFromDob, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
-
-/** Who is signing in, as far as anyone may know before the password. */
-type Person = { name: string; username: string; avatarUrl: string | null; avatarHue: number; bannerUrl: string | null };
 
 /**
  * Signing up (claim a name, then the account) and signing in (who, then the
@@ -92,7 +88,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
   /** The photo and name beside the password, when a username was typed. */
-  const [person, setPerson] = useState<Person | null>(null);
+  const [person, setPerson] = useState<SignInPerson | null>(null);
   const [looking, setLooking] = useState(false);
   /** Asking for the email a code or a reset link goes to. */
   const [sheet, setSheet] = useState<"code" | "reset" | null>(null);
@@ -422,29 +418,11 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       setError("Enter your username or email.");
       return;
     }
-    let found: Person | null = null;
+    let found: SignInPerson | null = null;
     if (who.kind === "username") {
       setLooking(true);
-      // Only decoration: without it the password step shows the name alone.
-      const data = tolerate(
-        await supabase
-          .from("profiles")
-          .select("id, display_name, username, avatar_url, avatar_hue, banner_url")
-          .eq("username", who.username)
-          .maybeSingle(),
-        "who is signing in",
-      );
+      found = await readSignInPerson(supabase as unknown as PersonDb, "username", who.username);
       setLooking(false);
-      const p = data as { id: string; display_name: string | null; username: string; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null } | null;
-      if (p) {
-        found = {
-          name: p.display_name ?? p.username,
-          username: p.username,
-          avatarUrl: p.avatar_url,
-          avatarHue: p.avatar_hue ?? hueFromId(p.id),
-          bannerUrl: p.banner_url,
-        };
-      }
     }
     setPerson(found);
     goTo("second");
@@ -774,19 +752,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <form onSubmit={handleSubmit}>
         <FlowScreen
           onBack={goBack}
-          top={person?.bannerUrl ? <Banner url={person.bannerUrl} className="h-[220px]" /> : undefined}
-          side={
-            person ? (
-              <>
-                {person.bannerUrl ? <Banner url={person.bannerUrl} className="h-full" /> : <SideWall />}
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="rounded-[80px] bg-background p-2">
-                    <Avatar name={person.name} hue={person.avatarHue} src={avatarFullUrl(person.avatarUrl) ?? undefined} size={240} />
-                  </div>
-                </div>
-              </>
-            ) : undefined
-          }
+          {...personPictures(person)}
           footer={
             <button type="submit" disabled={loading || !password} className={PRIMARY}>
               {loading ? "Please wait…" : "Sign in"}
@@ -795,14 +761,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         >
           {person ? (
             <>
-              <div className={`flex items-end justify-between lg:hidden ${person.bannerUrl ? "pt-[60px]" : ""}`}>
-                <div className="-ml-[5px] rounded-[39px] bg-background p-[5px]">
-                  <Avatar name={person.name} hue={person.avatarHue} src={person.avatarUrl ?? undefined} size={112} />
-                </div>
-                <button type="button" onClick={goBack} className={TEXT_LINK}>Not you?</button>
-              </div>
+              <PersonPhoto person={person} onLeave={goBack} />
               <div>
-                <h1 className="truncate text-4xl font-extrabold leading-[1.1] tracking-[-0.04em] lg:text-[52px]">{person.name}</h1>
+                <PersonName>{person.name}</PersonName>
                 <p className="mt-0.5 text-base text-[#b4b4b4]">@{person.username}</p>
               </div>
             </>
@@ -873,15 +834,5 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         </form>
       </BottomSheet>
     </>
-  );
-}
-
-function Banner({ url, className }: { url: string; className: string }) {
-  return (
-    <div className={`relative w-full overflow-hidden ${className}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt="" className="h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/35 to-transparent to-30%" />
-    </div>
   );
 }

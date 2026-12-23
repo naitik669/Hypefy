@@ -519,8 +519,7 @@ describe("the phone's card matches", () => {
     const body = phone.slice(phone.indexOf("async function nextToPassword"), phone.indexOf("function nextToAccount"));
     const guard = body.indexOf('if (who.kind === "username") {');
     expect(guard).toBeGreaterThan(-1);
-    expect(body.indexOf('.from("profiles")')).toBeGreaterThan(guard);
-    expect(body.match(/\.from\(/g)).toHaveLength(1);
-    expect(body).toContain('.eq("username", who.username)');
+    expect(body.indexOf('readSignInPerson(supabase as unknown as PersonDb, "username", who.username)')).toBeGreaterThan(guard);
+    expect(body.match(/readSignInPerson\(|\.from\(/g)).toHaveLength(1);
   });
 });
