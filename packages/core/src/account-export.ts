@@ -32,12 +32,14 @@ export const EXPORT_PAGE = 1000;
  * Every one of these used to be a single unpaginated select, and PostgREST
  * caps a response at 1000 rows by default. A heavy account got a file
  * labelled "your complete data" that quietly stopped at a thousand posts —
- * the worst kind of wrong, because it looks right.
+ * the worst kind of wrong, because it looks right. A page that could not be
+ * read throws for the same reason.
  */
 async function all(page: (from: number, to: number) => Answer): Promise<unknown[]> {
   const rows: unknown[] = [];
   for (let from = 0; ; from += EXPORT_PAGE) {
-    const { data } = await page(from, from + EXPORT_PAGE - 1);
+    const { data, error } = await page(from, from + EXPORT_PAGE - 1);
+    if (error) throw error;
     const batch = Array.isArray(data) ? data : [];
     rows.push(...batch);
     if (batch.length < EXPORT_PAGE) return rows;
@@ -62,14 +64,16 @@ export async function gatherExport(
       Promise.all([
         db.from("profiles").select(PUBLIC_PROFILE_COLUMNS).eq("id", user.id).maybeSingle(),
         db.rpc("my_private_profile"),
-      ]).then(([pub, mine]) =>
-        pub.data
+      ]).then(([pub, mine]) => {
+        if (pub.error) throw pub.error;
+        if (mine.error) throw mine.error;
+        return pub.data
           ? {
               ...pub.data,
               ...(mine.data && typeof mine.data === "object" && !Array.isArray(mine.data) ? mine.data : {}),
             }
-          : null,
-      ),
+          : null;
+      }),
       own("posts"),
       own("shots"),
       own("shows"),
@@ -77,7 +81,7 @@ export async function gatherExport(
       own("follows", "following_id, created_at", "follower_id"),
       own("follows", "follower_id, created_at", "following_id"),
       own("saved_posts", "post_id, created_at"),
-      all((from, to) => db.from("notes").select("*").eq("user_id", user.id).range(from, to)),
+      own("notes"),
       own("hashtag_follows", "tag, created_at"),
     ]);
 
