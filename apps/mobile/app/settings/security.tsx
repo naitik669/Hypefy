@@ -21,7 +21,7 @@ import {
   Copy,
   Download,
   KeyRound,
-  LogOut,
+  Laptop,
   Mail,
   ShieldCheck,
   Smartphone,
@@ -40,7 +40,6 @@ import {
   generateCodes,
   loadTwoFactor,
   recoveryReady,
-  signOutOthers,
   startEnrol,
   turnOff,
   turnOffCodes,
@@ -49,13 +48,23 @@ import {
   type TwoFactor,
 } from "@hypefy/core/two-factor";
 import { authenticatorQrSvg } from "@hypefy/core/authenticator-qr";
+import {
+  DEVICES_SHOWN,
+  endDevice,
+  endDeviceWords,
+  loadDevices,
+  signOutOthers,
+  type Device,
+} from "@hypefy/core/devices";
+import { tagPush, type Updatable } from "@/notifications/push";
 import { base, palette, type, family } from "@/theme";
 
 /**
  * Settings → Security — the website's /settings/security: two-step
  * verification as a list of switches that open their steps in place
- * (src/components/settings/TwoStepSwitches.tsx), then "Sign out everywhere
- * else". The deciding is @hypefy/core/two-factor, shared with the web.
+ * (src/components/settings/TwoStepSwitches.tsx), then the devices you are
+ * signed in on (SessionsCard.tsx). The deciding is @hypefy/core/two-factor and
+ * @hypefy/core/devices, shared with the web.
  *
  * Forced by the platform, and so different here:
  *  - **Whether recovery works is asked of the site** (GET /api/mfa/recover).
@@ -502,53 +511,147 @@ function CodeButtons({ codes, say }: { codes: string[]; say: Say }) {
   );
 }
 
+/** The web's SessionsCard (src/components/settings/SessionsCard.tsx). */
 function SessionsCard({ say }: { say: Say }) {
-  const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState<Device[] | null | "loading">("loading");
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const run = async () => {
-    setBusy(true);
-    const ok = await signOutOthers(auth, db).catch(() => false);
-    setBusy(false);
+  const load = useCallback(async () => setDevices(await loadDevices(db).catch(() => null)), []);
+  useEffect(() => {
+    let live = true;
+    void loadDevices(db)
+      .catch(() => null)
+      .then((d) => {
+        if (live) setDevices(d);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const endOne = async (device: Device) => {
+    setBusy(device.id);
+    const result = await endDevice(db, device.id).catch(() => "failed" as const);
+    if (result === "failed") say("Couldn't sign out that device", "error");
+    else {
+      say(result === "ended" ? "Signed out" : "That device was already signed out", "success");
+      await load();
+    }
+    setBusy(null);
+  };
+
+  const endOthers = async () => {
+    setBusy("others");
+    await tagPush(supabase as unknown as Updatable).catch(() => {});
+    const ok = await signOutOthers(db).catch(() => false);
+    if (ok) await load();
+    setBusy(null);
     if (ok) say("Signed out everywhere else", "success");
     else say("Couldn't sign out the other devices", "error");
   };
 
-  const ask = () =>
+  const askOne = (device: Device) =>
     Alert.alert(
-      "Sign out everywhere else?",
-      // The web's second sentence ("Your saved accounts on this device are
-      // cleared too…") is about its account switcher; the phone holds one
-      // session and has none, so saying it here would be untrue.
-      "Every other device will need to sign in again.",
+      "Sign out this device?",
+      endDeviceWords(device.name),
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Sign out others", style: "destructive", onPress: () => void run() },
+        { text: "Sign out", style: "destructive", onPress: () => void endOne(device) },
       ],
     );
 
-  return (
-    <View style={[styles.card, styles.padded]}>
-      <View style={styles.top}>
-        <View style={styles.tile}>
-          <LogOut size={18} color={palette.foreground} />
-        </View>
-        <View style={styles.flex}>
-          <Text style={styles.title}>Sign out everywhere else</Text>
-          <Text style={styles.sub}>
-            Ends every other session — old phones, shared computers, anything you can&apos;t reach. This device stays
-            signed in.
-          </Text>
-        </View>
+  const askOthers = () =>
+    Alert.alert(
+      "Sign out everywhere else?",
+      // The web's last sentence ("Your saved accounts on this device are
+      // cleared too…") is about its account switcher; the phone holds one
+      // session and has none, so saying it here would be untrue.
+      "Every other device will need to sign in again. It can take up to an hour to stop.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign out others", style: "destructive", onPress: () => void endOthers() },
+      ],
+    );
+
+  if (devices === "loading")
+    return (
+      <View style={[styles.card, styles.line]}>
+        <ActivityIndicator size="small" color={palette.muted} />
+        <Text style={styles.muted}>Loading your devices…</Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={ask}
-        style={[styles.wide, styles.surfaceBtn, busy && styles.dim]}
-      >
-        {busy ? <ActivityIndicator size="small" color={palette.foreground} /> : null}
-        <Text style={styles.btnText}>{busy ? "Signing out…" : "Sign out other devices"}</Text>
-      </Pressable>
+    );
+
+  const list = devices ?? [];
+  const shown = all ? list : list.slice(0, DEVICES_SHOWN);
+
+  return (
+    <View style={styles.card}>
+      {devices === null ? (
+        <View style={styles.line}>
+          <Text style={[styles.muted, styles.flex]}>Couldn&apos;t load your devices.</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setDevices("loading");
+              void load();
+            }}
+            style={styles.retry}
+          >
+            <Text style={styles.btnText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {shown.map((d, i) => {
+        const Icon = d.kind === "phone" ? Smartphone : Laptop;
+        return (
+          <View key={d.id} style={[styles.row, i > 0 && styles.rule]}>
+            <View style={styles.tile}>
+              <Icon size={18} color={palette.foreground} />
+            </View>
+            <View style={styles.flex}>
+              <Text numberOfLines={1} style={styles.title}>
+                {d.name}
+              </Text>
+              <Text style={[styles.sub, styles.when]}>{d.when}</Text>
+            </View>
+            {d.current ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Sign out ${d.name}`}
+                disabled={busy !== null}
+                onPress={() => askOne(d)}
+                style={[styles.out, busy !== null && styles.dim]}
+              >
+                {busy === d.id ? (
+                  <ActivityIndicator size="small" color={palette.foreground} />
+                ) : (
+                  <Text style={styles.btnText}>Sign out</Text>
+                )}
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+      {!all && list.length > DEVICES_SHOWN ? (
+        <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={[styles.rule, styles.showAll]}>
+          <Text style={styles.btnText}>{`Show all ${list.length} devices`}</Text>
+        </Pressable>
+      ) : null}
+      {/* Hidden only when this is known to be the one device. */}
+      {devices === null || list.length > 1 ? (
+        <View style={[styles.rule, styles.foot]}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy !== null}
+            onPress={askOthers}
+            style={[styles.wide, styles.surfaceBtn, busy !== null && styles.dim]}
+          >
+            {busy === "others" ? <ActivityIndicator size="small" color={palette.foreground} /> : null}
+            <Text style={styles.btnText}>{busy === "others" ? "Signing out…" : "Sign out everywhere else"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -662,8 +765,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     borderRadius: 12,
-    paddingVertical: 10,
+    minHeight: 44,
   },
+  when: { marginTop: 2 },
+  out: {
+    minHeight: 44,
+    minWidth: 78,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 14,
+  },
+  showAll: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  foot: { padding: 14 },
   surfaceBtn: { borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
   btnText: { color: palette.foreground, fontFamily: family.bold, fontSize: type.xs },
 });

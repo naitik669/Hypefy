@@ -68,16 +68,22 @@ export type Database = {
       auth_sessions_seen: {
         Row: {
           first_seen: string
+          label: string | null
+          last_seen: string | null
           session_id: string
           user_id: string
         }
         Insert: {
           first_seen?: string
+          label?: string | null
+          last_seen?: string | null
           session_id: string
           user_id: string
         }
         Update: {
           first_seen?: string
+          label?: string | null
+          last_seen?: string | null
           session_id?: string
           user_id?: string
         }
@@ -2402,6 +2408,7 @@ export type Database = {
         Row: {
           created_at: string
           platform: string
+          session_id: string | null
           token: string
           updated_at: string
           user_id: string
@@ -2409,6 +2416,7 @@ export type Database = {
         Insert: {
           created_at?: string
           platform: string
+          session_id?: string | null
           token: string
           updated_at?: string
           user_id: string
@@ -2416,6 +2424,7 @@ export type Database = {
         Update: {
           created_at?: string
           platform?: string
+          session_id?: string | null
           token?: string
           updated_at?: string
           user_id?: string
@@ -2428,6 +2437,7 @@ export type Database = {
           created_at: string
           endpoint: string
           p256dh: string
+          session_id: string | null
           user_id: string
         }
         Insert: {
@@ -2435,6 +2445,7 @@ export type Database = {
           created_at?: string
           endpoint: string
           p256dh: string
+          session_id?: string | null
           user_id: string
         }
         Update: {
@@ -2442,6 +2453,7 @@ export type Database = {
           created_at?: string
           endpoint?: string
           p256dh?: string
+          session_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -4141,6 +4153,8 @@ export type Database = {
         Returns: undefined
       }
       end_call: { Args: { p_call_id: string }; Returns: undefined }
+      end_my_session: { Args: { p_session_id: string }; Returns: boolean }
+      end_other_sessions: { Args: never; Returns: undefined }
       expire_lapsed_subscriptions: { Args: never; Returns: undefined }
       feed_exclusions: {
         Args: never
@@ -4435,6 +4449,16 @@ export type Database = {
       leave_group_call: { Args: { p_call_id: string }; Returns: undefined }
       leave_show_collab: { Args: { p_collab: string }; Returns: undefined }
       lock_vault: { Args: never; Returns: undefined }
+      list_my_sessions: {
+        Args: never
+        Returns: {
+          id: string
+          is_current: boolean
+          label: string
+          last_active: string
+          signed_in_at: string
+        }[]
+      }
       log_security_alert: { Args: { p_body: string }; Returns: undefined }
       mark_call_busy: { Args: { p_call_id: string }; Returns: undefined }
       mark_call_missed: { Args: { p_call_id: string }; Returns: undefined }
