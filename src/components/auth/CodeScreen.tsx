@@ -135,14 +135,14 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
         </p>
         <CodeBoxes
           label="Code from the email"
+          hideLabel
           value={code}
           onChange={(next) => {
             setCode(next);
             setError(null);
           }}
-          bad={!!error}
+          error={error}
         />
-        {error && <p role="alert" className="text-sm font-semibold text-[#fca5a5]">{error}</p>}
         {notice && !error && <p role="status" className="text-sm font-semibold text-accent">{notice}</p>}
         <div className="-mt-1 flex justify-between">
           <Link href={back} className={TEXT_LINK}>Change email</Link>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Lock, ShieldCheck } from "lucide-react";
+import { Field } from "@/components/auth/flow/Field";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { rpcErrorText } from "@hypefy/core/rpc-error-text";
@@ -147,23 +148,20 @@ export function AppLockSettings() {
           </div>
         ) : (
           <div className="mt-3 flex flex-col gap-2">
-            <label className="text-xs font-semibold text-muted">
-              {step === "set"
-                ? "New PIN"
-                : step === "confirm"
-                  ? "Confirm your new PIN"
-                  : "Enter your current PIN"}
-            </label>
-            <input
-              autoFocus
+            {/* Four to six digits, so not a box for each: that would give away how many. */}
+            <Field
+              key={step}
+              label={step === "set" ? "New PIN" : step === "confirm" ? "Confirm your new PIN" : "Enter your current PIN"}
               type="password"
               inputMode="numeric"
               autoComplete="off"
+              autoFocus
               maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-              onKeyDown={(e) => e.key === "Enter" && void onSubmit()}
-              className="h-11 rounded-xl border border-border bg-elevated px-3 tracking-[0.4em] outline-none focus:border-white/25"
+              onChange={(next) => setPin(next.replace(/\D/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void onSubmit();
+              }}
             />
             <div className="flex gap-2">
               <button

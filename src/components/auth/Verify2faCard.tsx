@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createSideClient } from "@/lib/supabase/side";
+import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { Field } from "@/components/auth/flow/Field";
 import { FlowScreen, PRIMARY, TEXT_LINK } from "@/components/auth/flow/FlowScreen";
 import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
@@ -15,8 +16,8 @@ import { useCountdown } from "@/lib/useCountdown";
 
 /**
  * The screen you land on when a session hasn't cleared its second factor. It
- * carries on from the password page: the same banner, photo and name, and one
- * lit field for the code (design B, his pick, 23 Dec 2026).
+ * carries on from the password page: the same banner, photo and name, and
+ * a glass box for each digit (design B, his pick, 23 Dec 2026).
  *
  * Deliberately in the (auth) group, not (app). Under (app) the layout would
  * redirect an account with no date_of_birth to /age-check, which the MFA gate
@@ -176,11 +177,6 @@ export function Verify2faCard() {
     void (mode === "recovery" ? recover() : mode === "email" ? verifyEmail() : verify());
   }
 
-  const digits = (v: string, most: number) => {
-    setCode(v.replace(/\D/g, "").slice(0, most));
-    setError(null);
-  };
-
   return (
     <form onSubmit={submit}>
       <FlowScreen
@@ -214,39 +210,21 @@ export function Verify2faCard() {
           </p>
         </div>
 
-        {mode === "email" && (
-          <Field
-            key="email"
-            code
-            label="Code from your email"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            // Eight on live. Six is let through too: it is a setting in Supabase.
-            placeholder="8 digits"
+        {(mode === "email" || mode === "totp") && (
+          <CodeBoxes
+            key={mode}
+            label={mode === "email" ? "Code from your email" : "Code from your app"}
+            boxes={mode === "email" ? 8 : 6}
             value={code}
-            onChange={(v) => digits(v, 8)}
-            error={error}
-          />
-        )}
-        {mode === "totp" && (
-          <Field
-            key="totp"
-            code
-            label="Code from your app"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            placeholder="6 digits"
-            value={code}
-            onChange={(v) => digits(v, 6)}
+            onChange={(next) => {
+              setCode(next);
+              setError(null);
+            }}
             error={error}
           />
         )}
         {mode === "recovery" && (
           <Field
-            key="recovery"
-            code
             label="Backup code"
             autoCapitalize="none"
             autoCorrect="off"

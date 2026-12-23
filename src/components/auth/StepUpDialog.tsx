@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ShieldCheck, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shieldProps } from "@/lib/overlay-shield";
 import { createSideClient } from "@/lib/supabase/side";
@@ -15,6 +15,12 @@ import {
   type ProofDb,
   type ProofSide,
 } from "@hypefy/core/session-proofs";
+import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
+import { Avatar } from "@/components/ui/Avatar";
+import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
+import { Field } from "@/components/auth/flow/Field";
+import { PRIMARY, TEXT_LINK } from "@/components/auth/flow/FlowScreen";
+import { PersonBackdrop } from "@/components/auth/flow/Person";
 import { useCountdown } from "@/lib/useCountdown";
 import {
   resendLabel,
@@ -97,7 +103,9 @@ function StepUpPrompt({
   // this browser's: it only vouches for it (@hypefy/core/session-proofs).
   const [side] = useState(() => createSideClient() as unknown as ProofSide);
   const [email, setEmail] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [person, setPerson] = useState<SignInPerson | null>(null);
+  /** The words before the address, once a code has gone out. */
+  const [sentWords, setSentWords] = useState<string | null>(null);
   const [factorId, setFactorId] = useState<string | null>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -111,6 +119,8 @@ function StepUpPrompt({
     Promise.all([supabase.auth.mfa.listFactors(), supabase.auth.getUser()]).then(
       async ([{ data: factors }, { data: { user } }]) => {
         if (!live) return;
+        // Only decoration: without it the card has no picture.
+        if (user) void readSignInPerson(supabase as unknown as PersonDb, "id", user.id).then((p) => live && setPerson(p), () => {});
         const all = factors?.all ?? [];
         const method = stepUpMethod({
           factors: all,
@@ -127,7 +137,7 @@ function StepUpPrompt({
           const sent = await sendStepUpCode(side.auth, address);
           if (!live) return;
           if (sent.ok) {
-            setNotice(`We sent a code to ${address}.`);
+            setSentWords("We sent a code to");
             startWait(sent.wait);
           } else setError(sent.error);
         }
@@ -143,13 +153,13 @@ function StepUpPrompt({
     setError(null);
     const sent = await sendStepUpCode(side.auth, email);
     if (sent.ok) {
-      setNotice(`New code sent to ${email}.`);
+      setSentWords("New code sent to");
       startWait(sent.wait);
     } else setError(sent.error);
   }
 
   async function submit() {
-    if (!value.trim()) return;
+    if (busy || !value.trim()) return;
     setBusy(true);
     setError(null);
 
@@ -186,118 +196,115 @@ function StepUpPrompt({
     onDone(true, mode === "backup");
   }
 
-  const isCode = mode === "totp" || mode === "email_code";
+  const edit = (next: string) => {
+    setValue(next);
+    setError(null);
+  };
 
   const body = (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
       {...shieldProps}
     >
-      <div className="w-full max-w-[380px] rounded-3xl border border-border bg-elevated p-5 shadow-2xl">
-        <div className="mb-4 flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-accent/15 text-accent">
-            <ShieldCheck size={20} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">Confirm it&apos;s you</p>
-            <p className="mt-0.5 text-xs leading-snug text-muted">
-              {mode === "totp"
-                ? "Enter the current code from your authenticator app."
-                : mode === "email_code"
-                  ? "Enter the code we emailed you."
-                  : mode === "backup"
-                    ? "Enter one of your backup codes. Each one works once."
-                  : "Enter your password to continue."}
+      {/* Their own profile, small: the banner behind, the photo and name on
+          it (design A2 with glass boxes, picked 23 Dec 2026). */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Confirm it's you"
+        className="relative max-h-full w-full max-w-[440px] overflow-y-auto rounded-t-[32px] bg-[#161616] shadow-2xl sm:rounded-[32px]"
+      >
+        <PersonBackdrop url={person?.bannerUrl ?? null} />
+        <button
+          type="button"
+          onClick={() => onDone(false)}
+          aria-label="Cancel"
+          className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-[15px] bg-[#141414]/70 text-white"
+        >
+          <X size={20} />
+        </button>
+        <div className={`relative flex flex-col gap-4 px-5 pb-[max(20px,env(safe-area-inset-bottom))] ${person?.bannerUrl ? "pt-[104px]" : "pt-6"}`}>
+          {person && <Avatar name={person.name} hue={person.avatarHue} src={person.avatarUrl ?? undefined} size={88} />}
+          <div className={person ? undefined : "pr-12"}>
+            <h2 className="break-words text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em]">
+              {person ? `Is that you, ${person.name}?` : "Confirm it's you"}
+            </h2>
+            <p className="mt-1 text-[15px] leading-normal text-[#e4e4e4]">
+              {mode === "totp" ? (
+                "Enter the current code from your authenticator app."
+              ) : mode === "backup" ? (
+                "Enter one of your backup codes. Each one works once."
+              ) : mode === "password" ? (
+                "Enter your password to continue."
+              ) : mode === "email_code" && sentWords ? (
+                <>
+                  {sentWords} <span className="break-words font-bold text-white">{email}</span>.
+                </>
+              ) : mode === "loading" ? (
+                "Checking…"
+              ) : null}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onDone(false)}
-            aria-label="Cancel"
-            className="shrink-0 rounded-full p-1 text-faint transition-colors hover:text-foreground"
-          >
-            <X size={18} />
-          </button>
-        </div>
 
-        {mode === "loading" ? (
-          <div className="flex items-center gap-2 py-3 text-sm text-muted">
-            <Loader2 size={16} className="animate-spin" />
-            Checking…
-          </div>
-        ) : (
-          <>
-            <input
-              autoFocus
-              key={mode}
-              type={isCode || mode === "backup" ? "text" : "password"}
-              inputMode={isCode ? "numeric" : undefined}
-              autoComplete={isCode ? "one-time-code" : mode === "backup" ? "off" : "current-password"}
-              // Supabase email codes are 6 digits by default and can be set to 8.
-              maxLength={mode === "totp" ? 6 : mode === "email_code" ? 8 : undefined}
+          {(mode === "totp" || mode === "email_code") && (
+            <CodeBoxes
+              label={mode === "totp" ? "Code from your app" : "Code from your email"}
+              boxes={mode === "totp" ? 6 : 8}
               value={value}
-              onChange={(e) =>
-                setValue(
-                  isCode ? e.target.value.replace(/\D/g, "") : e.target.value
-                )
-              }
+              onChange={edit}
+              onEnter={submit}
+              error={error}
+            />
+          )}
+          {(mode === "backup" || mode === "password") && (
+            <Field
+              key={mode}
+              label={mode === "backup" ? "Backup code" : "Your password"}
+              type={mode === "backup" ? "text" : "password"}
+              autoComplete={mode === "backup" ? "off" : "current-password"}
+              autoCapitalize="none"
+              spellCheck={false}
+              autoFocus
+              placeholder={mode === "backup" ? "xxxxx-xxxxx" : undefined}
+              value={value}
+              onChange={edit}
               onKeyDown={(e) => {
                 if (e.key === "Enter") submit();
               }}
-              placeholder={isCode ? "000000" : mode === "backup" ? "xxxxx-xxxxx" : "Your password"}
-              className={`w-full rounded-xl border border-border bg-surface px-4 py-3 outline-none focus:border-white/25 ${
-                isCode
-                  ? "text-center font-mono text-lg tracking-[0.3em]"
-                  : "text-sm"
-              }`}
+              error={error}
             />
-            {notice && !error && <p className="mt-2 text-xs text-muted">{notice}</p>}
-            {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-            {mode === "email_code" && (
-              <button
-                type="button"
-                onClick={resend}
-                disabled={wait > 0}
-                className="mt-2 text-xs font-semibold text-accent disabled:text-muted"
-              >
-                {resendLabel(wait)}
-              </button>
-            )}
-            {isCode && backup && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("backup");
-                  setValue("");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="mt-2 block text-xs font-semibold text-muted underline underline-offset-2"
-              >
-                Use a backup code instead
-              </button>
-            )}
-            {mode === "totp" && !backup && <p className="mt-2 text-xs text-muted">{LOST_APP}</p>}
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => onDone(false)}
-                className="flex-1 rounded-xl border border-border py-2.5 text-sm font-bold transition-colors active:bg-white/5"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={submit}
-                disabled={busy || !value.trim()}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-bold text-accent-ink transition-opacity disabled:opacity-40"
-              >
-                {busy && <Loader2 size={15} className="animate-spin" />}
-                Confirm
-              </button>
+          )}
+
+          {(mode === "email_code" || (mode === "totp" && backup)) && (
+            <div className="-my-1.5 flex flex-wrap justify-between gap-x-4">
+              {backup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("backup");
+                    edit("");
+                  }}
+                  className={TEXT_LINK}
+                >
+                  Use a backup code
+                </button>
+              )}
+              {mode === "email_code" && (
+                <button type="button" onClick={resend} disabled={wait > 0} className={`${TEXT_LINK} disabled:text-[#d4d4d4]`}>
+                  {resendLabel(wait)}
+                </button>
+              )}
             </div>
-          </>
-        )}
+          )}
+          {mode === "totp" && !backup && <p className="text-sm leading-normal text-[#d4d4d4]">{LOST_APP}</p>}
+
+          {mode !== "loading" && (
+            <button type="button" onClick={submit} disabled={busy || !value.trim()} className={PRIMARY}>
+              {busy && <Loader2 size={18} className="animate-spin" />}
+              Confirm
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

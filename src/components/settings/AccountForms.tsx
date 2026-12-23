@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
-import { Loader2, Check, Eye, EyeOff } from "lucide-react";
+import { Loader2, Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { Field } from "@/components/auth/flow/Field";
 import { useStepUp } from "@/components/auth/StepUpDialog";
 import { afterPasswordChange } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
@@ -65,7 +66,6 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
   }, [supabase]);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
-  const [showPw, setShowPw] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -163,12 +163,14 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
         <p className="mt-1 text-sm">{currentEmail}</p>
 
         <div className="mt-3 flex flex-col gap-2">
-          <input
+          <Field
+            label="New email address"
             type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
             value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="New email address"
-            className="input"
+            onChange={setNewEmail}
           />
           <button
             type="button"
@@ -208,33 +210,22 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
               and you can sign in with either.
             </p>
           ) : (
-            <input
+            <Field
+              label="Current password"
               type="password"
-              value={currentPw}
-              onChange={(e) => setCurrentPw(e.target.value)}
-              placeholder="Current password"
               autoComplete="current-password"
-              className="input"
+              value={currentPw}
+              onChange={setCurrentPw}
             />
           )}
-          <div className="relative">
-            <input
-              type={showPw ? "text" : "password"}
-              value={newPw}
-              onChange={(e) => setNewPw(e.target.value)}
-              placeholder="New password (min 8 characters)"
-              autoComplete="new-password"
-              className="input pr-10"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => setShowPw((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-faint"
-            >
-              {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
+          <Field
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="At least 8 characters"
+            value={newPw}
+            onChange={setNewPw}
+          />
           <button
             type="button"
             onClick={changePassword}

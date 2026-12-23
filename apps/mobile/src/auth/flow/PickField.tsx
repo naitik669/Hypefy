@@ -46,7 +46,7 @@ export function PickField({
 
   const count = one ? "" : Number.isFinite(max) ? `${picked.length} of ${max}` : picked.length ? `${picked.length} picked` : "";
   const hint = full ? "Remove one to swap" : one && picked.length ? "Change" : open ? "Type to search" : one ? "Pick one" : "Search or pick";
-  const quiet = using ? "#5c5c5c" : "#b4b4b4";
+  const quiet = picked.length ? "#e0e0e0" : "#b4b4b4";
 
   return (
     <View>
@@ -56,7 +56,7 @@ export function PickField({
           onOpen(true);
           input.current?.focus();
         }}
-        style={[styles.box, using && styles.using]}
+        style={[styles.box, picked.length > 0 && styles.filled, using && styles.using]}
       >
         <View style={styles.text}>
           <View style={styles.head}>
@@ -68,7 +68,7 @@ export function PickField({
               {picked.map((p) => (
                 <Pressable key={p} accessibilityRole="button" accessibilityLabel={`Remove ${p}`} onPress={() => onChange(togglePick(picked, p, max))} style={styles.chip}>
                   <Text style={styles.chipText}>{p}</Text>
-                  <X size={14} strokeWidth={3} color={palette.accentInk} />
+                  <X size={14} strokeWidth={3} color="#ffffff" />
                 </Pressable>
               ))}
             </View>
@@ -80,7 +80,7 @@ export function PickField({
             autoCorrect={false}
             returnKeyType="done"
             placeholder={hint}
-            placeholderTextColor={using ? "#6b6b6b" : "#a0a0a0"}
+            placeholderTextColor={picked.length ? "#c4c4c4" : "#a0a0a0"}
             value={typed}
             onFocus={() => {
               setUsing(true);
@@ -96,14 +96,14 @@ export function PickField({
               if (typed && rows.length === 1) tap(rows[0]);
             }}
             submitBehavior="submit"
-            cursorColor="#0a0a0a"
+            cursorColor="#a3e635"
             selectionColor="#a3e635"
-            style={[styles.input, using && styles.inputUsing]}
+            style={styles.input}
           />
         </View>
         {open ? (
           <Pressable accessibilityRole="button" onPress={close} style={styles.done}>
-            <Text style={[styles.doneText, using && styles.inputUsing]}>Done</Text>
+            <Text style={styles.doneText}>Done</Text>
           </Pressable>
         ) : (
           <View style={styles.chevron}>
@@ -146,22 +146,22 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#343434",
-    backgroundColor: "#1c1c1c",
-    paddingVertical: 9,
-    paddingLeft: 15,
-    paddingRight: 7,
+    borderWidth: 2,
+    borderColor: "transparent",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    paddingVertical: 8,
+    paddingLeft: 14,
+    paddingRight: 6,
   },
-  using: { backgroundColor: "#ffffff", borderColor: "#ffffff" },
+  filled: { backgroundColor: "rgba(255,255,255,0.24)" },
+  using: { borderColor: "#ffffff" },
   text: { flex: 1, minWidth: 0, gap: 8 },
   head: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   label: { fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: { height: 36, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, backgroundColor: palette.accent, paddingLeft: 12, paddingRight: 8 },
-  chipText: { color: palette.accentInk, fontFamily: family.bold, fontSize: 14 },
+  chip: { height: 36, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.55)", paddingLeft: 12, paddingRight: 8 },
+  chipText: { color: "#ffffff", fontFamily: family.bold, fontSize: 14 },
   input: { height: 22, margin: 0, padding: 0, color: "#ffffff", fontFamily: family.bold, fontSize: 17, includeFontPadding: false },
-  inputUsing: { color: "#0a0a0a" },
   done: { height: 44, justifyContent: "center", paddingHorizontal: 8 },
   doneText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
   chevron: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

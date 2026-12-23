@@ -1,7 +1,8 @@
 /*
-  The text fields of sign-up and sign-in ("Lights up", picked 23 Dec 2026).
-  The label rests inside at reading size and floats up once the field is in
-  use; the field turns white while it is being typed in.
+  The text fields of sign-up, sign-in and Settings ("Glass", picked 23 Dec
+  2026, after a field that turned white did not look good). Dim glass while
+  empty, a white outline while in use, brighter glass once filled. The label
+  rests inside at reading size and floats up once the field is in use.
 
   Plain CSS, not utilities: the label is driven by :placeholder-shown on the
   input before it, and each state sets four or five things at once.
@@ -15,11 +16,10 @@
   height: 64px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #1c1c1c;
-  box-shadow: inset 0 0 0 1px #343434;
+  background: rgba(255, 255, 255, .12);
   color: #fff;
   cursor: text;
-  transition: background-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  transition: background-color .18s ease, box-shadow .18s ease;
 }
 .flow-text { position: relative; flex: 1; min-width: 0; height: 100%; }
 .flow-box :is(input, textarea) {
@@ -40,7 +40,7 @@
   outline: none;
   transition: color .18s ease;
 }
-.flow-box ::placeholder { color: #8f8f8f; font-weight: 600; opacity: 1; }
+.flow-box ::placeholder { color: #a0a0a0; font-weight: 600; opacity: 1; }
 .flow-box label {
   position: absolute;
   left: 0;
@@ -73,16 +73,9 @@
 .flow-long textarea { height: 102px; padding-top: 32px; line-height: 1.4; }
 .flow-long .flow-box :placeholder-shown:not(:focus) ~ label { transform: translateY(5px) scale(1.3); }
 
-.flow-box:focus-within {
-  background: #fff;
-  color: #0a0a0a;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
-  transform: scale(1.02);
-}
-.flow-box:focus-within :is(input, textarea) { caret-color: #0a0a0a; }
-.flow-box:focus-within ::placeholder { color: #737373; }
-.flow-box:focus-within :is(label, .flow-count, .flow-eye) { color: #5c5c5c; }
-.flow-box:focus-within .flow-tick { visibility: hidden; }
+.flow-box:has(:is(input, textarea):not(:placeholder-shown)), .flow-box[data-filled], .flow-choice:not([data-empty]) { background: rgba(255, 255, 255, .24); }
+.flow-box:has(:is(input, textarea):not(:placeholder-shown)) :is(label, .flow-count, .flow-eye), .flow-box[data-filled] :is(label, .flow-count), .flow-choice:not([data-empty]) .flow-choice-label { color: #e0e0e0; }
+.flow-box:focus-within { box-shadow: inset 0 0 0 2px #fff; }
 
 .flow-bad .flow-box:not(:focus-within) { background: #2b1717; box-shadow: inset 0 0 0 2px #f87171; }
 .flow-bad .flow-box:not(:focus-within) label { color: #fca5a5; }
@@ -90,14 +83,10 @@
 .flow-note { padding-top: 7px; font-size: 14px; font-weight: 600; line-height: 1.35; color: #b4b4b4; }
 .flow-bad .flow-note { color: #fca5a5; }
 
-.flow-code :is(.flow-box, input) { height: 72px; }
-.flow-code input { padding-top: 24px; font-size: 26px; font-weight: 800; letter-spacing: .1em; }
-.flow-code .flow-box :placeholder-shown:not(:focus) ~ label { transform: translateY(16px) scale(1.3); }
-
 /* The same box as a button, for a value picked in a sheet. */
 .flow-choice { width: 100%; text-align: left; cursor: pointer; }
-/* Lit up is for typing; this has focus back once its sheet has closed. */
-.flow-choice:focus-within { background: #1c1c1c; color: #fff; box-shadow: inset 0 0 0 1px #343434; transform: none; }
+/* The outline is for typing; this has focus back once its sheet has closed. */
+.flow-choice:focus-within { box-shadow: none; }
 .flow-choice:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .flow-choice-label { position: absolute; left: 0; top: 11px; transform-origin: 0 0; font-size: 13px; font-weight: 600; line-height: 18px; color: #b4b4b4; }
 .flow-choice[data-empty] .flow-choice-label { transform: translateY(12px) scale(1.3); }
@@ -111,8 +100,7 @@
 .flow-pick .flow-box input::placeholder,
 .flow-pick .flow-box :placeholder-shown:not(:focus)::placeholder { color: #a0a0a0; }
 .flow-pick .flow-count { position: static; }
-.flow-pick .flow-box:focus-within { transform: none; }
-.flow-pick .flow-box:focus-within input::placeholder { color: #6b6b6b; }
+.flow-pick .flow-box[data-filled] input::placeholder { color: #c4c4c4; }
 .flow-list {
   margin-top: 8px;
   max-height: 252px;

@@ -47,12 +47,13 @@ export const CODE_LENGTH = 6;
 export const CODE_BOXES = 8;
 export const CODE_MAX = 10;
 
-export function cleanCode(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, CODE_MAX);
+/** An authenticator app's code is always six digits. An emailed one is as long as the project says. */
+export function cleanCode(raw: string, boxes = CODE_BOXES): string {
+  return raw.replace(/\D/g, "").slice(0, boxes === 6 ? 6 : CODE_MAX);
 }
 
-export function codeBoxes(code: string): string[] {
-  return Array.from({ length: Math.max(CODE_BOXES, code.length) }, (_, i) => code[i] ?? "");
+export function codeBoxes(code: string, boxes = CODE_BOXES): string[] {
+  return Array.from({ length: Math.max(boxes, code.length) }, (_, i) => code[i] ?? "");
 }
 
 /** Seconds before another code can be asked for. */

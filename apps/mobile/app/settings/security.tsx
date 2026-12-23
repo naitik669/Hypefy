@@ -9,7 +9,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,6 +33,7 @@ import { siteOrigin } from "@/site";
 import { SettingsHeader } from "@/settings/Header";
 import { NoticeStrip, SwitchTrack } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
+import { CodeBoxes } from "@/auth/flow/CodeBoxes";
 import { useStepUp } from "@/settings/StepUp";
 import { EmailStepSetup } from "@/settings/EmailStepSetup";
 import {
@@ -357,24 +357,15 @@ export default function SecuritySettings() {
                       <SvgXml xml={authenticatorQrSvg(setup.qr)} width={168} height={168} />
                     </View>
                     <CopyKey secret={setup.secret} say={say} />
-                    <Text style={styles.label}>Then type the 6 digits it shows</Text>
-                    <TextInput
-                      accessibilityLabel="Then type the 6 digits it shows"
+                    <CodeBoxes
+                      label="Then type the 6 digits it shows"
+                      boxes={6}
+                      autoFocus={false}
                       value={code}
-                      onChangeText={(v) => setCode(v.replace(/\D/g, ""))}
-                      keyboardType="number-pad"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      placeholder="000000"
-                      placeholderTextColor={palette.faint}
-                      onSubmitEditing={() => void finish()}
-                      style={styles.code}
+                      onChange={setCode}
+                      onEnter={() => void finish()}
+                      error={error}
                     />
-                    {error ? (
-                      <Text accessibilityLiveRegion="polite" style={styles.error}>
-                        {error}
-                      </Text>
-                    ) : null}
                     <Text style={styles.sub}>Turning this on signs you out on your other devices.</Text>
                     <View style={styles.pair}>
                       <Plain onPress={closeSetup}>Cancel</Plain>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { createClient } from "@/lib/supabase/client";
 import { createSideClient } from "@/lib/supabase/side";
 import { useCountdown } from "@/lib/useCountdown";
@@ -101,28 +102,14 @@ export function EmailStepSetup({
       <p className="text-[13px] leading-normal text-muted">
         {sent ? `We sent a code to ${email}.` : busy ? "Sending you a code…" : "The code didn't go out."}
       </p>
-      <label htmlFor="email-step-code" className="text-[13px] font-semibold text-muted">
-        Type the code from the email
-      </label>
-      <input
-        id="email-step-code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        // Supabase email codes are 6 digits by default and can be set to 8.
-        maxLength={8}
+      <CodeBoxes
+        label="Type the code from the email"
+        autoFocus={false}
         value={code}
-        onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void finish();
-        }}
-        placeholder="000000"
-        className="-mt-1 w-full rounded-xl border border-border bg-surface px-4 py-3 text-center font-mono text-lg tracking-[0.3em] outline-none focus:border-white/25"
+        onChange={setCode}
+        onEnter={() => void finish()}
+        error={error}
       />
-      {error && (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      )}
       <button
         type="button"
         onClick={() => void resend()}
