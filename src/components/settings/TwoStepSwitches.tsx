@@ -155,6 +155,8 @@ export function TwoStepSwitches({
 
   async function disable() {
     if (!on) return;
+    // Before "Confirm it's you", so the two are never stacked.
+    setConfirming(null);
     // A FRESH challenge, cache bypassed. An already-unlocked browser left on a
     // desk must not be able to switch the second step off — that is the
     // exact scenario it exists for.
@@ -174,6 +176,7 @@ export function TwoStepSwitches({
 
   async function disableCodes() {
     if (!on) return;
+    setConfirming(null);
     if (!(await requireStepUp({ maxAge: 0 }))) return;
     setBusy(true);
     const ok = await turnOffCodes(db).catch(() => false);

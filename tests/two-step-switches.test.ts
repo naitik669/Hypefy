@@ -30,15 +30,10 @@ vi.mock("@/components/auth/StepUpDialog", () => ({
     stepUpDialog: null,
   }),
 }));
+// Like the real one, it does not close itself: the page has to.
 vi.mock("@/components/ui/ConfirmDialog", () => ({
-  ConfirmDialog: (p: { open: boolean; title: string; onConfirm: () => void; onClose: () => void }) =>
-    p.open
-      ? createElement(
-          "button",
-          { "data-confirm": p.title, onClick: async () => { await p.onConfirm(); p.onClose(); } },
-          p.title,
-        )
-      : null,
+  ConfirmDialog: (p: { open: boolean; title: string; onConfirm: () => void }) =>
+    p.open ? createElement("button", { "data-confirm": p.title, onClick: p.onConfirm }, p.title) : null,
 }));
 vi.mock("@/lib/supabase/client", () => {
   const client = {
@@ -181,6 +176,7 @@ describe("turning things off", () => {
     await press(flip("Authenticator app"));
     expect(server.log).not.toContain("unenroll f1");
     await press(host.querySelector<HTMLElement>("[data-confirm]"));
+    expect(host.querySelector("[data-confirm]")).toBeNull();
     expect(stepUp.asked).toEqual([{ maxAge: 0 }]);
     expect(server.log).toEqual(expect.arrayContaining(["unenroll f1", "clear_mfa_recovery_codes"]));
     expect(lit("Authenticator app")).toBe(false);
@@ -197,6 +193,7 @@ describe("turning things off", () => {
     await show();
     await press(flip(name));
     await press(host.querySelector<HTMLElement>("[data-confirm]"));
+    expect(host.querySelector("[data-confirm]")).toBeNull();
     expect(stepUp.asked).toHaveLength(1);
     expect(server.log).not.toContain(call);
     expect(lit(name)).toBe(true);
@@ -208,6 +205,7 @@ describe("turning things off", () => {
     await show();
     await press(flip("Backup codes"));
     await press(host.querySelector<HTMLElement>("[data-confirm]"));
+    expect(host.querySelector("[data-confirm]")).toBeNull();
     expect(server.log).toContain("clear_mfa_recovery_codes");
     expect(lit("Backup codes")).toBe(false);
     expect(lit("Authenticator app")).toBe(true);
