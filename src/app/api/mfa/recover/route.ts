@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { createClient as createAdminClient, createClient as createTokenClient } from "@supabase/supabase-js";
+import { bearerToken } from "@hypefy/core/account-delete";
+import { tidyRecoveryCode } from "@hypefy/core/recovery-code";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -19,6 +21,12 @@ import { createClient } from "@/lib/supabase/server";
  * The code is re-verified HERE, on the user's own client, so the RPC runs as
  * them and under its own rate limit. A boolean posted by the browser would be
  * worth nothing.
+ *
+ * Signed in by the session cookie on the web, or by an
+ * `Authorization: Bearer <access token>` header from the phone, by
+ * /api/account/delete's rule: a token, when sent, is the ONLY credential
+ * considered, and a bad one is a 401, never a fall-through to a cookie that
+ * happens to ride along.
  */
 /**
  * GET /api/mfa/recover — `{ configured }`: whether this deployment can spend
@@ -38,11 +46,20 @@ export async function GET() {
   );
 }
 
+/** The caller's own client, so the code check still runs as them. */
+function asBearer(token: string) {
+  return createTokenClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+}
+
 export async function POST(request: Request) {
-  const supabase = await createClient();
+  const token = bearerToken(request.headers.get("authorization"));
+  const supabase = token ? asBearer(token) : await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -61,7 +78,7 @@ export async function POST(request: Request) {
   let code = "";
   try {
     const body = (await request.json()) as { code?: unknown };
-    code = typeof body.code === "string" ? body.code : "";
+    code = typeof body.code === "string" ? tidyRecoveryCode(body.code) : "";
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }

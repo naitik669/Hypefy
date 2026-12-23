@@ -58,3 +58,36 @@ export async function verifyCode(
   if (error) return { ok: false, error: missMessage(previousMisses), missed: true };
   return { ok: true };
 }
+
+export type RecoveryTransport = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string },
+) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
+
+/**
+ * Spends a recovery code, which turns two-factor off (the route says why it
+ * can do no more). The web sends its cookie; the phone has none the site can
+ * read, so it sends its access token.
+ */
+export async function spendRecoveryCode(
+  transport: RecoveryTransport,
+  site: string,
+  token: string | null,
+  typed: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const code = typed.trim();
+  if (!code) return { ok: false, error: "Enter a recovery code." };
+  if (!token) return { ok: false, error: "Sign in again, then use your code." };
+  try {
+    const res = await transport(`${site}/api/mfa/recover`, {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ code }),
+    });
+    if (res.ok) return { ok: true };
+    const body = (await res.json().catch(() => ({}))) as { error?: string } | null;
+    return { ok: false, error: body?.error ?? "Couldn't use that code." };
+  } catch {
+    return { ok: false, error: "Couldn't use that code." };
+  }
+}
