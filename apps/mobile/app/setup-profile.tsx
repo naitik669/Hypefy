@@ -26,10 +26,12 @@ import {
   PROFILE_URL_PREFIX,
   STEPS,
   TOTAL_STEPS,
-  USERNAME_SHAPE,
+  USERNAME_ONLY_DIGITS,
   canAdvance,
   checkUsername,
   cleanUsername,
+  isOnlyDigits,
+  isUsernameAllowed,
   saveSetup,
   statusBeforeChecking,
   toggleTag,
@@ -131,7 +133,7 @@ export default function SetupProfile() {
       });
       latest.current = username;
       setUStatus(statusBeforeChecking(username));
-      if (USERNAME_SHAPE.test(username)) void verify(username, id);
+      if (isUsernameAllowed(username)) void verify(username, id);
     })();
     return () => {
       cancelled = true;
@@ -305,7 +307,9 @@ export default function SetupProfile() {
             {uStatus === "taken" && <Text style={styles.taken}>That username is taken.</Text>}
             {uStatus === "available" && <Text style={styles.free}>Nice, that one{"’"}s free.</Text>}
             {uStatus === "invalid" && form.username.length > 0 && (
-              <Text style={styles.hint}>3–20 characters: a–z, 0–9, dot, underscore.</Text>
+              <Text style={styles.hint}>
+                {isOnlyDigits(form.username) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
+              </Text>
             )}
           </View>
         )}

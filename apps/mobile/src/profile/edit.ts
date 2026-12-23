@@ -1,7 +1,7 @@
 import { DEFAULT_BANNER_ID, INTERESTS, PRONOUNS, pronounLabel, sanitizeInterests } from "@hypefy/core/profile";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { avatarFilesOf } from "@hypefy/core/avatar-variants";
-import { USERNAME_SHAPE, type SetupClient } from "../onboarding/setup";
+import { USERNAME_ONLY_DIGITS, isOnlyDigits, isUsernameAllowed, type SetupClient } from "../onboarding/setup";
 
 /**
  * Edit profile on the phone, without React, so the tests drive it.
@@ -110,7 +110,8 @@ export async function saveProfileEdit(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!userId) return { ok: false, error: "You're signed out. Sign in and try again." };
   const username = form.username.trim().toLowerCase();
-  if (!USERNAME_SHAPE.test(username)) {
+  if (isOnlyDigits(username)) return { ok: false, error: USERNAME_ONLY_DIGITS };
+  if (!isUsernameAllowed(username)) {
     return { ok: false, error: "Pick a valid username (3–20 chars, a–z 0–9 . _)." };
   }
   if (!form.displayName.trim()) return { ok: false, error: "Add a display name." };

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 
 export type SaveProfileInput = {
   username: string;
@@ -23,6 +24,7 @@ export async function saveProfile(
   if (!user) redirect("/signin");
 
   const username = input.username.trim().toLowerCase();
+  if (isOnlyDigits(username)) return { error: USERNAME_ONLY_DIGITS };
   if (!/^[a-z0-9_.]{3,20}$/.test(username)) {
     return { error: "Pick a valid username (3–20 chars, a–z 0–9 . _)." };
   }
@@ -58,7 +60,7 @@ export async function checkUsername(
   username: string,
   userId: string,
 ): Promise<"available" | "taken" | "invalid"> {
-  if (!/^[a-z0-9_.]{3,20}$/.test(username)) return "invalid";
+  if (!isUsernameAllowed(username)) return "invalid";
 
   const supabase = await createClient();
   const { data } = await supabase

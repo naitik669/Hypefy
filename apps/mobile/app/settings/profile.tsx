@@ -15,6 +15,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Camera, Check, ChevronRight, IdCard, X } from "lucide-react-native";
 import { BANNERS } from "@hypefy/core/profile";
+import { USERNAME_ONLY_DIGITS, isOnlyDigits } from "@hypefy/core/username";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
@@ -441,7 +442,11 @@ export default function EditProfile() {
               {uStatus === "available" && <Check size={16} color={palette.accent} />}
             </View>
             {uStatus === "taken" && <Text style={styles.taken}>That username is taken.</Text>}
-            {uStatus === "invalid" && <Text style={styles.hint}>3–20 characters: a–z, 0–9, dot, underscore.</Text>}
+            {uStatus === "invalid" && (
+              <Text style={styles.hint}>
+                {isOnlyDigits(form.username) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
+              </Text>
+            )}
           </Field>
 
           <Field label="Bio">

@@ -10,6 +10,7 @@ import { BannerPicker } from "@/components/profile/BannerPicker";
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
 import { avatarFilesOf } from "@hypefy/core/avatar-variants";
+import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { compressGifBanner } from "@/lib/banner-compress-client";
 import { PROFILE_TAGS, PRONOUNS, DEFAULT_BANNER_ID } from "@/lib/profile";
 import { InterestPills } from "@/components/profile/InterestPills";
@@ -81,7 +82,7 @@ export function EditProfileForm({
     setUsername(u);
     setError(null);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!/^[a-z0-9_.]{3,20}$/.test(u)) {
+    if (!isUsernameAllowed(u)) {
       setUStatus(u.length === 0 ? "idle" : "invalid");
       return;
     }
@@ -241,7 +242,7 @@ export function EditProfileForm({
 
   const formValid =
     displayName.trim().length > 0 &&
-    /^[a-z0-9_.]{3,20}$/.test(username) &&
+    isUsernameAllowed(username) &&
     uStatus !== "taken" &&
     uStatus !== "checking";
 
@@ -454,7 +455,7 @@ export function EditProfileForm({
         )}
         {uStatus === "invalid" && (
           <p className="mt-1 text-xs text-muted">
-            3–20 characters: a–z, 0–9, dot, underscore.
+            {isOnlyDigits(username) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
           </p>
         )}
       </Field>

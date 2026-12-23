@@ -17,6 +17,7 @@ import { PROFILE_TAGS } from "@/lib/profile";
 import { APP_ORIGIN } from "@/lib/profile-card";
 import { haptics } from "@/lib/haptics";
 import { usernameFromName } from "@/lib/username-seed";
+import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 // The same editor Settings uses, so a photo is framed identically whether
 // it is set during setup or changed later.
 import { ImageCropper } from "@/components/post/ImageCropper";
@@ -60,12 +61,10 @@ type FormState = {
 
 type UsernameStatus = "idle" | "invalid" | "checking" | "available" | "taken";
 
-const USERNAME_SHAPE = /^[a-z0-9_.]{3,20}$/;
-
 /** Where a username stands before anyone has been asked about it. */
 function statusBeforeChecking(u: string): UsernameStatus {
   if (u.length === 0) return "idle";
-  return USERNAME_SHAPE.test(u) ? "checking" : "invalid";
+  return isUsernameAllowed(u) ? "checking" : "invalid";
 }
 
 export function SetupStepper({
@@ -111,7 +110,7 @@ export function SetupStepper({
   // only happened on typing. So Next sat disabled beside a perfectly good
   // name, with nothing saying why, until the name was edited.
   useEffect(() => {
-    if (USERNAME_SHAPE.test(initial.username)) void verifyUsername(initial.username);
+    if (isUsernameAllowed(initial.username)) void verifyUsername(initial.username);
     // Once, for the name the screen opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -169,7 +168,7 @@ export function SetupStepper({
         return form.displayName.trim().length >= 2;
       case 1:
         return (
-          USERNAME_SHAPE.test(form.username) && uStatus === "available"
+          isUsernameAllowed(form.username) && uStatus === "available"
         );
       default:
         return true;
@@ -458,7 +457,7 @@ function StepUsername({
       )}
       {status === "invalid" && value.length > 0 && (
         <p className="mt-1.5 text-xs text-muted">
-          3–20 characters: a–z, 0–9, dot, underscore.
+          {isOnlyDigits(value) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
         </p>
       )}
     </div>
