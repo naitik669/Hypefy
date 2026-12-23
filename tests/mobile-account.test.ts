@@ -18,10 +18,15 @@ import type { ExportDb } from "@hypefy/core/account-export";
  * comments and imports stripped.
  */
 
-function setUp(over: { totp?: boolean; factorsFail?: boolean; wrongPassword?: boolean; refuse?: string; alertFails?: boolean } = {}) {
+function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; factorsFail?: boolean; wrongPassword?: boolean; refuse?: string; alertFails?: boolean } = {}) {
   const calls: string[] = [];
   const auth: AccountAuth = {
-    getUser: async () => ({ data: { user: { id: "me", email: "old@x.com", identities: [{ provider: "email" }] } } }),
+    getUser: async () => ({
+      data: {
+        user: { id: "me", email: "old@x.com", identities: [{ provider: "email" }], app_metadata: { email_step: over.emailStep } },
+      },
+      error: over.whoFails ? { message: "timeout" } : null,
+    }),
     updateUser: async (change) => {
       calls.push(`update ${JSON.stringify(change)}`);
       return { error: over.refuse ? { message: over.refuse } : null };
@@ -108,6 +113,15 @@ describe("changing the password", () => {
     const t = setUp({ totp: true });
     expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(true);
     expect(t.calls.slice(0, 2)).toEqual(["confirmed", 'update {"password":"newpass12"}']);
+  });
+
+  it("with email codes on it confirms by code, since a password sign-in would owe one", async () => {
+    const t = setUp({ emailStep: true });
+    expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(true);
+    expect(t.calls.slice(0, 2)).toEqual(["confirmed", 'update {"password":"newpass12"}']);
+    const unread = setUp({ whoFails: true });
+    expect((await savePassword(unread.auth, unread.db, unread.yes, input))?.ok).toBe(false);
+    expect(unread.calls).toEqual([]);
   });
 
   it("with two-factor on, backing out changes nothing", async () => {

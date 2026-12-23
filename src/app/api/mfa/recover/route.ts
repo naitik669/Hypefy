@@ -131,6 +131,10 @@ export async function POST(request: Request) {
       });
       if (delError) throw delError;
     }
+    // Email codes too: "turn two-factor off" means all of it, and the next
+    // sign-in is promised to need only the password.
+    const { error: emailError } = await admin.rpc("clear_email_step", { p_user: user.id });
+    if (emailError) throw emailError;
   } catch (err) {
     console.error("[mfa/recover]", err);
     Sentry.captureException(err, { tags: { route: "mfa/recover" } });

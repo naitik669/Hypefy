@@ -9,6 +9,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import { removeSavedAccount } from "@/lib/saved-accounts";
 import { useStepUp } from "@/components/auth/StepUpDialog";
+import { EmailStepSetup } from "@/components/settings/EmailStepSetup";
+import { stillIn, stopEmailStep, turnOffWords } from "@hypefy/core/email-step";
 import { authenticatorQrSrc } from "@hypefy/core/authenticator-qr";
 import {
   codesLine,
@@ -61,7 +63,8 @@ export function TwoStepSwitches({
   const [misses, setMisses] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState<"authenticator" | "codes" | null>(null);
+  const [confirming, setConfirming] = useState<"email" | "authenticator" | "codes" | null>(null);
+  const [emailSetup, setEmailSetup] = useState(false);
   const codesRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -87,6 +90,8 @@ export function TwoStepSwitches({
 
   const on = state.stage === "on";
   const remaining = on ? state.remaining : null;
+  const factorId = on ? state.factorId : null;
+  const email = on && state.email;
 
   function closeSetup() {
     setSetup(null);
@@ -112,7 +117,7 @@ export function TwoStepSwitches({
     if (!setup || code.length < 6 || busy) return;
     setBusy(true);
     setError(null);
-    const problem = await confirmEnrol(auth, db, setup.factorId, code, misses).catch(
+    const problem = await confirmEnrol(auth, db, setup.factorId, code, misses, email).catch(
       () => "Couldn't reach Hypefy. Check your connection and try again.",
     );
     if (problem) {
@@ -126,16 +131,27 @@ export function TwoStepSwitches({
     // switcher would drop it later on a mystery failure — better to drop it
     // here, deliberately.
     removeSavedAccount(userId);
-    setState({ stage: "on", factorId: setup.factorId, remaining: 0 });
+    setState({ stage: "on", factorId: setup.factorId, email, remaining: remaining ?? 0 });
     closeSetup();
     toast("Two-step verification is on", "success");
     // Straight on to the backup codes: without them a lost phone is a lost
-    // account, and this is the one moment everybody is looking.
-    await makeCodes(setup.factorId);
+    // account, and this is the one moment everybody is looking. Codes saved
+    // for the other step still work, and are left alone.
+    if (!remaining) await makeCodes({ factorId: setup.factorId, email });
     router.refresh();
   }
 
-  async function makeCodes(factorId: string) {
+  async function emailDone() {
+    setEmailSetup(false);
+    // Its session may have been swapped for the one the code started.
+    removeSavedAccount(userId);
+    setState({ stage: "on", factorId, email: true, remaining: remaining ?? 0 });
+    toast("Two-step verification is on", "success");
+    if (!remaining) await makeCodes({ factorId, email: true });
+    router.refresh();
+  }
+
+  async function makeCodes(steps: { factorId: string | null; email: boolean }) {
     setBusy(true);
     const list = await generateCodes(db).catch(() => null);
     setBusy(false);
@@ -144,17 +160,39 @@ export function TwoStepSwitches({
       return;
     }
     setCodes(list);
-    setState({ stage: "on", factorId, remaining: list.length });
+    setState({ stage: "on", ...steps, remaining: list.length });
   }
 
   /** Codes get someone past the second step, so showing a set asks who is looking. */
   async function askForCodes() {
     if (!on || busy) return;
-    if (await requireStepUp()) await makeCodes(state.factorId);
+    if (await requireStepUp()) await makeCodes({ factorId, email });
+  }
+
+  async function disableEmail() {
+    if (!email) return;
+    setConfirming(null);
+    if (!(await requireStepUp({ maxAge: 0 }))) return;
+    setBusy(true);
+    const ok = await stopEmailStep(db).catch(() => false);
+    setBusy(false);
+    if (!ok) {
+      toast("Couldn't turn it off, try again", "error");
+      return;
+    }
+    if (factorId) {
+      setState({ stage: "on", factorId, email: false, remaining: remaining ?? 0 });
+      toast("Email codes are off", "plain");
+    } else {
+      setCodes(null);
+      setState({ stage: "off" });
+      toast("Two-step verification is off", "plain");
+    }
+    router.refresh();
   }
 
   async function disable() {
-    if (!on) return;
+    if (!factorId) return;
     // Before "Confirm it's you", so the two are never stacked.
     setConfirming(null);
     // A FRESH challenge, cache bypassed. An already-unlocked browser left on a
@@ -162,10 +200,21 @@ export function TwoStepSwitches({
     // exact scenario it exists for.
     if (!(await requireStepUp({ maxAge: 0 }))) return;
     setBusy(true);
-    const ok = await turnOff(auth, db, state.factorId).catch(() => false);
+    const ok = await turnOff(auth, db, factorId, email).catch(() => false);
     setBusy(false);
     if (!ok) {
       toast("Couldn't turn it off, try again", "error");
+      return;
+    }
+    if (email) {
+      const inside = await stillIn(supabase.auth as unknown as Parameters<typeof stillIn>[0]).catch(() => false);
+      if (!inside) {
+        window.location.href = "/verify-2fa";
+        return;
+      }
+      setState({ stage: "on", factorId: null, email, remaining: remaining ?? 0 });
+      toast("The authenticator app is off", "plain");
+      router.refresh();
       return;
     }
     setCodes(null);
@@ -220,19 +269,34 @@ export function TwoStepSwitches({
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-elevated">
           <Row icon={Smartphone} title="Phone number" sub="A code on WhatsApp" soon />
-          <Row icon={Mail} title="Email" sub="A code to your inbox" soon />
+          <Row
+            icon={Mail}
+            title="Email"
+            sub={!recoveryConfigured && !email ? "Not available right now" : "A code to your inbox"}
+            checked={email || emailSetup}
+            disabled={busy || (!email && !emailSetup && !recoveryConfigured)}
+            onFlip={() => (emailSetup ? setEmailSetup(false) : email ? setConfirming("email") : setEmailSetup(true))}
+          >
+            {emailSetup && (
+              <EmailStepSetup
+                hasAuthenticator={!!factorId}
+                onCancel={() => setEmailSetup(false)}
+                onDone={() => void emailDone()}
+              />
+            )}
+          </Row>
 
           <Row
             icon={ShieldCheck}
             title="Authenticator app"
             sub={
-              !recoveryConfigured && !on
+              !recoveryConfigured && !factorId
                 ? "Not available right now"
                 : "A code from an app on your phone"
             }
-            checked={on || !!setup}
-            disabled={busy || (!on && !setup && !recoveryConfigured)}
-            onFlip={() => (setup ? closeSetup() : on ? setConfirming("authenticator") : void begin())}
+            checked={!!factorId || !!setup}
+            disabled={busy || (!factorId && !setup && !recoveryConfigured)}
+            onFlip={() => (setup ? closeSetup() : factorId ? setConfirming("authenticator") : void begin())}
           >
             {setup && (
               <>
@@ -287,7 +351,7 @@ export function TwoStepSwitches({
           <Row
             icon={KeyRound}
             title="Backup codes"
-            sub={codes ? "Get in if you lose your phone" : codesLine(remaining)}
+            sub={codes ? "Get in if you lose your phone" : codesLine(remaining, !!factorId)}
             warn={remaining === 0 && !codes && !busy}
             checked={!!remaining}
             disabled={busy || !on}
@@ -323,11 +387,20 @@ export function TwoStepSwitches({
       )}
 
       <ConfirmDialog
+        open={confirming === "email"}
+        onClose={() => setConfirming(null)}
+        onConfirm={disableEmail}
+        title="Turn off email codes?"
+        body={turnOffWords(factorId ? "authenticator" : null)}
+        confirmLabel="Turn off"
+        danger
+      />
+      <ConfirmDialog
         open={confirming === "authenticator"}
         onClose={() => setConfirming(null)}
         onConfirm={disable}
         title="Turn off the authenticator app?"
-        body="Your password alone will be enough to sign in again, and your backup codes stop working."
+        body={turnOffWords(email ? "email" : null)}
         confirmLabel="Turn off"
         danger
       />

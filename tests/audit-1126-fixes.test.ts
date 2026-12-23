@@ -172,7 +172,7 @@ describe("step-up: the screens use it", () => {
   const forms = stripTs(read("src/components/settings/AccountForms.tsx"));
 
   it("the dialog picks its challenge with stepUpMethod and sends the code for email_code", () => {
-    expect(dialog).toMatch(/stepUpMethod\(\{ factors: all, identities: user\?\.identities \}\)/);
+    expect(dialog).toMatch(/stepUpMethod\(\{\s*factors: all,\s*identities: user\?\.identities,\s*emailStep: emailStepOn\(user\),\s*\}\)/);
     expect(dialog).toMatch(/if \(method === "email_code"\) \{[\s\S]{0,200}sendStepUpCode\(supabase\.auth, address\)/);
   });
 

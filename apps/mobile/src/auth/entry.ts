@@ -15,7 +15,7 @@
  * the phone skipped both, so a phone sign-up never chose a username and its
  * Profile tab said to finish on the website.
  */
-import { needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
+import { emailStepOn, needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
 
 export type Entry =
   | { kind: "home" }
@@ -84,8 +84,8 @@ export async function loadProfileGate(
 }
 
 /**
- * Whether this session still owes its second factor: the account has a
- * verified authenticator and the token was issued at aal1, which is what a
+ * Whether this session still owes its second factor: the account has email
+ * codes on and no code was typed, or it has a verified authenticator and the token was issued at aal1, which is what a
  * password or Google sign-in gives. The web's proxy sends that session to
  * /verify-2fa on every request; the phone had no such step at all, so a
  * two-factor account signed in here with its password alone.
@@ -109,13 +109,14 @@ export async function loadProfileGate(
 export function owesSecondFactor(session: unknown): boolean {
   const s = session as {
     access_token?: string | null;
-    user?: { factors?: FactorLike[] | null } | null;
+    user?: { factors?: FactorLike[] | null; app_metadata?: unknown } | null;
   } | null;
   if (!s) return false;
   return needsSecondFactor({
     hasUser: !!s.user,
     userError: false,
     factors: s.user?.factors,
+    emailStep: emailStepOn(s.user),
     accessToken: s.access_token,
     isProtected: true,
     enforce: true,

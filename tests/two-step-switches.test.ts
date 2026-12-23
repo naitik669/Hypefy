@@ -15,10 +15,13 @@ const server = vi.hoisted(() => ({
   remaining: 0,
   rightCode: "123456",
   codesFail: false,
+  email: false,
+  /** Whether this session came from an emailed code. */
+  proven: false,
 }));
 const stepUp = vi.hoisted(() => ({ ok: true, asked: [] as unknown[] }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, replace: (to: string) => void server.log.push(`go ${to}`), push: (to: string) => void server.log.push(`go ${to}`) }) }));
 vi.mock("@/components/ui/ToastProvider", () => ({ useToast: () => (text: string) => void server.log.push(`toast ${text}`) }));
 vi.mock("@/lib/saved-accounts", () => ({ removeSavedAccount: () => {} }));
 vi.mock("@/components/auth/StepUpDialog", () => ({
@@ -38,6 +41,7 @@ vi.mock("@/components/ui/ConfirmDialog", () => ({
 vi.mock("@/lib/supabase/client", () => {
   const client = {
     auth: {
+      getUser: async () => ({ data: { user: { email: "me@x.co" } }, error: null }),
       mfa: {
         listFactors: async () =>
           server.listFails ? { data: null, error: { message: "x" } } : { data: { all: server.factors }, error: null },
@@ -59,6 +63,7 @@ vi.mock("@/lib/supabase/client", () => {
     },
     rpc: async (fn: string) => {
       server.log.push(fn);
+      if (fn === "email_step_on") return { data: server.email, error: null };
       if (fn === "mfa_recovery_codes_remaining") return { data: server.remaining, error: null };
       if (fn === "generate_mfa_recovery_codes")
         return server.codesFail ? { data: null, error: { message: "x" } } : { data: ["aaaaa-11111", "bbbbb-22222"], error: null };
@@ -67,6 +72,18 @@ vi.mock("@/lib/supabase/client", () => {
   };
   return { createClient: () => client };
 });
+
+vi.mock("@/lib/supabase/side", () => ({ createSideClient: () => ({}) }));
+vi.mock("@hypefy/core/email-step", async (real) => ({
+  ...(await real<typeof import("@hypefy/core/email-step")>()),
+  startEmailStep: async (_db: unknown, _side: unknown, email: string) => (server.log.push(`code to ${email}`), null),
+  finishEmailStep: async ({ code, hasAuthenticator }: { code: string; hasAuthenticator: boolean }) => {
+    if (code !== server.rightCode) return "That code didn't match.";
+    server.log.push(`email on, authenticator ${hasAuthenticator}`);
+    return null;
+  },
+  stillIn: async () => server.proven,
+}));
 
 import { TwoStepSwitches } from "@/components/settings/TwoStepSwitches";
 
@@ -87,8 +104,8 @@ async function press(el: HTMLElement | undefined | null) {
   await act(async () => el!.click());
   await settle();
 }
-async function type(code: string) {
-  const input = host.querySelector<HTMLInputElement>("#mfa-code")!;
+async function type(code: string, into = "#mfa-code") {
+  const input = host.querySelector<HTMLInputElement>(into)!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, code);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -99,7 +116,7 @@ const ON = () => {
 };
 
 beforeEach(() => {
-  Object.assign(server, { log: [], factors: [], listFails: false, remaining: 0, codesFail: false });
+  Object.assign(server, { log: [], factors: [], listFails: false, remaining: 0, codesFail: false, email: false, proven: false });
   Object.assign(stepUp, { ok: true, asked: [] });
   Element.prototype.scrollIntoView = () => {};
   host = document.body.appendChild(document.createElement("div"));
@@ -231,6 +248,76 @@ describe("a new set of backup codes", () => {
   });
 });
 
+describe("email codes", () => {
+  it("turning it on emails a code, checks it, and goes on to the backup codes", async () => {
+    await show();
+    await press(flip("Email"));
+    expect(host.textContent).toContain("We sent a code to me@x.co.");
+    await type("999999", "#email-step-code");
+    await press(button("Done"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/didn't match/);
+    expect(server.log).not.toContain("generate_mfa_recovery_codes");
+    await type("123456", "#email-step-code");
+    await press(button("Done"));
+    expect(server.log).toContain("email on, authenticator false");
+    expect(host.textContent).toContain("aaaaa-11111");
+    expect(lit("Email")).toBe(true);
+    expect(lit("Authenticator app")).toBe(false);
+  });
+
+  it("beside an authenticator, it says so and keeps the codes already saved", async () => {
+    ON();
+    server.remaining = 8;
+    await show();
+    await press(flip("Email"));
+    await type("123456", "#email-step-code");
+    await press(button("Done"));
+    expect(server.log).toContain("email on, authenticator true");
+    expect(server.log).not.toContain("generate_mfa_recovery_codes");
+    expect(lit("Email") && lit("Authenticator app")).toBe(true);
+  });
+
+  it("Cancel puts it back off", async () => {
+    await show();
+    await press(flip("Email"));
+    await press(button("Cancel"));
+    expect(lit("Email")).toBe(false);
+    expect(host.querySelector("#email-step-code")).toBeNull();
+  });
+
+  it.each([true, false])("turning it off asks, then confirms who it is (passed: %s)", async (ok) => {
+    server.email = true;
+    server.remaining = 8;
+    stepUp.ok = ok;
+    await show();
+    await press(flip("Email"));
+    expect(stepUp.asked).toHaveLength(0);
+    await press(host.querySelector<HTMLElement>("[data-confirm]"));
+    expect(host.querySelector("[data-confirm]")).toBeNull();
+    expect(stepUp.asked).toHaveLength(1);
+    expect(server.log.includes("stop_email_step")).toBe(ok);
+    expect(lit("Email")).toBe(!ok);
+  });
+
+  it("cannot be turned on where a lost inbox could not be recovered from", async () => {
+    await show(false);
+    expect(flip("Email").disabled).toBe(true);
+  });
+
+  it.each([true, false])("the authenticator goes, email stays (session from an emailed code: %s)", async (proven) => {
+    ON();
+    Object.assign(server, { email: true, remaining: 8, proven });
+    await show();
+    await press(flip("Authenticator app"));
+    await press(host.querySelector<HTMLElement>("[data-confirm]"));
+    expect(server.log).toContain("unenroll f1");
+    expect(server.log).not.toContain("clear_mfa_recovery_codes");
+    if (proven) expect(lit("Email")).toBe(true);
+    // Not still in: the page leaves for the code screen, and says nothing here.
+    expect(server.log.some((l) => l.startsWith("toast"))).toBe(proven);
+  });
+});
+
 describe("what it will not pretend", () => {
   it("a check that failed shows no switch at all, and can be tried again", async () => {
     ON();
@@ -242,9 +329,9 @@ describe("what it will not pretend", () => {
     expect(lit("Authenticator app")).toBe(true);
   });
 
-  it("phone number and email say Soon and have nothing to press", async () => {
+  it("phone number says Soon and has nothing to press", async () => {
     await show();
-    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(2);
-    expect(host.textContent!.match(/Soon/g)).toHaveLength(2);
+    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(3);
+    expect(host.textContent!.match(/Soon/g)).toHaveLength(1);
   });
 });

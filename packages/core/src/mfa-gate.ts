@@ -17,6 +17,26 @@ export type FactorLike = { status?: string | null };
  * into somewhere that hasn't.
  */
 export function readAal(accessToken: string | undefined | null): string | null {
+  return readClaims(accessToken)?.aal ?? null;
+}
+
+/**
+ * Whether this session was started with something sent to the inbox: the
+ * same rule as inbox_proven() in migration 0243, which is the one that counts.
+ */
+export function inboxProven(accessToken: string | undefined | null): boolean {
+  const amr = readClaims(accessToken)?.amr;
+  return Array.isArray(amr) && amr.some((m) => ["otp", "magiclink", "recovery"].includes(m?.method ?? ""));
+}
+
+/** Email codes are on as a second step. The database writes this; the person cannot. */
+export function emailStepOn(user: { app_metadata?: unknown } | null | undefined): boolean {
+  return (user?.app_metadata as { email_step?: unknown } | null | undefined)?.email_step === true;
+}
+
+type Claims = { aal?: string; amr?: { method?: string }[] };
+
+function readClaims(accessToken: string | undefined | null): Claims | null {
   if (!accessToken) return null;
   try {
     const payload = accessToken.split(".")[1];
@@ -24,10 +44,7 @@ export function readAal(accessToken: string | undefined | null): string | null {
     // atob rather than Buffer: this runs in the edge runtime, where Buffer is
     // not guaranteed. Its absence would throw into the catch below and make
     // every token look like it carries no aal at all — which fails open.
-    const json = JSON.parse(
-      atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-    ) as { aal?: string };
-    return json.aal ?? null;
+    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as Claims;
   } catch {
     return null;
   }
@@ -37,6 +54,7 @@ export function needsSecondFactor({
   hasUser,
   userError,
   factors,
+  emailStep = false,
   accessToken,
   isProtected,
   enforce,
@@ -46,6 +64,8 @@ export function needsSecondFactor({
   userError: boolean;
   /** From the getUser() RESPONSE, not from the stored cookie. */
   factors: FactorLike[] | null | undefined;
+  /** emailStepOn(user), from the same response. */
+  emailStep?: boolean;
   accessToken: string | undefined | null;
   isProtected: boolean;
   /** MFA_ENFORCE !== "0" — the kill switch. */
@@ -64,7 +84,10 @@ export function needsSecondFactor({
   const hasVerifiedFactor = (factors ?? []).some(
     (f) => f?.status === "verified"
   );
-  if (!hasVerifiedFactor) return false;
+  if (!hasVerifiedFactor && !emailStep) return false;
 
-  return readAal(accessToken) !== "aal2";
+  if (emailStep && inboxProven(accessToken)) return false;
+  // With email codes on, a session is aal2 only by its authenticator, so an
+  // account that has none left owes the emailed code.
+  return !hasVerifiedFactor || readAal(accessToken) !== "aal2";
 }

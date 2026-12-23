@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ShieldCheck, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shieldProps } from "@/lib/overlay-shield";
+import { emailStepOn } from "@hypefy/core/mfa-gate";
 import {
   sendStepUpCode,
   stepUpMethod,
@@ -92,7 +93,11 @@ function StepUpPrompt({
       async ([{ data: factors }, { data: { user } }]) => {
         if (!live) return;
         const all = factors?.all ?? [];
-        const method = stepUpMethod({ factors: all, identities: user?.identities });
+        const method = stepUpMethod({
+          factors: all,
+          identities: user?.identities,
+          emailStep: emailStepOn(user),
+        });
         if (method === "totp") {
           const verified = all.find((f) => f.factor_type === "totp" && f.status === "verified");
           setFactorId(verified?.id ?? null);

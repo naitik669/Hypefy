@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { needsSecondFactor } from "@/lib/mfa-gate";
+import { emailStepOn, needsSecondFactor } from "@/lib/mfa-gate";
 import { RETURN_COOKIE, RETURN_MAX_AGE_S, safeReturnPath } from "@/lib/return-path";
 import { isSharedShowPath } from "@/lib/invite-gate";
 
@@ -162,7 +162,8 @@ export async function updateSession(request: NextRequest) {
     // there is no reason to make every request of every other account pay for
     // a lookup whose answer cannot matter to them.
     const hasFactor = (user.factors ?? []).some((f) => f.status === "verified");
-    const accessToken = hasFactor
+    const emailStep = emailStepOn(user);
+    const accessToken = hasFactor || emailStep
       ? (await supabase.auth.getSession()).data.session?.access_token
       : undefined;
 
@@ -171,6 +172,7 @@ export async function updateSession(request: NextRequest) {
         hasUser: true,
         userError: !!userError,
         factors: user.factors,
+        emailStep,
         accessToken,
         isProtected,
         enforce: process.env.MFA_ENFORCE !== "0",

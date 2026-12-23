@@ -34,6 +34,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: (_url: string, key: string, options?: { global?: { headers?: Record<string, string> } }) => {
     if (key === "service") {
       return {
+        rpc: async (fn: string, args: { p_user: string }) => (deleted.push(`${args.p_user}/${fn}`), { data: null, error: null }),
         auth: {
           admin: {
             mfa: {
@@ -80,7 +81,7 @@ describe("a code is read the way people retype it", () => {
   it("the site checks the tidied code and turns two-factor off", async () => {
     expect((await post("AB12C3DE45")).status).toBe(200);
     expect(spent).toEqual(["ab12c-3de45"]);
-    expect(deleted).toEqual(["web-user/f1"]);
+    expect(deleted).toEqual(["web-user/f1", "web-user/clear_email_step"]);
   });
 
   it("a wrong code removes nothing", async () => {
@@ -94,7 +95,7 @@ describe("the phone spends one with its own sign-in", () => {
     const res = await post("ab12c-3de45", { authorization: "Bearer good" });
     expect(res.status).toBe(200);
     expect(asked).toEqual({ bearer: "Bearer good", cookie: false });
-    expect(deleted).toEqual(["phone-user/f1"]);
+    expect(deleted).toEqual(["phone-user/f1", "phone-user/clear_email_step"]);
   });
 
   it("a bad token is refused, never swapped for a cookie that rode along", async () => {

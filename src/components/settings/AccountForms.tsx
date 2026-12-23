@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { Loader2, Check, Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useStepUp } from "@/components/auth/StepUpDialog";
@@ -103,7 +104,14 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
       (f) => f.factor_type === "totp" && f.status === "verified"
     );
 
-    if (totp) {
+    // The same trap with email codes on: a password sign-in owes one.
+    const who = await supabase.auth.getUser();
+    if (who.error) {
+      setPwBusy(false);
+      setPwMsg({ ok: false, text: "Couldn't reach Hypefy. Check your connection and try again." });
+      return;
+    }
+    if (totp || emailStepOn(who.data.user)) {
       setPwBusy(false);
       if (!(await requireStepUp({ maxAge: 0 }))) return;
       setPwBusy(true);
