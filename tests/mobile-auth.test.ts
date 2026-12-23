@@ -168,7 +168,7 @@ describe("the date of birth composes the same string on both clients", () => {
 
 describe("the copy is the website's copy, word for word", () => {
   it("both steps of both screens say the same things", () => {
-    const diff = wordDifferences([WEB], [NATIVE]);
+    const diff = wordDifferences([WEB, "src/components/auth/flow/Person.tsx"], [NATIVE, "apps/mobile/src/auth/flow/Person.tsx"]);
     expect(diff.shared).toBeGreaterThan(45);
     // The web's own trip to Google can come back to this page; the phone's
     // comes back to auth/callback.tsx, which has its own words.
