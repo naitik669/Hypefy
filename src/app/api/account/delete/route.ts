@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { emailStepOn, inboxProven, readAal } from "@/lib/mfa-gate";
 import { removeFilesOf } from "@/lib/account-files";
 import { bearerToken } from "@hypefy/core/account-delete";
 
@@ -24,16 +23,15 @@ export async function POST(request: Request) {
   // is, and a request carrying a bad one is a 401 rather than a fall-through
   // to whatever cookie happens to ride along.
   const token = bearerToken(request.headers.get("authorization"));
-  const supabase = token ? null : await createClient();
+  const supabase = token
+    ? createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      })
+    : await createClient();
   const {
     data: { user },
-  } = token
-    ? await createSupabaseClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false } },
-      ).auth.getUser(token)
-    : await supabase!.auth.getUser();
+  } = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
   if (!user)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
@@ -45,16 +43,18 @@ export async function POST(request: Request) {
   // The middleware's own gate cannot cover this: it deliberately does not
   // redirect /api/* (an API caller needs JSON, not an HTML login page), so
   // routes that matter carry their own.
-  const hasFactor = (user.factors ?? []).some((f) => f.status === "verified");
-  const emailStep = emailStepOn(user);
-  if (hasFactor || emailStep) {
-    // The token getUser() just validated — the header's, or the cookie
-    // session's. readAal only decodes, which is safe for exactly that reason.
-    const accessToken =
-      token ?? (await supabase!.auth.getSession()).data.session?.access_token;
-    if (hasFactor ? readAal(accessToken) !== "aal2" : !inboxProven(accessToken)) {
-      return NextResponse.json({ error: "mfa_required" }, { status: 403 });
-    }
+  //
+  // The database is asked, as the caller, rather than the token read here:
+  // aal2 alone is not proof. With email codes on, somebody with only the
+  // password can enrol their own authenticator, and only the database knows
+  // which ones are the owner's (0243). Everything below uses the service
+  // key, so nothing after this line would refuse them.
+  const { data: passed, error: refused } = await supabase.rpc("second_factor_ok");
+  if (passed === false || refused?.code === "PT403") {
+    return NextResponse.json({ error: "mfa_required" }, { status: 403 });
+  }
+  if (passed !== true) {
+    return NextResponse.json({ error: "Couldn't check it's you. Nothing was deleted. Try again." }, { status: 503 });
   }
 
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
