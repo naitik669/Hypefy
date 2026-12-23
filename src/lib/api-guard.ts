@@ -66,8 +66,10 @@ function callerIp(req: Request): string {
 }
 
 export function ipRateLimited(req: Request, limit: number, windowMs: number): boolean {
-  const ip = callerIp(req);
+  return hitLimited(callerIp(req), limit, windowMs);
+}
 
+function hitLimited(ip: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
   const recent = (ipHits.get(ip) ?? []).filter((t) => now - t < windowMs);
   recent.push(now);
@@ -106,21 +108,45 @@ export async function attemptAllowed(
   limit: number,
   windowSeconds: number,
 ): Promise<boolean> {
+  return countedAllowed(action, callerIp(req), callerIp(req), limit, windowSeconds);
+}
+
+/**
+ * The same count for something other than an address: tries at one username,
+ * wherever they come from. The fallback window is kept apart from the
+ * per-address one, so the two can never spend each other's tries.
+ */
+export async function keyAllowed(
+  action: string,
+  subject: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<boolean> {
+  return countedAllowed(action, subject, `${action}:${subject}`, limit, windowSeconds);
+}
+
+async function countedAllowed(
+  action: string,
+  subject: string,
+  memoryKey: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return !ipRateLimited(req, limit, windowSeconds * 1000);
+  if (!url || !serviceKey) return !hitLimited(memoryKey, limit, windowSeconds * 1000);
 
   try {
     const admin = createSupabaseClient(url, serviceKey, { auth: { persistSession: false } });
     const { data, error } = await admin.rpc("ip_rate_limit", {
-      p_key: await attemptKey(action, callerIp(req)),
+      p_key: await attemptKey(action, subject),
       p_limit: limit,
       p_window_seconds: windowSeconds,
     });
-    if (error || typeof data !== "boolean") return !ipRateLimited(req, limit, windowSeconds * 1000);
+    if (error || typeof data !== "boolean") return !hitLimited(memoryKey, limit, windowSeconds * 1000);
     return data;
   } catch {
-    return !ipRateLimited(req, limit, windowSeconds * 1000);
+    return !hitLimited(memoryKey, limit, windowSeconds * 1000);
   }
 }
 

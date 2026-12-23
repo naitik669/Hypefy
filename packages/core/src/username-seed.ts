@@ -1,3 +1,5 @@
+import { isOnlyDigits } from "./username";
+
 /**
  * A first guess at a username, from the name someone just typed.
  *
@@ -21,7 +23,8 @@ export function usernameFromName(name: string): string {
     // A handle that starts or ends on a dot reads as a typo.
     .replace(/^\.+|\.+$/g, "")
     .slice(0, MAX);
+  // Only digits is not allowed either (./username says why).
   // Too short to be a username (a name in another script leaves nothing):
   // better an empty field than a suggestion that is already invalid.
-  return plain.length >= MIN ? plain : "";
+  return plain.length >= MIN && !isOnlyDigits(plain) ? plain : "";
 }

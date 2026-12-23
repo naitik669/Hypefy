@@ -1,5 +1,6 @@
 import { PROFILE_TAGS } from "@hypefy/core/profile";
 import { usernameFromName } from "@hypefy/core/username-seed";
+import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { APP_ORIGIN } from "@hypefy/core/profile-card";
 
 /**
@@ -36,7 +37,7 @@ export const STEPS = [
 /** Input steps plus the completion screen. */
 export const TOTAL_STEPS = STEPS.length + 1;
 
-export const USERNAME_SHAPE = /^[a-z0-9_.]{3,20}$/;
+export { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS };
 
 export type UsernameStatus = "idle" | "invalid" | "checking" | "available" | "taken";
 
@@ -57,13 +58,13 @@ export function cleanUsername(raw: string): string {
 /** Where a username stands before anyone has been asked about it. */
 export function statusBeforeChecking(u: string): UsernameStatus {
   if (u.length === 0) return "idle";
-  return USERNAME_SHAPE.test(u) ? "checking" : "invalid";
+  return isUsernameAllowed(u) ? "checking" : "invalid";
 }
 
 /** Whether Next is allowed on this step. */
 export function canAdvance(step: number, form: SetupForm, status: UsernameStatus): boolean {
   if (step === 0) return form.displayName.trim().length >= 2;
-  if (step === 1) return USERNAME_SHAPE.test(form.username) && status === "available";
+  if (step === 1) return isUsernameAllowed(form.username) && status === "available";
   return true;
 }
 
@@ -92,7 +93,7 @@ export async function checkUsername(
   username: string,
   userId: string,
 ): Promise<UsernameStatus> {
-  if (!USERNAME_SHAPE.test(username)) return "invalid";
+  if (!isUsernameAllowed(username)) return "invalid";
   const { data, error } = await supabase
     .from("profiles")
     .select("id")
@@ -114,7 +115,8 @@ export async function saveSetup(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!userId) return { ok: false, error: "Sign in to finish setting up." };
   const username = form.username.trim().toLowerCase();
-  if (!USERNAME_SHAPE.test(username)) {
+  if (isOnlyDigits(username)) return { ok: false, error: USERNAME_ONLY_DIGITS };
+  if (!isUsernameAllowed(username)) {
     return { ok: false, error: "Pick a valid username (3–20 chars, a–z 0–9 . _)." };
   }
   if (!form.displayName.trim()) return { ok: false, error: "Add a display name." };

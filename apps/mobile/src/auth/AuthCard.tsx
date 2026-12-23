@@ -20,6 +20,7 @@ import {
   ageFromDob,
   signupMissing,
 } from "@hypefy/core/signup-check";
+import { signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
 import { supabase } from "@/supabase";
 import { routeAfterSignIn } from "@/auth/entry";
@@ -94,6 +95,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
   const t = COPY[mode];
   const insets = useSafeAreaInsets();
 
+  // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [dob, setDob] = useState("");
@@ -115,8 +117,11 @@ export function AuthCard({ mode }: { mode: Mode }) {
     setLoading(true);
     try {
       if (mode === "signin") {
-        const { data: signedIn, error: err } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+        const { data: signedIn, error: err } = await signInWithName({
+          auth: supabase.auth,
+          transport: (url, init) => fetch(url, init),
+          site: siteOrigin(),
+          name: email,
           password,
         });
         if (err) {
@@ -185,7 +190,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
 
   /** The web's "Email me a code instead". */
   const emailCode = useCallback(async () => {
-    const address = email.trim();
+    const address = typedEmail(email);
     if (!address) {
       setError("Add your email first.");
       return;
@@ -205,7 +210,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
   }, [email]);
 
   const forgotPassword = useCallback(async () => {
-    const address = email.trim();
+    const address = typedEmail(email);
     if (!address) {
       setError("Add your email first, then ask for a reset.");
       return;
@@ -295,14 +300,14 @@ export function AuthCard({ mode }: { mode: Mode }) {
 
           <View style={[styles.form, notice ? styles.formTight : null]}>
             <TextInput
-              accessibilityLabel="Email"
-              placeholder="Enter your email address"
+              accessibilityLabel={mode === "signin" ? "Username or email" : "Email"}
+              placeholder={mode === "signin" ? "Username or email" : "Enter your email address"}
               placeholderTextColor={palette.faint}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
               autoCorrect={false}
-              autoComplete="email"
+              autoComplete={mode === "signin" ? "username" : "email"}
               keyboardType="email-address"
               inputMode="email"
               editable={!loading}

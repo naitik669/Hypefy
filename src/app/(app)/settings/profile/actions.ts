@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { isOnlyDigits, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { pronounLabel, sanitizeInterests } from "@/lib/profile";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@/lib/profile-accent";
 
@@ -31,6 +32,7 @@ export async function updateProfile(
   if (!user) return { error: "You're signed out. Sign in and try again." };
 
   const username = input.username.trim().toLowerCase();
+  if (isOnlyDigits(username)) return { error: USERNAME_ONLY_DIGITS };
   if (!/^[a-z0-9_.]{3,20}$/.test(username)) {
     return { error: "Pick a valid username (3–20 chars, a–z 0–9 . _)." };
   }
