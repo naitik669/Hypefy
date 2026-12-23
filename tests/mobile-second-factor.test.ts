@@ -144,7 +144,7 @@ function body(path: string): string {
 describe("every way in goes through the step", () => {
   it("password sign-in and a signed-in sign-up route by the session they got", () => {
     const src = body("apps/mobile/src/auth/AuthCard.tsx");
-    expect(src).toMatch(/const \{ data: signedIn, error: err \} = await supabase\.auth\.signInWithPassword\(/);
+    expect(src).toMatch(/const \{ data: signedIn, error: err \} = await signInWithName\(/);
     expect(src).toMatch(/router\.replace\(routeAfterSignIn\(signedIn\.session\)\)/);
     expect(src).toMatch(/if \(data\.session\) \{\s*router\.replace\(routeAfterSignIn\(data\.session\)\);/);
     expect(src, "a sign-in path goes straight to the feed again").not.toMatch(/router\.replace\("\/home"\)/);

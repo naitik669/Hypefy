@@ -126,6 +126,14 @@ const OPEN_PATHS = [
    */
   "/api/media/release",
 
+  /*
+   * Signing in with a username, from the phone, which never has the gate
+   * cookie. Opening it opens nothing: it answers only to an existing
+   * account's own password, which Supabase would accept directly anyway,
+   * and it counts tries per address and per username.
+   */
+  "/api/auth/username",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site

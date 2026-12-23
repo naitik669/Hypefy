@@ -14,6 +14,7 @@ import { stashPendingOAuth } from "@/lib/pending-oauth";
 import { confirmRecovery, ensureEncryption } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
+import { signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { MIN_AGE, MIN_PASSWORD, ageFromDob, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
@@ -79,6 +80,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
     go();
   }
 
+  // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -183,8 +185,11 @@ export function AuthCard({ mode }: { mode: Mode }) {
 
     try {
       if (mode === "signin") {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email,
+        const { data, error } = await signInWithName({
+          auth: supabase.auth,
+          transport: (url, init) => fetch(url, init),
+          site: "",
+          name: email,
           password,
         });
         if (error) throw error;
@@ -340,14 +345,15 @@ export function AuthCard({ mode }: { mode: Mode }) {
   async function handleEmailCode() {
     setError(null);
     setNotice(null);
-    if (!email.trim()) {
+    const address = typedEmail(email);
+    if (!address) {
       setError("Enter your email above, then ask for a code.");
       return;
     }
 
     setOtpLoading(true);
     const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
+      email: address,
       options: { shouldCreateUser: false },
     });
     setOtpLoading(false);
@@ -357,21 +363,22 @@ export function AuthCard({ mode }: { mode: Mode }) {
       return;
     }
     router.push(
-      `/verify-2step?email=${encodeURIComponent(email.trim())}&reason=otp`
+      `/verify-2step?email=${encodeURIComponent(address)}&reason=otp`
     );
   }
 
   async function handleForgotPassword() {
     setError(null);
     setNotice(null);
-    if (!email.trim()) {
+    const address = typedEmail(email);
+    if (!address) {
       setError("Enter your email above, then tap Forgot Password.");
       return;
     }
     // The callback exchanges the recovery code and then forwards to `next`.
     // Without it the link lands on "/" — signed in, password unchanged,
     // which is the whole reason reset appeared to do nothing.
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(address, {
       redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
     });
     if (error) setError(error.message);
@@ -494,11 +501,17 @@ export function AuthCard({ mode }: { mode: Mode }) {
           className={`flex flex-col gap-3 ${notice ? "mt-3" : "mt-6"}`}
         >
           <input
-            type="email"
+            // A username is not a valid type="email", so the browser would
+            // refuse to submit one. The keyboard keeps its @ either way.
+            type={mode === "signin" ? "text" : "email"}
             inputMode="email"
-            autoComplete="email"
+            autoComplete={mode === "signin" ? "username" : "email"}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             required
-            placeholder="Enter your email address"
+            aria-label={mode === "signin" ? "Username or email" : "Email"}
+            placeholder={mode === "signin" ? "Username or email" : "Enter your email address"}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] px-4 text-sm text-foreground placeholder:text-faint outline-none transition focus:border-white/25 focus:border-white/25"
