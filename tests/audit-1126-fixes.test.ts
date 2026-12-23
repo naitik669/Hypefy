@@ -141,7 +141,7 @@ function fakeAuth(answers: { send?: { message: string } | null; verify?: { messa
 describe("step-up: the email code", () => {
   it("is sent without ever creating an account", async () => {
     const { auth, calls } = fakeAuth();
-    expect(await sendStepUpCode(auth, "a@b.co")).toEqual({ ok: true });
+    expect(await sendStepUpCode(auth, "a@b.co")).toEqual({ ok: true, wait: 30 });
     expect(calls).toEqual([
       { fn: "signInWithOtp", args: { email: "a@b.co", options: { shouldCreateUser: false } } },
     ]);

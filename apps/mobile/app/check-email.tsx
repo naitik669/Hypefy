@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { justSentWait } from "@hypefy/core/step-up";
 import { cleanCode, codeBoxes, CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
@@ -71,6 +72,13 @@ export default function CheckEmail() {
       kind === "signup"
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${siteOrigin()}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    // One went out moments ago: it is in the inbox, so nothing failed.
+    const early = justSentWait(err);
+    if (early !== null) {
+      setNotice("We just sent one. Use the newest email.");
+      setWait(early);
+      return;
+    }
     if (err) {
       setError(err.message);
       return;

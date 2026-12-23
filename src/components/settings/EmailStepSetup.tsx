@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createSideClient } from "@/lib/supabase/side";
+import { useCountdown } from "@/lib/useCountdown";
+import { resendLabel, type SendResult } from "@hypefy/core/step-up";
 import {
   finishEmailStep,
   startEmailStep,
@@ -10,6 +12,8 @@ import {
   type EmailStepDb,
   type SideClient,
 } from "@hypefy/core/email-step";
+
+const OFFLINE = "Couldn't reach Hypefy. Check your connection and try again.";
 
 /** The steps under the Email switch: a code is on its way, type it, Done. */
 export function EmailStepSetup({
@@ -27,6 +31,13 @@ export function EmailStepSetup({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [wait, startWait] = useCountdown();
+
+  const send = useCallback(
+    async (address: string): Promise<SendResult> =>
+      startEmailStep(createClient() as unknown as EmailStepDb, side, address).catch(() => ({ ok: false, error: OFFLINE })),
+    [side],
+  );
 
   useEffect(() => {
     let live = true;
@@ -38,30 +49,29 @@ export function EmailStepSetup({
       setEmail(address);
       if (who.error) {
         setBusy(false);
-        setError("Couldn't reach Hypefy. Check your connection and try again.");
+        setError(OFFLINE);
         return;
       }
-      const problem = await startEmailStep(client as unknown as EmailStepDb, side, address).catch(
-        () => "Couldn't reach Hypefy. Check your connection and try again.",
-      );
+      const result = await send(address);
       if (!live) return;
       setBusy(false);
-      setError(problem);
-      setSent(!problem);
+      setSent(result.ok);
+      if (result.ok) startWait(result.wait);
+      else setError(result.error);
     })();
     return () => {
       live = false;
     };
-  }, [side]);
+  }, [send, startWait]);
 
   async function resend() {
     setBusy(true);
-    const problem = await startEmailStep(createClient() as unknown as EmailStepDb, side, email).catch(
-      () => "Couldn't reach Hypefy. Check your connection and try again.",
-    );
+    const result = await send(email);
     setBusy(false);
-    setError(problem);
-    if (!problem) setSent(true);
+    setError(result.ok ? null : result.error);
+    if (!result.ok) return;
+    setSent(true);
+    startWait(result.wait);
   }
 
   async function finish() {
@@ -76,7 +86,7 @@ export function EmailStepSetup({
       email,
       code,
       hasAuthenticator,
-    }).catch(() => "Couldn't reach Hypefy. Check your connection and try again.");
+    }).catch(() => OFFLINE);
     setBusy(false);
     if (problem) {
       setError(problem);
@@ -116,10 +126,10 @@ export function EmailStepSetup({
       <button
         type="button"
         onClick={() => void resend()}
-        disabled={busy}
+        disabled={busy || wait > 0}
         className="-my-2 min-h-11 self-start text-[13px] font-bold underline-offset-4 hover:underline disabled:opacity-50"
       >
-        Send a new code
+        {resendLabel(wait)}
       </button>
       <p className="text-xs leading-snug text-muted">Your other devices will be asked for a code too.</p>
       <div className="flex gap-2.5">

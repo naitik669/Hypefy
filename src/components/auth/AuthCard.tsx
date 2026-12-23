@@ -1,5 +1,6 @@
 "use client";
 
+import { askAgainWords, justSentWait } from "@hypefy/core/step-up";
 import { tolerate } from "@hypefy/core/query";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -370,7 +371,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     });
     setOtpLoading(false);
 
-    if (error) {
+    // One that went out moments ago is still good: go and type it.
+    if (error && justSentWait(error) === null) {
       setError(error.message);
       return;
     }
@@ -395,7 +397,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     });
     setOtpLoading(false);
     if (error) {
-      setError(error.message);
+      const wait = justSentWait(error);
+      setError(wait === null ? error.message : askAgainWords(wait));
       return;
     }
     setSheet(null);

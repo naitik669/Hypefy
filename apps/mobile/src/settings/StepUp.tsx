@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
+import { resendLabel, type SendResult } from "@hypefy/core/step-up";
+import { useCountdown } from "@/auth/useCountdown";
 import { supabase } from "@/supabase";
 import { confirmIdentity, sendIdentityCode, stepUpFor, type DeleteAuth, type StepUp } from "@/settings/delete";
 import { palette, type, family } from "@/theme";
@@ -46,6 +48,7 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [wait, startWait] = useCountdown();
 
   useEffect(() => {
     let live = true;
@@ -55,10 +58,12 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
         if (!live) return;
         setStep(next);
         if (next.mode !== "email_code") return;
-        const problem = await sendIdentityCode(auth, next.email);
+        const sent = await sendIdentityCode(auth, next.email);
         if (!live) return;
-        if (problem) setError(problem);
-        else setNote(`We sent a code to ${next.email}.`);
+        if (sent.ok) {
+          setNote(`We sent a code to ${next.email}.`);
+          startWait(sent.wait);
+        } else setError(sent.error);
       } catch {
         if (live) setError("Couldn't reach Hypefy. Check your connection and try again.");
       }
@@ -66,13 +71,17 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [startWait]);
 
   const resend = async (email: string) => {
     setError(null);
-    const problem = await sendIdentityCode(auth, email).catch(() => "Couldn't send the code. Try again in a minute.");
-    if (problem) setError(problem);
-    else setNote(`New code sent to ${email}.`);
+    const sent = await sendIdentityCode(auth, email).catch(
+      (): SendResult => ({ ok: false, error: "Couldn't send the code. Try again in a minute." }),
+    );
+    if (sent.ok) {
+      setNote(`New code sent to ${email}.`);
+      startWait(sent.wait);
+    } else setError(sent.error);
   };
 
   const submit = async () => {
@@ -137,8 +146,8 @@ function StepUpCard({ onDone }: { onDone: (ok: boolean) => void }) {
         </Text>
       ) : null}
       {step?.mode === "email_code" ? (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void resend(step.email)}>
-          <Text style={styles.resend}>Send a new code</Text>
+        <Pressable accessibilityRole="button" disabled={wait > 0} hitSlop={8} onPress={() => void resend(step.email)}>
+          <Text style={wait > 0 ? styles.sub : styles.resend}>{resendLabel(wait)}</Text>
         </Pressable>
       ) : null}
       <View style={styles.pair}>

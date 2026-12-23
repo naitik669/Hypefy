@@ -8,6 +8,8 @@ import {
   type EmailStepDb,
   type SideClient,
 } from "@hypefy/core/email-step";
+import { resendLabel, type SendResult } from "@hypefy/core/step-up";
+import { useCountdown } from "@/auth/useCountdown";
 import { supabase, supabaseAnonKey, supabaseUrl } from "@/supabase";
 import { palette, type, family } from "@/theme";
 
@@ -40,36 +42,40 @@ export function EmailStepSetup({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [wait, startWait] = useCountdown();
 
   useEffect(() => {
     let live = true;
     void (async () => {
-      let problem: string | null = OFFLINE;
+      let result: SendResult = { ok: false, error: OFFLINE };
       try {
         const who = await supabase.auth.getUser();
         const address = who.data.user?.email ?? "";
         if (!live) return;
         setEmail(address);
-        if (!who.error) problem = await startEmailStep(db, side, address);
+        if (!who.error) result = await startEmailStep(db, side, address);
       } catch {
         /* offline: said below */
       }
       if (!live) return;
       setBusy(false);
-      setError(problem);
-      setSent(!problem);
+      setSent(result.ok);
+      if (result.ok) startWait(result.wait);
+      else setError(result.error);
     })();
     return () => {
       live = false;
     };
-  }, [side]);
+  }, [side, startWait]);
 
   const resend = async () => {
     setBusy(true);
-    const problem = await startEmailStep(db, side, email).catch(() => OFFLINE);
+    const result = await startEmailStep(db, side, email).catch((): SendResult => ({ ok: false, error: OFFLINE }));
     setBusy(false);
-    setError(problem);
-    if (!problem) setSent(true);
+    setError(result.ok ? null : result.error);
+    if (!result.ok) return;
+    setSent(true);
+    startWait(result.wait);
   };
 
   const finish = async () => {
@@ -111,8 +117,8 @@ export function EmailStepSetup({
           {error}
         </Text>
       ) : null}
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void resend()} style={[styles.again, busy && styles.dim]}>
-        <Text style={styles.againText}>Send a new code</Text>
+      <Pressable accessibilityRole="button" disabled={busy || wait > 0} onPress={() => void resend()} style={[styles.again, (busy || wait > 0) && styles.dim]}>
+        <Text style={styles.againText}>{resendLabel(wait)}</Text>
       </Pressable>
       <Text style={styles.sub}>Your other devices will be asked for a code too.</Text>
       <View style={styles.pair}>

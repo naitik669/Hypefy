@@ -6,7 +6,8 @@ import { ShieldCheck, Loader2, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
-import { sendStepUpCode } from "@hypefy/core/step-up";
+import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
+import { useCountdown } from "@/lib/useCountdown";
 
 const LINK = "min-h-9 text-xs font-semibold text-muted underline transition-colors hover:text-foreground";
 
@@ -36,6 +37,7 @@ export function Verify2faCard() {
   /** The address codes go to, when they are on for this account. */
   const [email, setEmail] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [wait, startWait] = useCountdown();
 
   const sendCode = useCallback(
     async (address: string) => {
@@ -45,9 +47,10 @@ export function Verify2faCard() {
         error: "Couldn't send the code. Try again in a minute.",
       }));
       setSent(result.ok);
-      if (!result.ok) setError(result.error);
+      if (result.ok) startWait(result.wait);
+      else setError(result.error);
     },
-    [supabase],
+    [supabase, startWait],
   );
 
   useEffect(() => {
@@ -240,8 +243,13 @@ export function Verify2faCard() {
 
         <div className="flex flex-col gap-2 pt-1 text-center">
           {mode === "email" && (
-            <button type="button" onClick={() => email && void sendCode(email)} className={LINK}>
-              Send a new code
+            <button
+              type="button"
+              onClick={() => email && void sendCode(email)}
+              disabled={wait > 0}
+              className={`${LINK} disabled:no-underline disabled:opacity-60`}
+            >
+              {resendLabel(wait)}
             </button>
           )}
           {mode === "totp" && email && (

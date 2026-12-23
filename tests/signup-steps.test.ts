@@ -22,6 +22,7 @@ const live = vi.hoisted(() => ({
   calls: [] as [string, unknown][],
   taken: new Set<string>(),
   checkFails: false,
+  sendError: null as { message: string } | null,
   codeError: null as { code?: string; message: string } | null,
   sessionEmail: null as string | null,
   followError: null as { message: string } | null,
@@ -70,11 +71,11 @@ const client = () => ({
     },
     resend: async (a: { type: string; email: string }) => {
       live.calls.push(["resend", { type: a.type, email: a.email }]);
-      return { error: null };
+      return { error: live.sendError };
     },
     signInWithOtp: async (a: unknown) => {
       live.calls.push(["otp", a]);
-      return { error: null };
+      return { error: live.sendError };
     },
   },
 });
@@ -87,7 +88,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   window.scrollTo = () => {};
   localStorage.clear();
-  Object.assign(live, { checkFails: false, codeError: null, sessionEmail: null, followError: null, linkError: null });
+  Object.assign(live, { checkFails: false, codeError: null, sendError: null, sessionEmail: null, followError: null, linkError: null });
   live.calls.length = 0;
   live.taken.clear();
   window.history.replaceState(null, "", "/signup");
@@ -261,6 +262,17 @@ describe("the code page", () => {
     await press("Send again");
     expect(live.calls).toEqual([["resend", { type: "signup", email: "maya@example.test" }]]);
     expect(button("Send again in 0:30").disabled).toBe(true);
+  });
+
+  it("one that just went out is not an error: use it, and wait what is left", async () => {
+    vi.useFakeTimers();
+    await open();
+    for (let i = 0; i < 30; i++) await act(async () => vi.advanceTimersByTimeAsync(1000));
+    live.sendError = { message: "For security purposes, you can only request this after 12 seconds." };
+    await press("Send again");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(text()).toContain("We just sent one. Use the newest email.");
+    expect(button("Send again in 0:12").disabled).toBe(true);
   });
 
   it("tells everyone the same thing, registered or not", async () => {

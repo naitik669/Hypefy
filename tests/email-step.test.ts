@@ -73,17 +73,17 @@ beforeEach(() => {
 
 describe("turning it on", () => {
   it("tells the database first, then emails, and never makes an account", async () => {
-    expect(await startEmailStep(main().db, side(), "me@x.co")).toBeNull();
+    expect(await startEmailStep(main().db, side(), "me@x.co")).toEqual({ ok: true, wait: 30 });
     expect(log).toEqual(["main start_email_step", "side send me@x.co false"]);
   });
 
   it("sends nothing if the database refused, and says so if the email failed", async () => {
     fails.add("start_email_step");
-    expect(await startEmailStep(main().db, side(), "me@x.co")).toMatch(/Couldn't turn it on/);
+    expect(await startEmailStep(main().db, side(), "me@x.co")).toEqual({ ok: false, error: expect.stringMatching(/Couldn't turn it on/) });
     expect(log).toHaveLength(1);
     fails.clear();
     fails.add("send");
-    expect(await startEmailStep(main().db, side(), "me@x.co")).toMatch(/Couldn't send/);
+    expect(await startEmailStep(main().db, side(), "me@x.co")).toEqual({ ok: false, error: expect.stringMatching(/Couldn't send/) });
   });
 
   const finish = (code: string, hasAuthenticator = false) => {
@@ -239,7 +239,7 @@ describe("who owes a code", () => {
 });
 
 // ── The website's code screen ────────────────────────────────────────
-const page = vi.hoisted(() => ({ factors: [] as object[], step: true, offline: false, log: [] as string[] }));
+const page = vi.hoisted(() => ({ factors: [] as object[], step: true, offline: false, sendError: null as { message: string } | null, log: [] as string[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {}, refresh() {} }) }));
 vi.mock("@/lib/supabase/client", () => {
   const c = {
@@ -247,7 +247,7 @@ vi.mock("@/lib/supabase/client", () => {
       mfa: { listFactors: async () => ({ data: { all: page.factors }, error: null }) },
       getUser: async () => page.offline ? { data: { user: null }, error: { message: "x" } } : ({ data: { user: { email: "me@x.co", app_metadata: { email_step: page.step } } }, error: null }),
       getSession: async () => ({ data: { session: null } }),
-      signInWithOtp: async ({ email }: { email: string }) => (page.log.push(`send ${email}`), { error: null }),
+      signInWithOtp: async ({ email }: { email: string }) => (page.log.push(`send ${email}`), { error: page.sendError }),
       verifyOtp: async ({ token }: { token: string }) => (page.log.push(`check ${token}`), { error: { message: "no" } }),
     },
     rpc: async () => ({ data: null, error: null }),
@@ -267,8 +267,8 @@ describe("the code screen", () => {
     await act(async () => button(t)!.click());
     await settle();
   };
-  async function open(factors: object[], step = true) {
-    Object.assign(page, { factors, step, log: [] });
+  async function open(factors: object[], step = true, more: Partial<typeof page> = {}) {
+    Object.assign(page, { factors, step, log: [], sendError: null, ...more });
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(Verify2faCard)));
@@ -297,6 +297,20 @@ describe("the code screen", () => {
     expect(host.textContent).toContain("Can't get the email?");
   });
 
+  it("one sent moments ago is not a failure, and the wait is the server's", async () => {
+    await open([], true, { sendError: { message: "For security purposes, you can only request this after 24 seconds." } });
+    expect(host.textContent).toContain("We sent a code to me@x.co.");
+    expect(host.textContent).not.toContain("Couldn't");
+    expect(button("Send a new code in 0:24")!.disabled).toBe(true);
+  });
+
+  it("a send that really failed says so, and can be tried again at once", async () => {
+    await open([], true, { sendError: { message: "email rate limit exceeded" } });
+    expect(host.textContent).toContain("Couldn't send the code.");
+    expect(host.textContent).not.toContain("We sent a code");
+    expect(button("Send a new code")!.disabled).toBe(false);
+  });
+
   it("both on: the authenticator first, and an email only when asked for, once", async () => {
     await open(APP_ON);
     expect(host.textContent).toContain("Open your authenticator app");
@@ -306,8 +320,15 @@ describe("the code screen", () => {
     await press("Use your authenticator app instead");
     await press("Email me a code instead");
     expect(page.log).toEqual(["send me@x.co"]);
+    // Half a minute, on the button, before another can be asked for.
+    expect(button("Send a new code in 0:30")!.disabled).toBe(true);
+    const later = Date.now() + 31_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    clock.mockRestore();
     await press("Send a new code");
     expect(page.log).toHaveLength(2);
+    expect(button("Send a new code in 0:30")).toBeTruthy();
   });
 
   it("says so when the ways in could not be read", async () => {

@@ -15,7 +15,8 @@ import { supabase } from "@/supabase";
 import { cleanCode, findTotpFactor, spendRecoveryCode, verifyCode } from "@/auth/second-factor";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
-import { sendStepUpCode } from "@hypefy/core/step-up";
+import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
+import { useCountdown } from "@/auth/useCountdown";
 import { siteOrigin } from "@/site";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -48,6 +49,7 @@ export default function Verify2fa() {
   /** The address codes go to, when they are on for this account. */
   const [email, setEmail] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [wait, startWait] = useCountdown();
 
   const sendCode = useCallback(async (address: string) => {
     setError(null);
@@ -56,8 +58,9 @@ export default function Verify2fa() {
       error: "Couldn't send the code. Try again in a minute.",
     }));
     setSent(result.ok);
-    if (!result.ok) setError(result.error);
-  }, []);
+    if (result.ok) startWait(result.wait);
+    else setError(result.error);
+  }, [startWait]);
 
   useEffect(() => {
     let cancelled = false;
@@ -242,8 +245,13 @@ export default function Verify2fa() {
 
       <View style={styles.links}>
         {mode === "email" ? (
-          <Pressable accessibilityRole="button" onPress={() => email && void sendCode(email)} hitSlop={8}>
-            <Text style={styles.note}>Send a new code</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={wait > 0}
+            onPress={() => email && void sendCode(email)}
+            hitSlop={8}
+          >
+            <Text style={styles.note}>{resendLabel(wait)}</Text>
           </Pressable>
         ) : null}
         {mode === "totp" && email ? (

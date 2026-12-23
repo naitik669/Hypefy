@@ -204,12 +204,15 @@ describe("'Confirm it's you' on the phone, decided as the web decides it", () =>
 
   it("the emailed code is sent without creating an account, then checked as an email OTP", async () => {
     const { auth, log } = fakeAuth({ identities: [{ provider: "google" }] });
-    expect(await sendIdentityCode(auth, "maya@example.com")).toBeNull();
+    expect(await sendIdentityCode(auth, "maya@example.com")).toEqual({ ok: true, wait: 30 });
     expect(await confirmIdentity(auth, { mode: "email_code", email: "maya@example.com" }, "12 34 56")).toBeNull();
     expect(log).toEqual(["otp maya@example.com create=false", "verifyotp maya@example.com 123456 email"]);
 
     const bad = fakeAuth({ identities: [{ provider: "google" }], otpError: { message: "no" } });
-    expect(await sendIdentityCode(bad.auth, "maya@example.com")).toMatch(/Couldn't send/);
+    expect(await sendIdentityCode(bad.auth, "maya@example.com")).toEqual({
+      ok: false,
+      error: expect.stringMatching(/Couldn't send/),
+    });
     expect(await confirmIdentity(bad.auth, { mode: "email_code", email: "maya@example.com" }, "123456")).toBe(
       "That code didn't match.",
     );

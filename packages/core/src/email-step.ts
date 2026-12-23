@@ -9,7 +9,7 @@
  */
 import { readSessionId } from "./login-alert";
 import { inboxProven } from "./mfa-gate";
-import { sendStepUpCode, verifyStepUpCode, type StepUpCodeAuth } from "./step-up";
+import { sendStepUpCode, verifyStepUpCode, type SendResult, type StepUpCodeAuth } from "./step-up";
 
 type Tokens = { access_token: string; refresh_token: string };
 
@@ -37,12 +37,11 @@ export type SideClient = EmailStepDb & {
 
 const TRY_AGAIN = "Couldn't turn it on. Try again.";
 
-/** Ask to turn it on, and email the code. The message to show, or null when it was sent. */
-export async function startEmailStep(db: EmailStepDb, side: SideClient, email: string): Promise<string | null> {
+/** Ask to turn it on, and email the code. */
+export async function startEmailStep(db: EmailStepDb, side: SideClient, email: string): Promise<SendResult> {
   const { error } = await db.rpc("start_email_step");
-  if (error) return TRY_AGAIN;
-  const sent = await sendStepUpCode(side.auth, email);
-  return sent.ok ? null : sent.error;
+  if (error) return { ok: false, error: TRY_AGAIN };
+  return sendStepUpCode(side.auth, email);
 }
 
 /** Check the code and turn it on. The message to show, or null when it is on. */

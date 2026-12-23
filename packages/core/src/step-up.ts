@@ -14,6 +14,7 @@
  * harmless here for the same reason: this branch only runs when there is no
  * second factor to demote.
  */
+import { countdown, RESEND_SECONDS } from "./signup-flow";
 
 export type StepUpMethod = "totp" | "password" | "email_code";
 
@@ -61,17 +62,44 @@ export type StepUpCodeAuth = {
   verifyOtp(args: { email: string; token: string; type: "email" }): Promise<{ error: AuthError }>;
 };
 
+export type SendResult = { ok: true; /** Seconds before another can be asked for. */ wait: number } | { ok: false; error: string };
+
+/**
+ * Seconds left, when sending was refused because the last email to this
+ * person went out moments ago; null for any other refusal. The project's own
+ * hourly limit answers with the same code and names no seconds: then nothing
+ * went out, and that is a failure.
+ */
+export function justSentWait(error: unknown): number | null {
+  const message = (error as { message?: unknown } | null)?.message;
+  const found = typeof message === "string" ? /after (\d+) seconds?/i.exec(message) : null;
+  return found ? Math.max(1, Number(found[1])) : null;
+}
+
+/** For a link rather than a code: the last email may have been something else. */
+export const askAgainWords = (wait: number) =>
+  `We emailed you a moment ago. Try again in ${wait} second${wait === 1 ? "" : "s"}.`;
+
+/** The button under a code field. */
+export const resendLabel = (wait: number) => (wait > 0 ? `Send a new code in ${countdown(wait)}` : "Send a new code");
+
 export type StepUpResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Email the code. Never creates an account: a typo'd or stale address must
  * fail, not sign somebody up.
+ *
+ * Refused because one just went out is not a failure: that code is in the
+ * inbox and still works. Until 23 Dec 2026 it was shown as "Couldn't send",
+ * to anyone who closed the switch and opened it again.
  */
-export async function sendStepUpCode(auth: StepUpCodeAuth, email: string): Promise<StepUpResult> {
+export async function sendStepUpCode(auth: StepUpCodeAuth, email: string): Promise<SendResult> {
   if (!email) return { ok: false, error: "This account has no email to send a code to." };
   const { error } = await auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) return { ok: false, error: "Couldn't send the code. Try again in a minute." };
-  return { ok: true };
+  if (!error) return { ok: true, wait: RESEND_SECONDS };
+  const wait = justSentWait(error);
+  if (wait !== null) return { ok: true, wait };
+  return { ok: false, error: "Couldn't send the code. Try again in a minute." };
 }
 
 /** Check the code. Only digits count, so a pasted "123 456" still works. */
