@@ -88,18 +88,26 @@ describe("the sign-up form", () => {
     await act(async () => submit().click());
   }
   async function fill(selector: string, value: string) {
-    const input = host.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
-    const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-    const set = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+    const input = host.querySelector(selector) as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     await act(async () => {
       set.call(input, value);
-      input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
   async function birthday() {
-    await fill('[autocomplete="bday-day"]', "14");
-    await fill("select", "7");
-    await fill('[autocomplete="bday-year"]', "2000");
+    // jsdom has no scrollTo, and the wheels call it when a row is tapped.
+    Element.prototype.scrollTo = () => {};
+    const tap = async (selector: string, text: string) => {
+      const found = [...document.body.querySelectorAll<HTMLElement>(selector)].find((b) => b.textContent?.startsWith(text));
+      if (!found) throw new Error(`nothing says ${text}`);
+      await act(async () => found.click());
+    };
+    await tap("button", "Date of birth");
+    await tap('[aria-label="Year"] button', "2000");
+    await tap('[aria-label="Month"] button', "Aug");
+    await tap('[aria-label="Day"] button', "14");
+    await tap("button", "Use Aug 14, 2000");
   }
   const hint = () => host.querySelector("[data-missing]")?.textContent ?? null;
   const submit = () => host.querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -135,7 +143,7 @@ describe("the sign-up form", () => {
       submit().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(auth.signUps).toHaveLength(1);
-    // The birthday is written once and can't be changed, so it must be the one typed.
+    // The birthday is written once and can't be changed, so it must be the one picked.
     expect(auth.signUps[0].options?.data).toMatchObject({ date_of_birth: "2000-08-14", claimed_username: "maya" });
     // The same screen a brand new address gets.
     expect(nav.pushed).toEqual(["/check-email?email=taken%40example.test"]);

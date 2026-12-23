@@ -94,6 +94,9 @@ export function WheelColumn({
       accessibilityLabel={label}
       style={styles.column}
       contentOffset={{ x: 0, y: index * WHEEL_ITEM_H }}
+      // contentOffset can be dropped when it is set before the rows are laid
+      // out, which would open the drum on its first row, not on its value.
+      onLayout={() => scroll.current?.scrollTo({ y: committed.current * WHEEL_ITEM_H, animated: false })}
       showsVerticalScrollIndicator={false}
       snapToInterval={WHEEL_ITEM_H}
       decelerationRate="fast"

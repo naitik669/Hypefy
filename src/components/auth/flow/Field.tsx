@@ -96,23 +96,3 @@ export function LongField({ label, value, onChange, placeholder, max }: Common &
     </div>
   );
 }
-
-/** A short fixed list, using the device's own picker. */
-export function SelectField({ label, value, onChange, options }: Pick<Common, "label" | "value" | "onChange"> & { options: { value: string; label: string }[] }) {
-  const id = useId();
-  return (
-    <div className="flow-field">
-      <div className="flow-box">
-        <div className="flow-text">
-          <select id={id} value={value} data-empty={value ? undefined : ""} onChange={(e) => onChange(e.target.value)}>
-            <option value="" disabled />
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <label htmlFor={id}>{label}</label>
-        </div>
-      </div>
-    </div>
-  );
-}

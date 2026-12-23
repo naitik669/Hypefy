@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { upsertSavedAccount } from "@/lib/saved-accounts";
 import { Avatar } from "@/components/ui/Avatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { BirthdayFields } from "@/components/auth/flow/BirthdayFields";
+import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
 import { Field } from "@/components/auth/flow/Field";
 import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayTabs } from "@/components/auth/flow/FlowScreen";
 import { PhotoWall } from "@/components/auth/flow/PhotoWall";
@@ -688,7 +688,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           <div className="flex flex-col gap-2">
             <p className="text-[15px] font-bold">Your birthday</p>
             <p className="-mt-1 text-[13px] text-[#b4b4b4]">Only you can see it. It can&apos;t be changed later.</p>
-            <BirthdayFields value={dob} onChange={setDob} />
+            <DateOfBirthPicker value={dob} onChange={setDob} />
             {age !== null && age < MIN_AGE && (
               <p role="alert" className="text-sm font-semibold text-[#fca5a5]">
                 You must be at least {MIN_AGE} years old to use Hypefy.
