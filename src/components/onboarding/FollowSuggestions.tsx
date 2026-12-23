@@ -4,27 +4,16 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
+import type { FirstPerson } from "@hypefy/core/first-people";
 import { FlowScreen, PLAIN, PRIMARY, Title } from "@/components/auth/flow/FlowScreen";
 import { useToast } from "@/components/ui/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
-
-export type SuggestedPerson = {
-  id: string;
-  display_name: string | null;
-  username: string | null;
-  avatar_hue: number | null;
-  avatar_url: string | null;
-  bio: string | null;
-  profile_tags: string[] | null;
-  /** Up to three of their pictures, newest first. */
-  photos: string[];
-};
 
 /**
  * The last step of sign-up: people to follow, one at a time and large. Any of
  * them can be passed over, and so can the page.
  */
-export function FollowSuggestions({ people }: { people: SuggestedPerson[] }) {
+export function FollowSuggestions({ people }: { people: FirstPerson[] }) {
   const supabase = createClient();
   const toast = useToast();
   const router = useRouter();
@@ -149,7 +138,7 @@ export function FollowSuggestions({ people }: { people: SuggestedPerson[] }) {
 }
 
 /** Their photo across the whole panel, or their colour and initial without one. */
-function Portrait({ person, name }: { person: SuggestedPerson; name: string }) {
+function Portrait({ person, name }: { person: FirstPerson; name: string }) {
   const src = avatarFullUrl(person.avatar_url);
   const hue = person.avatar_hue ?? 280;
   return (
