@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { takeReturnPath } from "@/lib/return-path";
 import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { upsertSavedAccount } from "@/lib/saved-accounts";
+import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 import { Avatar } from "@/components/ui/Avatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
@@ -171,19 +171,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   }) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, display_name, username, avatar_hue, avatar_url")
+      .select(SAVED_PROFILE_COLUMNS)
       .eq("id", session.user.id)
       .maybeSingle();
-    upsertSavedAccount({
-      userId: session.user.id,
-      email: session.user.email ?? "",
-      displayName: (profile as any)?.display_name ?? null,
-      username: (profile as any)?.username ?? null,
-      avatarHue: (profile as any)?.avatar_hue ?? null,
-      avatarUrl: (profile as any)?.avatar_url ?? null,
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-    });
+    saveSession(session, profile);
   }
 
   async function handleSubmit(e: React.FormEvent) {

@@ -8,6 +8,7 @@ import { AuthCardFrame } from "@/components/auth/AuthCardFrame";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { AccountSwitchOverlay } from "@/components/auth/AccountSwitchOverlay";
 import {
+  accountName,
   getSavedAccounts,
   removeSavedAccount,
   type SavedAccount,
@@ -73,7 +74,7 @@ export function AccountGate({ mode }: { mode: "signin" | "signup" }) {
   if (target) {
     return (
       <AccountSwitchOverlay
-        name={target.displayName || target.username || target.email}
+        name={accountName(target)}
         username={target.username}
         avatarUrl={target.avatarUrl}
         avatarHue={target.avatarHue}
@@ -84,8 +85,6 @@ export function AccountGate({ mode }: { mode: "signin" | "signup" }) {
   if (!ready) return null;
   if (!addMode) return <AuthCard mode={mode} />;
   if (showForm) return <AuthCard mode={mode} onExit={() => setShowForm(false)} />;
-
-  const name = (a: SavedAccount) => a.displayName ?? a.username ?? a.email;
 
   return (
     <AuthCardFrame>
@@ -121,14 +120,14 @@ export function AccountGate({ mode }: { mode: "signin" | "signup" }) {
                 }`}
               >
                 <Avatar
-                  name={name(account)}
+                  name={accountName(account)}
                   hue={account.avatarHue ?? 280}
                   size={40}
                   src={account.avatarUrl ?? undefined}
                 />
                 <div className="min-w-0 flex-1 text-left">
                   <p className="truncate text-sm font-semibold text-foreground">
-                    {name(account)}
+                    {accountName(account)}
                   </p>
                   {account.username && (
                     <p className="truncate text-xs text-muted">

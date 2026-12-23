@@ -8,13 +8,27 @@ import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
+  accountName,
   getSavedAccounts,
-  upsertSavedAccount,
   removeSavedAccount,
+  saveSession,
   type SavedAccount,
+  type SavedProfileRow,
 } from "@/lib/saved-accounts";
 
-export function AccountSwitcher() {
+/**
+ * Who you are here is your photo and @username. The email is only how you
+ * sign in, so it sits underneath, small.
+ *
+ * `me` comes from the page, which has read it already. Asking again from the
+ * browser is how this card once lost it: that request can be refused while
+ * the page around it is still showing you.
+ */
+export function AccountSwitcher({
+  me,
+}: {
+  me: (NonNullable<SavedProfileRow> & { id: string }) | null;
+}) {
   const supabase = createClient();
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -34,22 +48,8 @@ export function AccountSwitcher() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id, display_name, username, avatar_hue, avatar_url")
-        .eq("id", session.user.id)
-        .maybeSingle();
-
-      upsertSavedAccount({
-        userId: session.user.id,
-        email: session.user.email ?? "",
-        displayName: (profile as any)?.display_name ?? null,
-        username: (profile as any)?.username ?? null,
-        avatarHue: (profile as any)?.avatar_hue ?? null,
-        avatarUrl: (profile as any)?.avatar_url ?? null,
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
-      });
+      // Another tab may have switched accounts since this page was drawn.
+      saveSession(session, me?.id === session.user.id ? me : null);
 
       setCurrentUserId(session.user.id);
       setAccounts(getSavedAccounts());
@@ -90,7 +90,7 @@ export function AccountSwitcher() {
   /** One saved account, as a card. */
   function card(account: SavedAccount) {
     const isCurrent = account.userId === currentUserId;
-    const name = account.displayName ?? account.username ?? account.email;
+    const name = accountName(account);
     const isSwitching = switching === account.userId;
 
     return (
@@ -108,10 +108,8 @@ export function AccountSwitcher() {
             />
 
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{name}</p>
-              {account.username && (
-                <p className="truncate text-xs text-muted">@{account.username}</p>
-              )}
+              <p className="truncate text-sm font-semibold">{account.username ? `@${account.username}` : name}</p>
+              {account.email && <p className="truncate text-xs text-muted">{account.email}</p>}
               {isCurrent && (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-accent">
                   Active
@@ -199,7 +197,7 @@ export function AccountSwitcher() {
           if (confirmForget) forget(confirmForget.userId);
         }}
         icon={X}
-        title={`Forget ${confirmForget?.displayName ?? (confirmForget?.username ? "@" + confirmForget.username : "this account")}?`}
+        title={`Forget ${confirmForget?.username ? "@" + confirmForget.username : "this account"}?`}
         body="It goes from this device's quick-switch list. The account itself is untouched — you'll just need the password to add it back."
         confirmLabel="Forget"
       />

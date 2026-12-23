@@ -7,7 +7,7 @@ import { CaretDown, CaretUp, Check, Plus } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AccountSwitchOverlay } from "@/components/auth/AccountSwitchOverlay";
-import { getSavedAccounts, type SavedAccount } from "@/lib/saved-accounts";
+import { accountName, getSavedAccounts, type SavedAccount } from "@/lib/saved-accounts";
 import { switchToSavedAccount } from "@/lib/switch-account";
 import { haptics } from "@/lib/haptics";
 
@@ -144,7 +144,7 @@ export function RailAccount({
               </span>
             </div>
             {others.map((a) => {
-              const name = a.displayName || a.username || a.email;
+              const name = accountName(a);
               return (
                 <button
                   key={a.userId}
@@ -223,7 +223,7 @@ export function RailAccount({
 
       {switching && (
         <AccountSwitchOverlay
-          name={switching.displayName || switching.username || switching.email}
+          name={accountName(switching)}
           username={switching.username}
           avatarUrl={switching.avatarUrl}
           avatarHue={switching.avatarHue}

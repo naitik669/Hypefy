@@ -343,7 +343,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/native", () => ({ isNative: () => false }));
 vi.mock("@/lib/native-auth", () => ({ startNativeGoogleSignIn: async () => null }));
 vi.mock("@/lib/pending-oauth", () => ({ stashPendingOAuth: () => {} }));
-vi.mock("@/lib/saved-accounts", () => ({ upsertSavedAccount: () => {} }));
+vi.mock("@/lib/saved-accounts", () => ({ saveSession: () => {}, SAVED_PROFILE_COLUMNS: "" }));
 vi.mock("@/lib/e2ee/vault", () => ({ confirmRecovery: async () => true, ensureEncryption: async () => ({ state: "none" }) }));
 vi.mock("@/components/e2ee/RecoveryCodeScreen", () => ({ RecoveryCodeScreen: () => null }));
 vi.mock("@/lib/supabase/client", () => {

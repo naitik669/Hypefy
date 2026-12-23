@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { switchToSavedAccount } from "@/lib/switch-account";
 import { haptics } from "@/lib/haptics";
 import { AccountSwitchOverlay } from "@/components/auth/AccountSwitchOverlay";
-import { getSavedAccounts, type SavedAccount } from "@/lib/saved-accounts";
+import { accountName, getSavedAccounts, type SavedAccount } from "@/lib/saved-accounts";
 
 /**
  * Hold the profile tab to raise the account switcher, slide the thumb to the
@@ -414,7 +414,7 @@ export function AccountSwitchPad({
     commit(g.current.active);
   }
 
-  const nameOf = (a: SavedAccount) => a.username || a.displayName || a.email;
+  const nameOf = (a: SavedAccount) => a.username || accountName(a);
   const n = accounts.length;
   const reelH = reelHeight(n);
 
@@ -424,7 +424,7 @@ export function AccountSwitchPad({
           swallowed for the whole of it. */}
       {switching && (
         <AccountSwitchOverlay
-          name={switching.displayName || switching.username || switching.email}
+          name={accountName(switching)}
           username={switching.username}
           avatarUrl={switching.avatarUrl}
           avatarHue={switching.avatarHue}
@@ -516,7 +516,7 @@ export function AccountSwitchPad({
                         onPick={detached ? () => commit(i) : undefined}
                       >
                         <Avatar
-                          name={account.displayName || account.email || "?"}
+                          name={accountName(account)}
                           hue={account.avatarHue ?? 200}
                           src={account.avatarUrl ?? undefined}
                           size={48}

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { getSavedAccounts, upsertSavedAccount } from "@/lib/saved-accounts";
+import { getSavedAccounts, saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 
 /**
  * Keeps the account switcher's stored tokens current.
@@ -50,25 +50,11 @@ export function SavedAccountSync() {
       void (async () => {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("display_name, username, avatar_hue, avatar_url")
+          .select(SAVED_PROFILE_COLUMNS)
           .eq("id", session.user.id)
           .maybeSingle();
 
-        const next = {
-          ...existing,
-          email: session.user.email ?? existing.email,
-          displayName: (profile as any)?.display_name ?? existing.displayName,
-          username: (profile as any)?.username ?? existing.username,
-          avatarHue: (profile as any)?.avatar_hue ?? existing.avatarHue,
-          avatarUrl: (profile as any)?.avatar_url ?? existing.avatarUrl,
-          accessToken: session.access_token,
-          refreshToken: session.refresh_token,
-        };
-
-        // Nothing moved — skip the write so other tabs are not woken by a
-        // storage event for an identical value.
-        if (JSON.stringify(next) === JSON.stringify(existing)) return;
-        upsertSavedAccount(next);
+        saveSession(session, profile);
       })();
     });
 
