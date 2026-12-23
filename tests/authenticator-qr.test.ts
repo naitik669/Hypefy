@@ -89,9 +89,9 @@ describe("the screens", () => {
     readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^import[\s\S]*?from .*$/gm, "");
 
   it("draw it through the one function, and add no prefix of their own", () => {
-    const web = code("src/components/settings/TwoFactorSection.tsx");
-    expect(web).toMatch(/src=\{authenticatorQrSrc\(qr\)\}/);
+    const web = code("src/components/settings/TwoStepSwitches.tsx");
+    expect(web).toMatch(/src=\{authenticatorQrSrc\(setup\.qr\)\}/);
     expect(web).not.toContain("data:image");
-    expect(code("apps/mobile/app/settings/security.tsx")).toMatch(/<SvgXml xml=\{authenticatorQrSvg\(stage\.qr\)\} width=\{168\} height=\{168\}/);
+    expect(code("apps/mobile/app/settings/security.tsx")).toMatch(/<SvgXml xml=\{authenticatorQrSvg\(setup\.qr\)\} width=\{168\} height=\{168\}/);
   });
 });

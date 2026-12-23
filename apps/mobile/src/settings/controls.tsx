@@ -46,11 +46,18 @@ export function Toggle({
         <Text style={styles.rowLabel}>{label}</Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
-      <View style={[styles.track, checked ? styles.trackOn : styles.trackOff]}>
-        {checked ? null : <View pointerEvents="none" style={styles.ring} />}
-        <View style={[styles.knob, { left: checked ? 22 : 2 }]} />
-      </View>
+      <SwitchTrack on={checked} />
     </Pressable>
+  );
+}
+
+/** The drawn part of a switch, for a row that carries the switch role itself: the web's SwitchTrack. */
+export function SwitchTrack({ on }: { on: boolean }) {
+  return (
+    <View style={[styles.track, on ? styles.trackOn : styles.trackOff]}>
+      {on ? null : <View pointerEvents="none" style={styles.ring} />}
+      <View style={[styles.knob, { left: on ? 22 : 2 }]} />
+    </View>
   );
 }
 

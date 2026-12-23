@@ -55,21 +55,24 @@ export async function recoveryReady(transport: Transport, site: string): Promise
   }
 }
 
-export type TwoFactor = { stage: "off" } | { stage: "on"; factorId: string; remaining: number };
+export type TwoFactor = { stage: "failed" } | { stage: "off" } | { stage: "on"; factorId: string; remaining: number };
 
 /**
- * Whether two-factor is on, and how many recovery codes are left.
+ * Whether two-step is on, and how many backup codes are left.
  *
- * A failed factor list reads as "off", as on the web — the only thing "off"
- * offers is "Turn on", which re-lists before it enrols.
+ * "failed" when either could not be read, and nothing is offered then. A
+ * switch drawn off for an account that has two-step on is a lie about its
+ * safety, and a count read as none would invite the person to replace codes
+ * that still work.
  */
 export async function loadTwoFactor(auth: SecurityAuth, db: SecurityDb): Promise<TwoFactor> {
   const { data, error } = await auth.mfa.listFactors();
-  if (error) return { stage: "off" };
+  if (error) return { stage: "failed" };
   const verified = (data?.all ?? []).find((f) => f.factor_type === "totp" && f.status === "verified");
   if (!verified) return { stage: "off" };
   const n = await db.rpc("mfa_recovery_codes_remaining");
-  return { stage: "on", factorId: verified.id, remaining: typeof n.data === "number" ? n.data : 0 };
+  if (n.error || typeof n.data !== "number") return { stage: "failed" };
+  return { stage: "on", factorId: verified.id, remaining: n.data };
 }
 
 export type Enrolment =
@@ -124,7 +127,7 @@ export async function confirmEnrol(
 
 /**
  * Turn two-factor off — AFTER a fresh "Confirm it's you", which the screen
- * runs first. Recovery codes are cleared with it: they only ever removed the
+ * runs first. Backup codes are cleared with it: they only ever removed the
  * factor, and there is none left to remove.
  */
 export async function turnOff(auth: SecurityAuth, db: SecurityDb, factorId: string): Promise<boolean> {
@@ -135,30 +138,33 @@ export async function turnOff(auth: SecurityAuth, db: SecurityDb, factorId: stri
   return true;
 }
 
-/** A new set of recovery codes, or null when the site refused. Replaces the old set. */
+/** A new set of backup codes, or null when there is none to show. Replaces the old set. */
 export async function generateCodes(db: SecurityDb): Promise<string[] | null> {
   const { data, error } = await db.rpc("generate_mfa_recovery_codes");
-  if (error) return null;
-  return Array.isArray(data) ? data.filter((c): c is string => typeof c === "string") : [];
+  if (error || !Array.isArray(data)) return null;
+  const codes = data.filter((c): c is string => typeof c === "string");
+  return codes.length ? codes : null;
 }
 
-/** The line under "Recovery codes", in the web's words. */
+/** Turn backup codes off: the saved ones stop working. The alert is written only when they did. */
+export async function turnOffCodes(db: SecurityDb): Promise<boolean> {
+  const { error } = await db.rpc("clear_mfa_recovery_codes");
+  if (error) return false;
+  await db.rpc("log_security_alert", { p_body: "Backup codes were turned off" });
+  return true;
+}
+
+/** The line under "Backup codes". null is two-step being off: there is nothing to back up. */
 export function codesLine(remaining: number | null): string {
-  if (remaining === null) return "Checking…";
-  if (remaining === 0) return "None left. Without one, a lost phone means a lost account.";
-  return `${remaining} unused code${remaining === 1 ? "" : "s"} left.`;
-}
-
-/** The button under it. */
-export function codesButton(remaining: number | null, busy: boolean): string {
-  if (busy) return "Generating…";
-  return remaining === 0 ? "Generate codes" : "Generate new codes";
+  if (remaining === null) return "Turn on the authenticator app first";
+  if (remaining === 0) return "None saved. If you lose your phone, you lose your account.";
+  return `${remaining} code${remaining === 1 ? "" : "s"} left`;
 }
 
 /** What is copied or shared: the web's downloaded text file, word for word. */
 export function codesText(codes: string[]): string {
   return [
-    "Hypefy recovery codes\n",
+    "Hypefy backup codes\n",
     "Each code works once. Keep them somewhere you can reach without your phone.\n\n",
     codes.join("\n"),
     "\n",

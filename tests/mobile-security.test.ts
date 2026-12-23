@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   FACTOR_NAME,
-  codesButton,
   codesLine,
   codesText,
   confirmEnrol,
@@ -12,12 +11,14 @@ import {
   signOutOthers,
   startEnrol,
   turnOff,
+  turnOffCodes,
   wrongCodeMessage,
   type SecurityAuth,
   type SecurityDb,
 } from "@hypefy/core/two-factor";
 import { SETTINGS_ROWS, NOT_YET } from "../apps/mobile/src/settings/rows";
 import { isOpenPath } from "@/lib/invite-gate";
+import { wordDifferences } from "./helpers/screen-words";
 
 vi.mock("@sentry/nextjs", () => ({ captureException: () => {} }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
@@ -135,17 +136,14 @@ describe("two-factor state", () => {
     expect(half.log).not.toContain("rpc mfa_recovery_codes_remaining");
   });
 
-  it("a refused list reads as off, as on the web", async () => {
-    const f = fakes({ factors: [{ id: "f1", factor_type: "totp", status: "verified" }], listError: { message: "x" } });
-    expect(await loadTwoFactor(f.auth, f.db)).toEqual({ stage: "off" });
-  });
-
-  it("an unreadable count reads as none left", async () => {
-    const f = fakes({
-      factors: [{ id: "f1", factor_type: "totp", status: "verified" }],
-      rpc: { mfa_recovery_codes_remaining: { data: null, error: { message: "x" } } },
-    });
-    expect(await loadTwoFactor(f.auth, f.db)).toEqual({ stage: "on", factorId: "f1", remaining: 0 });
+  it("a list or a count that could not be read is neither off nor none", async () => {
+    const refused = fakes({ listError: { message: "x" } });
+    expect(await loadTwoFactor(refused.auth, refused.db)).toEqual({ stage: "failed" });
+    const factors = [{ id: "f1", factor_type: "totp", status: "verified" }];
+    for (const answer of [{ data: null, error: { message: "x" } }, { data: null, error: null }]) {
+      const f = fakes({ factors, rpc: { mfa_recovery_codes_remaining: answer } });
+      expect(await loadTwoFactor(f.auth, f.db)).toEqual({ stage: "failed" });
+    }
   });
 });
 
@@ -212,45 +210,58 @@ describe("turning it off", () => {
     expect(f.log).toEqual(["unenroll f1"]);
   });
 
-  it("the screen asks 'Confirm it's you' fresh, and turns off only after it passes", () => {
+  it("the phone's screen confirms who is asking before anything that weakens the account", () => {
     const src = readFileSync("apps/mobile/app/settings/security.tsx", "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
-    const start = src.indexOf("const finishOff = async");
-    const body = src.slice(start, src.indexOf("};", start));
-    const check = body.indexOf("confirmIdentity(");
-    const bail = body.indexOf("if (problem)");
-    const off = body.indexOf("turnOff(");
-    expect(check).toBeGreaterThan(-1);
-    expect(bail).toBeGreaterThan(check);
-    expect(off).toBeGreaterThan(bail);
-    // The confirm dialog opens the step-up; nothing else calls turnOff.
-    expect(src.match(/turnOff\(/g)).toHaveLength(1);
-    expect(src).toMatch(/onPress: \(\) => void openStepUp\(\)/);
+    const body = (name: string) => {
+      const start = src.indexOf(`const ${name} = async`);
+      expect(start, name).toBeGreaterThan(-1);
+      return src.slice(start, src.indexOf("\n  };", start));
+    };
+    expect(body("disable")).toMatch(/if \(!on \|\| !\(await confirmed\("authenticator"\)\)\) return;[\s\S]*turnOff\(auth/);
+    expect(body("disableCodes")).toMatch(/if \(!on \|\| !\(await confirmed\("codes"\)\)\) return;[\s\S]*turnOffCodes\(db/);
+    expect(body("askForCodes")).toMatch(/if \(await confirmed\("codes"\)\) await makeCodes\(/);
+    expect(body("confirmed")).toMatch(/const ok = await ask\(\);[\s\S]*return ok;/);
+    // Each has the one way in, and a set is shown unasked only straight after setup.
+    expect(src.match(/turnOff\(auth/g)).toHaveLength(1);
+    expect(src.match(/turnOffCodes\(db/g)).toHaveLength(1);
+    expect(src.match(/makeCodes\(/g)).toHaveLength(2);
+    expect(body("finish")).toMatch(/await makeCodes\(setup\.factorId\)/);
   });
 });
 
-describe("recovery codes", () => {
-  it("a new set is the strings the RPC returned; a refusal is null", async () => {
+describe("backup codes", () => {
+  it("a new set is the strings the RPC returned; a refusal or an empty set is null", async () => {
     const f = fakes({ rpc: { generate_mfa_recovery_codes: { data: ["a1", "b2", 3], error: null } } });
     expect(await generateCodes(f.db)).toEqual(["a1", "b2"]);
-    const g = fakes({ rpc: { generate_mfa_recovery_codes: { data: null, error: { message: "x" } } } });
-    expect(await generateCodes(g.db)).toBeNull();
+    for (const answer of [{ data: null, error: { message: "x" } }, { data: [], error: null }]) {
+      expect(await generateCodes(fakes({ rpc: { generate_mfa_recovery_codes: answer } }).db)).toBeNull();
+    }
   });
 
-  it("the web's words for the count and the button", () => {
-    expect(codesLine(null)).toBe("Checking…");
-    expect(codesLine(0)).toMatch(/None left/);
-    expect(codesLine(1)).toBe("1 unused code left.");
-    expect(codesLine(8)).toBe("8 unused codes left.");
-    expect(codesButton(0, false)).toBe("Generate codes");
-    expect(codesButton(3, false)).toBe("Generate new codes");
-    expect(codesButton(3, true)).toBe("Generating…");
+  it("turning them off clears them, then writes the alert; a refusal writes none", async () => {
+    const f = fakes({});
+    expect(await turnOffCodes(f.db)).toBe(true);
+    expect(f.log).toEqual([
+      "rpc clear_mfa_recovery_codes",
+      'rpc log_security_alert {"p_body":"Backup codes were turned off"}',
+    ]);
+    const g = fakes({ rpc: { clear_mfa_recovery_codes: { data: null, error: { message: "x" } } } });
+    expect(await turnOffCodes(g.db)).toBe(false);
+    expect(g.log).toEqual(["rpc clear_mfa_recovery_codes"]);
   });
 
-  it("the saved text is the web's download, word for word", () => {
+  it("the line under the switch", () => {
+    expect(codesLine(null)).toBe("Turn on the authenticator app first");
+    expect(codesLine(0)).toMatch(/^None saved/);
+    expect(codesLine(1)).toBe("1 code left");
+    expect(codesLine(8)).toBe("8 codes left");
+  });
+
+  it("the saved text", () => {
     expect(codesText(["aaaa-bbbb", "cccc-dddd"])).toBe(
-      "Hypefy recovery codes\nEach code works once. Keep them somewhere you can reach without your phone.\n\naaaa-bbbb\ncccc-dddd\n",
+      "Hypefy backup codes\nEach code works once. Keep them somewhere you can reach without your phone.\n\naaaa-bbbb\ncccc-dddd\n",
     );
   });
 });
@@ -275,5 +286,25 @@ describe("the Settings row", () => {
     expect(labels.indexOf("Security")).toBe(labels.indexOf("Account") + 1);
     expect(SETTINGS_ROWS.find((r) => r.label === "Security")?.path).toBe("/settings/security");
     expect(NOT_YET as readonly string[]).not.toContain("Security");
+  });
+});
+
+describe("the two Security screens", () => {
+  it("say the same things, but for what the platform forces", () => {
+    const off = wordDifferences(
+      ["src/components/settings/TwoStepSwitches.tsx", "src/components/settings/SessionsCard.tsx", "src/app/(app)/settings/security/page.tsx"],
+      ["apps/mobile/app/settings/security.tsx"],
+    );
+    expect(off.phone).toEqual([
+      // The web's second sentence is about its account switcher, which the phone has none of.
+      "Every other device will need to sign in again.",
+      "Menlo", // a font
+    ]);
+    expect(off.web).toEqual([
+      "Enter", // a key
+      "Every other device will need to sign in again. Your saved accounts on this device are cleared too, since their sessions end as well.",
+      "Signed out of all other devices", // the alert, which the phone writes from core
+    ]);
+    expect(off.shared).toBeGreaterThan(40);
   });
 });

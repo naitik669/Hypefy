@@ -117,7 +117,7 @@ export default function Verify2fa() {
           "Open your authenticator app and type the 6-digit code for Hypefy."
         ) : (
           <>
-            Enter one of your recovery codes to <Text style={styles.strong}>turn two-factor off</Text>. You{"'"}ll be signed out everywhere and can sign in with just your password, then set up a new authenticator.
+            Enter one of your backup codes to <Text style={styles.strong}>turn two-factor off</Text>. You{"'"}ll be signed out everywhere and can sign in with just your password, then set up a new authenticator.
           </>
         )}
       </Text>
@@ -141,7 +141,7 @@ export default function Verify2fa() {
       ) : (
         <TextInput
           key="recovery"
-          accessibilityLabel="Recovery code"
+          accessibilityLabel="Backup code"
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
@@ -179,7 +179,7 @@ export default function Verify2fa() {
           hitSlop={8}
         >
           <Text style={styles.note}>
-            {mode === "totp" ? "Lost your authenticator? Use a recovery code" : "Back to entering a code"}
+            {mode === "totp" ? "Lost your authenticator? Use a backup code" : "Back to entering a code"}
           </Text>
         </Pressable>
         <Pressable
