@@ -7,8 +7,7 @@ import {
   followLabel,
   isLocked,
 } from "../packages/core/src/follow";
-import { bannerColors, parseBannerGradient } from "../packages/core/src/banner-colors";
-import { BANNERS, DEFAULT_BANNER_ID, hueFromId } from "../packages/core/src/profile";
+import { hueFromId } from "../packages/core/src/profile";
 import { PROFILE_COLUMNS } from "../apps/mobile/src/profile/load";
 import { GRID_COLUMNS, GRID_LIMIT, firstMedia } from "../apps/mobile/src/profile/posts";
 import { toHex, alphaOf } from "../apps/mobile/src/profile/css-color";
@@ -233,7 +232,7 @@ describe("the lookup is the website's lookup", () => {
       "bio",
       "avatar_url",
       "avatar_hue",
-      "banner_id",
+      "banner_url",
       "profile_tags",
       "is_private",
       "is_verified",
@@ -271,47 +270,8 @@ describe("the lookup is the website's lookup", () => {
   });
 });
 
-describe("the banner's colours come out of the web's own CSS", () => {
-  it("every banner the web declares can be drawn on the phone", () => {
-    /*
-     * The assertion that makes this approach safe rather than clever. A
-     * seventh banner in a shape the parser does not understand fails here
-     * rather than rendering as a black rectangle on a phone.
-     */
-    expect(BANNERS.length).toBeGreaterThan(0);
-    for (const banner of BANNERS) {
-      const parsed = parseBannerGradient(banner.gradient);
-      expect(parsed, `${banner.id} cannot be parsed`).toBeTruthy();
-      expect(parsed?.base, `${banner.id} has no base colour`).toBeTruthy();
-    }
-  });
-
-  it("the base colour is the last one, because CSS paints back to front", () => {
-    expect(parseBannerGradient("radial-gradient(1px at 0 0, rgba(1,2,3,0.4), transparent), #0d0d0d")).toEqual({
-      base: "#0d0d0d",
-      accent: "rgba(1,2,3,0.4)",
-    });
-    expect(parseBannerGradient("linear-gradient(135deg, #2a1a4a 0%, #140f24 60%, #0b0b14 100%)")).toEqual({
-      base: "#0b0b14",
-      accent: "#2a1a4a",
-    });
-  });
-
-  it("a single colour has no accent, and no colour at all is null", () => {
-    expect(parseBannerGradient("#123456")).toEqual({ base: "#123456", accent: null });
-    expect(parseBannerGradient("none")).toBeNull();
-  });
-
-  it("an unknown id falls back to the default banner, as bannerGradient does", () => {
-    const fallback = BANNERS.find((b) => b.id === DEFAULT_BANNER_ID);
-    expect(fallback, "the default banner is missing from BANNERS").toBeTruthy();
-    expect(bannerColors("no-such-banner")).toEqual(
-      parseBannerGradient(fallback?.gradient ?? ""),
-    );
-    expect(bannerColors(null)).toEqual(bannerColors(undefined));
-  });
-
-  it("and rgba is split into a colour and an opacity, as SVG needs", () => {
+describe("a CSS colour, split for SVG", () => {
+  it("rgba is split into a colour and an opacity, as SVG needs", () => {
     // CSS puts both in one function; SVG takes them separately, and an
     // rgba() string handed to a stop renders as nothing.
     expect(toHex("rgba(163,230,53,0.40)")).toBe("#a3e635");
@@ -320,15 +280,6 @@ describe("the banner's colours come out of the web's own CSS", () => {
     expect(alphaOf("#0d0d0d")).toBe(1);
     expect(toHex("rgb(10,20,30)")).toBe("#0a141e");
     expect(alphaOf("rgb(10,20,30)")).toBe(1);
-  });
-
-  it("the accent really is one of the web's palette colours", () => {
-    // The lime banner's tint is the accent at 40%, which is where this
-    // whole approach would break silently if the parse picked the wrong
-    // end of the gradient.
-    const lime = BANNERS.find((b) => b.id === "lime-pulse");
-    expect(lime, "the default lime banner has gone").toBeTruthy();
-    expect(toHex(bannerColors("lime-pulse").accent ?? "")).toBe("#a3e635");
   });
 });
 

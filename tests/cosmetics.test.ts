@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const {
   DECORATIONS, NAME_FONTS, NAME_GLOWS, nameStyle, visibleDecoration,
 } = await import("@/lib/cosmetics");
-const { bannerGradient, BANNERS, isGifBanner } = await import("@/lib/profile");
+const { isGifBanner } = await import("@/lib/profile");
 const { NAMEPLATES, visibleNameplate } = await import("@/lib/nameplates");
 const { NAMEPLATE_ART_IDS } = await import("@/components/ui/Nameplate");
 
@@ -53,11 +53,6 @@ describe("who gets styled", () => {
   it("ignores ids it does not know", () => {
     expect(nameStyle({ name_font: "font-comic", is_premium: true })).toBeUndefined();
     expect(visibleDecoration({ avatar_decoration: "deco-nope", is_premium: true })).toBeNull();
-  });
-
-  it("falls back to the default banner for a retired or unknown id", () => {
-    expect(bannerGradient("banner-aurora")).toBe(BANNERS[0].gradient);
-    expect(bannerGradient("purple-night")).toBe(BANNERS[1].gradient);
   });
 
   it("shows a GIF banner only while its owner has Premium", () => {

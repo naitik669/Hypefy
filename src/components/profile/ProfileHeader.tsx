@@ -34,7 +34,6 @@ export function ProfileHeader({
   tags,
   hue,
   avatarUrl,
-  bannerId,
   bannerUrl,
   hasActiveShow,
   entryShowId,
@@ -64,7 +63,6 @@ export function ProfileHeader({
   tags: string[];
   hue: number;
   avatarUrl: string | null | undefined;
-  bannerId: string;
   bannerUrl: string | null | undefined;
   hasActiveShow: boolean;
   entryShowId: string | null;
@@ -97,7 +95,6 @@ export function ProfileHeader({
           caller's margins, and the pencil has to sit inside those. */}
       <div className="relative mx-2 mt-2" data-ph-banner>
         <ProfileBanner
-          bannerId={bannerId}
           bannerUrl={bannerUrl}
           isPremium={isPremium}
           className="rounded-card"

@@ -14,7 +14,6 @@ import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Camera, Check, ChevronRight, IdCard, X } from "lucide-react-native";
-import { BANNERS } from "@hypefy/core/profile";
 import { USERNAME_ONLY_DIGITS, isOnlyDigits } from "@hypefy/core/username";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { supabase } from "@/supabase";
@@ -22,7 +21,7 @@ import { Avatar } from "@/avatar";
 import { hslToHex } from "@/avatar-color";
 import { SettingsHeader } from "@/settings/Header";
 import { Gradient } from "@/onboarding/motion";
-import { BannerArt, BannerFill } from "@/profile/BannerArt";
+import { BannerArt } from "@/profile/BannerArt";
 import {
   MAX_BIO,
   MAX_NAME,
@@ -54,7 +53,7 @@ import { base, palette, type, family, radius } from "@/theme";
 /**
  * Edit profile: the web's /settings/profile (EditProfileForm), drawn as the
  * web draws it — the banner-and-photo preview card, the photo pills, avatar
- * colours, the banner's upload and presets, name, username (checked as you
+ * colours, the banner's upload, name, username (checked as you
  * type), bio, tags, pronouns, accent, interests, and the Save button held
  * at the foot of the screen.
  *
@@ -311,7 +310,7 @@ export default function EditProfile() {
         <View style={styles.body}>
           {/* Banner + avatar preview: overflow-hidden rounded-2xl border. */}
           <View style={styles.preview}>
-            <BannerArt bannerId={form.bannerId} bannerUrl={form.bannerUrl} isPremium={isPremium} />
+            <BannerArt bannerUrl={form.bannerUrl} isPremium={isPremium} />
             <View style={styles.previewRow}>
               <Pressable
                 accessibilityRole="button"
@@ -375,7 +374,7 @@ export default function EditProfile() {
                 disabled={bannerUploading}
                 onPress={() => void pickBanner()}
               />
-              {form.bannerUrl && <Pill label="Use a preset" icon="x" quiet onPress={() => set("bannerUrl", null)} />}
+              {form.bannerUrl && <Pill label="Remove" icon="x" quiet onPress={() => set("bannerUrl", null)} />}
             </View>
             {/*
               Forced by the platform (Play's Payments policy): the web's
@@ -387,28 +386,6 @@ export default function EditProfile() {
               system picker's crop writes a still.)
             */}
             {isPremium && <Text style={styles.bannerNote}>Premium: GIF banners play on your profile.</Text>}
-            {!form.bannerUrl && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets}>
-                {BANNERS.map((b) => {
-                  const on = form.bannerId === b.id;
-                  return (
-                    <Pressable
-                      key={b.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={b.label}
-                      accessibilityState={{ selected: on }}
-                      onPress={() => set("bannerId", b.id)}
-                      style={styles.preset}
-                    >
-                      <View style={[styles.presetArt, on && styles.presetOn]}>
-                        <BannerFill bannerId={b.id} />
-                      </View>
-                      <Text style={[styles.presetLabel, on && styles.presetLabelOn]}>{b.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            )}
           </Field>
 
           <Field label="Display name">
@@ -721,19 +698,6 @@ const styles = StyleSheet.create({
 
   bannerActions: { flexDirection: "row", gap: 8, marginBottom: 12 },
   bannerNote: { marginTop: -4, marginBottom: 12, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  presets: { gap: 12, paddingBottom: 4 },
-  preset: { alignItems: "center", gap: 6 },
-  // h-16 w-28 rounded-xl border-2
-  presetArt: { width: 112, height: 64, overflow: "hidden", borderRadius: 12, borderWidth: 2, borderColor: palette.border },
-  presetOn: {
-    borderColor: palette.accent,
-    shadowColor: "#a3e635",
-    shadowOpacity: 0.6,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  presetLabel: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  presetLabelOn: { color: palette.foreground, fontFamily: family.semibold },
 
   // .input: min-height 3rem, radius 1rem, border, surface, 0.75rem 1rem, text-sm
   input: {

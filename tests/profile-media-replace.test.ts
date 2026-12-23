@@ -77,7 +77,6 @@ const initial = {
   bio: "",
   avatarHue: 200,
   avatarUrl: `${BASE}/avatars/${OLD_AVATAR}`,
-  bannerId: "",
   bannerUrl: `${BASE}/banners/${OLD_BANNER}`,
   profileTags: [],
   pronouns: null,

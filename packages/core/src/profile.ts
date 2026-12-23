@@ -20,7 +20,6 @@ export type Profile = {
   bio: string | null;
   avatarUrl: string | null;
   avatarHue: number | null;
-  bannerId: string | null;
   bannerUrl: string | null;
   anthem: unknown;
   interests: string[];
@@ -47,48 +46,16 @@ export type Profile = {
   dateOfBirth: string | null;
 };
 
-export type Banner = { id: string; label: string; gradient: string };
-
-export const BANNERS: Banner[] = [
-  {
-    id: "lime-pulse",
-    label: "Lime Pulse",
-    gradient:
-      "radial-gradient(120% 150% at 25% -20%, rgba(163,230,53,0.40), transparent 55%), #0d0d0d",
-  },
-  {
-    id: "purple-night",
-    label: "Purple Night",
-    gradient: "linear-gradient(135deg, #2a1a4a 0%, #140f24 60%, #0b0b14 100%)",
-  },
-  {
-    id: "blue-signal",
-    label: "Blue Signal",
-    gradient:
-      "radial-gradient(120% 150% at 80% -20%, rgba(56,151,240,0.45), transparent 55%), #0a0f1a",
-  },
-  {
-    id: "neon-grid",
-    label: "Neon Grid",
-    gradient:
-      "repeating-linear-gradient(0deg, transparent 0 21px, rgba(163,230,53,0.10) 21px 22px), repeating-linear-gradient(90deg, transparent 0 21px, rgba(163,230,53,0.10) 21px 22px), #0a0a0a",
-  },
-  {
-    id: "creator-mode",
-    label: "Creator Mode",
-    gradient: "linear-gradient(120deg, #3a1a5a 0%, #1a2a6a 45%, #0a4a4a 100%)",
-  },
-  {
-    id: "rainbow-glow",
-    label: "Rainbow Glow",
-    gradient:
-      "radial-gradient(90% 140% at 15% -20%, rgba(255,255,255,0.18), transparent 55%), " +
-      "linear-gradient(100deg, #ff2e63 0%, #ff9a3c 16%, #ffe45e 32%, #4ade80 48%, #38bdf8 64%, #a855f7 80%, #ff2e63 100%), " +
-      "#0a0a0a",
-  },
-];
-
-export const DEFAULT_BANNER_ID = "lime-pulse";
+/**
+ * What a banner space shows with no photo in it: the app's own dark grey.
+ *
+ * The preset colour banners (Lime Pulse, Rainbow Glow and four others) were
+ * removed on 23 Dec 2026 at Naitik's request, and a banner is now a photo or
+ * nothing. `profiles.banner_id` still holds the old choices, and is still in
+ * PUBLIC_PROFILE_COLUMNS because that list must equal the database's grant;
+ * nothing draws, offers or writes it.
+ */
+export const EMPTY_BANNER = "#1a1a1a";
 
 /**
  * An uploaded banner that is animated — animated banners come with Premium.
@@ -98,14 +65,6 @@ export const DEFAULT_BANNER_ID = "lime-pulse";
  */
 export function isGifBanner(url: string | null | undefined): boolean {
   return !!url && /\.gif(\.webp)?(\?|#|$)/i.test(url);
-}
-
-/** The preset gradient for a banner id, or the default for an unknown one. */
-export function bannerGradient(id?: string | null): string {
-  return (
-    BANNERS.find((b) => b.id === id)?.gradient ??
-    BANNERS.find((b) => b.id === DEFAULT_BANNER_ID)!.gradient
-  );
 }
 
 /** Selectable identity/role tags shown as pills on profile. */
@@ -242,7 +201,6 @@ function mapProfile(row: any, mine: PrivateProfile | null): Profile {
     bio: row.bio,
     avatarUrl: row.avatar_url,
     avatarHue: row.avatar_hue,
-    bannerId: row.banner_id,
     bannerUrl: row.banner_url,
     anthem: row.anthem ?? null,
     interests: row.interests ?? [],

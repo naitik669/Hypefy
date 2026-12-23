@@ -127,7 +127,6 @@ export default async function PublicProfilePage({
 
   const name = profile.display_name ?? profile.username ?? "User";
   const hue = profile.avatar_hue ?? hueFromId(profile.id);
-  const bannerId = profile.banner_id ?? "lime-pulse";
   const tags: string[] = profile.profile_tags ?? [];
 
   // Active Shows for the avatar ring
@@ -164,7 +163,6 @@ export default async function PublicProfilePage({
         tags={tags}
         hue={hue}
         avatarUrl={profile.avatar_url}
-        bannerId={bannerId}
         bannerUrl={profile.banner_url}
         accentId={(profile as { accent_id?: string | null }).accent_id}
         hasActiveShow={!!entryShowId}

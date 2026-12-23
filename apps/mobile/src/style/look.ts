@@ -24,14 +24,13 @@ export type StyleMe = Look & {
   username: string | null;
   avatar_url: string | null;
   avatar_hue: number | null;
-  banner_id: string | null;
   banner_url: string | null;
   is_premium: boolean;
   is_verified: boolean;
 };
 
 export const STYLE_COLUMNS =
-  "id, display_name, username, avatar_url, avatar_hue, banner_id, banner_url, is_premium, is_verified, name_font, name_glow, avatar_decoration, bubble_style, nameplate";
+  "id, display_name, username, avatar_url, avatar_hue, banner_url, is_premium, is_verified, name_font, name_glow, avatar_decoration, bubble_style, nameplate";
 
 /** The name faces' labels, as the web's NAME_FONTS (a test holds them together). */
 export const FACE_LABELS: Record<string, string> = {

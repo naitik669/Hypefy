@@ -25,7 +25,6 @@ export type StyleMe = {
   username: string | null;
   avatar_url: string | null;
   avatar_hue: number | null;
-  banner_id: string | null;
   banner_url: string | null;
   is_premium: boolean;
   is_verified: boolean;
@@ -117,7 +116,7 @@ export function StyleEditor({
       {/* Your card, as others will see it */}
       <section className="flex flex-col gap-3">
         <div className="overflow-hidden rounded-3xl border border-white/[0.07] bg-elevated">
-          <ProfileBanner bannerId={me.banner_id} bannerUrl={me.banner_url} isPremium={premium} />
+          <ProfileBanner bannerUrl={me.banner_url} isPremium={premium} />
           <div className="px-5 pb-5">
             <div className="-mt-9 flex items-end justify-between">
               <span className="rounded-[26px] bg-elevated p-1">

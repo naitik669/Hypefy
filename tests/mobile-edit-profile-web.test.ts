@@ -70,7 +70,6 @@ const FORM: EditForm = {
   pronouns: null,
   avatarHue: 150,
   avatarUrl: null,
-  bannerId: "lime-pulse",
   bannerUrl: null,
   accentId: "lime",
   interests: [],
@@ -92,10 +91,11 @@ describe("what is saved, as the web's updateProfile saves it", () => {
     expect((b.calls[0].arg as Record<string, unknown>).accent_id).toBe("pink");
   });
 
-  it("the banner photo and preset are both written", async () => {
+  it("the banner photo is written, and the old preset column is left alone", async () => {
     const { client, calls } = fake();
-    await saveProfileEdit(client, "u1", { ...FORM, bannerId: "violet-haze", bannerUrl: "https://x/b.jpg" });
-    expect(calls[0].arg).toMatchObject({ banner_id: "violet-haze", banner_url: "https://x/b.jpg" });
+    await saveProfileEdit(client, "u1", { ...FORM, bannerUrl: "https://x/b.jpg" });
+    expect(calls[0].arg).toMatchObject({ banner_url: "https://x/b.jpg" });
+    expect(calls[0].arg).not.toHaveProperty("banner_id");
   });
 
   it("interests toggle with no limit, as the web's InterestPills", () => {
@@ -211,7 +211,7 @@ describe("drawn as the web draws it", () => {
   it.each([
     "Update how you appear on Hypefy.",
     "Save changes",
-    "Use a preset",
+    "Remove",
     "Premium: GIF banners play on your profile.",
     "Colours your profile and card for everyone who visits.",
     "Topics you want more of. These shape your feed.",
@@ -248,10 +248,6 @@ describe("drawn as the web draws it", () => {
     expect(styleBlock(src, "save")).toMatch(/height: 52/);
     expect(styleBlock(src, "saveBar")).toMatch(/position: "absolute", left: 0, right: 0, bottom: 0/);
     expect(src).toMatch(/disabled=\{pending \|\| uploading \|\| bannerUploading \|\| !formValid\}/);
-  });
-
-  it("preset banners are 112 × 64, rounded 12, with a 2px edge", () => {
-    expect(styleBlock(code(SCREEN), "presetArt")).toMatch(/width: 112, height: 64, overflow: "hidden", borderRadius: 12, borderWidth: 2/);
   });
 
   it("differences are written where they are", () => {
