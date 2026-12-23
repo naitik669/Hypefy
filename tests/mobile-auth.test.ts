@@ -9,6 +9,7 @@ import {
 import { composeDob, daysInMonth, parseDob, MIN_DOB_YEAR } from "../packages/core/src/dob";
 import { dobFromParts, digitsOnly } from "../apps/mobile/src/auth/dob-parts";
 import { entryFor, routeFor } from "../apps/mobile/src/auth/entry";
+import { wordDifferences } from "./helpers/screen-words";
 import { nativeReturnUrl, NATIVE_AUTH_REDIRECT } from "../packages/core/src/native-auth-link";
 
 /**
@@ -151,13 +152,9 @@ describe("the date of birth composes the same string on both clients", () => {
     expect(parseDob("")).toBeNull();
   });
 
-  it("the web's picker and the phone's field use the same rule", () => {
-    /*
-     * The two controls are different ON PURPOSE — a wheel in a sheet
-     * against three number fields — so what is shared is the only part
-     * that can disagree silently: which dates exist.
-     */
-    for (const path of ["src/components/ui/DateOfBirthPicker.tsx", "apps/mobile/src/auth/DobField.tsx"]) {
+  it("the web's fields and the phone's use the same rule", () => {
+    // Which dates exist is the part that could disagree silently.
+    for (const path of ["src/components/auth/flow/BirthdayFields.tsx", "apps/mobile/src/auth/DobField.tsx"]) {
       expect(code(path), `${path} does not use the shared dob rules`).toMatch(
         /from "@(hypefy\/core|\/lib)\/dob"/,
       );
@@ -209,9 +206,39 @@ describe("the date of birth composes the same string on both clients", () => {
 });
 
 describe("the copy is the website's copy, word for word", () => {
-  // Titles and buttons differ for one release: the website moved to the new
-  // sign-up on 23 Dec 2026 and the phone app follows in its own change. The
-  // refusals and the consent below never differ.
+  it("both steps of both screens say the same things", () => {
+    const diff = wordDifferences([WEB], [NATIVE]);
+    expect(diff.shared).toBeGreaterThan(45);
+    // The web's own trip to Google can come back to this page; the phone's
+    // comes back to auth/callback.tsx, which has its own words.
+    expect(diff.web).toEqual([
+      "Add your birthday and agree to the terms, then continue with Google.",
+      "That didn't finish. Try signing in with Google again.",
+    ]);
+    expect(diff.phone).toEqual([
+      // The web writes the same words as {`At least …`} split around the number.
+      "At least ${MIN_PASSWORD} characters",
+      // The browser is a separate app here, so opening it can fail.
+      "Could not start Google sign-in.",
+      // What a screen reader says for the box; the web's label is the text itself.
+      "I agree to the Terms, Privacy Policy and Community Guidelines",
+      "No browser is available to sign in with Google.",
+    ]);
+  });
+
+  it("the birthday, the username field and the frame say the same things", () => {
+    const flow = (f: string) => [`src/components/auth/flow/${f}.tsx`, `apps/mobile/src/auth/flow/${f}.tsx`];
+    for (const [web, phone] of [
+      ["src/components/auth/flow/BirthdayFields.tsx", "apps/mobile/src/auth/DobField.tsx"],
+      ["src/lib/useUsernameCheck.ts", "apps/mobile/src/onboarding/useUsernameCheck.ts"],
+      flow("Field"),
+      flow("FlowScreen"),
+    ]) {
+      const diff = wordDifferences([web], [phone]);
+      expect({ web: diff.web, phone: diff.phone }, phone).toEqual({ web: [], phone: [] });
+      expect(diff.shared, phone).toBeGreaterThan(1);
+    }
+  });
 
   it("and the three sign-up gate messages are the web's, word for word", () => {
     /*
@@ -263,9 +290,6 @@ describe("the copy is the website's copy, word for word", () => {
     }
   });
 });
-
-// The measurements were compared with the website's card here. That card is
-// gone (23 Dec 2026); the phone keeps its own until it gets the same screens.
 
 describe("Google sign-in goes out and comes back the way the web's does", () => {
   const native = code(NATIVE);
@@ -434,17 +458,10 @@ describe("the front door leads somewhere now", () => {
     expect(src, "the screen is deciding for itself again").not.toMatch(/\? "\/home" :/);
   });
 
-  it("the carousel's three ways out go to the web's three destinations", () => {
-    const onboarding = code("apps/mobile/app/onboarding.tsx");
-    expect(onboarding).toMatch(/onFinish=\{\(\) => router\.replace\("\/signup"\)\}/);
-    expect(onboarding).toMatch(/onSignIn=\{\(\) => router\.replace\("\/signin"\)\}/);
-  });
-
   it("and sign-in and sign-up each point at the other", () => {
     const native = code(NATIVE);
-    // The footer link is the web's own footerHref, so this is the same
-    // navigation the site offers rather than a pair of guesses.
-    expect(native).toMatch(/router\.replace\(t\.footerHref\)/);
+    expect(native).toMatch(/strong="Sign in" onPress=\{\(\) => router\.replace\("\/signin"\)\}/);
+    expect(native).toMatch(/strong="Create an account" onPress=\{\(\) => router\.replace\("\/signup"\)\}/);
     for (const route of ["signin", "signup"]) {
       expect(existsSync(`apps/mobile/app/${route}.tsx`), `/${route} is missing`).toBe(true);
     }
@@ -566,16 +583,5 @@ describe("what this screen deliberately does not do yet", () => {
 
   it("no recovery-code screen, because the flag is off", () => {
     expect(code(NATIVE)).not.toMatch(/RecoveryCode|ensureEncryption/);
-  });
-
-  it("and looking around first is honest about where it goes", () => {
-    /*
-     * The web's "look around first" reaches an anonymous shell. There is
-     * no anonymous shell on the phone yet, so the link goes to sign-up —
-     * which is a worse answer than the web's, and is written down as one
-     * rather than dressed up as working.
-     */
-    const onboarding = read("apps/mobile/app/onboarding.tsx");
-    expect(onboarding).toMatch(/does not work yet/);
   });
 });

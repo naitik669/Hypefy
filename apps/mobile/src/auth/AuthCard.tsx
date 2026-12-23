@@ -1,48 +1,42 @@
 import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Eye, EyeOff } from "lucide-react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import { Check } from "lucide-react-native";
 import {
   MIN_AGE,
   MIN_PASSWORD,
   ageFromDob,
   signupMissing,
 } from "@hypefy/core/signup-check";
-import { signInWithName, typedEmail } from "@hypefy/core/username-signin";
+import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
+import { avatarFullUrl } from "@hypefy/core/avatar-variants";
+import { hueFromId } from "@hypefy/core/profile";
+import { tolerate } from "@hypefy/core/query";
+import { Image } from "expo-image";
 import { supabase } from "@/supabase";
+import { Avatar } from "@/avatar";
 import { routeAfterSignIn } from "@/auth/entry";
 import { siteOrigin } from "@/site";
-import { palette, type, family } from "@/theme";
+import { palette, family } from "@/theme";
 import { GoogleGlyph } from "@/auth/GoogleGlyph";
 import { DobField } from "@/auth/DobField";
+import { Field } from "@/auth/flow/Field";
+import { Big, FlowScreen, Message, PhoneSoon, Sub, TextLink, Title, WayTabs } from "@/auth/flow/FlowScreen";
+import { PhotoWall } from "@/auth/flow/PhotoWall";
+import { keepBirthday, keepClaimedName } from "@/auth/signing-up";
+import { Sheet } from "@/library/Sheet";
+import { Gradient } from "@/onboarding/motion";
+import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
 
 /**
- * Sign in and create account, ported from the web's AuthCard.
- *
- * The copy is the web's `copy` table verbatim — title, subtitle, button,
- * the footer's question and its link — and the measurements are its
- * classes converted: a 360-wide card at radius 28 with 28 of padding,
- * 48-high fields at radius 12, a 48-high submit.
+ * Sign up (claim a name, then the account) and sign in (who you are, then
+ * the password): the web's AuthCard on a phone, word for word.
  *
  * What is SHARED rather than reimplemented is the part that matters most:
  * `signupMissing`, `MIN_PASSWORD`, `MIN_AGE` and `ageFromDob` all come from
  * @hypefy/core, so the password floor and the age gate are one rule for
- * both clients rather than two that agree today. `ageFromDob` was an inline
- * closure in the web component until this screen needed it; it is in core
- * now and the web imports it from there.
+ * both clients rather than two that agree today.
  *
  * Google goes out through the SITE's callback, not straight to the app's
  * own scheme — `nativeReturnUrl` says why — and comes back as a deep link
@@ -50,57 +44,33 @@ import { DobField } from "@/auth/DobField";
  * module: `Linking.openURL` hands the URL to the system browser, which is
  * also where any Google session the person already has lives.
  *
- * Deliberately NOT here, and not pretended at:
+ * Deliberately NOT here:
  *
- *  - The frosted glass. The web's card is `bg-white/[0.04]` over
- *    `backdrop-blur-2xl`, and there is no filter in React Native. The card
- *    is a flat surface at the same radius; the blur would need expo-blur,
- *    a native module, which costs a cloud build and stops over-the-air
- *    delivery. A test fails if a hard-edged stand-in appears.
- *  - Adding a second account (`?add=1`). That is reached from Settings,
- *    which this app does not have yet, and the account switcher keeps
- *    refresh tokens in web storage — a decision of its own before it is
- *    ported.
+ *  - Adding a second account (`?add=1`). The account switcher keeps refresh
+ *    tokens in web storage — a decision of its own before it is ported.
  *  - E2EE's recovery-code screen. The flag is off and parked.
  */
 
 type Mode = "signin" | "signup";
 
-/** The web's `copy`, word for word. */
-const COPY = {
-  signin: {
-    title: "Sign In",
-    subtitle: "Please enter your details to sign in.",
-    cta: "Sign in",
-    googleLabel: "Continue with Google",
-    footerText: "Don't have an account?",
-    footerLink: "Sign up",
-    footerHref: "/signup",
-  },
-  signup: {
-    title: "Create account",
-    subtitle: "Join Hypefy, where your personality lives.",
-    cta: "Sign up",
-    googleLabel: "Continue with Google",
-    footerText: "Already have an account?",
-    footerLink: "Sign in",
-    footerHref: "/signin",
-  },
-} as const;
-
-/** max-w-[360px] on the card. */
-const CARD_W = 360;
+/** Whose photo and name sit beside the password. */
+type Person = { name: string; username: string; avatarUrl: string | null; avatarHue: number; bannerUrl: string | null };
 
 export function AuthCard({ mode }: { mode: Mode }) {
-  const t = COPY[mode];
-  const insets = useSafeAreaInsets();
+  const [step, setStep] = useState<"first" | "second">("first");
+  const [way, setWay] = useState<"phone" | "name">("name");
+  const claim = useUsernameCheck();
+  const [person, setPerson] = useState<Person | null>(null);
+  const [looking, setLooking] = useState(false);
+  /** Asking for the email a code or a reset link goes to. */
+  const [sheet, setSheet] = useState<"code" | "reset" | null>(null);
+  const [mailTo, setMailTo] = useState("");
 
   // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [dob, setDob] = useState("");
   const [consent, setConsent] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
@@ -155,7 +125,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
         password,
         options: {
           emailRedirectTo: `${siteOrigin()}/auth/callback`,
-          data: { date_of_birth: dob, age_confirmed: true },
+          data: { date_of_birth: dob, age_confirmed: true, claimed_username: claim.username },
         },
       });
       if (err) {
@@ -180,19 +150,68 @@ export function AuthCard({ mode }: { mode: Mode }) {
         router.replace(routeAfterSignIn(data.session));
         return;
       }
-      setNotice(`Check ${email.trim()} for a link to finish signing up.`);
+      router.push({ pathname: "/check-email", params: { email: email.trim(), kind: "signup" } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
-  }, [mode, email, password, dob, age, consent]);
+  }, [mode, email, password, dob, age, consent, claim.username]);
 
-  /** The web's "Email me a code instead". */
+  /** Who is signing in. An email is never looked up: the answer would say whether it has an account. */
+  async function nextToPassword() {
+    setError(null);
+    const who = readSignInName(email);
+    if (who.kind === "empty") {
+      setError("Enter your username or email.");
+      return;
+    }
+    let found: Person | null = null;
+    if (who.kind === "username") {
+      setLooking(true);
+      // Only decoration: without it the password step shows the name alone.
+      const p = tolerate(
+        await supabase
+          .from("profiles")
+          .select("id, display_name, username, avatar_url, avatar_hue, banner_url")
+          .eq("username", who.username)
+          .maybeSingle(),
+        "who is signing in",
+      ) as { id: string; display_name: string | null; username: string; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null } | null;
+      setLooking(false);
+      if (p) {
+        found = {
+          name: p.display_name ?? p.username,
+          username: p.username,
+          avatarUrl: p.avatar_url,
+          avatarHue: p.avatar_hue ?? hueFromId(p.id),
+          bannerUrl: p.banner_url,
+        };
+      }
+    }
+    setPerson(found);
+    setStep("second");
+  }
+
+  function nextToAccount() {
+    if (claim.status === "offline") claim.recheck();
+    if (!claim.ready) return;
+    keepClaimedName(claim.username);
+    setError(null);
+    setStep("second");
+  }
+
+  /** The email the sheet starts with: what they typed, unless that was a username. */
+  function openSheet(which: "code" | "reset") {
+    setError(null);
+    setMailTo(typedEmail(email) ?? "");
+    setSheet(which);
+  }
+
   const emailCode = useCallback(async () => {
-    const address = typedEmail(email);
+    const address = typedEmail(mailTo);
     if (!address) {
-      setError("Add your email first.");
+      setError("Type the email on your account.");
       return;
     }
     setError(null);
@@ -202,26 +221,39 @@ export function AuthCard({ mode }: { mode: Mode }) {
         email: address,
         options: { shouldCreateUser: false },
       });
-      if (err) setError(err.message);
-      else setNotice(`Code sent to ${address}.`);
+      if (err) {
+        setError(err.message);
+        return;
+      }
+      setSheet(null);
+      router.push({ pathname: "/check-email", params: { email: address, kind: "signin" } });
     } finally {
       setOtpLoading(false);
     }
-  }, [email]);
+  }, [mailTo]);
 
   const forgotPassword = useCallback(async () => {
-    const address = typedEmail(email);
+    const address = typedEmail(mailTo);
     if (!address) {
-      setError("Add your email first, then ask for a reset.");
+      setError("Type the email on your account.");
       return;
     }
     setError(null);
-    const { error: err } = await supabase.auth.resetPasswordForEmail(address, {
-      redirectTo: `${siteOrigin()}/auth/callback?next=/reset-password`,
-    });
-    if (err) setError(err.message);
-    else setNotice(`Reset link sent to ${address}.`);
-  }, [email]);
+    setOtpLoading(true);
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(address, {
+        redirectTo: `${siteOrigin()}/auth/callback?next=/reset-password`,
+      });
+      if (err) {
+        setError(err.message);
+        return;
+      }
+      setSheet(null);
+      setNotice("Password reset link sent, check your inbox.");
+    } finally {
+      setOtpLoading(false);
+    }
+  }, [mailTo]);
 
   const google = useCallback(async () => {
     setError(null);
@@ -241,6 +273,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
         return;
       }
     }
+    // The account comes back with neither of these; the callback puts them in.
+    keepBirthday(mode === "signup" ? dob : "");
     setGoogleLoading(true);
     try {
       const { data, error: err } = await supabase.auth.signInWithOAuth({
@@ -269,382 +303,375 @@ export function AuthCard({ mode }: { mode: Mode }) {
     } finally {
       setGoogleLoading(false);
     }
-  }, [mode, age, consent]);
+  }, [mode, age, consent, dob]);
 
-  const canSubmit = !loading && !signupBlocked;
+  const leave = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/onboarding")), []);
+  const toFirst = useCallback(() => {
+    setError(null);
+    setNotice(null);
+    setPassword("");
+    setStep("first");
+  }, []);
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
-        ]}
-        keyboardShouldPersistTaps="handled"
+  const messages = (
+    <>
+      {notice && <Message good>{notice}</Message>}
+      {error && !sheet && <Message>{error}</Message>}
+    </>
+  );
+  const googleButton = (
+    <Big kind="quiet" icon={<GoogleGlyph size={18} />} disabled={googleLoading} onPress={() => void google()}>
+      {googleLoading ? "Redirecting…" : "Continue with Google"}
+    </Big>
+  );
+
+  if (mode === "signup" && step === "first") {
+    const offline = claim.status === "offline";
+    return (
+      <FlowScreen
+        step="claim"
+        onBack={leave}
+        footer={
+          way === "phone" ? (
+            <Big onPress={() => setWay("name")}>Use a username</Big>
+          ) : (
+            <>
+              <Big disabled={!claim.ready && !offline} onPress={nextToAccount}>
+                {offline ? "Check again" : "Next"}
+              </Big>
+              <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
+                Have an account?
+              </TextLink>
+            </>
+          )
+        }
       >
-        <View style={styles.card}>
-          {/* The wordmark is a brand stamp, not a title — it stays small and
-              recessive so the task is what reads first. */}
-          <View style={styles.header}>
-            <Text style={styles.stamp}>
-              Hypefy<Text style={styles.stampDot}>.</Text>
+        <Title>Claim your name.</Title>
+        <Sub>How people find you, and how you sign in.</Sub>
+        <WayTabs way={way} onChange={setWay} other="Username" />
+        {way === "phone" ? (
+          <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
+        ) : (
+          <>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} importantForAccessibility="no" style={[styles.claimed, !claim.username && styles.unclaimed]}>
+              @{claim.username || "yourname"}
             </Text>
-            <Text style={styles.title}>{t.title}</Text>
-            <Text style={styles.subtitle}>{t.subtitle}</Text>
-          </View>
-
-          {notice && <Text style={styles.notice}>{notice}</Text>}
-
-          <View style={[styles.form, notice ? styles.formTight : null]}>
-            <TextInput
-              accessibilityLabel={mode === "signin" ? "Username or email" : "Email"}
-              placeholder={mode === "signin" ? "Username or email" : "Enter your email address"}
-              placeholderTextColor={palette.faint}
-              value={email}
-              onChangeText={setEmail}
+            <Field
+              label="Username"
+              prefix="@"
+              value={claim.username}
+              onChange={(v) => claim.change(v)}
+              placeholder="@yourname"
+              error={claim.problem}
+              note={claim.ready ? `@${claim.username} is free.` : claim.status === "checking" ? "Checking…" : null}
+              ok={claim.ready}
+              autoComplete="username-new"
               autoCapitalize="none"
               autoCorrect={false}
-              autoComplete={mode === "signin" ? "username" : "email"}
-              keyboardType="email-address"
-              inputMode="email"
-              editable={!loading}
-              style={styles.input}
+              spellCheck={false}
+              returnKeyType="next"
+              onSubmitEditing={nextToAccount}
             />
-
-            <View style={styles.passwordRow}>
-              <TextInput
-                accessibilityLabel="Password"
-                placeholder="Password"
-                placeholderTextColor={palette.faint}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                editable={!loading}
-                onSubmitEditing={() => {
-                  if (canSubmit) void submit();
-                }}
-                style={[styles.input, styles.passwordInput]}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
-                accessibilityState={{ selected: showPassword }}
-                hitSlop={6}
-                onPress={() => setShowPassword((v) => !v)}
-                style={styles.eye}
-              >
-                {showPassword ? (
-                  <EyeOff size={18} color={palette.faint} />
-                ) : (
-                  <Eye size={18} color={palette.faint} />
-                )}
-              </Pressable>
-            </View>
-
-            {mode === "signin" && (
-              <View style={styles.helpers}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={otpLoading}
-                  onPress={() => void emailCode()}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.helper, otpLoading && styles.helperBusy]}>
-                    {otpLoading ? "Sending code…" : "Email me a code instead"}
-                  </Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => void forgotPassword()} hitSlop={8}>
-                  <Text style={styles.helper}>Forgot Password?</Text>
-                </Pressable>
+            {claim.ideas.length > 0 && (
+              <View style={styles.ideas}>
+                {claim.ideas.map((idea) => (
+                  <Pressable key={idea} accessibilityRole="button" onPress={() => claim.change(idea, 0)} style={styles.idea}>
+                    <Text style={styles.ideaText}>@{idea}</Text>
+                  </Pressable>
+                ))}
               </View>
             )}
+          </>
+        )}
+      </FlowScreen>
+    );
+  }
 
-            {mode === "signup" && (
+  if (mode === "signup") {
+    return (
+      <FlowScreen
+        step="account"
+        onBack={toFirst}
+        footer={
+          <>
+            {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
+            <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
+              {loading ? "Please wait…" : "Create account"}
+            </Big>
+            {/* Not greyed out with the button above: a dead button beside an
+                untouched birthday reads as "Google is broken", so pressing
+                it says what is missing. */}
+            {googleButton}
+          </>
+        }
+      >
+        <Title>Now your account</Title>
+        <View style={styles.card}>
+          <View style={styles.cardText}>
+            <Text numberOfLines={1} style={styles.cardName}>
+              @{claim.username}
+            </Text>
+            <Text style={styles.cardSub}>Yours once you finish</Text>
+          </View>
+          <Check size={22} strokeWidth={3} color={palette.accent} />
+          <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
+            <Text style={styles.changeText}>Change</Text>
+          </Pressable>
+        </View>
+        {messages}
+        <View style={styles.fields}>
+          <Field
+            label="Email"
+            keyboardType="email-address"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading}
+            placeholder="you@example.com"
+            value={email}
+            onChange={setEmail}
+          />
+          <Field
+            label="Password"
+            secret
+            autoComplete="new-password"
+            autoCapitalize="none"
+            editable={!loading}
+            placeholder={`At least ${MIN_PASSWORD} characters`}
+            value={password}
+            onChange={setPassword}
+          />
+        </View>
+        <View>
+          <Text style={styles.asked}>Your birthday</Text>
+          <Text style={styles.why}>Only you can see it. It can{"'"}t be changed later.</Text>
+          <DobField value={dob} onChange={setDob} editable={!loading} />
+          {age !== null && age < MIN_AGE && (
+            <Text style={styles.tooYoung}>You must be at least {MIN_AGE} years old to use Hypefy.</Text>
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: consent }}
+          accessibilityLabel="I agree to the Terms, Privacy Policy and Community Guidelines"
+          onPress={() => setConsent((v) => !v)}
+          style={styles.consentRow}
+        >
+          <View style={[styles.box, consent && styles.boxOn]}>
+            {consent && <Check size={14} strokeWidth={4} color={palette.accentInk} />}
+          </View>
+          <Text style={styles.consentText}>
+            I agree to the{" "}
+            <Text style={styles.doc} onPress={() => void Linking.openURL(`${siteOrigin()}/terms`)}>Terms</Text>,{" "}
+            <Text style={styles.doc} onPress={() => void Linking.openURL(`${siteOrigin()}/privacy`)}>Privacy Policy</Text> and{" "}
+            <Text style={styles.doc} onPress={() => void Linking.openURL(`${siteOrigin()}/guidelines`)}>Community Guidelines</Text>.
+          </Text>
+        </Pressable>
+      </FlowScreen>
+    );
+  }
+
+  if (step === "first") {
+    return (
+      <FlowScreen
+        onBack={leave}
+        top={
+          <View style={styles.wallTop}>
+            <PhotoWall style={styles.wall} />
+            <Gradient
+              x2={0}
+              y2={1}
+              stops={[
+                { offset: 0, color: "#0a0a0a", opacity: 0.25 },
+                { offset: 0.4, color: "#0a0a0a", opacity: 0.3 },
+                { offset: 1, color: "#0a0a0a", opacity: 1 },
+              ]}
+            />
+          </View>
+        }
+        footer={
+          <>
+            {way === "phone" ? (
+              <Big onPress={() => setWay("name")}>Use username or email</Big>
+            ) : (
               <>
-                <View style={styles.field}>
-                  <Text style={styles.label}>Date of birth</Text>
-                  <DobField value={dob} onChange={setDob} editable={!loading} />
-                </View>
-                {age !== null && age < MIN_AGE && (
-                  <Text style={styles.danger}>
-                    You must be at least {MIN_AGE} years old to use Hypefy.
-                  </Text>
-                )}
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: consent }}
-                  accessibilityLabel="I am 13 or older and agree to the Terms, Privacy Policy, and Community Guidelines"
-                  onPress={() => setConsent((v) => !v)}
-                  style={styles.consentRow}
-                >
-                  <View style={[styles.box, consent && styles.boxOn]}>
-                    {consent && <Text style={styles.tick}>✓</Text>}
-                  </View>
-                  <Text style={styles.consentText}>
-                    I am {MIN_AGE} or older and agree to the Terms, Privacy Policy, and
-                    Community Guidelines.
-                  </Text>
-                </Pressable>
+                <Big disabled={looking} onPress={() => void nextToPassword()}>
+                  {looking ? "One moment…" : "Next"}
+                </Big>
+                {googleButton}
               </>
             )}
+            <TextLink strong="Create an account" onPress={() => router.replace("/signup")}>
+              New to Hypefy?
+            </TextLink>
+          </>
+        }
+      >
+        <View style={styles.wallGap} />
+        <Title>Welcome back.</Title>
+        <WayTabs way={way} onChange={setWay} other="Username or email" />
+        {way === "phone" ? (
+          <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
+        ) : (
+          <>
+            {messages}
+            <Field
+              label="Username or email"
+              keyboardType="email-address"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              placeholder="yourname or you@example.com"
+              value={email}
+              onChange={setEmail}
+              returnKeyType="next"
+              onSubmitEditing={() => void nextToPassword()}
+            />
+          </>
+        )}
+      </FlowScreen>
+    );
+  }
 
-            {error && <Text style={styles.error}>{error}</Text>}
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.cta}
-              accessibilityState={{ disabled: !canSubmit, busy: loading }}
-              disabled={!canSubmit}
-              onPress={() => void submit()}
-              style={({ pressed }) => [
-                styles.submit,
-                !canSubmit && styles.submitOff,
-                pressed && styles.pressed,
-              ]}
-            >
-              {loading ? (
-                <ActivityIndicator color="#000000" />
-              ) : (
-                <Text style={styles.submitText}>{t.cta}</Text>
-              )}
-            </Pressable>
-
-            {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
-          </View>
-
-          <View style={styles.or}>
-            <View style={styles.rule} />
-            <Text style={styles.orText}>OR</Text>
-            <View style={styles.rule} />
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.googleLabel}
-            accessibilityState={{ busy: googleLoading }}
-            disabled={googleLoading}
-            onPress={() => void google()}
-            style={({ pressed }) => [styles.google, pressed && styles.pressed]}
-          >
-            <GoogleGlyph size={18} />
-            <Text style={styles.googleText}>
-              {googleLoading ? "Redirecting…" : t.googleLabel}
-            </Text>
-          </Pressable>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>{t.footerText} </Text>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={t.footerLink}
-              hitSlop={8}
-              onPress={() => router.replace(t.footerHref)}
-            >
-              <Text style={styles.footerLink}>{t.footerLink}</Text>
-            </Pressable>
-          </View>
+  const who = readSignInName(email);
+  return (
+    <>
+      <FlowScreen
+        onBack={toFirst}
+        top={
+          person?.bannerUrl ? (
+            <View style={styles.banner}>
+              <Image source={{ uri: person.bannerUrl }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+            </View>
+          ) : undefined
+        }
+        footer={
+          <Big disabled={loading || !password} onPress={() => void submit()}>
+            {loading ? "Please wait…" : "Sign in"}
+          </Big>
+        }
+      >
+        {person ? (
+          <>
+            <View style={[styles.faceRow, !!person.bannerUrl && styles.faceOverBanner]}>
+              <View style={styles.face}>
+                <Avatar name={person.name} hue={person.avatarHue} src={avatarFullUrl(person.avatarUrl)} size={112} />
+              </View>
+              <TextLink strong="Not you?" onPress={toFirst} />
+            </View>
+            <View>
+              <Text accessibilityRole="header" numberOfLines={1} style={styles.personName}>
+                {person.name}
+              </Text>
+              <Text style={styles.personUser}>@{person.username}</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <Title>Your password</Title>
+            <View style={styles.card}>
+              <Text numberOfLines={1} style={[styles.cardText, styles.cardWho]}>
+                {who.kind === "username" ? `@${who.username}` : email.trim()}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
+                <Text style={styles.changeText}>Change</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+        {messages}
+        <Field
+          label="Password"
+          secret
+          autoFocus
+          autoComplete="current-password"
+          autoCapitalize="none"
+          editable={!loading}
+          placeholder="Your password"
+          value={password}
+          onChange={setPassword}
+          returnKeyType="go"
+          onSubmitEditing={() => {
+            if (password && !loading) void submit();
+          }}
+        />
+        <View style={styles.helpers}>
+          <TextLink strong="Email me a code" onPress={() => openSheet("code")} />
+          <TextLink onPress={() => openSheet("reset")}>Forgot password?</TextLink>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </FlowScreen>
+      <Sheet
+        open={sheet !== null}
+        onClose={() => {
+          setSheet(null);
+          setError(null);
+        }}
+        title={sheet === "reset" ? "Reset your password" : "Get a code by email"}
+        footer={
+          <Big disabled={otpLoading} onPress={() => void (sheet === "reset" ? forgotPassword() : emailCode())}>
+            {otpLoading ? "Sending…" : sheet === "reset" ? "Send reset link" : "Send my code"}
+          </Big>
+        }
+      >
+        <View style={styles.sheet}>
+          <Sub>
+            {sheet === "reset"
+              ? "Type the email on your account and we'll send you a link."
+              : "Type the email on your account. No password needed."}
+          </Sub>
+          <Field
+            label="Email"
+            keyboardType="email-address"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="you@example.com"
+            value={mailTo}
+            onChange={setMailTo}
+            error={error}
+          />
+        </View>
+      </Sheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
-  scroll: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  claimed: { paddingTop: 8, color: palette.accent, fontFamily: family.extrabold, fontSize: 52, lineHeight: 68, letterSpacing: -2.6 },
+  unclaimed: { color: "#3f3f3f" },
+  ideas: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  idea: { height: 44, justifyContent: "center", borderRadius: 14, backgroundColor: "#1e1e1e", paddingHorizontal: 14 },
+  ideaText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
 
-  card: {
-    width: "100%",
-    maxWidth: CARD_W, // max-w-[360px]
-    borderRadius: 28, // rounded-[28px]
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)", // border-white/10
-    // bg-white/[0.04] over the page. The web puts backdrop-blur-2xl behind
-    // it; RN has no filter, so this is the same fill without the blur.
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
-    padding: 28, // p-7
-  },
+  card: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderRadius: 20, backgroundColor: "#161616", paddingVertical: 10, paddingLeft: 16, paddingRight: 6 },
+  cardText: { flex: 1, minWidth: 0 },
+  cardName: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 18 },
+  cardWho: { color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
+  cardSub: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 13 },
+  change: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
+  changeText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
 
-  header: { alignItems: "center" },
-  stamp: {
-    color: "rgba(255, 255, 255, 0.6)", // text-foreground/60
-    fontFamily: family.extrabold,
-    fontSize: 15, // text-[15px]
-    letterSpacing: -0.38,
-  },
-  stampDot: { color: palette.accent },
-  title: {
-    marginTop: 20, // mt-5
-    color: palette.foreground,
-    fontFamily: family.extrabold,
-    fontSize: 26, // text-[26px]
-    lineHeight: 26, // leading-none
-    letterSpacing: -0.65,
-  },
-  subtitle: {
-    marginTop: 8, // mt-2
-    color: palette.muted,
-    fontFamily: family.normal,
-    fontSize: 13, // text-[13px]
-    textAlign: "center",
-  },
+  fields: { gap: 12 },
+  asked: { color: palette.foreground, fontFamily: family.bold, fontSize: 15 },
+  why: { marginBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 13, lineHeight: 20 },
+  tooYoung: { paddingTop: 8, color: "#fca5a5", fontFamily: family.semibold, fontSize: 14 },
+  consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  box: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: 4, borderWidth: 1, borderColor: "#6b6b6b" },
+  boxOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+  consentText: { flex: 1, color: "#b4b4b4", fontFamily: family.normal, fontSize: 13, lineHeight: 20 },
+  doc: { color: palette.foreground, textDecorationLine: "underline" },
+  missing: { paddingBottom: 6, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, textAlign: "center" },
 
-  notice: {
-    marginTop: 20, // mt-5
-    borderRadius: 12, // rounded-xl
-    borderWidth: 1,
-    borderColor: "rgba(163, 230, 53, 0.2)", // border-accent/20
-    backgroundColor: "rgba(163, 230, 53, 0.1)", // bg-accent/10
-    paddingHorizontal: 12, // px-3
-    paddingVertical: 10, // py-2.5
-    color: palette.accent,
-    fontFamily: family.medium,
-    fontSize: type.xs,
-    textAlign: "center",
-  },
-
-  form: { marginTop: 24, gap: 12 }, // mt-6 gap-3
-  formTight: { marginTop: 12 }, // mt-3 when a notice is up
-
-  input: {
-    height: 48, // h-12
-    borderRadius: 12, // rounded-xl
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.05)", // border-white/5
-    backgroundColor: "rgba(255, 255, 255, 0.06)", // bg-white/[0.06]
-    paddingHorizontal: 16, // px-4
-    color: palette.foreground,
-    fontFamily: family.medium,
-    fontSize: type.sm, // text-sm
-  },
-  passwordRow: { position: "relative", justifyContent: "center" },
-  passwordInput: { paddingRight: 44 }, // pr-11
-  eye: {
-    position: "absolute",
-    right: 4, // right-1
-    height: 36, // h-9 w-9
-    width: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 8, // rounded-lg
-  },
-
-  helpers: {
-    marginTop: -4, // -mt-1
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12, // gap-3
-  },
-  helper: { color: palette.muted, fontFamily: family.medium, fontSize: type.xs },
-  helperBusy: { opacity: 0.6 }, // disabled:opacity-60
-
-  field: { gap: 4 }, // flex-col gap-1
-  label: {
-    color: palette.muted,
-    fontFamily: family.medium,
-    fontSize: 11, // text-[11px]
-  },
-  danger: {
-    color: palette.danger,
-    fontFamily: family.normal,
-    fontSize: 11, // text-[11px]
-  },
-
-  consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 }, // gap-2
-  box: {
-    marginTop: 2, // mt-0.5
-    height: 16, // h-4 w-4
-    width: 16,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: palette.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxOn: { backgroundColor: palette.accent, borderColor: palette.accent }, // accent-accent
-  tick: { color: palette.accentInk, fontFamily: family.bold, fontSize: 11 },
-  consentText: {
-    flex: 1,
-    color: palette.faint,
-    fontFamily: family.normal,
-    fontSize: 11, // text-[11px]
-    lineHeight: 17.6, // leading-relaxed on 11px
-  },
-
-  error: {
-    borderRadius: 8, // rounded-lg
-    backgroundColor: "rgba(255, 69, 69, 0.1)", // bg-danger/10
-    paddingHorizontal: 12, // px-3
-    paddingVertical: 8, // py-2
-    color: palette.danger,
-    fontFamily: family.normal,
-    fontSize: type.xs,
-  },
-
-  submit: {
-    marginTop: 4, // mt-1
-    height: 48, // h-12
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 12, // rounded-xl
-    // bg-white with black text — the one button in the app that is not
-    // accent, and it is the web's choice, not a substitution.
-    backgroundColor: "#ffffff",
-  },
-  submitOff: { opacity: 0.6 }, // disabled:opacity-60
-  submitText: { color: "#000000", fontFamily: family.semibold, fontSize: type.sm },
-  pressed: { transform: [{ scale: 0.99 }] }, // active:scale-[0.99]
-  missing: {
-    marginTop: -4, // -mt-1
-    color: palette.muted,
-    fontFamily: family.normal,
-    fontSize: 11, // text-[11px]
-    textAlign: "center",
-  },
-
-  or: {
-    marginVertical: 20, // my-5
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12, // gap-3
-  },
-  rule: { flex: 1, height: 1, backgroundColor: "rgba(255, 255, 255, 0.1)" }, // bg-white/10
-  orText: {
-    color: palette.faint,
-    fontFamily: family.medium,
-    fontSize: 11, // text-[11px]
-    letterSpacing: 1.1, // tracking-widest
-  },
-
-  google: {
-    height: 48, // h-12
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12, // gap-3
-    borderRadius: 12, // rounded-xl
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.05)", // border-white/5
-    backgroundColor: "rgba(255, 255, 255, 0.06)", // bg-white/[0.06]
-  },
-  googleText: {
-    color: "rgba(255, 255, 255, 0.9)", // text-foreground/90
-    fontFamily: family.medium,
-    fontSize: type.sm,
-  },
-
-  footer: {
-    marginTop: 24, // mt-6
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  footerText: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  footerLink: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.xs },
+  wallTop: { height: 380, overflow: "hidden" },
+  wall: { left: -50, right: -50, top: -70 },
+  wallGap: { height: 170 },
+  banner: { height: 220 },
+  faceRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  faceOverBanner: { paddingTop: 60 },
+  face: { marginLeft: -5, borderRadius: 39, backgroundColor: palette.background, padding: 5 },
+  personName: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 36, lineHeight: 42, letterSpacing: -1.4 },
+  personUser: { marginTop: 2, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16 },
+  helpers: { marginTop: -8, flexDirection: "row", justifyContent: "space-between" },
+  sheet: { gap: 16, paddingTop: 8, paddingBottom: 8 },
 });

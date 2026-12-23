@@ -4,7 +4,6 @@ import { USERNAME_ONLY_DIGITS, isUsernameAllowed } from "@hypefy/core/username";
 import { usernameFromName } from "@hypefy/core/username-seed";
 import { checkUsername as webCheck } from "@/app/setup-profile/actions";
 import {
-  canAdvance,
   checkUsername,
   saveSetup,
   statusBeforeChecking,
@@ -37,11 +36,10 @@ describe("the rule", () => {
 });
 
 describe("the phone", () => {
-  const form = { displayName: "Maya", username: "9876543210", bio: "", tags: [], avatarHue: 1, avatarUrl: null } as SetupForm;
+  const form = { displayName: "Maya", username: "9876543210", bio: "", link: "", tags: [], interests: [], pronouns: null, avatarHue: 1, avatarUrl: null, bannerUrl: null } as SetupForm;
 
   it("refuses it at every step, without asking the database", async () => {
     expect(statusBeforeChecking("9876543210")).toBe("invalid");
-    expect(canAdvance(1, form, "available")).toBe(false);
     expect(await checkUsername(untouched, "9876543210", "me")).toBe("invalid");
     expect(await saveSetup(untouched, "me", form)).toEqual({ ok: false, error: USERNAME_ONLY_DIGITS });
     expect(await saveProfileEdit(untouched, "me", form as never)).toEqual({ ok: false, error: USERNAME_ONLY_DIGITS });
@@ -74,10 +72,16 @@ describe("the website", () => {
     ]);
   });
 
+  it("and so does the phone's sign-up, which has the same hook", () => {
+    expect(strip("apps/mobile/src/onboarding/useUsernameCheck.ts").match(/isUsernameAllowed\([a-z.]+\)/g)).toEqual([
+      "isUsernameAllowed(name)",
+      "isUsernameAllowed(name)",
+    ]);
+  });
+
   it("the other fields say why", () => {
     for (const p of [
       "src/components/settings/EditProfileForm.tsx",
-      "apps/mobile/app/setup-profile.tsx",
       "apps/mobile/app/settings/profile.tsx",
     ]) {
       expect(strip(p), p).toMatch(/\{isOnlyDigits\([a-z.]+\) \? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore\."\}/);
