@@ -8,7 +8,8 @@ import { CenterModal } from "@/components/ui/CenterModal";
 /**
  * The one confirmation dialog: destructive actions get a beat of friction
  * with the same crafted shell as every other Hypefy modal. `onConfirm` may
- * be async — the confirm button shows its own pending state.
+ * be async — the confirm button shows its own pending state. It does not
+ * close itself: the caller sets `open` to false when it is done.
  */
 export function ConfirmDialog({
   open,
@@ -56,7 +57,8 @@ export function ConfirmDialog({
         <div>
           <h3 className="text-[17px] font-extrabold leading-tight tracking-tight">
             {title}
-            <span className="text-accent">.</span>
+            {/* The brand's lime full stop, unless the title already ends in a mark. */}
+            {!/[?!.]$/.test(title) && <span className="text-accent">.</span>}
           </h3>
           <p className="mx-auto mt-1.5 max-w-[260px] text-sm leading-snug text-muted">{body}</p>
         </div>
