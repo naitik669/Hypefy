@@ -14,7 +14,7 @@ cannot sign in.
 
 ## The header image
 
-All four load `https://app.hypefy.chat/email/header.jpg`, which is
+`confirm-signup.html` and `magic-link.html` load `https://app.hypefy.chat/email/header.jpg`, which is
 `public/email/header.jpg`. Mail apps fetch it with no session, and the invite
 gate in `src/proxy.ts` lets image paths through. Do not rename or delete it:
 emails already sent keep pointing at it. The name is also written as text
