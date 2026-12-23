@@ -1,33 +1,75 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { forgetAllIdentitiesExcept } from "@/lib/e2ee/store";
-import { LogOut, Loader2 } from "lucide-react";
+import { Laptop, Loader2, Smartphone } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { tagPush } from "@/lib/push";
 import { useToast } from "@/components/ui/ToastProvider";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import {
+  DEVICES_SHOWN,
+  endDevice,
+  endDeviceWords,
+  loadDevices,
+  signOutOthers,
+  type Device,
+  type DevicesDb,
+} from "@hypefy/core/devices";
 
 /**
- * Sign out everywhere else.
+ * Where you're signed in: every live session by device, a sign out on each,
+ * and one for all the others.
  *
- * Sign-out has always been local scope, so a session on a device you no longer
- * have — a sold phone, a borrowed laptop, a shared computer — kept working for
- * as long as its refresh token did. There was no way to end one from here.
+ * Sign-out is local everywhere else in the app, so a session on a device you
+ * no longer have (a sold phone, a shared computer) keeps working until it is
+ * ended from here.
  *
  * "Others" rather than "global" as the offered action: signing out of the page
- * you are standing on reads as a crash rather than a security measure.
+ * you are standing on reads as a crash rather than a security measure. For the
+ * same reason this device's own line has no button.
  */
 export function SessionsCard() {
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
+  const db = supabase as unknown as DevicesDb;
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [devices, setDevices] = useState<Device[] | null | "loading">("loading");
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Device | "others" | null>(null);
 
-  async function signOutOthers() {
-    setBusy(true);
-    const { error } = await supabase.auth.signOut({ scope: "others" });
-    if (error) {
-      setBusy(false);
+  const load = useCallback(async () => setDevices(await loadDevices(db).catch(() => null)), [db]);
+  useEffect(() => {
+    let live = true;
+    void loadDevices(db)
+      .catch(() => null)
+      .then((d) => live && setDevices(d));
+    return () => {
+      live = false;
+    };
+  }, [db]);
+
+  async function endOne(device: Device) {
+    setAsking(null);
+    setBusy(device.id);
+    const result = await endDevice(db, device.id).catch(() => "failed" as const);
+    if (result === "failed") toast("Couldn't sign out that device", "error");
+    else {
+      toast(result === "ended" ? "Signed out" : "That device was already signed out", "success");
+      await load();
+    }
+    setBusy(null);
+  }
+
+  async function endOthers() {
+    setAsking(null);
+    setBusy("others");
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) await tagPush(supabase, user.id).catch(() => {});
+    if (!(await signOutOthers(db).catch(() => false))) {
+      setBusy(null);
       toast("Couldn't sign out the other devices", "error");
       return;
     }
@@ -44,47 +86,108 @@ export function SessionsCard() {
     // And the encryption keys of the saved accounts, for the same reason.
     // Not the current one: this device is still signed in as them, and
     // wiping their key would make them recover on the device they never left.
-    const { data: { user } } = await supabase.auth.getUser();
     if (user) await forgetAllIdentitiesExcept(user.id);
 
-    await supabase.rpc("log_security_alert", {
-      p_body: "Signed out of all other devices",
-    });
-    setBusy(false);
+    await load();
+    setBusy(null);
     toast("Signed out everywhere else", "success");
   }
 
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-elevated p-4">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-surface text-foreground">
-          <LogOut size={18} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">Sign out everywhere else</p>
-          <p className="mt-0.5 text-xs leading-snug text-muted">
-            Ends every other session — old phones, shared computers, anything
-            you can&apos;t reach. This device stays signed in.
-          </p>
-        </div>
-      </div>
+  const list = Array.isArray(devices) ? devices : [];
+  const shown = all ? list : list.slice(0, DEVICES_SHOWN);
+  const one = asking && asking !== "others" ? asking : null;
 
-      <button
-        type="button"
-        onClick={() => setConfirm(true)}
-        disabled={busy}
-        className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface py-2.5 text-xs font-bold transition-colors active:bg-white/5 disabled:opacity-50"
-      >
-        {busy && <Loader2 size={14} className="animate-spin" />}
-        {busy ? "Signing out…" : "Sign out other devices"}
-      </button>
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-elevated">
+      {devices === "loading" && (
+        <p className="flex items-center gap-3 p-4 text-sm text-muted">
+          <Loader2 size={16} className="animate-spin" />
+          Loading your devices…
+        </p>
+      )}
+      {devices === null && (
+        <div className="flex items-center gap-3 p-4">
+          <p className="flex-1 text-sm text-muted">Couldn&apos;t load your devices.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setDevices("loading");
+              void load();
+            }}
+            className="min-h-11 rounded-xl border border-border px-4 text-xs font-bold"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <ul>
+          {shown.map((d, i) => (
+            <li
+              key={d.id}
+              className={`flex items-center gap-3 px-3.5 py-3 ${i > 0 ? "border-t border-border" : ""}`}
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-surface text-foreground">
+                {d.kind === "phone" ? <Smartphone size={18} /> : <Laptop size={18} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{d.name}</p>
+                <p className="mt-0.5 text-xs leading-snug text-muted">{d.when}</p>
+              </div>
+              {!d.current && (
+                <button
+                  type="button"
+                  aria-label={`Sign out ${d.name}`}
+                  disabled={busy !== null}
+                  onClick={() => setAsking(d)}
+                  className="flex min-h-11 shrink-0 items-center rounded-xl border border-border bg-surface px-3.5 text-xs font-bold transition-colors active:bg-white/5 disabled:opacity-50"
+                >
+                  {busy === d.id ? <Loader2 size={14} className="animate-spin" /> : "Sign out"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!all && list.length > DEVICES_SHOWN && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="min-h-11 w-full border-t border-border text-xs font-bold"
+        >
+          {`Show all ${list.length} devices`}
+        </button>
+      )}
+      {/* Hidden only when this is known to be the one device. */}
+      {devices !== "loading" && (devices === null || list.length > 1) && (
+        <div className="border-t border-border p-3.5">
+          <button
+            type="button"
+            onClick={() => setAsking("others")}
+            disabled={busy !== null}
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-surface text-xs font-bold transition-colors active:bg-white/5 disabled:opacity-50"
+          >
+            {busy === "others" && <Loader2 size={14} className="animate-spin" />}
+            {busy === "others" ? "Signing out…" : "Sign out everywhere else"}
+          </button>
+        </div>
+      )}
 
       <ConfirmDialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        onConfirm={signOutOthers}
+        open={one !== null}
+        onClose={() => setAsking(null)}
+        onConfirm={() => (one ? endOne(one) : undefined)}
+        title="Sign out this device?"
+        body={endDeviceWords(one?.name ?? "")}
+        confirmLabel="Sign out"
+        danger
+      />
+      <ConfirmDialog
+        open={asking === "others"}
+        onClose={() => setAsking(null)}
+        onConfirm={endOthers}
         title="Sign out everywhere else?"
-        body="Every other device will need to sign in again. Your saved accounts on this device are cleared too, since their sessions end as well."
+        body="Every other device will need to sign in again. It can take up to an hour to stop. Your saved accounts on this device are cleared too, since their sessions end as well."
         confirmLabel="Sign out others"
         danger
       />

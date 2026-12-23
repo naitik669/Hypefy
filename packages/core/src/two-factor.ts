@@ -1,6 +1,6 @@
 /**
  * Settings → Security, as steps a test can drive: two-step with an
- * authenticator app, backup codes, and "Sign out everywhere else".
+ * authenticator app, and backup codes.
  *
  * Takes the auth client, the database and the transport as arguments, so
  * both clients can share it and neither has to be mounted to test it.
@@ -27,7 +27,6 @@ export type SecurityAuth = {
     challengeAndVerify(args: { factorId: string; code: string }): Promise<{ error: unknown }>;
     unenroll(args: { factorId: string }): Promise<{ error: unknown }>;
   };
-  signOut(args: { scope: "others" }): Promise<{ error: unknown }>;
 };
 
 /** The RPCs this needs. */
@@ -169,17 +168,4 @@ export function codesText(codes: string[]): string {
     codes.join("\n"),
     "\n",
   ].join("");
-}
-
-/**
- * End every other session. The alert is written only when it worked.
- *
- * The web also clears its saved-accounts switcher and their encryption keys;
- * the phone holds one session and neither store, so there is nothing to clear.
- */
-export async function signOutOthers(auth: SecurityAuth, db: SecurityDb): Promise<boolean> {
-  const { error } = await auth.signOut({ scope: "others" });
-  if (error) return false;
-  await db.rpc("log_security_alert", { p_body: "Signed out of all other devices" });
-  return true;
 }

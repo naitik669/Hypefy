@@ -8,7 +8,6 @@ import {
   generateCodes,
   loadTwoFactor,
   recoveryReady,
-  signOutOthers,
   startEnrol,
   turnOff,
   turnOffCodes,
@@ -38,7 +37,6 @@ function fakes(opts: {
   enrollError?: { message: string } | null;
   verifyError?: unknown;
   unenrollError?: unknown;
-  signOutError?: unknown;
   rpc?: Record<string, { data: unknown; error: unknown }>;
 }) {
   const log: string[] = [];
@@ -62,10 +60,6 @@ function fakes(opts: {
         log.push(`unenroll ${factorId}`);
         return { error: opts.unenrollError ?? null };
       },
-    },
-    signOut: async ({ scope }) => {
-      log.push(`signout ${scope}`);
-      return { error: opts.signOutError ?? null };
     },
   };
   const db: SecurityDb = {
@@ -266,20 +260,6 @@ describe("backup codes", () => {
   });
 });
 
-describe("sign out everywhere else", () => {
-  it("scope others, then the alert", async () => {
-    const f = fakes({});
-    expect(await signOutOthers(f.auth, f.db)).toBe(true);
-    expect(f.log).toEqual(["signout others", 'rpc log_security_alert {"p_body":"Signed out of all other devices"}']);
-  });
-
-  it("a refused sign-out writes no alert", async () => {
-    const f = fakes({ signOutError: new Error("x") });
-    expect(await signOutOthers(f.auth, f.db)).toBe(false);
-    expect(f.log).toEqual(["signout others"]);
-  });
-});
-
 describe("the Settings row", () => {
   it("Security sits after Account, as on the web, and is no longer 'not yet'", () => {
     const labels = SETTINGS_ROWS.map((r) => r.label);
@@ -296,14 +276,13 @@ describe("the two Security screens", () => {
       ["apps/mobile/app/settings/security.tsx"],
     );
     expect(off.phone).toEqual([
-      // The web's second sentence is about its account switcher, which the phone has none of.
-      "Every other device will need to sign in again.",
+      // The web's last sentence is about its account switcher, which the phone has none of.
+      "Every other device will need to sign in again. It can take up to an hour to stop.",
       "Menlo", // a font
     ]);
     expect(off.web).toEqual([
       "Enter", // a key
-      "Every other device will need to sign in again. Your saved accounts on this device are cleared too, since their sessions end as well.",
-      "Signed out of all other devices", // the alert, which the phone writes from core
+      "Every other device will need to sign in again. It can take up to an hour to stop. Your saved accounts on this device are cleared too, since their sessions end as well.",
     ]);
     expect(off.shared).toBeGreaterThan(40);
   });

@@ -85,3 +85,24 @@ export async function pushPermission(): Promise<"granted" | "denied" | "ask"> {
     return "ask";
   }
 }
+
+export type Updatable = {
+  from(table: string): {
+    update(values: Record<string, unknown>): { eq(column: string, value: string): PromiseLike<unknown> };
+  };
+};
+
+/**
+ * Tie this phone's alerts to the session it is signed in with now, so that
+ * signing the phone out from another device stops them too (migration 0242:
+ * a trigger stamps the row with the session that writes it).
+ *
+ * An update and not an upsert: somebody who turned alerts off has no row, and
+ * this must not turn them on again. Never asks for permission.
+ */
+export async function tagPush(supabase: Updatable): Promise<void> {
+  if ((await pushPermission()) !== "granted") return;
+  const token: unknown = (await Notifications.getDevicePushTokenAsync()).data;
+  if (typeof token !== "string" || !token) return;
+  await supabase.from("push_devices").update({ updated_at: new Date().toISOString() }).eq("token", token);
+}

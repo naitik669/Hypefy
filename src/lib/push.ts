@@ -66,3 +66,14 @@ export async function unsubscribeFromPush(supabase: SupabaseClient): Promise<voi
   await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
   await sub.unsubscribe();
 }
+
+/**
+ * Tie this browser's alerts to the session it is signed in with now, so that
+ * "Sign out everywhere else" keeps them (migration 0242: a trigger stamps the
+ * row with the session that writes it). Does nothing when alerts are off.
+ */
+export async function tagPush(supabase: SupabaseClient, userId: string): Promise<void> {
+  const sub = await getPushSubscription();
+  if (!sub) return;
+  await supabase.from("push_subscriptions").update({ user_id: userId }).eq("endpoint", sub.endpoint);
+}

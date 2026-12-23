@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Stack, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AppState, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import * as Updates from "expo-updates";
 import * as SplashScreen from "expo-splash-screen";
+import { createDeviceSeen } from "@/auth/device-seen";
 import { usePushTaps } from "@/notifications/taps";
 import { startReporting } from "@/report";
 import { createLiveUpdates } from "@/updates/live";
@@ -92,6 +93,40 @@ function useSecondFactorOwed() {
   }, []);
 }
 
+/** Tells the database which device this is. See auth/device-seen.ts. */
+function useDeviceSeen() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above. push.ts pulls in
+    // expo-notifications, which must not stop this file from loading either.
+    void Promise.all([import("@/supabase"), import("@/notifications/push")]).then(([{ supabase }, push]) => {
+      if (gone) return;
+      const seen = createDeviceSeen({
+        label: `Hypefy on ${Platform.OS === "ios" ? "iOS" : "Android"}`,
+        rpc: (fn, args) => supabase.rpc(fn as never, args as never),
+        tagPush: () => push.tagPush(supabase as never),
+      });
+      const auth = supabase.auth.onAuthStateChange((_event, session) => {
+        // After the callback returns: supabase-js holds its lock during it,
+        // and the request inside needs that lock.
+        setTimeout(() => void seen(session), 0);
+      });
+      const app = AppState.addEventListener("change", (state) => {
+        if (state === "active") void supabase.auth.getSession().then((got) => seen(got.data.session));
+      });
+      stop = () => {
+        auth.data.subscription.unsubscribe();
+        app.remove();
+      };
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   // A tapped notification has to reach a screen, and the tap that LAUNCHED
@@ -99,6 +134,7 @@ export default function RootLayout() {
   usePushTaps();
   useLiveUpdates();
   useSecondFactorOwed();
+  useDeviceSeen();
 
   useEffect(() => {
     let cancelled = false;
