@@ -284,7 +284,9 @@ describe("deleting from the phone", () => {
 const route = vi.hoisted(() => ({
   tokenUser: null as null | { id: string; factors?: { status: string }[] },
   cookieUser: null as null | { id: string; factors?: { status: string }[] },
-  cookieToken: undefined as string | undefined,
+  /** What the database answers second_factor_ok with, asked as the caller. */
+  passed: { data: true, error: null } as { data: boolean | null; error: { code: string } | null },
+  askedAs: [] as unknown[],
   getUserArgs: [] as unknown[],
   deleted: [] as string[],
   cookieClientMade: 0,
@@ -298,13 +300,14 @@ vi.mock("@/lib/supabase/server", () => ({
     return {
       auth: {
         getUser: async () => ({ data: { user: route.cookieUser } }),
-        getSession: async () => ({ data: { session: route.cookieToken ? { access_token: route.cookieToken } : null } }),
       },
+      rpc: async (fn: string) => (route.askedAs.push(`cookie ${fn}`), route.passed),
     };
   },
 }));
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({
+  createClient: (_url: string, _key: string, options?: { global?: { headers?: { Authorization?: string } } }) => ({
+    rpc: async (fn: string) => (route.askedAs.push(`${options?.global?.headers?.Authorization} ${fn}`), route.passed),
     auth: {
       getUser: async (jwt: unknown) => {
         route.getUserArgs.push(jwt);
@@ -335,7 +338,8 @@ describe("POST /api/account/delete, from a phone with no cookie", () => {
     Object.assign(route, {
       tokenUser: null,
       cookieUser: null,
-      cookieToken: undefined,
+      passed: { data: true, error: null },
+      askedAs: [],
       getUserArgs: [],
       deleted: [],
       cookieClientMade: 0,
@@ -368,16 +372,34 @@ describe("POST /api/account/delete, from a phone with no cookie", () => {
     expect(route.deleted).toEqual([]);
   });
 
-  it("an account with a second factor needs an aal2 TOKEN", async () => {
+  /*
+   * 23 Dec 2026: the route read the token's aal itself. With email codes on,
+   * somebody holding only the password can set up their own authenticator and
+   * be aal2, so that let them delete the account. Which authenticators count
+   * is the database's to say (0243), so it is asked, as the caller.
+   */
+  it("a session the database has not let in cannot delete, even at aal2", async () => {
     route.tokenUser = { id: "u-mfa", factors: [{ status: "verified" }] };
-    const low = await post({ Authorization: `Bearer ${jwt("aal1")}` });
-    expect(low.status).toBe(403);
-    expect(await low.json()).toEqual({ error: "mfa_required" });
+    const token = jwt("aal2");
+    for (const refused of [{ data: null, error: { code: "PT403" } }, { data: false, error: null }]) {
+      route.passed = refused;
+      const res = await post({ Authorization: `Bearer ${token}` });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "mfa_required" });
+    }
     expect(route.deleted).toEqual([]);
+    expect(route.askedAs[0]).toBe(`Bearer ${token} second_factor_ok`);
 
-    const high = await post({ Authorization: `Bearer ${jwt("aal2")}` });
-    expect(high.status).toBe(200);
+    route.passed = { data: true, error: null };
+    expect((await post({ Authorization: `Bearer ${token}` })).status).toBe(200);
     expect(route.deleted).toEqual(["u-mfa"]);
+  });
+
+  it("a database that did not answer is not a yes", async () => {
+    route.tokenUser = { id: "u" };
+    route.passed = { data: null, error: { code: "57014" } };
+    expect((await post({ Authorization: "Bearer t" })).status).toBe(503);
+    expect(route.deleted).toEqual([]);
   });
 
   it("the website's cookie path still works, and still 401s without a session", async () => {
@@ -390,12 +412,12 @@ describe("POST /api/account/delete, from a phone with no cookie", () => {
     expect((await post()).status).toBe(401);
   });
 
-  it("and the cookie path's second-factor check reads the cookie session's token", async () => {
+  it("and the cookie path asks as the cookie's session", async () => {
     route.cookieUser = { id: "u-web-mfa", factors: [{ status: "verified" }] };
-    route.cookieToken = jwt("aal1");
+    route.passed = { data: null, error: { code: "PT403" } };
     expect((await post()).status).toBe(403);
-    route.cookieToken = jwt("aal2");
-    expect((await post()).status).toBe(200);
+    expect(route.askedAs).toEqual(["cookie second_factor_ok"]);
+    expect(route.deleted).toEqual([]);
   });
 });
 
