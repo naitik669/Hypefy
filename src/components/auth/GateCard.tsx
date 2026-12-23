@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Field } from "@/components/auth/flow/Field";
 
 /**
  * Invite-code entry. Same frosted card as AuthCard so the wall reads as
@@ -85,34 +86,17 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
       ) : null}
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
-        <label htmlFor="invite-code" className="sr-only">
-          Invite code
-        </label>
-        <input
-          id="invite-code"
-          type="text"
+        <Field
+          label="Invite code"
           required
           autoFocus
           autoComplete="off"
-          autoCapitalize="off"
+          autoCapitalize="none"
           spellCheck={false}
-          placeholder="Invite code"
           value={code}
-          onChange={(e) => setCode(e.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "invite-error" : undefined}
-          className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] px-4 text-base tracking-widest text-foreground outline-none transition placeholder:tracking-normal placeholder:text-faint focus:border-white/25"
+          onChange={setCode}
+          error={error}
         />
-
-        {error ? (
-          <p
-            id="invite-error"
-            role="alert"
-            className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger"
-          >
-            {error}
-          </p>
-        ) : null}
 
         <button
           type="submit"

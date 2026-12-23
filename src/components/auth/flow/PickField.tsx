@@ -7,7 +7,7 @@ import { haptics } from "@/lib/haptics";
 import "./flow.css";
 
 /**
- * A dropdown you can search. Picks sit in the field as lime chips that come
+ * A dropdown you can search. Picks sit in the field as dark chips that come
  * off with a tap; the list stays open for the next one, except where only
  * one can be picked.
  */
@@ -54,7 +54,7 @@ export function PickField({
 
   return (
     <div className="flow-field flow-pick" data-pick={label}>
-      <div className="flow-box" onClick={() => input.current?.focus()}>
+      <div className="flow-box" data-filled={picked.length ? "" : undefined} onClick={() => input.current?.focus()}>
         <div className="flow-text">
           <div className="flex justify-between gap-2">
             <label htmlFor={id}>{label}</label>
@@ -72,7 +72,7 @@ export function PickField({
                     haptics.select();
                     onChange(togglePick(picked, p, max));
                   }}
-                  className="flex h-9 items-center gap-1.5 rounded-xl bg-accent pl-3 pr-2 text-sm font-bold text-accent-ink"
+                  className="flex h-9 items-center gap-1.5 rounded-xl bg-black/55 pl-3 pr-2 text-sm font-bold text-white"
                 >
                   {p}
                   <X size={14} strokeWidth={3} aria-hidden />

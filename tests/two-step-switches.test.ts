@@ -105,7 +105,7 @@ async function press(el: HTMLElement | undefined | null) {
   await act(async () => el!.click());
   await settle();
 }
-async function type(code: string, into = "#mfa-code") {
+async function type(code: string, into = "[aria-label=\"Then type the 6 digits it shows\"]") {
   const input = host.querySelector<HTMLInputElement>(into)!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, code);
@@ -254,11 +254,11 @@ describe("email codes", () => {
     await show();
     await press(flip("Email"));
     expect(host.textContent).toContain("We sent a code to me@x.co.");
-    await type("999999", "#email-step-code");
+    await type("999999", "[aria-label=\"Type the code from the email\"]");
     await press(button("Done"));
     expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/didn't match/);
     expect(server.log).not.toContain("generate_mfa_recovery_codes");
-    await type("123456", "#email-step-code");
+    await type("123456", "[aria-label=\"Type the code from the email\"]");
     await press(button("Done"));
     expect(server.log).toContain("email on, authenticator false");
     expect(host.textContent).toContain("aaaaa-11111");
@@ -271,7 +271,7 @@ describe("email codes", () => {
     server.remaining = 8;
     await show();
     await press(flip("Email"));
-    await type("123456", "#email-step-code");
+    await type("123456", "[aria-label=\"Type the code from the email\"]");
     await press(button("Done"));
     expect(server.log).toContain("email on, authenticator true");
     expect(server.log).not.toContain("generate_mfa_recovery_codes");
@@ -296,7 +296,7 @@ describe("email codes", () => {
     await press(flip("Email"));
     await press(button("Cancel"));
     expect(lit("Email")).toBe(false);
-    expect(host.querySelector("#email-step-code")).toBeNull();
+    expect(host.querySelector("[aria-label=\"Type the code from the email\"]")).toBeNull();
   });
 
   it.each([true, false])("turning it off asks, then confirms who it is (passed: %s)", async (ok) => {

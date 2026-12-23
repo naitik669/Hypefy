@@ -7,11 +7,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { siteOrigin } from "@/site";
+import { Field } from "@/auth/flow/Field";
 import { checkInviteCode, hasPass, rememberPass, type PassStore } from "@/auth/gate";
 import { base, palette, type, family } from "@/theme";
 
@@ -90,26 +90,18 @@ export function Gate({ children }: { children: ReactNode }) {
           waitlist and we{"’"}ll email you the day it opens.
         </Text>
 
-        <TextInput
-          accessibilityLabel="Invite code"
-          autoFocus
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          placeholder="Invite code"
-          placeholderTextColor={palette.faint}
-          value={code}
-          onChangeText={setCode}
-          onSubmitEditing={() => void submit()}
-          style={[styles.input, code.length > 0 && styles.inputSpaced]}
-        />
-
-        {error ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {error}
-          </Text>
-        ) : null}
+        <View style={styles.field}>
+          <Field
+            label="Invite code"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={code}
+            onChange={setCode}
+            onSubmitEditing={() => void submit()}
+            error={error}
+          />
+        </View>
 
         <Pressable
           accessibilityRole="button"
@@ -154,30 +146,7 @@ const styles = StyleSheet.create({
   dot: { color: palette.accent },
   title: { marginTop: 20, color: palette.foreground, fontFamily: family.extrabold, fontSize: 22, letterSpacing: -0.4 },
   body: { marginTop: 8, color: palette.muted, fontFamily: family.normal, fontSize: type.sm, lineHeight: 21 },
-  input: {
-    marginTop: 24,
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.05)",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    paddingHorizontal: 16,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.base,
-  },
-  // tracking-widest on the typed code, normal on the placeholder.
-  inputSpaced: { letterSpacing: 1.6 },
-  error: {
-    marginTop: 12,
-    borderRadius: 8,
-    backgroundColor: "rgba(255,69,69,0.1)",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    color: palette.danger,
-    fontFamily: family.normal,
-    fontSize: type.xs,
-  },
+  field: { marginTop: 24 },
   primary: {
     marginTop: 16,
     height: 48,

@@ -121,19 +121,18 @@ export default function CheckEmail() {
       </Text>
       <CodeBoxes
         label="Code from the email"
+        hideLabel
         value={code}
         onChange={(next) => {
           setCode(next);
           setError(null);
         }}
-        onSubmit={() => void verify()}
-        bad={!!error}
+        onEnter={() => void verify()}
+        error={error}
       />
-      {error ? (
-        <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
-      ) : notice ? (
+      {!!notice && !error && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
-      ) : null}
+      )}
       <View style={styles.links}>
         <TextLink strong="Change email" onPress={back} />
         <TextLink strong={wait > 0 ? undefined : "Send again"} disabled={wait > 0} onPress={() => void resend()}>
@@ -147,7 +146,6 @@ export default function CheckEmail() {
 const styles = StyleSheet.create({
   sent: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 16, lineHeight: 24 },
   strong: { color: palette.foreground, fontFamily: family.bold },
-  error: { color: "#fca5a5", fontFamily: family.semibold, fontSize: 14 },
   notice: { color: palette.accent, fontFamily: family.semibold, fontSize: 14 },
   links: { marginTop: -4, flexDirection: "row", justifyContent: "space-between" },
   help: { paddingBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21, textAlign: "center" },

@@ -10,6 +10,7 @@ import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/auth/useCountdown";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { createSideClient } from "@/auth/side";
+import { CodeBoxes } from "@/auth/flow/CodeBoxes";
 import { Field } from "@/auth/flow/Field";
 import { Big, FlowScreen, Message, TextLink } from "@/auth/flow/FlowScreen";
 import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
@@ -19,7 +20,7 @@ import { palette, family } from "@/theme";
  * /verify-2fa, as the web has it: where a session that has not cleared its
  * second factor lands, after a password or Google sign-in and at launch
  * (src/auth/entry.ts decides). It carries on from the password page: the same
- * banner, photo and name, and one lit field. "Not you?" signs out, because this
+ * banner, photo and name, and a glass box for each digit. "Not you?" signs out, because this
  * session cannot reach Settings. Back does nothing special until a backup code
  * is being typed: a slip on Android's Back must not sign anyone out.
  *
@@ -167,10 +168,6 @@ export default function Verify2fa() {
     void (mode === "recovery" ? recover() : mode === "email" ? verifyEmail() : verify());
   }
 
-  const typed = (next: string) => {
-    setCode(next);
-    setError(null);
-  };
   const backToCode = () => show(factorId ? "totp" : "email");
 
   return (
@@ -210,43 +207,22 @@ export default function Verify2fa() {
         </Text>
       </View>
 
-      {mode === "email" && (
-        <Field
-          key="email"
-          code
-          label="Code from your email"
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          autoFocus
-          // Eight on live. Six is let through too: it is a setting in Supabase.
-          placeholder="8 digits"
+      {(mode === "email" || mode === "totp") && (
+        <CodeBoxes
+          key={mode}
+          label={mode === "email" ? "Code from your email" : "Code from your app"}
+          boxes={mode === "email" ? 8 : 6}
           value={code}
-          onChange={(t) => typed(t.replace(/\D/g, "").slice(0, 8))}
-          onSubmitEditing={submit}
-          error={error}
-        />
-      )}
-      {mode === "totp" && (
-        <Field
-          key="totp"
-          code
-          label="Code from your app"
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          autoFocus
-          placeholder="6 digits"
-          value={code}
-          onChange={(t) => typed(cleanCode(t))}
-          onSubmitEditing={submit}
+          onChange={(next) => {
+            setCode(next);
+            setError(null);
+          }}
+          onEnter={submit}
           error={error}
         />
       )}
       {mode === "recovery" && (
         <Field
-          key="recovery"
-          code
           label="Backup code"
           autoCapitalize="none"
           autoCorrect={false}

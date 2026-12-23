@@ -22,8 +22,6 @@ type FieldProps = Common &
   Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "placeholder" | "id"> & {
     /** Typed in front of the value and not part of it, like the @ of a username. */
     prefix?: string;
-    /** A code: the digits large and spaced out. */
-    code?: boolean;
   };
 
 function Note({ id, error, note }: { id: string; error?: string | null; note?: string | null }) {
@@ -33,12 +31,12 @@ function Note({ id, error, note }: { id: string; error?: string | null; note?: s
 }
 
 /** One text field. A password gets a button that shows it. */
-export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", code, type = "text", ...input }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", type = "text", ...input }: FieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const secret = type === "password";
   return (
-    <div className={`flow-field ${error ? "flow-bad" : ""} ${code ? "flow-code" : ""}`}>
+    <div className={`flow-field ${error ? "flow-bad" : ""}`}>
       <div className="flow-box">
         <div className="flow-text">
           <input

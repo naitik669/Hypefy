@@ -1,5 +1,6 @@
 "use client";
 
+import { Field as GlassField, LongField } from "@/components/auth/flow/Field";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, Loader2, X } from "lucide-react";
@@ -414,55 +415,37 @@ export function EditProfileForm({
         </p>
       </Field>
 
-      {/* Display name */}
-      <Field label="Display name">
-        <input
+      {/* The words about them, in the glass fields of sign-up. */}
+      <div className="flex flex-col gap-3">
+        <GlassField
+          label="Display name"
           value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
+          onChange={setDisplayName}
           maxLength={30}
           placeholder="What people call you"
-          className="input"
         />
-      </Field>
-
-      {/* Username */}
-      <Field label="Username">
-        <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 focus-within:border-white/25">
-          <span className="shrink-0 text-sm text-faint">@</span>
-          <input
-            value={username}
-            onChange={(e) => onUsernameChange(e.target.value)}
-            placeholder="username"
-            className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-faint"
-          />
-          {uStatus === "checking" && (
-            <Loader2 size={16} className="shrink-0 animate-spin text-muted" />
-          )}
-          {uStatus === "available" && (
-            <Check size={16} className="shrink-0 text-accent" />
-          )}
-        </div>
-        {uStatus === "taken" && (
-          <p className="mt-1 text-xs text-danger">That username is taken.</p>
-        )}
-        {uStatus === "invalid" && (
-          <p className="mt-1 text-xs text-muted">
-            {isOnlyDigits(username) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
-          </p>
-        )}
-      </Field>
-
-      {/* Bio */}
-      <Field label="Bio">
-        <textarea
-          value={bio}
-          onChange={(e) => setBio(e.target.value.slice(0, 160))}
-          rows={2}
-          placeholder="Tell people what you're about."
-          className="input resize-none"
+        <GlassField
+          label="Username"
+          prefix="@"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={username}
+          onChange={onUsernameChange}
+          ok={uStatus === "available"}
+          error={uStatus === "taken" ? "That username is taken." : null}
+          note={
+            uStatus === "checking"
+              ? "Checking…"
+              : uStatus === "invalid"
+                ? isOnlyDigits(username)
+                  ? USERNAME_ONLY_DIGITS
+                  : "3–20 characters: a–z, 0–9, dot, underscore."
+                : null
+          }
         />
-        <p className="mt-1 text-right text-xs text-faint">{bio.length}/160</p>
-      </Field>
+        <LongField label="Bio" value={bio} onChange={setBio} max={160} placeholder="Tell people what you're about." />
+      </div>
 
       {/* Tags */}
       <Field label="Tags">

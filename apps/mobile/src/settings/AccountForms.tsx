@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
-import { Check, Eye, EyeOff } from "lucide-react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Check } from "lucide-react-native";
 import { supabase } from "@/supabase";
 import {
   canChangeEmail,
@@ -14,6 +14,7 @@ import {
 } from "@/settings/account";
 import type { ProofSide } from "@hypefy/core/session-proofs";
 import { createSideClient } from "@/auth/side";
+import { Field } from "@/auth/flow/Field";
 import { useStepUp } from "@/settings/StepUp";
 import { palette, type, family } from "@/theme";
 
@@ -53,11 +54,10 @@ function EmailCard({ currentEmail }: { currentEmail: string }) {
     <View style={styles.card}>
       <Text style={styles.kicker}>Email</Text>
       <Text style={styles.current}>{currentEmail}</Text>
-      <Input
-        accessibilityLabel="New email address"
+      <Field
+        label="New email address"
         value={next}
-        onChangeText={setNext}
-        placeholder="New email address"
+        onChange={setNext}
         keyboardType="email-address"
         autoComplete="email"
         editable={!busy}
@@ -79,7 +79,6 @@ function PasswordCard({ email }: { email: string }) {
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
 
@@ -115,36 +114,24 @@ function PasswordCard({ email }: { email: string }) {
           You sign in with Google, so there&apos;s no password yet. Set one and you can sign in with either.
         </Text>
       ) : (
-        <Input
-          accessibilityLabel="Current password"
+        <Field
+          label="Current password"
           value={current}
-          onChangeText={setCurrent}
-          placeholder="Current password"
-          secureTextEntry
+          onChange={setCurrent}
+          secret
           autoComplete="current-password"
           editable={!busy}
         />
       )}
-      <View>
-        <Input
-          accessibilityLabel="New password"
-          value={next}
-          onChangeText={setNext}
-          placeholder="New password (min 8 characters)"
-          secureTextEntry={!shown}
-          autoComplete="new-password"
-          editable={!busy}
-          style={styles.withEye}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={shown ? "Hide password" : "Show password"}
-          onPress={() => setShown((v) => !v)}
-          style={styles.eye}
-        >
-          {shown ? <EyeOff size={16} color={palette.faint} /> : <Eye size={16} color={palette.faint} />}
-        </Pressable>
-      </View>
+      <Field
+        label="New password"
+        value={next}
+        onChange={setNext}
+        placeholder="At least 8 characters"
+        secret
+        autoComplete="new-password"
+        editable={!busy}
+      />
       {stepUp ?? (
         <Submit
           label={hasPassword === false ? "Set password" : "Change password"}
@@ -155,21 +142,6 @@ function PasswordCard({ email }: { email: string }) {
       )}
       <Answer said={said} />
     </View>
-  );
-}
-
-function Input({ style, ...rest }: TextInputProps) {
-  const [using, setUsing] = useState(false);
-  return (
-    <TextInput
-      {...rest}
-      autoCapitalize="none"
-      autoCorrect={false}
-      placeholderTextColor={palette.faint}
-      onFocus={() => setUsing(true)}
-      onBlur={() => setUsing(false)}
-      style={[styles.input, using && styles.inputUsing, style]}
-    />
   );
 }
 
@@ -227,20 +199,6 @@ const styles = StyleSheet.create({
   },
   current: { marginBottom: 4, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm },
   note: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs, lineHeight: 16 },
-  input: {
-    minHeight: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surface,
-    paddingHorizontal: 16,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.sm,
-  },
-  inputUsing: { borderColor: "rgba(255,255,255,0.22)" },
-  withEye: { paddingRight: 48 },
-  eye: { position: "absolute", right: 0, top: 0, width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   submit: {
     minHeight: 40,
     alignItems: "center",

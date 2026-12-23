@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import { removeSavedAccount } from "@/lib/saved-accounts";
+import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { useStepUp } from "@/components/auth/StepUpDialog";
 import { EmailStepSetup } from "@/components/settings/EmailStepSetup";
 import { stillIn, stopEmailStep, turnOffWords } from "@hypefy/core/email-step";
@@ -316,27 +317,15 @@ export function TwoStepSwitches({
                   />
                 </div>
                 <CopyKey secret={setup.secret} />
-                <label htmlFor="mfa-code" className="text-[13px] font-semibold text-muted">
-                  Then type the 6 digits it shows
-                </label>
-                <input
-                  id="mfa-code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
+                <CodeBoxes
+                  label="Then type the 6 digits it shows"
+                  boxes={6}
+                  autoFocus={false}
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void finish();
-                  }}
-                  placeholder="000000"
-                  className="-mt-1 w-full rounded-xl border border-border bg-surface px-4 py-3 text-center font-mono text-lg tracking-[0.3em] outline-none focus:border-white/25"
+                  onChange={setCode}
+                  onEnter={() => void finish()}
+                  error={error}
                 />
-                {error && (
-                  <p role="alert" className="text-xs text-danger">
-                    {error}
-                  </p>
-                )}
                 <p className="text-xs leading-snug text-muted">Turning this on signs you out on your other devices.</p>
                 <div className="flex gap-2.5">
                   <Plain onClick={closeSetup}>Cancel</Plain>

@@ -285,7 +285,6 @@ describe("the two Security screens", () => {
       "Menlo", // a font
     ]);
     expect(off.web).toEqual([
-      "Enter", // a key
       "Every other device will need to sign in again. It can take up to an hour to stop. Your saved accounts on this device are cleared too, since their sessions end as well.",
     ]);
     expect(off.shared).toBeGreaterThan(40);

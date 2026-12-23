@@ -1,3 +1,4 @@
+import { Field as GlassField, LongField } from "@/auth/flow/Field";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -373,60 +374,42 @@ export default function EditProfile() {
             {isPremium && <Text style={styles.bannerNote}>Premium: GIF banners play on your profile.</Text>}
           </Field>
 
-          <Field label="Display name">
-            <TextInput
+          {/* The words about them, in the glass fields of sign-up. */}
+          <View style={styles.words}>
+            <GlassField
+              label="Display name"
               value={form.displayName}
-              onChangeText={(v) => set("displayName", v.slice(0, MAX_NAME))}
+              onChange={(v) => set("displayName", v.slice(0, MAX_NAME))}
               maxLength={MAX_NAME}
               placeholder="What people call you"
-              placeholderTextColor={palette.faint}
-              accessibilityLabel="Display name"
-              style={styles.input}
+              autoCapitalize="words"
             />
-          </Field>
-
-          <Field label="Username">
-            <View style={styles.userRow}>
-              <Text style={styles.prefix}>@</Text>
-              <TextInput
-                value={form.username}
-                onChangeText={onUsernameChange}
-                placeholder="username"
-                placeholderTextColor={palette.faint}
-                autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                accessibilityLabel="Username"
-                style={styles.userInput}
-              />
-              {uStatus === "checking" && <ActivityIndicator size="small" color={palette.muted} />}
-              {uStatus === "available" && <Check size={16} color={palette.accent} />}
-            </View>
-            {uStatus === "taken" && <Text style={styles.taken}>That username is taken.</Text>}
-            {uStatus === "invalid" && (
-              <Text style={styles.hint}>
-                {isOnlyDigits(form.username) ? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore."}
-              </Text>
-            )}
-          </Field>
-
-          <Field label="Bio">
-            <TextInput
+            <GlassField
+              label="Username"
+              prefix="@"
+              value={form.username}
+              onChange={onUsernameChange}
+              autoComplete="off"
+              ok={uStatus === "available"}
+              error={uStatus === "taken" ? "That username is taken." : null}
+              note={
+                uStatus === "checking"
+                  ? "Checking…"
+                  : uStatus === "invalid"
+                    ? isOnlyDigits(form.username)
+                      ? USERNAME_ONLY_DIGITS
+                      : "3–20 characters: a–z, 0–9, dot, underscore."
+                    : null
+              }
+            />
+            <LongField
+              label="Bio"
               value={form.bio}
-              onChangeText={(v) => set("bio", v.slice(0, MAX_BIO))}
-              maxLength={MAX_BIO}
-              multiline
-              numberOfLines={2}
+              onChange={(v) => set("bio", v.slice(0, MAX_BIO))}
+              max={MAX_BIO}
               placeholder="Tell people what you're about."
-              placeholderTextColor={palette.faint}
-              accessibilityLabel="Bio"
-              style={[styles.input, styles.bio]}
             />
-            <Text style={styles.count}>
-              {form.bio.length}/{MAX_BIO}
-            </Text>
-          </Field>
+          </View>
 
           <Field label="Tags" sub={`What do you do? Pick up to ${MAX_EDIT_TAGS}.`}>
             <View style={styles.chips}>
@@ -613,6 +596,7 @@ const styles = StyleSheet.create({
   lead: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 4, color: palette.muted, fontFamily: family.normal, fontSize: type.sm },
   // flex flex-col gap-6 px-5 pt-4
   body: { paddingHorizontal: 20, paddingTop: 16, gap: 24 },
+  words: { gap: 12 },
   gap: { marginTop: 10 },
   retry: {
     marginTop: 16,

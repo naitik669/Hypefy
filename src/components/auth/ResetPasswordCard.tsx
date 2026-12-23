@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
+import { Field } from "@/components/auth/flow/Field";
 import { createClient } from "@/lib/supabase/client";
 import { afterPasswordReset } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
@@ -30,7 +31,6 @@ export function ResetPasswordCard() {
   const [authed, setAuthed] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -158,43 +158,23 @@ export function ResetPasswordCard() {
         </div>
       ) : (
         <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
-          <label htmlFor="new-password" className="sr-only">
-            New password
-          </label>
-          <div className="relative">
-            <input
-              id="new-password"
-              type={show ? "text" : "password"}
-              required
-              autoFocus
-              autoComplete="new-password"
-              placeholder="New password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] px-4 pr-11 text-base text-foreground outline-none transition placeholder:text-faint focus:border-white/25"
-            />
-            <button
-              type="button"
-              onClick={() => setShow((s) => !s)}
-              aria-label={show ? "Hide password" : "Show password"}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-faint transition hover:text-foreground"
-            >
-              {show ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          <label htmlFor="confirm-password" className="sr-only">
-            Confirm new password
-          </label>
-          <input
-            id="confirm-password"
-            type={show ? "text" : "password"}
+          <Field
+            label="New password"
+            type="password"
+            required
+            autoFocus
+            autoComplete="new-password"
+            placeholder="At least 8 characters"
+            value={password}
+            onChange={setPassword}
+          />
+          <Field
+            label="Confirm new password"
+            type="password"
             required
             autoComplete="new-password"
-            placeholder="Confirm new password"
             value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] px-4 text-base text-foreground outline-none transition placeholder:text-faint focus:border-white/25"
+            onChange={setConfirm}
           />
 
           {error ? (

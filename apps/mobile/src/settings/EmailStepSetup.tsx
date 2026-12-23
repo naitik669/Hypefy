@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   finishEmailStep,
   startEmailStep,
@@ -10,6 +10,7 @@ import {
 import { resendLabel, type SendResult } from "@hypefy/core/step-up";
 import { useCountdown } from "@/auth/useCountdown";
 import { createSideClient } from "@/auth/side";
+import { CodeBoxes } from "@/auth/flow/CodeBoxes";
 import { supabase } from "@/supabase";
 import { palette, type, family } from "@/theme";
 
@@ -93,25 +94,14 @@ export function EmailStepSetup({
       <Text style={styles.para}>
         {sent ? `We sent a code to ${email}.` : busy ? "Sending you a code…" : "The code didn't go out."}
       </Text>
-      <Text style={styles.label}>Type the code from the email</Text>
-      <TextInput
-        accessibilityLabel="Type the code from the email"
+      <CodeBoxes
+        label="Type the code from the email"
+        autoFocus={false}
         value={code}
-        onChangeText={(v) => setCode(v.replace(/\D/g, ""))}
-        keyboardType="number-pad"
-        autoComplete="one-time-code"
-        // Supabase email codes are 6 digits by default and can be set to 8.
-        maxLength={8}
-        placeholder="000000"
-        placeholderTextColor={palette.faint}
-        onSubmitEditing={() => void finish()}
-        style={styles.code}
+        onChange={setCode}
+        onEnter={() => void finish()}
+        error={error}
       />
-      {error ? (
-        <Text accessibilityLiveRegion="polite" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
       <Pressable accessibilityRole="button" disabled={busy || wait > 0} onPress={() => void resend()} style={[styles.again, (busy || wait > 0) && styles.dim]}>
         <Text style={styles.againText}>{resendLabel(wait)}</Text>
       </Pressable>
@@ -136,22 +126,6 @@ export function EmailStepSetup({
 
 const styles = StyleSheet.create({
   para: { color: palette.muted, fontFamily: family.normal, fontSize: 13, lineHeight: 19 },
-  label: { color: palette.muted, fontFamily: family.semibold, fontSize: 13 },
-  code: {
-    marginTop: -4,
-    minHeight: 54,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surface,
-    paddingHorizontal: 16,
-    color: palette.foreground,
-    fontFamily: family.normal,
-    fontSize: type.lg,
-    letterSpacing: 5,
-    textAlign: "center",
-  },
-  error: { color: palette.danger, fontFamily: family.normal, fontSize: type.xs },
   again: { minHeight: 44, marginVertical: -8, alignSelf: "flex-start", justifyContent: "center" },
   againText: { color: palette.foreground, fontFamily: family.bold, fontSize: 13 },
   dim: { opacity: 0.5 },

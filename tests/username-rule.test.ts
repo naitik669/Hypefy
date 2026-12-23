@@ -84,7 +84,7 @@ describe("the website", () => {
       "src/components/settings/EditProfileForm.tsx",
       "apps/mobile/app/settings/profile.tsx",
     ]) {
-      expect(strip(p), p).toMatch(/\{isOnlyDigits\([a-z.]+\) \? USERNAME_ONLY_DIGITS : "3–20 characters: a–z, 0–9, dot, underscore\."\}/);
+      expect(strip(p), p).toMatch(/isOnlyDigits\([a-z.]+\)\s*\? USERNAME_ONLY_DIGITS\s*: "3–20 characters: a–z, 0–9, dot, underscore\."/);
     }
   });
 });

@@ -5,6 +5,7 @@ import { forgetAllIdentities } from "@/lib/e2ee/store";
 import { useRouter } from "next/navigation";
 import { Trash2, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { Field } from "@/components/auth/flow/Field";
 import { useStepUp } from "@/components/auth/StepUpDialog";
 import { confirmWord as wordFor, isArmed, requestAccountDeletion } from "@hypefy/core/account-delete";
 
@@ -78,12 +79,13 @@ export function DeleteAccount({ username }: { username: string | null }) {
             <span className="font-bold text-foreground">{confirmWord}</span> to
             confirm. Everything is wiped, no recovery.
           </p>
-          <input
+          <Field
+            label={`Type ${confirmWord}`}
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={confirmWord}
-            className="input"
+            onChange={setTyped}
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
           {error && <p className="text-xs text-danger">{error}</p>}
           <div className="flex gap-2">
