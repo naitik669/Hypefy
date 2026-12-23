@@ -66,17 +66,17 @@ describe("the website", () => {
       "isUsernameAllowed(u)",
       "isUsernameAllowed(username)",
     ]);
-    expect(strip("src/components/onboarding/SetupStepper.tsx").match(/isUsernameAllowed\([a-z.]+\)/g)).toEqual([
-      "isUsernameAllowed(u)",
-      "isUsernameAllowed(initial.username)",
-      "isUsernameAllowed(form.username)",
+    // Sign-up's two username fields share one hook; tests/signup-steps.test.ts drives it.
+    expect(strip("src/lib/useUsernameCheck.ts").match(/isUsernameAllowed\([a-z.]+\)/g)).toEqual([
+      "isUsernameAllowed(name)",
+      "isUsernameAllowed(initial)",
+      "isUsernameAllowed(name)",
     ]);
   });
 
-  it("all four fields say why", () => {
+  it("the other fields say why", () => {
     for (const p of [
       "src/components/settings/EditProfileForm.tsx",
-      "src/components/onboarding/SetupStepper.tsx",
       "apps/mobile/app/setup-profile.tsx",
       "apps/mobile/app/settings/profile.tsx",
     ]) {

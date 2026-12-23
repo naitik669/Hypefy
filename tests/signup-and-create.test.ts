@@ -35,12 +35,11 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     from: () => ({
       select: () => ({
-        eq: (_c: string, name: string) => ({
-          maybeSingle: async () => {
-            taken.asked.push(name);
-            return { data: taken.names.has(name) ? { id: "someone-else" } : null };
-          },
-        }),
+        // The name itself comes first, then others near it to offer.
+        in: async (_c: string, names: string[]) => {
+          taken.asked.push(names[0]);
+          return { data: names.filter((n) => taken.names.has(n)).map((n) => ({ id: "someone-else", username: n })), error: null };
+        },
       }),
     }),
     // The Shot details page (4 Dec) shows topic suggestions, which ask
@@ -90,7 +89,7 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-const BLANK = { displayName: "", username: "", avatarHue: 280, avatarUrl: null, bio: "", tags: [] };
+const BLANK = { displayName: "", username: "", avatarHue: 280, avatarUrl: null, bannerUrl: null, bio: "", link: "", tags: [], interests: [], pronouns: null };
 
 describe("a first username", () => {
   it("comes from the name they chose to show", () => {
@@ -118,9 +117,7 @@ describe("the username step", () => {
       root.render(createElement(SetupStepper, { userId: "me", initial: { ...BLANK, displayName: "Maya", username: "maya" } })),
     );
     expect(taken.asked).toEqual(["maya"]);
-    await act(async () => button("Next").click());
-    // On the username step, with nothing typed: free, and Next works.
-    expect(host.textContent).toContain("that one's free");
+    // With nothing typed: free, and Next works.
     expect(button("Next").disabled).toBe(false);
   });
 
@@ -130,9 +127,8 @@ describe("the username step", () => {
     await act(async () =>
       root.render(createElement(SetupStepper, { userId: "me", initial: { ...BLANK, displayName: "Maya", username: "maya" } })),
     );
-    await act(async () => button("Next").click());
-    expect(host.textContent).toContain("That username is taken.");
-    expect(button("Next").disabled).toBe(true);
+    expect(host.textContent).toContain("@maya is taken. Try another.");
+    expect(button("Pick a username").disabled).toBe(true);
   });
 
   it("suggests one from the name just given, and has it checked", async () => {
@@ -140,9 +136,11 @@ describe("the username step", () => {
     const { SetupStepper } = await import("@/components/onboarding/SetupStepper");
     await act(async () => root.render(createElement(SetupStepper, { userId: "me", initial: BLANK })));
     expect(taken.asked).toEqual([]);
-    await act(async () => type(host.querySelector("input")!, "Maya Rao"));
-    await act(async () => button("Next").click());
-    expect((host.querySelector("input") as HTMLInputElement).value).toBe("mayarao");
+    const field = (words: string) =>
+      document.getElementById([...host.querySelectorAll("label")].find((l) => l.textContent === words)!.htmlFor) as HTMLInputElement;
+    await act(async () => type(field("Name"), "Maya Rao"));
+    await act(async () => field("Name").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(field("Username").value).toBe("@mayarao");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });

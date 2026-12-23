@@ -145,8 +145,8 @@ describe("the onboarding route", () => {
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-  it("shows the phone carousel below lg and the desktop landing from lg, chosen in CSS", () => {
-    expect(src).toMatch(/<div data-intro-phone className="lg:hidden">\s*<IntroCarousel \/>\s*<\/div>/);
+  it("shows the phone's welcome below lg and the desktop landing from lg, chosen in CSS", () => {
+    expect(src).toMatch(/<div data-intro-phone className="lg:hidden">\s*<Welcome \/>\s*<\/div>/);
     expect(src).toMatch(/<div data-intro-desktop className="hidden lg:block">\s*<DesktopLanding \/>\s*<\/div>/);
   });
 

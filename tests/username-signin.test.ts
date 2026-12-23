@@ -43,6 +43,8 @@ const live = vi.hoisted(() => ({
   passwordCalls: [] as { key: string; email: string; password: string; ua: unknown }[],
   // What the browser's own client was asked to do.
   web: [] as [string, unknown][],
+  person: null as Record<string, unknown> | null,
+  looked: [] as unknown[],
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -351,6 +353,14 @@ vi.mock("@/lib/supabase/client", () => {
   };
   return {
     createClient: () => ({
+      from: () => ({
+        select: () => ({
+          eq: (_c: string, value: unknown) => {
+            live.looked.push(value);
+            return { maybeSingle: async () => ({ data: live.person, error: null }) };
+          },
+        }),
+      }),
       auth: {
         signInWithPassword: say("password"),
         setSession: say("session"),
@@ -367,6 +377,8 @@ describe("the website's sign-in card", () => {
   beforeEach(async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     live.web.length = 0;
+    live.person = null;
+    live.looked.length = 0;
     window.history.replaceState(null, "", "/signin");
     vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
       live.web.push(["post", [url, JSON.parse(init.body)]]);
@@ -383,7 +395,13 @@ describe("the website's sign-in card", () => {
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
   });
-  const field = () => host.querySelector('input[aria-label="Username or email"]') as HTMLInputElement;
+  // The name is asked for first, then the password on the next step. The
+  // sheets open outside the page's own box, so look in the whole document.
+  const labelled = (words: string) => {
+    const label = [...document.querySelectorAll("label")].find((l) => l.textContent === words);
+    return document.getElementById(label!.htmlFor) as HTMLInputElement;
+  };
+  const field = () => labelled("Username or email");
   async function type(input: HTMLInputElement, value: string) {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     await act(async () => {
@@ -392,16 +410,16 @@ describe("the website's sign-in card", () => {
     });
   }
   const press = (words: string) =>
-    act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === words)!.click());
+    act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === words)!.click());
 
   it("lets a username be submitted: the field is not an email field", async () => {
-    expect(field().placeholder).toBe("Username or email");
     await type(field(), "maya");
     expect(field().checkValidity()).toBe(true);
   });
 
   it("signs a username in through the site, and goes home", async () => {
     await type(field(), "Maya");
+    await press("Next");
     await type(host.querySelector('input[type="password"]') as HTMLInputElement, "secret1");
     await press("Sign in");
     expect(live.web).toEqual([
@@ -411,16 +429,61 @@ describe("the website's sign-in card", () => {
     ]);
   });
 
+  it("shows who a username belongs to, and only the address for an email", async () => {
+    live.person = { id: "u1", display_name: "Maya Rao", username: "maya", avatar_url: null, avatar_hue: 10, banner_url: null };
+    await type(field(), "maya");
+    await press("Next");
+    expect(host.querySelector("h1")!.textContent).toBe("Maya Rao");
+    await press("Not you?");
+    await vi.waitFor(() => expect(host.textContent).toContain("Welcome back."));
+    live.looked.length = 0;
+    await type(field(), "maya@example.test");
+    await press("Next");
+    // Nothing is looked up, so nothing can say whether the address has an account.
+    expect(live.looked).toEqual([]);
+    expect(host.querySelector("h1")!.textContent).toBe("Your password");
+    expect(host.textContent).toContain("maya@example.test");
+  });
+
+  it("goes on to the password for a username nobody has, and does not say so", async () => {
+    await type(field(), "nobody");
+    await press("Next");
+    expect(host.querySelector("h1")!.textContent).toBe("Your password");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("asks for the email before sending a code or a reset link", async () => {
     await type(field(), "maya");
-    await press("Email me a code instead");
-    expect(host.textContent).toContain("Enter your email above, then ask for a code.");
-    await press("Forgot Password?");
-    expect(host.textContent).toContain("Enter your email above, then tap Forgot Password.");
+    await press("Next");
+    await press("Email me a code");
+    // A username must not reveal, or stand in for, the address behind it.
+    expect(labelled("Email").value).toBe("");
+    await press("Send my code");
+    expect(document.body.textContent).toContain("Type the email on your account.");
     expect(live.web).toEqual([]);
+    await type(labelled("Email"), " maya@example.test ");
+    await press("Send my code");
+    expect(live.web[0]).toEqual(["otp", expect.objectContaining({ email: "maya@example.test", options: { shouldCreateUser: false } })]);
+  });
+
+  it("sends a reset link from its own sheet", async () => {
     await type(field(), " maya@example.test ");
-    await press("Forgot Password?");
-    expect((live.web[0] as [string, unknown])[1]).toBe("maya@example.test");
+    await press("Next");
+    await press("Forgot password?");
+    expect(labelled("Email").value).toBe("maya@example.test");
+    await press("Send reset link");
+    expect(live.web[0]).toEqual(["reset", "maya@example.test"]);
+  });
+
+  it("Phone leads back to the field, not on to the password", async () => {
+    await press("PhoneSoon");
+    expect(host.textContent).toContain("Phone numbers are coming soon");
+    const find = (words: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === words);
+    const back = find("Use username or email");
+    await press("Use username or email");
+    expect(field()).toBeTruthy();
+    // The same element reused as Next sent the form during this very tap.
+    expect(find("Next")).not.toBe(back);
   });
 });
 

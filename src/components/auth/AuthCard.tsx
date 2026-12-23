@@ -1,47 +1,46 @@
 "use client";
 
+import { tolerate } from "@hypefy/core/query";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { takeReturnPath } from "@/lib/return-path";
-import { Eye, EyeOff } from "lucide-react";
+import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { upsertSavedAccount } from "@/lib/saved-accounts";
-import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
+import { Avatar } from "@/components/ui/Avatar";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { BirthdayFields } from "@/components/auth/flow/BirthdayFields";
+import { Field } from "@/components/auth/flow/Field";
+import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayTabs } from "@/components/auth/flow/FlowScreen";
+import { PhotoWall } from "@/components/auth/flow/PhotoWall";
+import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
+import { keepClaimedName, readClaimedName } from "@/lib/claimed-name";
+import { useFlowStep } from "@/lib/useFlowStep";
+import { useUsernameCheck } from "@/lib/useUsernameCheck";
+import { hueFromId } from "@/lib/profile";
+import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { isNative } from "@/lib/native";
 import { startNativeGoogleSignIn } from "@/lib/native-auth";
 import { stashPendingOAuth } from "@/lib/pending-oauth";
 import { confirmRecovery, ensureEncryption } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
-import { signInWithName, typedEmail } from "@hypefy/core/username-signin";
+import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { MIN_AGE, MIN_PASSWORD, ageFromDob, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
 
-const copy = {
-  signin: {
-    title: "Sign In",
-    subtitle: "Please enter your details to sign in.",
-    cta: "Sign in",
-    googleLabel: "Continue with Google",
-    footerText: "Don't have an account?",
-    footerLink: "Sign up",
-    footerHref: "/signup",
-  },
-  signup: {
-    title: "Create account",
-    subtitle: "Join Hypefy, where your personality lives.",
-    cta: "Sign up",
-    googleLabel: "Continue with Google",
-    footerText: "Already have an account?",
-    footerLink: "Sign in",
-    footerHref: "/signin",
-  },
-} as const;
+/** Who is signing in, as far as anyone may know before the password. */
+type Person = { name: string; username: string; avatarUrl: string | null; avatarHue: number; bannerUrl: string | null };
 
-export function AuthCard({ mode }: { mode: Mode }) {
-  const t = copy[mode];
+/**
+ * Signing up (claim a name, then the account) and signing in (who, then the
+ * password), a screen at a time. Drawn on the "Main flow" page of the canvas,
+ * approved 23 Dec 2026. The next screens are /check-email, /setup-profile and
+ * /onboarding/follow.
+ */
+export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const router = useRouter();
   const supabase = createClient();
   /**
@@ -88,7 +87,15 @@ export function AuthCard({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [otpLoading, setOtpLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [step, goTo, goBack] = useFlowStep<"first" | "second">("first");
+  const [way, setWay] = useState<"phone" | "name">("name");
+  const claim = useUsernameCheck();
+  /** The photo and name beside the password, when a username was typed. */
+  const [person, setPerson] = useState<Person | null>(null);
+  const [looking, setLooking] = useState(false);
+  /** Asking for the email a code or a reset link goes to. */
+  const [sheet, setSheet] = useState<"code" | "reset" | null>(null);
+  const [mailTo, setMailTo] = useState("");
   // Signup-only: age gate + explicit consent (both required to create an account)
   const [dob, setDob] = useState("");
   const [consent, setConsent] = useState(false);
@@ -103,6 +110,10 @@ export function AuthCard({ mode }: { mode: Mode }) {
     const params = new URLSearchParams(window.location.search);
     const prefill = params.get("email");
     if (prefill) setEmail(prefill);
+    if (mode === "signup") {
+      const kept = readClaimedName();
+      if (kept) claim.change(kept, 0);
+    }
     if (mode === "signin" && params.get("exists") === "1") {
       setNotice("That email is already registered. Sign in to continue.");
     }
@@ -118,8 +129,10 @@ export function AuthCard({ mode }: { mode: Mode }) {
     // answers are still required before Google can create the account, so
     // say why this form is in the way.
     if (mode === "signup" && params.get("via") === "google") {
-      setNotice("Add your date of birth and accept the terms, then continue with Google.");
+      setNotice("Add your birthday and agree to the terms, then continue with Google.");
     }
+    // Once per screen: `claim` is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
   /**
@@ -257,7 +270,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
-            data: { date_of_birth: dob, age_confirmed: true },
+            data: { date_of_birth: dob, age_confirmed: true, claimed_username: claim.username },
           },
         });
         if (error) {
@@ -344,10 +357,9 @@ export function AuthCard({ mode }: { mode: Mode }) {
    */
   async function handleEmailCode() {
     setError(null);
-    setNotice(null);
-    const address = typedEmail(email);
+    const address = typedEmail(mailTo);
     if (!address) {
-      setError("Enter your email above, then ask for a code.");
+      setError("Type the email on your account.");
       return;
     }
 
@@ -369,20 +381,88 @@ export function AuthCard({ mode }: { mode: Mode }) {
 
   async function handleForgotPassword() {
     setError(null);
-    setNotice(null);
-    const address = typedEmail(email);
+    const address = typedEmail(mailTo);
     if (!address) {
-      setError("Enter your email above, then tap Forgot Password.");
+      setError("Type the email on your account.");
       return;
     }
+    setOtpLoading(true);
     // The callback exchanges the recovery code and then forwards to `next`.
     // Without it the link lands on "/" — signed in, password unchanged,
     // which is the whole reason reset appeared to do nothing.
     const { error } = await supabase.auth.resetPasswordForEmail(address, {
       redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
     });
-    if (error) setError(error.message);
-    else setNotice("Password reset link sent, check your inbox.");
+    setOtpLoading(false);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setSheet(null);
+    setNotice("Password reset link sent, check your inbox.");
+  }
+
+  function openSheet(which: "code" | "reset") {
+    setError(null);
+    setNotice(null);
+    // Filled in only from an email they typed. A username says nothing here
+    // about the address behind it.
+    setMailTo(typedEmail(email));
+    setSheet(which);
+  }
+
+  /**
+   * On to the password.
+   *
+   * A username brings its public photo and name along, the same as its
+   * profile page shows anyone. An email brings only itself: a face here
+   * would tell a stranger whose address it is, so nothing is looked up. A
+   * username nobody has goes on too, and is refused with the password.
+   */
+  async function nextToPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (looking) return;
+    setError(null);
+    const who = readSignInName(email);
+    if (who.kind === "empty") {
+      setError("Enter your username or email.");
+      return;
+    }
+    let found: Person | null = null;
+    if (who.kind === "username") {
+      setLooking(true);
+      // Only decoration: without it the password step shows the name alone.
+      const data = tolerate(
+        await supabase
+          .from("profiles")
+          .select("id, display_name, username, avatar_url, avatar_hue, banner_url")
+          .eq("username", who.username)
+          .maybeSingle(),
+        "who is signing in",
+      );
+      setLooking(false);
+      const p = data as { id: string; display_name: string | null; username: string; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null } | null;
+      if (p) {
+        found = {
+          name: p.display_name ?? p.username,
+          username: p.username,
+          avatarUrl: p.avatar_url,
+          avatarHue: p.avatar_hue ?? hueFromId(p.id),
+          bannerUrl: p.banner_url,
+        };
+      }
+    }
+    setPerson(found);
+    goTo("second");
+  }
+
+  function nextToAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (claim.status === "offline") claim.recheck();
+    if (!claim.ready) return;
+    keepClaimedName(claim.username);
+    setError(null);
+    goTo("second");
   }
 
   async function handleGoogle() {
@@ -460,238 +540,354 @@ export function AuthCard({ mode }: { mode: Mode }) {
     );
   }
 
-  return (
-    <div className="w-full max-w-[360px]">
-      {/* Frosted glass card */}
-      <div className="animate-rise relative overflow-hidden rounded-[28px] border border-white/10 bg-white/[0.04] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
-        {/* top inner highlight */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
-        />
+  const other = mode === "signin" ? "/signup" : "/signin";
+  const otherHref = `${other}${addMode ? "?add=1&view=form" : ""}`;
+  // Adding an account comes from Settings and goes back to the list of
+  // accounts; everyone else came from the front door.
+  const leave = onExit ? { onBack: onExit } : { backHref: "/onboarding" };
+  const google = (
+    <button type="button" onClick={handleGoogle} disabled={googleLoading} className={QUIET}>
+      <GoogleGlyph className="h-[18px] w-[18px]" />
+      {googleLoading ? "Redirecting…" : "Continue with Google"}
+    </button>
+  );
+  const messages = (
+    <>
+      {notice && <p role="status" className="rounded-2xl bg-accent/10 px-4 py-3 text-sm font-medium text-accent">{notice}</p>}
+      {error && !sheet && <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-[#fca5a5]">{error}</p>}
+    </>
+  );
 
-        {/* Header. The wordmark is a brand stamp, not a title — it stays small
-            and recessive so the task ("Create account") is what reads first. */}
-        <div className="flex flex-col items-center text-center">
-          <span className="text-[15px] font-extrabold tracking-tight text-foreground/60">
-            Hypefy<span className="text-accent">.</span>
-          </span>
-          <h1 className="mt-5 text-[26px] font-extrabold leading-none tracking-tight text-foreground">
-            {t.title}
-          </h1>
-          <p className="mt-2 text-[13px] text-muted">
-            {addMode
-              ? mode === "signin"
-                ? "Log in to an existing account to switch between profiles."
-                : "Set up a new account to add to your switcher."
-              : t.subtitle}
-          </p>
-        </div>
-
-        {/* Notice (e.g. redirected from signup — email already registered) */}
-        {notice && (
-          <p className="mt-5 rounded-xl border border-accent/20 bg-accent/10 px-3 py-2.5 text-center text-xs font-medium text-accent">
-            {notice}
-          </p>
-        )}
-
-        {/* Form */}
-        <form
-          onSubmit={handleSubmit}
-          className={`flex flex-col gap-3 ${notice ? "mt-3" : "mt-6"}`}
+  if (mode === "signup" && step === "first") {
+    return (
+      <form onSubmit={nextToAccount}>
+        <FlowScreen
+          step="claim"
+          {...leave}
+          side={<SideWall name={claim.username || "yourname"} />}
+          footer={
+            // Keyed apart from Next: sharing one <button>, this tap turned it
+            // into the submit button mid-click and sent the form.
+            way === "phone" ? (
+              <button key="back" type="button" onClick={() => setWay("name")} className={PRIMARY}>
+                Use a username
+              </button>
+            ) : (
+              <>
+                <button type="submit" disabled={!claim.ready && claim.status !== "offline"} className={PRIMARY}>
+                  {claim.status === "offline" ? "Check again" : "Next"}
+                </button>
+                <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                  <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
+                </Link>
+              </>
+            )
+          }
         >
-          <input
-            // A username is not a valid type="email", so the browser would
-            // refuse to submit one. The keyboard keeps its @ either way.
-            type={mode === "signin" ? "text" : "email"}
-            inputMode="email"
-            autoComplete={mode === "signin" ? "username" : "email"}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            required
-            aria-label={mode === "signin" ? "Username or email" : "Email"}
-            placeholder={mode === "signin" ? "Username or email" : "Enter your email address"}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] px-4 text-sm text-foreground placeholder:text-faint outline-none transition focus:border-white/25 focus:border-white/25"
-          />
-          <div className="relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              autoComplete={
-                mode === "signin" ? "current-password" : "new-password"
-              }
-              required
-              // New passwords meet the floor; an older, shorter one can still sign in.
-              minLength={mode === "signup" ? MIN_PASSWORD : 6}
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-12 w-full rounded-xl border border-white/5 bg-white/[0.06] pl-4 pr-11 text-sm text-foreground placeholder:text-faint outline-none transition focus:border-white/25 focus:border-white/25"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-faint transition-colors hover:text-foreground"
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          {mode === "signin" && (
-            <div className="-mt-1 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={handleEmailCode}
-                disabled={otpLoading}
-                className="text-xs text-muted transition-colors hover:text-foreground disabled:opacity-60"
-              >
-                {otpLoading ? "Sending code…" : "Email me a code instead"}
-              </button>
-              <button
-                type="button"
-                onClick={handleForgotPassword}
-                className="text-xs text-muted transition-colors hover:text-foreground"
-              >
-                Forgot Password?
-              </button>
-            </div>
-          )}
-
-          {mode === "signup" && (
+          <Title>Claim your name.</Title>
+          <p className="-mt-1 text-[15px] leading-normal text-[#b4b4b4]">How people find you, and how you sign in.</p>
+          <WayTabs way={way} onChange={setWay} other="Username" />
+          {way === "phone" ? (
+            <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
+          ) : (
             <>
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor="dob"
-                  className="text-[11px] font-medium text-muted"
-                >
-                  Date of birth
-                </label>
-                <DateOfBirthPicker id="dob" value={dob} onChange={setDob} />
+              <div
+                aria-hidden
+                className={`truncate pt-2 text-[52px] font-extrabold leading-[1.3] tracking-[-0.05em] lg:hidden ${claim.username ? "text-accent" : "text-[#3f3f3f]"}`}
+              >
+                @{claim.username || "yourname"}
               </div>
-              {age !== null && age < MIN_AGE && (
-                <p className="text-[11px] text-danger">
-                  You must be at least {MIN_AGE} years old to use Hypefy.
-                </p>
+              <Field
+                label="Username"
+                prefix="@"
+                value={claim.username}
+                onChange={(v) => claim.change(v)}
+                placeholder="@yourname"
+                error={claim.problem}
+                note={claim.ready ? `@${claim.username} is free.` : claim.status === "checking" ? "Checking…" : null}
+                ok={claim.ready}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              {claim.ideas.length > 0 && (
+                <div data-ideas className="flex flex-wrap gap-2">
+                  {claim.ideas.map((idea) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      onClick={() => claim.change(idea, 0)}
+                      className="h-11 rounded-[14px] bg-[#1e1e1e] px-3.5 text-sm font-bold"
+                    >
+                      @{idea}
+                    </button>
+                  ))}
+                </div>
               )}
-              <label className="flex items-start gap-2 text-[11px] leading-relaxed text-faint">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
-                />
-                <span>
-                  I am 13 or older and agree to the{" "}
-                  <Link href="/terms" className="underline hover:text-muted">
-                    Terms
-                  </Link>
-                  ,{" "}
-                  <Link href="/privacy" className="underline hover:text-muted">
-                    Privacy Policy
-                  </Link>
-                  , and{" "}
-                  <Link
-                    href="/guidelines"
-                    className="underline hover:text-muted"
-                  >
-                    Community Guidelines
-                  </Link>
-                  .
-                </span>
-              </label>
             </>
           )}
+        </FlowScreen>
+      </form>
+    );
+  }
 
-          {error && (
-            <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading || signupBlocked}
-            className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-white text-sm font-semibold text-black transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
-          >
-            {loading ? "Please wait…" : t.cta}
-          </button>
-          {missing && !loading && (
-            <p data-missing className="-mt-1 text-center text-[11px] text-muted">
-              {missing}
-            </p>
-          )}
-        </form>
-
-        {/* Google works when adding an account too. The redirect still
-            cannot snapshot the outgoing session on its way out, so
-            handleGoogle saves it before navigating. */}
-        <>
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-white/10" />
-            <span className="text-[11px] font-medium tracking-widest text-faint">
-              OR
-            </span>
-            <span className="h-px flex-1 bg-white/10" />
+  if (mode === "signup") {
+    return (
+      <form onSubmit={handleSubmit}>
+        <FlowScreen
+          step="account"
+          onBack={goBack}
+          side={<SideWall name={claim.username} />}
+          footer={
+            <>
+              {missing && !loading && <p data-missing className="pb-1.5 text-center text-sm text-[#b4b4b4]">{missing}</p>}
+              <button type="submit" disabled={loading || signupBlocked} className={PRIMARY}>
+                {loading ? "Please wait…" : "Create account"}
+              </button>
+              {/* Not greyed out with the button above: a dead button beside an
+                  untouched birthday reads as "Google is broken", so pressing
+                  it says what is missing. */}
+              {google}
+            </>
+          }
+        >
+          <Title>Now your account</Title>
+          <div className="flex items-center gap-3 rounded-[20px] bg-[#161616] py-3 pl-4 pr-1.5">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-extrabold">@{claim.username}</p>
+              <p className="text-[13px] text-[#b4b4b4]">Yours once you finish</p>
+            </div>
+            <Check size={22} strokeWidth={3} aria-hidden className="text-accent" />
+            <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
           </div>
-          <button
-            type="button"
-            onClick={handleGoogle}
-            // Deliberately NOT disabled by signupBlocked. A dead button
-            // beside untouched date-of-birth and consent fields reads as
-            // "Google signup is broken"; handleGoogle says what is missing.
-            disabled={googleLoading}
-            className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/5 bg-white/[0.06] text-sm font-medium text-foreground/90 transition hover:bg-white/[0.1] active:scale-[0.99] disabled:opacity-60"
-          >
-            <GoogleGlyph className="h-[18px] w-[18px]" />
-            {googleLoading ? "Redirecting…" : t.googleLabel}
-          </button>
-        </>
+          {messages}
+          <div className="flex flex-col gap-3">
+            <Field
+              label="Email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              required
+              placeholder="you@example.com"
+              value={email}
+              onChange={setEmail}
+            />
+            <Field
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={MIN_PASSWORD}
+              placeholder={`${MIN_PASSWORD} characters or more`}
+              value={password}
+              onChange={setPassword}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-[15px] font-bold">Your birthday</p>
+            <p className="-mt-1 text-[13px] text-[#b4b4b4]">Only you can see it. It can&apos;t be changed later.</p>
+            <BirthdayFields value={dob} onChange={setDob} />
+            {age !== null && age < MIN_AGE && (
+              <p role="alert" className="text-sm font-semibold text-[#fca5a5]">
+                You must be at least {MIN_AGE} years old to use Hypefy.
+              </p>
+            )}
+          </div>
+          <label className="flex items-start gap-3 text-[13px] leading-normal text-[#b4b4b4]">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              className="h-5 w-5 shrink-0 accent-accent"
+            />
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="text-foreground underline">Terms</Link>,{" "}
+              <Link href="/privacy" target="_blank" className="text-foreground underline">Privacy Policy</Link> and{" "}
+              <Link href="/guidelines" target="_blank" className="text-foreground underline">Community Guidelines</Link>.
+            </span>
+          </label>
+        </FlowScreen>
+      </form>
+    );
+  }
 
-        {/* Footer */}
-        <p className="mt-6 text-center text-xs text-muted">
-          {t.footerText}{" "}
-          <Link
-            href={`${t.footerHref}${addMode ? "?add=1&view=form" : ""}`}
-            className="font-semibold text-foreground transition-colors hover:text-accent"
-          >
-            {t.footerLink}
-          </Link>
-        </p>
-        {addMode && (
-          <p className="mt-3 text-center text-xs text-muted">
-            <Link href="/settings" className="hover:text-foreground">
-              Cancel
-            </Link>
+  if (step === "first") {
+    return (
+      <form onSubmit={nextToPassword}>
+        <FlowScreen
+          {...leave}
+          top={
+            <div className="relative h-[380px] overflow-hidden">
+              <PhotoWall className="-left-[50px] -top-[70px] w-[490px]" />
+              <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#0a0a0a40,#0a0a0a4d_40%,#0a0a0a)]" />
+            </div>
+          }
+          footer={
+            <>
+              {way === "phone" ? (
+                <button type="button" onClick={() => setWay("name")} className={PRIMARY}>
+                  Use username or email
+                </button>
+              ) : (
+                <>
+                  <button type="submit" disabled={looking} className={PRIMARY}>
+                    {looking ? "One moment…" : "Next"}
+                  </button>
+                  {google}
+                </>
+              )}
+              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                <span>New to Hypefy? <span className="font-bold text-foreground">Create an account</span></span>
+              </Link>
+            </>
+          }
+        >
+          <div className="h-[170px] shrink-0 lg:hidden" />
+          <Title>Welcome back.</Title>
+          <WayTabs way={way} onChange={setWay} other="Username or email" />
+          {way === "phone" ? (
+            <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
+          ) : (
+            <>
+              {messages}
+              <Field
+                label="Username or email"
+                // A username is not a valid type="email", so the browser would
+                // refuse to submit one. The keyboard keeps its @ either way.
+                type="text"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="yourname or you@example.com"
+                value={email}
+                onChange={setEmail}
+              />
+            </>
+          )}
+        </FlowScreen>
+      </form>
+    );
+  }
+
+  const who = readSignInName(email);
+  return (
+    <>
+      <form onSubmit={handleSubmit}>
+        <FlowScreen
+          onBack={goBack}
+          top={person?.bannerUrl ? <Banner url={person.bannerUrl} className="h-[220px]" /> : undefined}
+          side={
+            person ? (
+              <>
+                {person.bannerUrl ? <Banner url={person.bannerUrl} className="h-full" /> : <SideWall />}
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="rounded-[80px] bg-background p-2">
+                    <Avatar name={person.name} hue={person.avatarHue} src={avatarFullUrl(person.avatarUrl) ?? undefined} size={240} />
+                  </div>
+                </div>
+              </>
+            ) : undefined
+          }
+          footer={
+            <button type="submit" disabled={loading || !password} className={PRIMARY}>
+              {loading ? "Please wait…" : "Sign in"}
+            </button>
+          }
+        >
+          {person ? (
+            <>
+              <div className={`flex items-end justify-between lg:hidden ${person.bannerUrl ? "pt-[60px]" : ""}`}>
+                <div className="-ml-[5px] rounded-[39px] bg-background p-[5px]">
+                  <Avatar name={person.name} hue={person.avatarHue} src={person.avatarUrl ?? undefined} size={112} />
+                </div>
+                <button type="button" onClick={goBack} className={TEXT_LINK}>Not you?</button>
+              </div>
+              <div>
+                <h1 className="truncate text-4xl font-extrabold leading-[1.1] tracking-[-0.04em] lg:text-[52px]">{person.name}</h1>
+                <p className="mt-0.5 text-base text-[#b4b4b4]">@{person.username}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <Title>Your password</Title>
+              <div className="flex items-center rounded-[20px] bg-[#161616] py-2.5 pl-4 pr-2">
+                <p className="min-w-0 flex-1 truncate text-base font-bold">{who.kind === "username" ? `@${who.username}` : email.trim()}</p>
+                <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
+              </div>
+            </>
+          )}
+          {messages}
+          {/* For a password manager, which pairs a password with a name on the same form. */}
+          <input type="text" autoComplete="username" value={email} readOnly hidden />
+          <Field
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            placeholder="Your password"
+            value={password}
+            onChange={setPassword}
+          />
+          <div className="-mt-2 flex justify-between">
+            <button type="button" onClick={() => openSheet("code")} className={TEXT_LINK}>Email me a code</button>
+            <button type="button" onClick={() => openSheet("reset")} className={`${TEXT_LINK} text-[#b4b4b4]`}>Forgot password?</button>
+          </div>
+          {person && (
+            <button type="button" onClick={goBack} className={`${TEXT_LINK} hidden lg:flex`}>Not you?</button>
+          )}
+        </FlowScreen>
+      </form>
+      <BottomSheet
+        open={sheet !== null}
+        onClose={() => {
+          setSheet(null);
+          setError(null);
+        }}
+        title={sheet === "reset" ? "Reset your password" : "Get a code by email"}
+      >
+        <form
+          className="flex flex-col gap-4 pb-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void (sheet === "reset" ? handleForgotPassword() : handleEmailCode());
+          }}
+        >
+          <p className="text-[15px] leading-normal text-[#b4b4b4]">
+            {sheet === "reset"
+              ? "Type the email on your account and we'll send you a link."
+              : "Type the email on your account. No password needed."}
           </p>
-        )}
-      </div>
-    </div>
+          <Field
+            label="Email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            placeholder="you@example.com"
+            value={mailTo}
+            onChange={setMailTo}
+            error={error}
+          />
+          <button type="submit" disabled={otpLoading} className={PRIMARY}>
+            {otpLoading ? "Sending…" : sheet === "reset" ? "Send reset link" : "Send my code"}
+          </button>
+        </form>
+      </BottomSheet>
+    </>
   );
 }
 
-function GoogleGlyph({ className = "" }: { className?: string }) {
+function Banner({ url, className }: { url: string; className: string }) {
   return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden>
-      <path
-        fill="#FFC107"
-        d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"
-      />
-      <path
-        fill="#FF3D00"
-        d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"
-      />
-      <path
-        fill="#4CAF50"
-        d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"
-      />
-      <path
-        fill="#1976D2"
-        d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571.001-.001.002-.001.003-.002l6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"
-      />
-    </svg>
+    <div className={`relative w-full overflow-hidden ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" className="h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/35 to-transparent to-30%" />
+    </div>
   );
 }

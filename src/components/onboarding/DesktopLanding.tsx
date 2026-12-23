@@ -22,8 +22,8 @@ import {
  * you, the same profile plain and dressed, a Shot beside a Show, a Shot as
  * hypes land, a chat, and a photo becoming a sticker; then the ways in again.
  *
- * A platform-forced difference under the parity rule. The phone's intro is a
- * swiped carousel sized for a phone; this replaces it from the lg breakpoint,
+ * A platform-forced difference under the parity rule. The phone opens on
+ * Welcome, one screen sized for a phone; this replaces it from the lg breakpoint,
  * chosen in CSS (onboarding/page.tsx) so the server never has to guess the
  * width. The Expo app has no signed-out web page, so it has nothing to match.
  *

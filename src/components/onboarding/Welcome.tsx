@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { PRIMARY, QUIET, TEXT_LINK, Wordmark } from "@/components/auth/flow/FlowScreen";
+import { PhotoWall } from "@/components/auth/flow/PhotoWall";
+import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
+
+/**
+ * The first screen on a phone: who we are and the ways in. It replaced five
+ * swiped slides and a sixth screen that asked for the sign-up (23 Dec 2026).
+ * A desktop shows DesktopLanding instead.
+ */
+export function Welcome() {
+  return (
+    <main className="relative mx-auto flex min-h-dvh w-full app-column flex-col overflow-hidden bg-background">
+      <PhotoWall scale={1.1} className="-left-[50px] -top-[70px] w-[calc(100%+100px)]" />
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_bottom,#0a0a0a1a,#0a0a0a26_30%,#0a0a0a_64%)]" />
+      <div className="relative mt-auto flex flex-col gap-3 px-6 pb-[calc(1.25rem+var(--sab))] pt-80">
+        <Wordmark className="text-xl" />
+        <h1 className="text-[50px] font-extrabold leading-[1.1] tracking-[-0.03em]">
+          Show up
+          <br />
+          as you.
+        </h1>
+        <p className="mb-2.5 text-[15px] leading-normal text-[#b4b4b4]">
+          Posts, Shots and a profile that looks like nobody else&apos;s.
+        </p>
+        <Link href="/signup" className={PRIMARY}>Create your account</Link>
+        {/* Google needs the birthday and the terms first, and those are asked
+            in sign-up, so this goes there rather than straight to Google. */}
+        <Link href="/signup?via=google" className={QUIET}>
+          <GoogleGlyph className="h-[18px] w-[18px]" />
+          Continue with Google
+        </Link>
+        <Link href="/signin" className={`${TEXT_LINK} text-[#b4b4b4]`}>
+          <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
+        </Link>
+      </div>
+    </main>
+  );
+}
