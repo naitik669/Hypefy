@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { justSentWait } from "@hypefy/core/step-up";
-import { cleanCode, codeBoxes, CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
 import { routeAfterSignIn } from "@/auth/entry";
+import { CodeBoxes } from "@/auth/flow/CodeBoxes";
 import { Big, FlowScreen, TextLink, Title } from "@/auth/flow/FlowScreen";
 import { palette, family } from "@/theme";
 
@@ -118,30 +119,16 @@ export default function CheckEmail() {
       <Text style={styles.sent}>
         We sent a code to <Text style={styles.strong}>{email}</Text>
       </Text>
-      <View style={styles.boxes}>
-        {codeBoxes(code).map((digit, i) => (
-          <View key={i} style={[styles.box, i === code.length && styles.next, !!error && styles.bad]}>
-            <Text style={styles.digit}>{digit}</Text>
-          </View>
-        ))}
-        {/* One real field over the boxes, so pasting and the keyboard's own
-            code suggestion both work. */}
-        <TextInput
-          accessibilityLabel="Code from the email"
-          autoFocus
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          caretHidden
-          value={code}
-          onChangeText={(t) => {
-            setCode(cleanCode(t));
-            setError(null);
-          }}
-          onSubmitEditing={() => void verify()}
-          style={styles.field}
-        />
-      </View>
+      <CodeBoxes
+        label="Code from the email"
+        value={code}
+        onChange={(next) => {
+          setCode(next);
+          setError(null);
+        }}
+        onSubmit={() => void verify()}
+        bad={!!error}
+      />
       {error ? (
         <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
       ) : notice ? (
@@ -160,12 +147,6 @@ export default function CheckEmail() {
 const styles = StyleSheet.create({
   sent: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 16, lineHeight: 24 },
   strong: { color: palette.foreground, fontFamily: family.bold },
-  boxes: { flexDirection: "row", gap: 8 },
-  box: { flex: 1, height: 64, alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 2, borderColor: "#1a1a1a", backgroundColor: "#1a1a1a" },
-  next: { borderColor: "#ffffff" },
-  bad: { borderColor: "#f87171" },
-  digit: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 28 },
-  field: { ...StyleSheet.absoluteFill, opacity: 0 },
   error: { color: "#fca5a5", fontFamily: family.semibold, fontSize: 14 },
   notice: { color: palette.accent, fontFamily: family.semibold, fontSize: 14 },
   links: { marginTop: -4, flexDirection: "row", justifyContent: "space-between" },

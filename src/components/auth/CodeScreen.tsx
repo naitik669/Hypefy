@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { justSentWait } from "@hypefy/core/step-up";
-import { cleanCode, codeBoxes, CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { createClient } from "@/lib/supabase/client";
 import { takeReturnPath } from "@/lib/return-path";
+import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { FlowScreen, PRIMARY, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
 import { readClaimedName } from "@/lib/claimed-name";
 
@@ -103,7 +104,6 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     );
   }
 
-  const boxes = codeBoxes(code);
   return (
     <form onSubmit={verify}>
       <FlowScreen
@@ -133,34 +133,15 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
         <p className="text-base leading-normal text-[#b4b4b4]">
           We sent a code to <span className="break-all font-bold text-foreground">{email}</span>
         </p>
-        <div className="relative flex gap-2">
-          {boxes.map((digit, i) => (
-            <span
-              key={i}
-              aria-hidden
-              data-code-box
-              className={`flex h-16 min-w-0 flex-1 items-center justify-center rounded-2xl bg-[#1a1a1a] text-[28px] font-extrabold ring-inset ${
-                error ? "ring-2 ring-[#f87171]" : i === code.length ? "ring-2 ring-white" : ""
-              }`}
-            >
-              {digit}
-            </span>
-          ))}
-          {/* One real field over the boxes, so pasting and the phone's own
-              "from Messages" fill both work. */}
-          <input
-            aria-label="Code from the email"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            value={code}
-            onChange={(e) => {
-              setCode(cleanCode(e.target.value));
-              setError(null);
-            }}
-            className="absolute inset-0 h-full w-full cursor-text text-base opacity-0"
-          />
-        </div>
+        <CodeBoxes
+          label="Code from the email"
+          value={code}
+          onChange={(next) => {
+            setCode(next);
+            setError(null);
+          }}
+          bad={!!error}
+        />
         {error && <p role="alert" className="text-sm font-semibold text-[#fca5a5]">{error}</p>}
         {notice && !error && <p role="status" className="text-sm font-semibold text-accent">{notice}</p>}
         <div className="-mt-1 flex justify-between">
