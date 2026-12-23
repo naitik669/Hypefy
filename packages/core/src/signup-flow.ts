@@ -40,10 +40,11 @@ export function usernameIdeas(typed: string): string[] {
 }
 
 /**
- * The code boxes. Supabase sends six digits unless the project is set to
- * send more, so a longer code still fits: the boxes grow to hold it.
+ * The code boxes. Our emails carry eight digits. The length is a setting in
+ * Supabase, so six are enough to go on, and the boxes grow for a longer code.
  */
 export const CODE_LENGTH = 6;
+export const CODE_BOXES = 8;
 export const CODE_MAX = 10;
 
 export function cleanCode(raw: string): string {
@@ -51,7 +52,7 @@ export function cleanCode(raw: string): string {
 }
 
 export function codeBoxes(code: string): string[] {
-  return Array.from({ length: Math.max(CODE_LENGTH, code.length) }, (_, i) => code[i] ?? "");
+  return Array.from({ length: Math.max(CODE_BOXES, code.length) }, (_, i) => code[i] ?? "");
 }
 
 /** Seconds before another code can be asked for. */
