@@ -6,13 +6,12 @@ import { Camera, Check, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
 import { ProfileBanner } from "@/components/profile/ProfileBanner";
-import { BannerPicker } from "@/components/profile/BannerPicker";
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
 import { avatarFilesOf } from "@hypefy/core/avatar-variants";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { compressGifBanner } from "@/lib/banner-compress-client";
-import { PROFILE_TAGS, PRONOUNS, DEFAULT_BANNER_ID } from "@/lib/profile";
+import { PROFILE_TAGS, PRONOUNS } from "@/lib/profile";
 import { InterestPills } from "@/components/profile/InterestPills";
 import { AccentPicker } from "@/components/profile/AccentPicker";
 import { updateProfile } from "@/app/(app)/settings/profile/actions";
@@ -31,7 +30,6 @@ export function EditProfileForm({
     bio: string;
     avatarHue: number;
     avatarUrl: string | null;
-    bannerId: string;
     bannerUrl: string | null;
     profileTags: string[];
     pronouns: string | null;
@@ -50,9 +48,6 @@ export function EditProfileForm({
   const [bio, setBio] = useState(initial.bio);
   const [avatarHue, setAvatarHue] = useState(initial.avatarHue);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initial.avatarUrl);
-  const [bannerId, setBannerId] = useState(
-    initial.bannerId || DEFAULT_BANNER_ID
-  );
   const [bannerUrl, setBannerUrl] = useState<string | null>(initial.bannerUrl);
   const [tags, setTags] = useState<string[]>(initial.profileTags);
   const [pronouns, setPronouns] = useState<string | null>(initial.pronouns);
@@ -263,7 +258,6 @@ export function EditProfileForm({
         accentId,
         avatarHue,
         avatarUrl,
-        bannerId,
         bannerUrl,
       });
       if ("error" in res) {
@@ -294,7 +288,6 @@ export function EditProfileForm({
       {/* Banner + avatar preview */}
       <div className="overflow-hidden rounded-2xl border border-border">
         <ProfileBanner
-          bannerId={bannerId}
           bannerUrl={bannerUrl}
           isPremium={isPremium}
           className=""
@@ -405,7 +398,7 @@ export function EditProfileForm({
               onClick={() => setBannerUrl(null)}
               className="flex items-center gap-1 rounded-pill border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-muted hover:bg-elevated"
             >
-              <X size={12} /> Use a preset
+              <X size={12} /> Remove
             </button>
           )}
         </div>
@@ -416,10 +409,9 @@ export function EditProfileForm({
           hidden
           onChange={(e) => pickImage(e, "banner")}
         />
-        <p className="-mt-1 mb-3 text-xs text-muted">
+        <p className="-mt-1 text-xs text-muted">
           {isPremium ? "Premium: GIF banners play on your profile." : "GIF banners come with Premium."}
         </p>
-        {!bannerUrl && <BannerPicker value={bannerId} onChange={setBannerId} />}
       </Field>
 
       {/* Display name */}

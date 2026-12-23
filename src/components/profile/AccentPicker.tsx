@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@/lib/profile-accent";
 
 /**
- * Picks the colour a profile wears. Shaped like BannerPicker, round rather
+ * Picks the colour a profile wears. Round rather
  * than rectangular so the two are not mistaken for each other in Settings.
  *
  * The tick is drawn in the accent's own ink, which is the point of storing

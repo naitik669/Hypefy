@@ -56,7 +56,6 @@ const FORM: EditForm = {
   pronouns: "she/her",
   avatarHue: 150,
   avatarUrl: "https://x/avatars/u1/avatar-1-s384.jpg",
-  bannerId: "lime-pulse",
   bannerUrl: null,
   accentId: "violet",
   interests: ["Music"],
@@ -80,7 +79,6 @@ describe("saveProfileEdit (the web's updateProfile)", () => {
       accent_id: "violet",
       avatar_hue: 150,
       avatar_url: "https://x/avatars/u1/avatar-1-s384.jpg",
-      banner_id: "lime-pulse",
       banner_url: null,
     });
   });
@@ -126,18 +124,17 @@ describe("loadEditable", () => {
       data: {
         display_name: "Maya", username: "maya", bio: null, profile_tags: null,
         pronouns: "retired", avatar_hue: null, avatar_url: null,
-        banner_id: null, banner_url: null, accent_id: null, interests: null, is_premium: null,
+        banner_url: null, accent_id: null, interests: null, is_premium: null,
       },
     });
     const res = await loadEditable(client, "u1");
     expect(calls[0]).toMatchObject({ op: "select", arg: EDIT_COLUMNS, filters: [["id", "u1"]] });
     expect(res).toEqual({
       ok: true,
-      // Banner, accent and interests read since 15 Dec 2026; an unset
-      // banner is the web's default preset, as getProfile gives it.
+      // Banner, accent and interests read since 15 Dec 2026.
       form: {
         displayName: "Maya", username: "maya", bio: "", tags: [], pronouns: null, avatarHue: 200, avatarUrl: null,
-        bannerId: "lime-pulse", bannerUrl: null, accentId: null, interests: [],
+        bannerUrl: null, accentId: null, interests: [],
       },
       isPremium: false,
     });

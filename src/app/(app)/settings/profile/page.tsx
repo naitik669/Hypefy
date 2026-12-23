@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/auth-user";
-import { getProfile, hueFromId, DEFAULT_BANNER_ID } from "@/lib/profile";
+import { getProfile, hueFromId } from "@/lib/profile";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EditProfileForm } from "@/components/settings/EditProfileForm";
 import Link from "next/link";
@@ -43,7 +43,6 @@ export default async function EditProfilePage() {
           bio: profile?.bio ?? "",
           avatarHue: profile?.avatarHue ?? hueFromId(user.id),
           avatarUrl: profile?.avatarUrl ?? null,
-          bannerId: profile?.bannerId ?? DEFAULT_BANNER_ID,
           bannerUrl: profile?.bannerUrl ?? null,
           profileTags: profile?.profileTags ?? [],
           pronouns: profile?.pronouns ?? null,

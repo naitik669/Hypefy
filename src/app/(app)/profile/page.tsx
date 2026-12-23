@@ -61,7 +61,6 @@ export default async function ProfilePage() {
   const bio = profile?.bio ?? null;
   const profileTags = profile?.profileTags ?? [];
   const hue = profile?.avatarHue ?? hueFromId(user.id);
-  const bannerId = profile?.bannerId ?? "lime-pulse";
 
   return (
     <PullToRefresh>
@@ -76,7 +75,6 @@ export default async function ProfilePage() {
         tags={profileTags}
         hue={hue}
         avatarUrl={profile?.avatarUrl}
-        bannerId={bannerId}
         bannerUrl={profile?.bannerUrl}
         accentId={profile?.accentId}
         hasActiveShow={!!entryShowId}

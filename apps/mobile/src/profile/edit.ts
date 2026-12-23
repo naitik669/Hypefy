@@ -1,4 +1,4 @@
-import { DEFAULT_BANNER_ID, INTERESTS, PRONOUNS, pronounLabel, sanitizeInterests } from "@hypefy/core/profile";
+import { INTERESTS, PRONOUNS, pronounLabel, sanitizeInterests } from "@hypefy/core/profile";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { avatarFilesOf } from "@hypefy/core/avatar-variants";
 import { USERNAME_ONLY_DIGITS, isOnlyDigits, isUsernameAllowed, type SetupClient } from "../onboarding/setup";
@@ -31,7 +31,7 @@ export const MAX_EDIT_TAGS = 5;
 export { PRONOUNS, INTERESTS };
 
 export const EDIT_COLUMNS =
-  "display_name, username, bio, profile_tags, pronouns, avatar_hue, avatar_url, banner_id, banner_url, accent_id, interests, is_premium";
+  "display_name, username, bio, profile_tags, pronouns, avatar_hue, avatar_url, banner_url, accent_id, interests, is_premium";
 
 export type EditForm = {
   displayName: string;
@@ -41,8 +41,6 @@ export type EditForm = {
   pronouns: string | null;
   avatarHue: number;
   avatarUrl: string | null;
-  /** A preset banner's id: drawn when there is no banner photo. */
-  bannerId: string;
   bannerUrl: string | null;
   accentId: string | null;
   interests: string[];
@@ -56,7 +54,6 @@ type Row = {
   pronouns: string | null;
   avatar_hue: number | null;
   avatar_url: string | null;
-  banner_id: string | null;
   banner_url: string | null;
   accent_id: string | null;
   interests: string[] | null;
@@ -82,7 +79,6 @@ export async function loadEditable(
       pronouns: pronounLabel(row.pronouns),
       avatarHue: row.avatar_hue ?? 200,
       avatarUrl: row.avatar_url,
-      bannerId: row.banner_id || DEFAULT_BANNER_ID,
       bannerUrl: row.banner_url,
       accentId: row.accent_id,
       interests: row.interests ?? [],
@@ -130,7 +126,6 @@ export async function saveProfileEdit(
       accent_id: ACCENTS.some((a) => a.id === form.accentId) ? (form.accentId as string) : DEFAULT_ACCENT_ID,
       avatar_hue: form.avatarHue,
       avatar_url: form.avatarUrl ?? null,
-      banner_id: form.bannerId ?? null,
       banner_url: form.bannerUrl ?? null,
     })
     .eq("id", userId);

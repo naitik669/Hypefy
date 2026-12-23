@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Grid3x3, Lock, MoreHorizontal, Play, Repeat2, Zap } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
-import { pronounLabel } from "@hypefy/core/profile";
+import { EMPTY_BANNER, pronounLabel } from "@hypefy/core/profile";
 import {
   followAction,
   followLabel,
@@ -21,7 +21,6 @@ import {
   settleFollow,
   type FollowState,
 } from "@hypefy/core/follow";
-import { bannerColors } from "@hypefy/core/banner-colors";
 import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { loadEntryShow } from "@/profile/card";
@@ -36,7 +35,6 @@ import {
   type ProfileTab,
   type RehypeItem,
 } from "@/profile/grids";
-import { toHex, alphaOf } from "@/profile/css-color";
 import { bannerPhoto } from "@/profile/banner";
 import { Image as Photo } from "expo-image";
 import { Avatar } from "@/avatar";
@@ -63,8 +61,7 @@ import { postThumbUrl } from "@hypefy/core/post-thumbs";
  *
  * What is shared rather than reimplemented: `isLocked` (a pending request
  * does not unlock anything), the follow state machine, `hueFromId`,
- * `pronounLabel`, and the banner's colours — read out of the web's own CSS
- * by @hypefy/core/banner-colors rather than retyped.
+ * `pronounLabel`, and the grey a banner has with no photo.
  */
 export default function ProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
@@ -286,7 +283,6 @@ export function ProfileBody({
   const p = view.profile;
   const name = p.display_name || p.username || "Someone";
   const pronouns = pronounLabel(p.pronouns);
-  const colors = bannerColors(p.banner_id);
   const banner = bannerPhoto(p.banner_url, p.is_premium);
   const tags = p.profile_tags ?? [];
   const tiles: TileData[] =
@@ -326,18 +322,18 @@ export function ProfileBody({
         ListHeaderComponent={
           <View>
             {/* The web's ProfileHeader. Banner: mx-2 mt-2, aspect 3/1,
-                rounded-card (16) — a photo when there is one, else its
-                gradient's two colours, with the preset's top sheen. On your
+                rounded-card (16) — a photo when there is one, else
+                plain dark grey (EMPTY_BANNER, in styles.banner). On your
                 own tab there is no bar above it, as on the web, so it starts
                 below the status bar. expo-image, not Image, because a GIF
                 banner has to animate and Android's Image does not. */}
             <View
               style={[
                 styles.banner,
-                { backgroundColor: colors.base, marginTop: inTab ? insets.top + 8 : 8 },
+                { marginTop: inTab ? insets.top + 8 : 8 },
               ]}
             >
-              {banner ? (
+              {banner && (
                 <Photo
                   source={{ uri: banner }}
                   style={StyleSheet.absoluteFill}
@@ -345,29 +341,6 @@ export function ProfileBody({
                   cachePolicy="memory-disk"
                   accessibilityElementsHidden
                 />
-              ) : (
-                <>
-                  {colors.accent && (
-                    <Gradient
-                      x2={0.6}
-                      y2={1}
-                      stops={[
-                        { offset: 0, color: toHex(colors.accent), opacity: alphaOf(colors.accent) },
-                        { offset: 0.55, color: toHex(colors.base), opacity: 0 },
-                        { offset: 1, color: toHex(colors.base), opacity: 0 },
-                      ]}
-                    />
-                  )}
-                  {/* bg-gradient-to-b from-white/[0.06] to-transparent */}
-                  <Gradient
-                    x2={0}
-                    y2={1}
-                    stops={[
-                      { offset: 0, color: "#ffffff", opacity: 0.06 },
-                      { offset: 1, color: "#ffffff", opacity: 0 },
-                    ]}
-                  />
-                </>
               )}
             </View>
 
@@ -762,7 +735,7 @@ const styles = StyleSheet.create({
     fontSize: type.base,
   },
 
-  banner: { marginHorizontal: 8, aspectRatio: 3, borderRadius: 16, overflow: "hidden" },
+  banner: { marginHorizontal: 8, aspectRatio: 3, borderRadius: 16, overflow: "hidden", backgroundColor: EMPTY_BANNER },
   body: { paddingHorizontal: 16, paddingBottom: 12 },
 
   topRow: { flexDirection: "row", alignItems: "flex-end", gap: 16 },

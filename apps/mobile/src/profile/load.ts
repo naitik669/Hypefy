@@ -39,7 +39,7 @@ import { row, count } from "../query";
  * list does not need adding here until this screen renders it.
  */
 export const PROFILE_COLUMNS =
-  "id, username, display_name, bio, avatar_url, avatar_hue, banner_id, banner_url, " +
+  "id, username, display_name, bio, avatar_url, avatar_hue, banner_url, " +
   "profile_tags, is_private, is_verified, is_premium, avatar_decoration, name_font, name_glow, " +
   "pronouns, created_at, profile_completed";
 
@@ -50,7 +50,6 @@ export type ProfileRow = {
   bio: string | null;
   avatar_url: string | null;
   avatar_hue: number | null;
-  banner_id: string | null;
   /** A banner photo, drawn over the gradient; see profile/banner.ts. */
   banner_url: string | null;
   profile_tags: string[] | null;

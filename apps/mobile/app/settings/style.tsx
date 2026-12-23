@@ -139,7 +139,7 @@ function Editor({ me, owned }: { me: StyleMe; owned: string[] }) {
         {/* Your card, as others will see it. */}
         <View style={styles.section}>
           <View style={styles.card}>
-            <BannerArt bannerId={me.banner_id ?? "default"} bannerUrl={me.banner_url} isPremium={premium} />
+            <BannerArt bannerUrl={me.banner_url} isPremium={premium} />
             <View style={styles.cardBody}>
               <View style={styles.cardTop}>
                 <View style={styles.avatarWrap}>
