@@ -15,7 +15,7 @@ import {
   wrongCodeMessage,
   type SecurityAuth,
   type SecurityDb,
-} from "../apps/mobile/src/settings/security";
+} from "@hypefy/core/two-factor";
 import { SETTINGS_ROWS, NOT_YET } from "../apps/mobile/src/settings/rows";
 import { isOpenPath } from "@/lib/invite-gate";
 

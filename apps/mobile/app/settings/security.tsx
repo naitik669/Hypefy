@@ -52,7 +52,7 @@ import {
   turnOff,
   type SecurityAuth,
   type SecurityDb,
-} from "@/settings/security";
+} from "@hypefy/core/two-factor";
 import { base, palette, type, family } from "@/theme";
 import { authenticatorQrSvg } from "@hypefy/core/authenticator-qr";
 

@@ -1,13 +1,9 @@
 /**
- * Settings → Security on the phone, as steps a test can drive.
+ * Settings → Security, as steps a test can drive: two-step with an
+ * authenticator app, backup codes, and "Sign out everywhere else".
  *
- * The website's /settings/security, decided here and drawn by
- * app/settings/security.tsx: two-factor (src/components/settings/
- * TwoFactorSection.tsx), recovery codes (RecoveryCodes.tsx) and "Sign out
- * everywhere else" (SessionsCard.tsx). Same calls, same order, same words.
- *
- * Takes the auth client, the database and the transport as arguments,
- * because @/supabase pulls in Expo modules that Vitest cannot evaluate.
+ * Takes the auth client, the database and the transport as arguments, so
+ * both clients can share it and neither has to be mounted to test it.
  */
 
 /** Fixed, as on the web: a duplicate friendly name is refused by Supabase. */
