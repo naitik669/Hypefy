@@ -6,7 +6,9 @@ import { ShieldCheck, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { shieldProps } from "@/lib/overlay-shield";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { useCountdown } from "@/lib/useCountdown";
 import {
+  resendLabel,
   sendStepUpCode,
   stepUpMethod,
   verifyStepUpCode,
@@ -84,6 +86,7 @@ function StepUpPrompt({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [wait, startWait] = useCountdown();
 
   // Which challenge to show depends on whether this account has a factor,
   // and failing that, whether it has a password.
@@ -107,8 +110,10 @@ function StepUpPrompt({
           setEmail(address);
           const sent = await sendStepUpCode(supabase.auth, address);
           if (!live) return;
-          if (sent.ok) setNotice(`We sent a code to ${address}.`);
-          else setError(sent.error);
+          if (sent.ok) {
+            setNotice(`We sent a code to ${address}.`);
+            startWait(sent.wait);
+          } else setError(sent.error);
         }
         setMode(method);
       },
@@ -116,13 +121,15 @@ function StepUpPrompt({
     return () => {
       live = false;
     };
-  }, [supabase]);
+  }, [supabase, startWait]);
 
   async function resend() {
     setError(null);
     const sent = await sendStepUpCode(supabase.auth, email);
-    if (sent.ok) setNotice(`New code sent to ${email}.`);
-    else setError(sent.error);
+    if (sent.ok) {
+      setNotice(`New code sent to ${email}.`);
+      startWait(sent.wait);
+    } else setError(sent.error);
   }
 
   async function submit() {
@@ -248,9 +255,10 @@ function StepUpPrompt({
               <button
                 type="button"
                 onClick={resend}
-                className="mt-2 text-xs font-semibold text-accent"
+                disabled={wait > 0}
+                className="mt-2 text-xs font-semibold text-accent disabled:text-muted"
               >
-                Send a new code
+                {resendLabel(wait)}
               </button>
             )}
             <div className="mt-4 flex gap-2">

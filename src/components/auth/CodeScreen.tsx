@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { justSentWait } from "@hypefy/core/step-up";
 import { cleanCode, codeBoxes, CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { createClient } from "@/lib/supabase/client";
 import { takeReturnPath } from "@/lib/return-path";
@@ -77,6 +78,13 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
       kind === "signup"
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    // One went out moments ago: it is in the inbox, so nothing failed.
+    const early = justSentWait(error);
+    if (early !== null) {
+      setNotice("We just sent one. Use the newest email.");
+      setWait(early);
+      return;
+    }
     if (error) {
       setError(error.message);
       return;

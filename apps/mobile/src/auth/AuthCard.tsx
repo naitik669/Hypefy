@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Check } from "lucide-react-native";
+import { askAgainWords, justSentWait } from "@hypefy/core/step-up";
 import {
   MIN_AGE,
   MIN_PASSWORD,
@@ -221,7 +222,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
         email: address,
         options: { shouldCreateUser: false },
       });
-      if (err) {
+      // One that went out moments ago is still good: go and type it.
+      if (err && justSentWait(err) === null) {
         setError(err.message);
         return;
       }
@@ -245,7 +247,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
         redirectTo: `${siteOrigin()}/auth/callback?next=/reset-password`,
       });
       if (err) {
-        setError(err.message);
+        const wait = justSentWait(err);
+        setError(wait === null ? err.message : askAgainWords(wait));
         return;
       }
       setSheet(null);

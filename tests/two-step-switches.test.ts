@@ -14,6 +14,7 @@ const server = vi.hoisted(() => ({
   listFails: false,
   remaining: 0,
   rightCode: "123456",
+  send: { ok: true, wait: 30 } as { ok: true; wait: number } | { ok: false; error: string },
   codesFail: false,
   email: false,
   /** Whether this session came from an emailed code. */
@@ -76,7 +77,7 @@ vi.mock("@/lib/supabase/client", () => {
 vi.mock("@/lib/supabase/side", () => ({ createSideClient: () => ({}) }));
 vi.mock("@hypefy/core/email-step", async (real) => ({
   ...(await real<typeof import("@hypefy/core/email-step")>()),
-  startEmailStep: async (_db: unknown, _side: unknown, email: string) => (server.log.push(`code to ${email}`), null),
+  startEmailStep: async (_db: unknown, _side: unknown, email: string) => (server.log.push(`code to ${email}`), server.send),
   finishEmailStep: async ({ code, hasAuthenticator }: { code: string; hasAuthenticator: boolean }) => {
     if (code !== server.rightCode) return "That code didn't match.";
     server.log.push(`email on, authenticator ${hasAuthenticator}`);
@@ -116,7 +117,7 @@ const ON = () => {
 };
 
 beforeEach(() => {
-  Object.assign(server, { log: [], factors: [], listFails: false, remaining: 0, codesFail: false, email: false, proven: false });
+  Object.assign(server, { log: [], factors: [], listFails: false, remaining: 0, codesFail: false, email: false, proven: false, send: { ok: true, wait: 30 } });
   Object.assign(stepUp, { ok: true, asked: [] });
   Element.prototype.scrollIntoView = () => {};
   host = document.body.appendChild(document.createElement("div"));
@@ -275,6 +276,19 @@ describe("email codes", () => {
     expect(server.log).toContain("email on, authenticator true");
     expect(server.log).not.toContain("generate_mfa_recovery_codes");
     expect(lit("Email") && lit("Authenticator app")).toBe(true);
+  });
+
+  it("a code that did not go out is said, and can be asked for again at once", async () => {
+    server.send = { ok: false, error: "Couldn't send the code." };
+    await show();
+    await press(flip("Email"));
+    expect(host.textContent).toContain("The code didn't go out.");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't send the code.");
+    server.send = { ok: true, wait: 24 };
+    await press(button("Send a new code"));
+    expect(host.textContent).toContain("We sent a code to me@x.co.");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button("Send a new code in 0:24")!.hasAttribute("disabled")).toBe(true);
   });
 
   it("Cancel puts it back off", async () => {

@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { router } from "expo-router";
 import { ShieldCheck, Trash2 } from "lucide-react-native";
 import { confirmWord, isArmed } from "@hypefy/core/account-delete";
+import { resendLabel } from "@hypefy/core/step-up";
+import { useCountdown } from "@/auth/useCountdown";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
 import {
@@ -43,6 +45,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [wait, startWait] = useCountdown();
 
   const armed = isArmed(typed, username);
   const isCode = step?.mode === "totp" || step?.mode === "email_code";
@@ -54,6 +57,27 @@ export function DeleteAccount({ username }: { username: string | null }) {
     setStep(null);
     setError(null);
     setNotice(null);
+  };
+
+  const sendCode = async (email: string, sentWords: string) => {
+    setError(null);
+    const sent = await sendIdentityCode(auth, email);
+    if (sent.ok) {
+      setNotice(sentWords);
+      startWait(sent.wait);
+    } else setError(sent.error);
+  };
+
+  const resend = async (email: string) => {
+    if (busy || wait > 0) return;
+    setBusy(true);
+    try {
+      await sendCode(email, `New code sent to ${email}.`);
+    } catch {
+      setError("Couldn't reach Hypefy. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   // "Delete forever": arm the step-up rather than deleting. Typing the
@@ -70,9 +94,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
       // No password on this account (Google sign-in): the web emails a code
       // the moment the prompt opens, and so does this.
       if (next.mode === "email_code") {
-        const problem = await sendIdentityCode(auth, next.email);
-        if (problem) setError(problem);
-        else setNotice(`We sent a code to ${next.email}.`);
+        await sendCode(next.email, `We sent a code to ${next.email}.`);
       }
     } catch {
       setError("Couldn't reach Hypefy. Check your connection and try again.");
@@ -205,6 +227,16 @@ export function DeleteAccount({ username }: { username: string | null }) {
             style={[styles.input, isCode && styles.code]}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {step?.mode === "email_code" ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || wait > 0}
+              hitSlop={8}
+              onPress={() => void resend(step.email)}
+            >
+              <Text style={[styles.note, wait === 0 && styles.again]}>{resendLabel(wait)}</Text>
+            </Pressable>
+          ) : null}
           <View style={styles.buttons}>
             <Pressable
               accessibilityRole="button"
@@ -252,6 +284,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   note: { marginTop: 8, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  again: { color: palette.accent, fontFamily: family.semibold },
   word: { color: palette.foreground, fontFamily: family.bold },
   open: {
     marginTop: 12,

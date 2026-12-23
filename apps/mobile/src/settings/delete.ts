@@ -2,6 +2,7 @@ import {
   sendStepUpCode,
   stepUpMethod,
   verifyStepUpCode,
+  type SendResult,
   type StepUpCodeAuth,
 } from "@hypefy/core/step-up";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
@@ -80,10 +81,9 @@ export async function stepUpFor(auth: DeleteAuth): Promise<StepUp> {
   return { mode: "password" };
 }
 
-/** Email the one-time code. Returns the message to show, or null when sent. */
-export async function sendIdentityCode(auth: DeleteAuth, email: string): Promise<string | null> {
-  const sent = await sendStepUpCode(auth, email);
-  return sent.ok ? null : sent.error;
+/** Email the one-time code. */
+export async function sendIdentityCode(auth: DeleteAuth, email: string): Promise<SendResult> {
+  return sendStepUpCode(auth, email);
 }
 
 /**
