@@ -30,6 +30,7 @@ import { InviteRow } from "@/components/growth/InviteButton";
 import { SettingsCard, SettingsRow } from "@/components/settings/SettingsCard";
 import { PremiumSettingsRow } from "@/components/billing/PremiumSettingsRow";
 import { getPrivateProfile } from "@/lib/profile";
+import { SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 
 const ITEMS = [
   {
@@ -141,7 +142,12 @@ export default async function SettingsPage() {
     data: { user },
   } = await supabase.auth.getUser();
   // Admin and who joined with their invite: theirs alone to read.
-  const mine = user ? await getPrivateProfile(supabase) : null;
+  const [mine, own] = user
+    ? await Promise.all([
+        getPrivateProfile(supabase),
+        supabase.from("profiles").select(`id, ${SAVED_PROFILE_COLUMNS}`).eq("id", user.id).maybeSingle(),
+      ])
+    : [null, null];
   const isAdmin = mine?.isAdmin ?? false;
   const joined = mine?.referralCount ?? 0;
 
@@ -154,7 +160,7 @@ export default async function SettingsPage() {
           <p className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-faint">
             Accounts
           </p>
-          <AccountSwitcher />
+          <AccountSwitcher me={own?.data ?? null} />
         </section>
 
         <PremiumSettingsRow />

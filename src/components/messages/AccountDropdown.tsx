@@ -9,7 +9,7 @@ import { FloatingMenu } from "@/components/ui/FloatingMenu";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
-import { getSavedAccounts, removeSavedAccount, type SavedAccount } from "@/lib/saved-accounts";
+import { accountName, getSavedAccounts, removeSavedAccount, type SavedAccount } from "@/lib/saved-accounts";
 import { hasAny, unreadForAll, type UnreadResult } from "@/lib/account-unread";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 
@@ -190,7 +190,7 @@ function Row({
   busy?: boolean;
   onPick: () => void;
 }) {
-  const name = account.displayName ?? account.username ?? "You";
+  const name = accountName(account);
   return (
     <button
       type="button"
@@ -220,9 +220,7 @@ function Row({
             )}
           </span>
         ) : (
-          <span className="block truncate text-xs text-muted">
-            {account.username ? `@${account.username}` : account.email}
-          </span>
+          account.username && <span className="block truncate text-xs text-muted">@{account.username}</span>
         )}
       </span>
       {busy ? (

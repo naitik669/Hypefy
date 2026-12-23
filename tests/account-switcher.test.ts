@@ -19,23 +19,17 @@ vi.mock("@/lib/supabase/client", () => ({
         },
       }),
     },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({
-            data: {
-              id: ME.id,
-              display_name: "zuck",
-              username: "markzuckerberg",
-              avatar_hue: 200,
-              avatar_url: null,
-            },
-          }),
-        }),
-      }),
-    }),
   }),
 }));
+
+/** What the Settings page read before it drew the card. */
+const ROW = {
+  id: ME.id,
+  display_name: "zuck",
+  username: "markzuckerberg",
+  avatar_hue: 200,
+  avatar_url: "https://pics.test/me.jpg",
+};
 
 const SAVED = [
   { userId: "u1", displayName: "hypefy", username: "hypefy.exe" },
@@ -55,14 +49,24 @@ const SAVED = [
 let root: Root;
 let host: HTMLDivElement;
 
+async function draw(me: typeof ROW | null) {
+  const { AccountSwitcher } = await import("@/components/settings/AccountSwitcher");
+  await act(async () => root.render(createElement(AccountSwitcher, { me })));
+}
+async function again(saved: unknown[], me: typeof ROW | null) {
+  await act(async () => root.unmount());
+  localStorage.setItem("hypefy_accounts", JSON.stringify(saved));
+  root = createRoot(host);
+  await draw(me);
+}
+
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.setItem("hypefy_accounts", JSON.stringify(SAVED));
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  const { AccountSwitcher } = await import("@/components/settings/AccountSwitcher");
-  await act(async () => root.render(createElement(AccountSwitcher)));
+  await draw(ROW);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -110,9 +114,31 @@ describe("Accounts in Settings", () => {
     await act(async () => root.unmount());
     localStorage.setItem("hypefy_accounts", JSON.stringify([SAVED[4]]));
     root = createRoot(host);
-    const { AccountSwitcher } = await import("@/components/settings/AccountSwitcher");
-    await act(async () => root.render(createElement(AccountSwitcher)));
+    await draw(ROW);
     expect(toggle()).toBeFalsy();
     expect(text()).toContain("Add account");
+  });
+
+  it("leads with the photo and @username, with the email small underneath", async () => {
+    await again([], ROW);
+    const [main, under] = [...host.querySelectorAll("p")];
+    expect(main.textContent).toBe("@markzuckerberg");
+    expect(under.textContent).toBe(ME.email);
+    expect(host.querySelector("img")?.getAttribute("src")).toContain("me.jpg");
+  });
+
+  it("puts back a name and photo an earlier refused read had blanked", async () => {
+    await again([{ ...SAVED[4], displayName: null, username: null, avatarUrl: null }], ROW);
+    expect(host.querySelector("p")?.textContent).toBe("@markzuckerberg");
+  });
+
+  it("keeps what it knew when the page could not read the profile", async () => {
+    await again([SAVED[4]], null);
+    expect(host.querySelector("p")?.textContent).toBe("@markzuckerberg");
+  });
+
+  it("does not put this page's name on an account another tab switched to", async () => {
+    await again([SAVED[4]], { ...ROW, id: "u1", username: "hypefy.exe" });
+    expect(host.querySelector("p")?.textContent).toBe("@markzuckerberg");
   });
 });

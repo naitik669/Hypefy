@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { upsertSavedAccount } from "@/lib/saved-accounts";
+import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 import { clearPendingOAuth, readPendingOAuth } from "@/lib/pending-oauth";
 
 /**
@@ -45,20 +45,11 @@ export function PostAuthTasks() {
       if (pending.addAccount) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("id, display_name, username, avatar_hue, avatar_url")
+          .select(SAVED_PROFILE_COLUMNS)
           .eq("id", session.user.id)
           .maybeSingle();
 
-        upsertSavedAccount({
-          userId: session.user.id,
-          email: session.user.email ?? "",
-          displayName: (profile as any)?.display_name ?? null,
-          username: (profile as any)?.username ?? null,
-          avatarHue: (profile as any)?.avatar_hue ?? null,
-          avatarUrl: (profile as any)?.avatar_url ?? null,
-          accessToken: session.access_token,
-          refreshToken: session.refresh_token,
-        });
+        saveSession(session, profile);
       }
 
       if (!cancelled) clearPendingOAuth();

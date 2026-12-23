@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Plus, Phone } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { upsertSavedAccount } from "@/lib/saved-accounts";
+import { saveSession } from "@/lib/saved-accounts";
 import { AccountDropdown } from "@/components/messages/AccountDropdown";
 import { hideStyle, useHideOnScroll } from "@/lib/use-hide-on-scroll";
 
@@ -39,16 +39,9 @@ export function MessagesHeader({
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session) return;
-      upsertSavedAccount({
-        userId: session.user.id,
-        email: session.user.email ?? "",
-        displayName: name,
-        username,
-        avatarHue: hue,
-        avatarUrl,
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
-      });
+      // Another tab may have switched accounts since this page was drawn.
+      const mine = session.user.id === currentUserId;
+      saveSession(session, mine ? { display_name: name, username, avatar_hue: hue, avatar_url: avatarUrl } : null);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
