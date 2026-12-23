@@ -12,6 +12,14 @@ cannot sign in.
 | `reset-password.html` | **Reset Password** | "Forgot password" |
 | `change-email.html` | **Change Email Address** | Settings → Account → change email |
 
+## The look
+
+Dark and quiet, picked by Naitik on 23 Dec 2026: the photo strip stays on the
+two code emails, and the only lime is the dot in the name. The code and the
+buttons used to sit on solid lime. That was loud, and Gmail's dark mode turned
+their black text white, so the code was white on lime. Keep text light on dark
+grey: dark mode leaves that alone.
+
 ## The header image
 
 `confirm-signup.html` and `magic-link.html` load `https://app.hypefy.chat/email/header.jpg`, which is
@@ -26,7 +34,7 @@ Both code flows call `signInWithOtp({ shouldCreateUser: false })`, and
 Supabase sends the **Magic Link** template for an existing user.
 
 The stock template contains only `{{ .ConfirmationURL }}` — a link. It never
-prints `{{ .Token }}`, the 6-digit code. Supabase generates the code either
+prints `{{ .Token }}`, the code. Supabase generates the code either
 way, so the email arrives with no code in it and `/verify-2step` asks for
 something that was never sent.
 
@@ -67,6 +75,7 @@ Until then, a busy hour silently stops people signing in.
 
 - **Authentication → Providers → Email → Email OTP Expiration.** The default
   is 3600s (1 hour), which is long for a second factor. 600s is reasonable.
-- OTP length defaults to 6. The code page takes 6 to 10 digits, so a
+- OTP length is 8 on the live project (23 Dec 2026); 6 is easier to type and
+  is what the placeholders show. The code page takes 6 to 10 digits, so a
   longer code works without a change; a shorter one needs `CODE_LENGTH` in
   `packages/core/src/signup-flow.ts`.
