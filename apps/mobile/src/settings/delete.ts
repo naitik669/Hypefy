@@ -4,6 +4,7 @@ import {
   verifyStepUpCode,
   type StepUpCodeAuth,
 } from "@hypefy/core/step-up";
+import { emailStepOn } from "@hypefy/core/mfa-gate";
 import {
   requestAccountDeletion,
   type DeleteResult,
@@ -43,7 +44,13 @@ export type DeleteAuth = {
     challengeAndVerify(args: { factorId: string; code: string }): Promise<{ error: unknown }>;
   };
   getUser(): Promise<{
-    data: { user: { email?: string | null; identities?: { provider?: string | null }[] | null } | null };
+    data: {
+      user: {
+        email?: string | null;
+        identities?: { provider?: string | null }[] | null;
+        app_metadata?: unknown;
+      } | null;
+    };
   }>;
   signInWithPassword(args: { email: string; password: string }): Promise<{ error: unknown }>;
   getSession(): Promise<{ data: { session: { access_token: string } | null } }>;
@@ -64,7 +71,7 @@ export type StepUp =
 export async function stepUpFor(auth: DeleteAuth): Promise<StepUp> {
   const [{ data }, { data: who }] = await Promise.all([auth.mfa.listFactors(), auth.getUser()]);
   const factors = data?.all ?? [];
-  const method = stepUpMethod({ factors, identities: who.user?.identities });
+  const method = stepUpMethod({ factors, identities: who.user?.identities, emailStep: emailStepOn(who.user) });
   if (method === "totp") {
     const verified = factors.find((f) => f.factor_type === "totp" && f.status === "verified");
     return { mode: "totp", factorId: verified?.id ?? "" };

@@ -65,7 +65,7 @@ function fakes(opts: {
   const db: SecurityDb = {
     rpc: async (fn, args) => {
       log.push(args ? `rpc ${fn} ${JSON.stringify(args)}` : `rpc ${fn}`);
-      return opts.rpc?.[fn] ?? { data: null, error: null };
+      return opts.rpc?.[fn] ?? { data: fn === "email_step_on" ? false : null, error: null };
     },
   };
   return { auth, db, log };
@@ -123,7 +123,7 @@ describe("two-factor state", () => {
       factors: [{ id: "f1", factor_type: "totp", status: "verified" }],
       rpc: { mfa_recovery_codes_remaining: { data: 5, error: null } },
     });
-    expect(await loadTwoFactor(on.auth, on.db)).toEqual({ stage: "on", factorId: "f1", remaining: 5 });
+    expect(await loadTwoFactor(on.auth, on.db)).toEqual({ stage: "on", factorId: "f1", email: false, remaining: 5 });
 
     const half = fakes({ factors: [{ id: "f1", factor_type: "totp", status: "unverified" }] });
     expect(await loadTwoFactor(half.auth, half.db)).toEqual({ stage: "off" });
@@ -213,15 +213,17 @@ describe("turning it off", () => {
       expect(start, name).toBeGreaterThan(-1);
       return src.slice(start, src.indexOf("\n  };", start));
     };
-    expect(body("disable")).toMatch(/if \(!on \|\| !\(await confirmed\("authenticator"\)\)\) return;[\s\S]*turnOff\(auth/);
+    expect(body("disable")).toMatch(/if \(!factorId \|\| !\(await confirmed\("authenticator"\)\)\) return;[\s\S]*turnOff\(auth/);
+    expect(body("disableEmail")).toMatch(/!\(await confirmed\("email"\)\)\) return;[\s\S]*stopEmailStep\(db/);
     expect(body("disableCodes")).toMatch(/if \(!on \|\| !\(await confirmed\("codes"\)\)\) return;[\s\S]*turnOffCodes\(db/);
     expect(body("askForCodes")).toMatch(/if \(await confirmed\("codes"\)\) await makeCodes\(/);
     expect(body("confirmed")).toMatch(/const ok = await ask\(\);[\s\S]*return ok;/);
     // Each has the one way in, and a set is shown unasked only straight after setup.
     expect(src.match(/turnOff\(auth/g)).toHaveLength(1);
     expect(src.match(/turnOffCodes\(db/g)).toHaveLength(1);
-    expect(src.match(/makeCodes\(/g)).toHaveLength(2);
-    expect(body("finish")).toMatch(/await makeCodes\(setup\.factorId\)/);
+    expect(src.match(/makeCodes\(/g)).toHaveLength(3);
+    expect(body("finish")).toMatch(/if \(!remaining\) await makeCodes\(\{ factorId: setup\.factorId, email \}\)/);
+    expect(body("emailDone")).toMatch(/if \(!remaining\) await makeCodes\(\{ factorId, email: true \}\)/);
   });
 });
 
@@ -247,8 +249,10 @@ describe("backup codes", () => {
   });
 
   it("the line under the switch", () => {
-    expect(codesLine(null)).toBe("Turn on the authenticator app first");
+    expect(codesLine(null)).toBe("Turn on email or the authenticator app first");
     expect(codesLine(0)).toMatch(/^None saved/);
+    expect(codesLine(0, true)).toContain("lose your phone");
+    expect(codesLine(0, false)).toContain("lose your email");
     expect(codesLine(1)).toBe("1 code left");
     expect(codesLine(8)).toBe("8 codes left");
   });

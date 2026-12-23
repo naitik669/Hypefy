@@ -36,11 +36,17 @@ export function hasPasswordIdentity(identities: StepUpIdentity[] | null | undefi
 export function stepUpMethod(input: {
   factors: StepUpFactor[] | null | undefined;
   identities: StepUpIdentity[] | null | undefined;
+  /**
+   * Email codes are on as a second step. Typing the password would start a
+   * session that owes one, and put the person out of what they were doing.
+   */
+  emailStep?: boolean;
 }): StepUpMethod {
   const totp = (input.factors ?? []).some(
     (f) => f.factor_type === "totp" && f.status === "verified",
   );
   if (totp) return "totp";
+  if (input.emailStep) return "email_code";
   return hasPasswordIdentity(input.identities) ? "password" : "email_code";
 }
 

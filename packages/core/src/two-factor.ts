@@ -1,6 +1,6 @@
 /**
  * Settings → Security, as steps a test can drive: two-step with an
- * authenticator app, and backup codes.
+ * authenticator app, and backup codes. Email codes are email-step.ts.
  *
  * Takes the auth client, the database and the transport as arguments, so
  * both clients can share it and neither has to be mounted to test it.
@@ -54,7 +54,11 @@ export async function recoveryReady(transport: Transport, site: string): Promise
   }
 }
 
-export type TwoFactor = { stage: "failed" } | { stage: "off" } | { stage: "on"; factorId: string; remaining: number };
+/** "on" is either step or both: an authenticator's id, and whether email codes are on. */
+export type TwoFactor =
+  | { stage: "failed" }
+  | { stage: "off" }
+  | { stage: "on"; factorId: string | null; email: boolean; remaining: number };
 
 /**
  * Whether two-step is on, and how many backup codes are left.
@@ -65,13 +69,19 @@ export type TwoFactor = { stage: "failed" } | { stage: "off" } | { stage: "on"; 
  * that still work.
  */
 export async function loadTwoFactor(auth: SecurityAuth, db: SecurityDb): Promise<TwoFactor> {
+  const step = await db.rpc("email_step_on");
+  if (step.error || typeof step.data !== "boolean") return { stage: "failed" };
+  const email = step.data;
+  // An authenticator somebody else set up with only the password (0243). It
+  // never let them in, and it goes before it is drawn here as the owner's.
+  if (email && (await db.rpc("drop_unknown_authenticators")).error) return { stage: "failed" };
   const { data, error } = await auth.mfa.listFactors();
   if (error) return { stage: "failed" };
   const verified = (data?.all ?? []).find((f) => f.factor_type === "totp" && f.status === "verified");
-  if (!verified) return { stage: "off" };
+  if (!verified && !email) return { stage: "off" };
   const n = await db.rpc("mfa_recovery_codes_remaining");
   if (n.error || typeof n.data !== "number") return { stage: "failed" };
-  return { stage: "on", factorId: verified.id, remaining: n.data };
+  return { stage: "on", factorId: verified?.id ?? null, email, remaining: n.data };
 }
 
 export type Enrolment =
@@ -115,11 +125,16 @@ export async function confirmEnrol(
   factorId: string,
   code: string,
   earlierMisses: number,
+  /** Email codes are on, so the database must be told this one is the owner's. */
+  email = false,
 ): Promise<string | null> {
   const digits = code.replace(/\D/g, "");
   if (digits.length < 6) return "Enter the 6-digit code.";
   const { error } = await auth.mfa.challengeAndVerify({ factorId, code: digits });
   if (error) return wrongCodeMessage(earlierMisses);
+  if (email && (await db.rpc("keep_authenticator", { p_factor: factorId })).error) {
+    return "Couldn't finish setting it up. Cancel, then turn it on again.";
+  }
   await db.rpc("log_security_alert", { p_body: "Two-factor authentication was turned on" });
   return null;
 }
@@ -128,8 +143,21 @@ export async function confirmEnrol(
  * Turn two-factor off — AFTER a fresh "Confirm it's you", which the screen
  * runs first. Backup codes are cleared with it: they only ever removed the
  * factor, and there is none left to remove.
+ *
+ * With email codes on, the codes stay, and this session may have been in on
+ * the authenticator alone: once it is gone the database refuses it until an
+ * emailed code is typed. So the alert is written first, and says "being".
  */
-export async function turnOff(auth: SecurityAuth, db: SecurityDb, factorId: string): Promise<boolean> {
+export async function turnOff(
+  auth: SecurityAuth,
+  db: SecurityDb,
+  factorId: string,
+  email = false,
+): Promise<boolean> {
+  if (email) {
+    await db.rpc("log_security_alert", { p_body: "The authenticator app is being turned off" });
+    return !(await auth.mfa.unenroll({ factorId })).error;
+  }
   const { error } = await auth.mfa.unenroll({ factorId });
   if (error) return false;
   await db.rpc("clear_mfa_recovery_codes");
@@ -154,9 +182,10 @@ export async function turnOffCodes(db: SecurityDb): Promise<boolean> {
 }
 
 /** The line under "Backup codes". null is two-step being off: there is nothing to back up. */
-export function codesLine(remaining: number | null): string {
-  if (remaining === null) return "Turn on the authenticator app first";
-  if (remaining === 0) return "None saved. If you lose your phone, you lose your account.";
+export function codesLine(remaining: number | null, hasAuthenticator = true): string {
+  if (remaining === null) return "Turn on email or the authenticator app first";
+  if (remaining === 0)
+    return `None saved. If you lose your ${hasAuthenticator ? "phone" : "email"}, you lose your account.`;
   return `${remaining} code${remaining === 1 ? "" : "s"} left`;
 }
 

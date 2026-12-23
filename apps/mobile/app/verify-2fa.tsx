@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,9 +10,12 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeft, KeyRound, ShieldCheck } from "lucide-react-native";
+import { ArrowLeft, KeyRound, Mail, ShieldCheck } from "lucide-react-native";
 import { supabase } from "@/supabase";
 import { cleanCode, findTotpFactor, spendRecoveryCode, verifyCode } from "@/auth/second-factor";
+import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
+import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { sendStepUpCode } from "@hypefy/core/step-up";
 import { siteOrigin } from "@/site";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -39,14 +42,43 @@ export default function Verify2fa() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [misses, setMisses] = useState(0);
-  const [mode, setMode] = useState<"totp" | "recovery">("totp");
+  const [mode, setMode] = useState<"totp" | "email" | "recovery">("totp");
   const [recoveryCode, setRecoveryCode] = useState("");
+
+  /** The address codes go to, when they are on for this account. */
+  const [email, setEmail] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  const sendCode = useCallback(async (address: string) => {
+    setError(null);
+    const result = await sendStepUpCode(supabase.auth, address).catch(() => ({
+      ok: false as const,
+      error: "Couldn't send the code. Try again in a minute.",
+    }));
+    setSent(result.ok);
+    if (!result.ok) setError(result.error);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void findTotpFactor(supabase.auth)
-      .then((id) => {
-        if (!cancelled) setFactorId(id);
+    void Promise.all([findTotpFactor(supabase.auth), supabase.auth.getUser()])
+      .then(([id, who]) => {
+        if (cancelled) return;
+        setFactorId(id);
+        // Whether codes go by email could not be read. Say so, rather than
+        // show a screen that asks for a code nobody was sent.
+        if (who.error) {
+          setError("Couldn't reach Hypefy. Check your connection and try again.");
+          return;
+        }
+        const address = emailStepOn(who.data.user) ? (who.data.user?.email ?? null) : null;
+        setEmail(address);
+        // The only way in is the email, so it goes at once. With an
+        // authenticator as well, it waits to be asked for.
+        if (address && !id) {
+          setMode("email");
+          void sendCode(address);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -55,7 +87,33 @@ export default function Verify2fa() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sendCode]);
+
+  async function verifyEmail() {
+    if (!email || code.length < 6 || busy) return;
+    setBusy(true);
+    setError(null);
+    const problem = await passEmailStep(
+      supabase.auth as unknown as EmailStepAuth,
+      supabase as unknown as EmailStepDb,
+      email,
+      code,
+    ).catch(() => "Couldn't reach Hypefy. Check your connection and try again.");
+    setBusy(false);
+    if (problem) {
+      setError(problem);
+      setCode("");
+      return;
+    }
+    router.replace("/");
+  }
+
+  function show(next: "totp" | "email" | "recovery") {
+    setMode(next);
+    setError(null);
+    setCode("");
+    if (next === "email" && email && !sent) void sendCode(email);
+  }
 
   async function verify() {
     if (busy) return;
@@ -101,7 +159,11 @@ export default function Verify2fa() {
     router.replace("/onboarding");
   }
 
-  const ready = !busy && (mode === "totp" ? code.length === 6 && !!factorId : !!recoveryCode.trim());
+  const ready = !busy && (mode === "totp"
+      ? code.length === 6 && !!factorId
+      : mode === "email"
+        ? code.length >= 6 && !!email
+        : !!recoveryCode.trim());
 
   return (
     <KeyboardAvoidingView
@@ -109,31 +171,40 @@ export default function Verify2fa() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.mark}>
-        {mode === "totp" ? <ShieldCheck size={24} color={palette.accent} /> : <KeyRound size={24} color={palette.accent} />}
+        {mode === "totp" ? (
+          <ShieldCheck size={24} color={palette.accent} />
+        ) : mode === "email" ? (
+          <Mail size={24} color={palette.accent} />
+        ) : <KeyRound size={24} color={palette.accent} />}
       </View>
-      <Text style={styles.title}>{mode === "totp" ? "Enter your code" : "Lost your authenticator?"}</Text>
+      <Text style={styles.title}>
+        {mode !== "recovery" ? "Enter your code" : factorId ? "Lost your authenticator?" : "Can't get the email?"}
+      </Text>
       <Text style={styles.sub}>
         {mode === "totp" ? (
           "Open your authenticator app and type the 6-digit code for Hypefy."
+        ) : mode === "email" ? (
+          sent ? `We sent a code to ${email}.` : "We're emailing you a code."
         ) : (
           <>
-            Enter one of your backup codes to <Text style={styles.strong}>turn two-factor off</Text>. You{"'"}ll be signed out everywhere and can sign in with just your password, then set up a new authenticator.
+            Enter one of your backup codes to <Text style={styles.strong}>turn two-factor off</Text>. You{"'"}ll be signed out everywhere and can sign in with just your password, then turn it on again.
           </>
         )}
       </Text>
 
-      {mode === "totp" ? (
+      {mode !== "recovery" ? (
         <TextInput
-          key="totp"
-          accessibilityLabel="6-digit code"
+          key={mode}
+          accessibilityLabel="Code"
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="one-time-code"
           autoFocus
-          maxLength={6}
+          // Supabase email codes are 6 digits by default and can be set to 8.
+          maxLength={mode === "email" ? 8 : 6}
           value={code}
-          onChangeText={(t) => setCode(cleanCode(t))}
-          onSubmitEditing={() => void verify()}
+          onChangeText={(t) => setCode(mode === "email" ? t.replace(/\D/g, "") : cleanCode(t))}
+          onSubmitEditing={() => void (mode === "email" ? verifyEmail() : verify())}
           placeholder="000000"
           placeholderTextColor={palette.faint}
           style={styles.input}
@@ -159,27 +230,43 @@ export default function Verify2fa() {
         accessibilityRole="button"
         accessibilityState={{ disabled: !ready, busy }}
         disabled={!ready}
-        onPress={() => void (mode === "totp" ? verify() : recover())}
+        onPress={() => void (mode === "totp" ? verify() : mode === "email" ? verifyEmail() : recover())}
         style={[styles.primary, !ready && styles.off]}
       >
         {!loaded && mode === "totp" ? (
           <ActivityIndicator color={palette.accentInk} />
         ) : (
-          <Text style={styles.primaryText}>{busy ? "Checking…" : mode === "totp" ? "Continue" : "Turn off two-factor"}</Text>
+          <Text style={styles.primaryText}>{busy ? "Checking…" : mode !== "recovery" ? "Continue" : "Turn off two-factor"}</Text>
         )}
       </Pressable>
 
       <View style={styles.links}>
+        {mode === "email" ? (
+          <Pressable accessibilityRole="button" onPress={() => email && void sendCode(email)} hitSlop={8}>
+            <Text style={styles.note}>Send a new code</Text>
+          </Pressable>
+        ) : null}
+        {mode === "totp" && email ? (
+          <Pressable accessibilityRole="button" onPress={() => show("email")} hitSlop={8}>
+            <Text style={styles.note}>Email me a code instead</Text>
+          </Pressable>
+        ) : null}
+        {mode === "email" && factorId ? (
+          <Pressable accessibilityRole="button" onPress={() => show("totp")} hitSlop={8}>
+            <Text style={styles.note}>Use your authenticator app instead</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          onPress={() => {
-            setMode(mode === "totp" ? "recovery" : "totp");
-            setError(null);
-          }}
+          onPress={() => show(mode !== "recovery" ? "recovery" : factorId ? "totp" : "email")}
           hitSlop={8}
         >
           <Text style={styles.note}>
-            {mode === "totp" ? "Lost your authenticator? Use a backup code" : "Back to entering a code"}
+            {mode === "recovery"
+              ? "Back to entering a code"
+              : factorId
+                ? "Lost your authenticator? Use a backup code"
+                : "Can't get the email? Use a backup code"}
           </Text>
         </Pressable>
         <Pressable

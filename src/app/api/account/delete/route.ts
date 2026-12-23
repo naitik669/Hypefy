@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { readAal } from "@/lib/mfa-gate";
+import { emailStepOn, inboxProven, readAal } from "@/lib/mfa-gate";
 import { removeFilesOf } from "@/lib/account-files";
 import { bearerToken } from "@hypefy/core/account-delete";
 
@@ -46,12 +46,13 @@ export async function POST(request: Request) {
   // redirect /api/* (an API caller needs JSON, not an HTML login page), so
   // routes that matter carry their own.
   const hasFactor = (user.factors ?? []).some((f) => f.status === "verified");
-  if (hasFactor) {
+  const emailStep = emailStepOn(user);
+  if (hasFactor || emailStep) {
     // The token getUser() just validated — the header's, or the cookie
     // session's. readAal only decodes, which is safe for exactly that reason.
     const accessToken =
       token ?? (await supabase!.auth.getSession()).data.session?.access_token;
-    if (readAal(accessToken) !== "aal2") {
+    if (hasFactor ? readAal(accessToken) !== "aal2" : !inboxProven(accessToken)) {
       return NextResponse.json({ error: "mfa_required" }, { status: 403 });
     }
   }

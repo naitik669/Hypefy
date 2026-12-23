@@ -27,12 +27,15 @@ import {
   Smartphone,
   type LucideIcon,
 } from "lucide-react-native";
+import { router } from "expo-router";
+import { stillIn, stopEmailStep, turnOffWords } from "@hypefy/core/email-step";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
 import { SettingsHeader } from "@/settings/Header";
 import { NoticeStrip, SwitchTrack } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { useStepUp } from "@/settings/StepUp";
+import { EmailStepSetup } from "@/settings/EmailStepSetup";
 import {
   codesLine,
   codesText,
@@ -82,13 +85,14 @@ const auth = supabase.auth as unknown as SecurityAuth;
 const db = supabase as unknown as SecurityDb;
 
 type Setup = { factorId: string; qr: string; secret: string };
-type Asking = "authenticator" | "codes" | null;
+type Asking = "email" | "authenticator" | "codes" | null;
 
 export default function SecuritySettings() {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<TwoFactor | { stage: "loading" }>({ stage: "loading" });
   const [recovery, setRecovery] = useState<boolean | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [emailSetup, setEmailSetup] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [misses, setMisses] = useState(0);
@@ -130,6 +134,8 @@ export default function SecuritySettings() {
 
   const on = state.stage === "on";
   const remaining = on ? state.remaining : null;
+  const factorId = on ? state.factorId : null;
+  const email = on && state.email;
 
   const confirmed = async (row: Exclude<Asking, null>) => {
     setAsking(row);
@@ -162,7 +168,7 @@ export default function SecuritySettings() {
     if (!setup || code.length < 6 || busy) return;
     setBusy(true);
     setError(null);
-    const problem = await confirmEnrol(auth, db, setup.factorId, code, misses).catch(
+    const problem = await confirmEnrol(auth, db, setup.factorId, code, misses, email).catch(
       () => "Couldn't reach Hypefy. Check your connection and try again.",
     );
     if (problem) {
@@ -171,15 +177,23 @@ export default function SecuritySettings() {
       setError(problem);
       return;
     }
-    setState({ stage: "on", factorId: setup.factorId, remaining: 0 });
+    setState({ stage: "on", factorId: setup.factorId, email, remaining: remaining ?? 0 });
     closeSetup();
     say("Two-step verification is on", "success");
     // Straight on to the backup codes: without them a lost phone is a lost
-    // account, and this is the one moment everybody is looking.
-    await makeCodes(setup.factorId);
+    // account, and this is the one moment everybody is looking. Codes saved
+    // for the other step still work, and are left alone.
+    if (!remaining) await makeCodes({ factorId: setup.factorId, email });
   };
 
-  const makeCodes = async (factorId: string) => {
+  const emailDone = async () => {
+    setEmailSetup(false);
+    setState({ stage: "on", factorId, email: true, remaining: remaining ?? 0 });
+    say("Two-step verification is on", "success");
+    if (!remaining) await makeCodes({ factorId, email: true });
+  };
+
+  const makeCodes = async (steps: { factorId: string | null; email: boolean }) => {
     setBusy(true);
     const list = await generateCodes(db).catch(() => null);
     setBusy(false);
@@ -188,22 +202,51 @@ export default function SecuritySettings() {
       return;
     }
     setCodes(list);
-    setState({ stage: "on", factorId, remaining: list.length });
+    setState({ stage: "on", ...steps, remaining: list.length });
   };
 
   /** Codes get someone past the second step, so showing a set asks who is looking. */
   const askForCodes = async () => {
     if (!on || busy) return;
-    if (await confirmed("codes")) await makeCodes(state.factorId);
+    if (await confirmed("codes")) await makeCodes({ factorId, email });
   };
 
-  const disable = async () => {
-    if (!on || !(await confirmed("authenticator"))) return;
+  const disableEmail = async () => {
+    if (!email || !(await confirmed("email"))) return;
     setBusy(true);
-    const ok = await turnOff(auth, db, state.factorId).catch(() => false);
+    const ok = await stopEmailStep(db).catch(() => false);
     setBusy(false);
     if (!ok) {
       say("Couldn't turn it off, try again", "error");
+      return;
+    }
+    if (factorId) {
+      setState({ stage: "on", factorId, email: false, remaining: remaining ?? 0 });
+      say("Email codes are off", "plain");
+    } else {
+      setCodes(null);
+      setState({ stage: "off" });
+      say("Two-step verification is off", "plain");
+    }
+  };
+
+  const disable = async () => {
+    if (!factorId || !(await confirmed("authenticator"))) return;
+    setBusy(true);
+    const ok = await turnOff(auth, db, factorId, email).catch(() => false);
+    setBusy(false);
+    if (!ok) {
+      say("Couldn't turn it off, try again", "error");
+      return;
+    }
+    if (email) {
+      const inside = await stillIn(supabase.auth).catch(() => false);
+      if (!inside) {
+        router.replace("/verify-2fa");
+        return;
+      }
+      setState({ stage: "on", factorId: null, email, remaining: remaining ?? 0 });
+      say("The authenticator app is off", "plain");
       return;
     }
     setCodes(null);
@@ -259,21 +302,44 @@ export default function SecuritySettings() {
           ) : (
             <View style={styles.card}>
               <Row icon={Smartphone} title="Phone number" sub="A code on WhatsApp" soon first />
-              <Row icon={Mail} title="Email" sub="A code to your inbox" soon />
+              <Row
+                icon={Mail}
+                title="Email"
+                sub={recovery !== true && !email ? "Not available right now" : "A code to your inbox"}
+                checked={email || emailSetup}
+                disabled={busy || !!asking || (!email && !emailSetup && recovery !== true)}
+                onFlip={() =>
+                  emailSetup
+                    ? setEmailSetup(false)
+                    : email
+                      ? sure("Turn off email codes?", turnOffWords(factorId ? "authenticator" : null), disableEmail)
+                      : setEmailSetup(true)
+                }
+              >
+                {asking === "email" ? (
+                  stepUp
+                ) : emailSetup ? (
+                  <EmailStepSetup
+                    hasAuthenticator={!!factorId}
+                    onCancel={() => setEmailSetup(false)}
+                    onDone={() => void emailDone()}
+                  />
+                ) : null}
+              </Row>
 
               <Row
                 icon={ShieldCheck}
                 title="Authenticator app"
-                sub={recovery !== true && !on ? "Not available right now" : "A code from an app on your phone"}
-                checked={on || !!setup}
-                disabled={busy || !!asking || (!on && !setup && recovery !== true)}
+                sub={recovery !== true && !factorId ? "Not available right now" : "A code from an app on your phone"}
+                checked={!!factorId || !!setup}
+                disabled={busy || !!asking || (!factorId && !setup && recovery !== true)}
                 onFlip={() =>
                   setup
                     ? closeSetup()
-                    : on
+                    : factorId
                       ? sure(
                           "Turn off the authenticator app?",
-                          "Your password alone will be enough to sign in again, and your backup codes stop working.",
+                          turnOffWords(email ? "email" : null),
                           disable,
                         )
                       : void begin()
@@ -323,7 +389,7 @@ export default function SecuritySettings() {
               <Row
                 icon={KeyRound}
                 title="Backup codes"
-                sub={codes ? "Get in if you lose your phone" : codesLine(remaining)}
+                sub={codes ? "Get in if you lose your phone" : codesLine(remaining, !!factorId)}
                 warn={remaining === 0 && !codes && !busy}
                 checked={!!remaining}
                 disabled={busy || !!asking || !on}

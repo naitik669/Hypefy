@@ -9,12 +9,13 @@
  * Without React or Supabase, so the tests drive it.
  */
 import { readSessionId } from "@hypefy/core/login-alert";
+import { owesSecondFactor } from "./entry";
 
 export const QUIET_MS = 5 * 60_000;
 
 export type SeenSession = {
   access_token: string;
-  user: { factors?: { status?: string | null }[] | null };
+  user: { factors?: { status?: string | null }[] | null; app_metadata?: unknown };
 } | null;
 
 type Deps = {
@@ -25,15 +26,6 @@ type Deps = {
   now?: () => number;
 };
 
-/** "aal2" once a code was given. Decoded, not verified: the database decides. */
-function passedCode(token: string): boolean {
-  try {
-    return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal === "aal2";
-  } catch {
-    return false;
-  }
-}
-
 export function createDeviceSeen({ label, rpc, tagPush, now = Date.now }: Deps) {
   let last: { id: string; at: number } | null = null;
 
@@ -42,8 +34,7 @@ export function createDeviceSeen({ label, rpc, tagPush, now = Date.now }: Deps) 
     if (!session || !id) return;
     // Still owes a two-step code: the database would refuse this, and that
     // refusal sends the phone back to its first screen (second-factor-owed.ts).
-    const hasFactor = (session.user.factors ?? []).some((f) => f.status === "verified");
-    if (hasFactor && !passedCode(session.access_token)) return;
+    if (owesSecondFactor(session)) return;
     if (last && last.id === id && now() - last.at < QUIET_MS) return;
     last = { id, at: now() };
     try {

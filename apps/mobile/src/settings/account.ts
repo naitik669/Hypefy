@@ -1,3 +1,4 @@
+import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { hasPasswordIdentity } from "@hypefy/core/step-up";
 import { exportFileName, gatherExport, type ExportDb } from "@hypefy/core/account-export";
 
@@ -18,8 +19,9 @@ type Factor = { factor_type?: string | null; status?: string | null };
 export type AccountAuth = {
   getUser(): Promise<{
     data: {
-      user: { id: string; email?: string | null; identities?: { provider?: string | null }[] | null } | null;
+      user: { id: string; email?: string | null; identities?: { provider?: string | null }[] | null; app_metadata?: unknown } | null;
     };
+    error?: unknown;
   }>;
   updateUser(change: { email: string } | { password: string }): Promise<{ error: AuthError }>;
   signInWithPassword(args: { email: string; password: string }): Promise<{ error: AuthError }>;
@@ -105,7 +107,10 @@ export async function savePassword(
       const { data, error } = await auth.mfa.listFactors();
       if (error) return { ok: false, text: OFFLINE };
       const totp = (data?.all ?? []).some((f) => f.factor_type === "totp" && f.status === "verified");
-      if (totp) {
+      // Email codes on is the same trap: a password sign-in owes one.
+      const who = await auth.getUser();
+      if (who.error) return { ok: false, text: OFFLINE };
+      if (totp || emailStepOn(who.data.user)) {
         if (!(await confirm())) return null;
       } else {
         const { error: wrong } = await auth.signInWithPassword({ email: input.email, password: input.current });
