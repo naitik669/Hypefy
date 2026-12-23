@@ -2,10 +2,8 @@
  * Dates of birth, as the one string shape both clients store.
  *
  * `YYYY-MM-DD`, which is what `signUp` puts in `date_of_birth` and what
- * `ageFromDob` reads. The two clients ask for it through completely
- * different controls — the web spins three wheels in a sheet, the phone
- * takes three numbers — so the composing and the validity rule are here,
- * where there is one of each.
+ * `ageFromDob` reads. Both clients ask for it with three wheels in a sheet,
+ * so what the wheels offer, and the composing, are here once.
  *
  * The rule worth sharing is the month length. 31 February and 29 February
  * in a common year are the inputs that a naive form accepts and the
@@ -48,3 +46,55 @@ export function parseDob(
 
 /** The earliest year either client offers. */
 export const MIN_DOB_YEAR = 1900;
+
+export const DOB_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+] as const;
+
+/** What the picker opens on when no date has been given. */
+export function dobStart(value: string, today: Date) {
+  return parseDob(value) ?? { year: today.getFullYear() - 20, monthIndex: 0, day: 1 };
+}
+
+/** "August 14, 2004", or "" when there is no date yet. */
+export function dobInWords(value: string): string {
+  const at = parseDob(value);
+  return at ? `${DOB_MONTHS[at.monthIndex]} ${at.day}, ${at.year}` : "";
+}
+
+type DobRow = { value: number; label: string };
+
+/**
+ * The three wheels for where they have been turned to: the rows each offers,
+ * and the date they make together. Rows that cannot be (31 February, next
+ * month) are left out, so there is no dead row to land on.
+ *
+ * The date is worked out rather than written back over the pick: turn 31 to
+ * February and back to March and the 31 is still there to come back to.
+ */
+export function dobWheels(pick: { year: number; monthIndex: number; day: number }, today: Date) {
+  const thisYear = today.getFullYear();
+  const years: DobRow[] = [];
+  for (let y = thisYear; y >= MIN_DOB_YEAR; y--) years.push({ value: y, label: String(y) });
+
+  const lastMonth = pick.year === thisYear ? today.getMonth() : 11;
+  const months: DobRow[] = DOB_MONTHS.slice(0, lastMonth + 1).map((m, i) => ({ value: i, label: m.slice(0, 3) }));
+  const monthIndex = Math.min(pick.monthIndex, lastMonth);
+
+  const lastDay =
+    pick.year === thisYear && monthIndex === today.getMonth() ? today.getDate() : daysInMonth(pick.year, monthIndex);
+  const days: DobRow[] = Array.from({ length: lastDay }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
+  const day = Math.min(pick.day, lastDay);
+
+  return {
+    years,
+    months,
+    days,
+    year: pick.year,
+    monthIndex,
+    day,
+    dob: composeDob(pick.year, monthIndex, day),
+    use: `Use ${months[monthIndex].label} ${day}, ${pick.year}`,
+  };
+}

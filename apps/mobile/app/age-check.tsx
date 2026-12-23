@@ -71,10 +71,7 @@ export default function AgeCheck() {
         </Text>
       </View>
 
-      <View>
-        <Text style={styles.label}>Date of birth</Text>
-        <DobField value={dob} onChange={(v) => { setDob(v); setError(null); }} editable={!busy} />
-      </View>
+      <DobField value={dob} onChange={(v) => { setDob(v); setError(null); }} editable={!busy} />
 
       {age !== null && age < MIN_AGE && (
         <Text style={styles.error}>You must be at least {MIN_AGE} years old to use Hypefy.</Text>
@@ -126,7 +123,6 @@ const styles = StyleSheet.create({
   },
   title: { color: palette.foreground, fontFamily: family.bold, fontSize: type.xl, letterSpacing: -0.3 },
   sub: { marginTop: 6, color: palette.muted, fontFamily: family.normal, fontSize: type.sm, lineHeight: 21 },
-  label: { marginBottom: 6, color: palette.muted, fontFamily: family.semibold, fontSize: type.xs },
   error: { color: palette.danger, fontFamily: family.semibold, fontSize: type.xs },
   consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   box: {
