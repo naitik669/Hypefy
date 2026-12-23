@@ -44,7 +44,7 @@ export default function Verify2fa() {
 
   useEffect(() => {
     let cancelled = false;
-    void findTotpFactor(supabase as never)
+    void findTotpFactor(supabase.auth)
       .then((id) => {
         if (!cancelled) setFactorId(id);
       })
@@ -61,7 +61,7 @@ export default function Verify2fa() {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await verifyCode(supabase as never, factorId, code, misses);
+    const result = await verifyCode(supabase.auth, factorId, code, misses);
     setBusy(false);
     if (!result.ok) {
       if (result.missed) {
