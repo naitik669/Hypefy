@@ -35,6 +35,7 @@ const TOKENS = { access_token: "at", refresh_token: "rt" };
 const live = vi.hoisted(() => ({
   profile: { id: "u1" } as { id: string } | null,
   profileError: null as { message: string } | null,
+  userError: null as { message: string } | null,
   limited: [] as string[],
   limiterKeys: [] as { p_key: string; p_limit: number; p_window_seconds: number }[],
   allow: () => true as boolean,
@@ -59,7 +60,10 @@ vi.mock("@supabase/supabase-js", () => ({
       }),
     }),
     auth: {
-      admin: { getUserById: async (id: string) => ({ data: { user: { id, email: "maya.private@example.test" } }, error: null }) },
+      admin: { getUserById: async (id: string) =>
+        live.userError
+          ? { data: { user: null }, error: live.userError }
+          : { data: { user: { id, email: "maya.private@example.test" } }, error: null } },
       signInWithPassword: async (a: { email: string; password: string }) => {
         live.passwordCalls.push({ key, ...a, ua: opts?.global?.headers?.["User-Agent"] });
         return a.password === "right"
@@ -255,7 +259,7 @@ describe("the route itself", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
     live.profile = { id: "u1" };
-    live.profileError = null;
+    live.profileError = live.userError = null;
     live.allow = () => true;
     live.limiterKeys.length = live.askedFor.length = live.passwordCalls.length = 0;
   });
@@ -278,6 +282,18 @@ describe("the route itself", () => {
     ].map((r) => r.text);
     expect(live.passwordCalls[0].email).toBe(EMAIL); // it was in reach
     for (const t of texts) expect(t).not.toContain("example.test");
+  });
+
+  it("a lookup that failed is our failure, not a wrong password", async () => {
+    live.profile = null;
+    live.profileError = { message: "timeout" };
+    expect((await post({ username: "maya", password: "right" })).status).toBe(503);
+    live.profile = { id: "u1" };
+    live.profileError = null;
+    live.userError = { message: "timeout" };
+    const out = await post({ username: "maya", password: "right" });
+    expect(out.status).toBe(503);
+    expect(out.text).toContain("Use your email instead");
   });
 
   it("checks the password with the public key, as the device that asked", async () => {
