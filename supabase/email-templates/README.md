@@ -20,6 +20,12 @@ buttons used to sit on solid lime. That was loud, and Gmail's dark mode turned
 their black text white, so the code was white on lime. Keep text light on dark
 grey: dark mode leaves that alone.
 
+The code sits in eight tiles, like the boxes it is typed into. Supabase fills
+templates with Go templates, so each tile is `{{ slice .Token 0 1 }}`
+and so on; a code of any other length falls back to one block. The preview line
+at the top still has the code whole, because a phone that offers to fill a code
+in looks for the digits together.
+
 ## The header image
 
 `confirm-signup.html` and `magic-link.html` load `https://app.hypefy.chat/email/header.jpg`, which is

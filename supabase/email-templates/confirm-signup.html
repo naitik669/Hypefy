@@ -15,7 +15,7 @@
   new account ever sees from Hypefy — the one email where looking like the
   app matters most.
 -->
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Type it in Hypefy and you're in.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ .Token }} is your Hypefy code. Type it in Hypefy and you're in.</div>
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#0a0a0a" style="background:#0a0a0a;">
   <tr>
     <td align="center" style="padding:24px 12px 40px;">
@@ -42,7 +42,32 @@
             </p>
 
             <!-- The code. Text, never a picture, so it can be copied and is
-                 still there when images are blocked. -->
+                 still there when images are blocked. A tile for each digit, as
+                 on the screen it is typed into; a code that is not eight digits
+                 long is written whole. The line inboxes preview has it whole
+                 too, for the phones that offer to fill it in. -->
+            {{ if eq (len .Token) 8 }}
+            <p style="margin:24px 0 8px;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:600;color:#c4c4c4;">Your code</p>
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="table-layout:fixed;">
+              <tr>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 0 1 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 1 2 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 2 3 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 3 4 }}</td>
+                <td width="4%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 4 5 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 5 6 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 6 7 }}</td>
+                <td width="1.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+                <td align="center" bgcolor="#3a3a3a" style="background:#3a3a3a;border-radius:11px;padding:12px 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;color:#ffffff;">{{ slice .Token 7 8 }}</td>
+              </tr>
+            </table>
+            {{ else }}
             <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:24px 0 0;">
               <tr>
                 <td align="center" bgcolor="#1f1f1f" style="background:#1f1f1f;border:1px solid #2e2e2e;border-radius:16px;padding:18px 8px 20px;">
@@ -53,6 +78,7 @@
                 </td>
               </tr>
             </table>
+            {{ end }}
 
             <!-- A table cell, not a styled link alone: Outlook ignores padding
                  and background on an anchor. -->
