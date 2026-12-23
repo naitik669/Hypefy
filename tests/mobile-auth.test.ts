@@ -413,8 +413,8 @@ describe("the front door leads somewhere now", () => {
     // 14 Dec: the session is read once, then decided on twice (before and
     // after the profile read), so the call names it rather than re-reading.
     expect(src).toMatch(/const session = data\?\.session \?\? null;/);
-    expect(src).toMatch(/const first = entryFor\(\{ session, error \}\);/);
-    expect(src).toMatch(/return entryFor\(\{ session, error, profile \}\);/);
+    expect(src).toMatch(/const first = entryFor\(\{ session, error, passed \}\);/);
+    expect(src).toMatch(/return entryFor\(\{ session, error, profile, passed \}\);/);
     expect(src).toMatch(/const to = routeFor\(next\)/);
     expect(src, "the screen is deciding for itself again").not.toMatch(/\? "\/home" :/);
   });

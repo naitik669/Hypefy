@@ -166,13 +166,13 @@ export function TwoStepSwitches({
   /** Codes get someone past the second step, so showing a set asks who is looking. */
   async function askForCodes() {
     if (!on || busy) return;
-    if (await requireStepUp()) await makeCodes({ factorId, email });
+    if (await requireStepUp({ backup: true })) await makeCodes({ factorId, email });
   }
 
   async function disableEmail() {
     if (!email) return;
     setConfirming(null);
-    if (!(await requireStepUp({ maxAge: 0 }))) return;
+    if (!(await requireStepUp({ maxAge: 0, backup: true }))) return;
     setBusy(true);
     const ok = await stopEmailStep(db).catch(() => false);
     setBusy(false);
@@ -198,7 +198,7 @@ export function TwoStepSwitches({
     // A FRESH challenge, cache bypassed. An already-unlocked browser left on a
     // desk must not be able to switch the second step off — that is the
     // exact scenario it exists for.
-    if (!(await requireStepUp({ maxAge: 0 }))) return;
+    if (!(await requireStepUp({ maxAge: 0, backup: true }))) return;
     setBusy(true);
     const ok = await turnOff(auth, db, factorId, email).catch(() => false);
     setBusy(false);
@@ -207,7 +207,7 @@ export function TwoStepSwitches({
       return;
     }
     if (email) {
-      const inside = await stillIn(supabase.auth as unknown as Parameters<typeof stillIn>[0]).catch(() => false);
+      const inside = await stillIn(supabase.auth as unknown as Parameters<typeof stillIn>[0], db).catch(() => false);
       if (!inside) {
         window.location.href = "/verify-2fa";
         return;
@@ -226,7 +226,7 @@ export function TwoStepSwitches({
   async function disableCodes() {
     if (!on) return;
     setConfirming(null);
-    if (!(await requireStepUp({ maxAge: 0 }))) return;
+    if (!(await requireStepUp({ maxAge: 0, backup: true }))) return;
     setBusy(true);
     const ok = await turnOffCodes(db).catch(() => false);
     setBusy(false);

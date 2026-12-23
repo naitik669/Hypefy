@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { emailStepOn, needsSecondFactor } from "@/lib/mfa-gate";
+import { askWhetherIn, type ProofDb } from "@hypefy/core/session-proofs";
 import { RETURN_COOKIE, RETURN_MAX_AGE_S, safeReturnPath } from "@/lib/return-path";
 import { isSharedShowPath } from "@/lib/invite-gate";
 
@@ -176,7 +177,10 @@ export async function updateSession(request: NextRequest) {
         accessToken,
         isProtected,
         enforce: process.env.MFA_ENFORCE !== "0",
-      })
+      }) &&
+      // A backup code lets a session in and its token can't say so. Asked
+      // only of a session about to be sent away, so nobody else waits.
+      (await askWhetherIn(supabase as unknown as ProofDb)) !== "in"
     ) {
       const url = request.nextUrl.clone();
       url.pathname = "/verify-2fa";

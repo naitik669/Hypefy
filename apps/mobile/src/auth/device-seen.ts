@@ -8,8 +8,9 @@
  *
  * Without React or Supabase, so the tests drive it.
  */
+import type { ProofDb } from "@hypefy/core/session-proofs";
 import { readSessionId } from "@hypefy/core/login-alert";
-import { owesSecondFactor } from "./entry";
+import { stillOwes } from "./entry";
 
 export const QUIET_MS = 5 * 60_000;
 
@@ -34,8 +35,8 @@ export function createDeviceSeen({ label, rpc, tagPush, now = Date.now }: Deps) 
     if (!session || !id) return;
     // Still owes a two-step code: the database would refuse this, and that
     // refusal sends the phone back to its first screen (second-factor-owed.ts).
-    if (owesSecondFactor(session)) return;
     if (last && last.id === id && now() - last.at < QUIET_MS) return;
+    if (await stillOwes(session, { rpc: rpc as ProofDb["rpc"] })) return;
     last = { id, at: now() };
     try {
       const { error } = await rpc("record_login_session", { p_session_id: id, p_label: label });

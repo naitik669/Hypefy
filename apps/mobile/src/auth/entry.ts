@@ -15,6 +15,7 @@
  * the phone skipped both, so a phone sign-up never chose a username and its
  * Profile tab said to finish on the website.
  */
+import { askWhetherIn, type ProofDb } from "@hypefy/core/session-proofs";
 import { emailStepOn, needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
 
 export type Entry =
@@ -41,6 +42,8 @@ export function entryFor(result: {
    * through setup again because the network blinked.
    */
   profile?: ProfileGate | null;
+  /** The database says a backup code let this session in, which its token can't. */
+  passed?: boolean;
 }): Entry {
   /*
    * The error is checked FIRST and never collapsed into "no session".
@@ -50,7 +53,7 @@ export function entryFor(result: {
    */
   if (result.error) return { kind: "failed", message: result.error.message };
   if (!result.session) return { kind: "onboarding" };
-  if (owesSecondFactor(result.session)) return { kind: "verify-2fa" };
+  if (!result.passed && owesSecondFactor(result.session)) return { kind: "verify-2fa" };
   const p = result.profile;
   if (p && !p.date_of_birth) return { kind: "age-check" };
   if (p && !p.profile_completed) return { kind: "setup-profile" };
@@ -121,6 +124,15 @@ export function owesSecondFactor(session: unknown): boolean {
     isProtected: true,
     enforce: true,
   });
+}
+
+/**
+ * The same question, put to the database when the token says a code is owed,
+ * because a backup code leaves no mark on a token (0244). Offline it lets the
+ * session on: nothing can be read then, and the database still decides later.
+ */
+export async function stillOwes(session: unknown, db: ProofDb): Promise<boolean> {
+  return owesSecondFactor(session) && (await askWhetherIn(db)) === "owes";
 }
 
 /** The route each outcome goes to. */

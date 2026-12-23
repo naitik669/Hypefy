@@ -342,7 +342,7 @@ describe("the screens are wired", () => {
   it("launch reads the profile only for a session that is otherwise in", () => {
     const src = body("apps/mobile/app/index.tsx");
     expect(src).toMatch(
-      /const first = entryFor\(\{ session, error \}\);\s*if \(first\.kind !== "home" \|\| !session\) return first;\s*const profile = await loadProfileGate\(supabase as never, session\.user\.id\);\s*return entryFor\(\{ session, error, profile \}\);/,
+      /const first = entryFor\(\{ session, error, passed \}\);\s*if \(first\.kind !== "home" \|\| !session\) return first;\s*const profile = await loadProfileGate\(supabase as never, session\.user\.id\);\s*return entryFor\(\{ session, error, profile, passed \}\);/,
     );
   });
 

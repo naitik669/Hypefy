@@ -10,6 +10,7 @@ import {
   type AccountAuth,
   type AccountDb,
 } from "../apps/mobile/src/settings/account";
+import type { ProofSide } from "@hypefy/core/session-proofs";
 import type { ExportDb } from "@hypefy/core/account-export";
 
 /**
@@ -18,7 +19,9 @@ import type { ExportDb } from "@hypefy/core/account-export";
  * comments and imports stripped.
  */
 
-function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; factorsFail?: boolean; wrongPassword?: boolean; refuse?: string; alertFails?: boolean } = {}) {
+const LIVE = `h.${Buffer.from(JSON.stringify({ session_id: "here" })).toString("base64url")}.s`;
+
+function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; factorsFail?: boolean; wrongPassword?: boolean; refuse?: string; refuseCode?: string; alertFails?: boolean } = {}) {
   const calls: string[] = [];
   const auth: AccountAuth = {
     getUser: async () => ({
@@ -29,12 +32,9 @@ function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; 
     }),
     updateUser: async (change) => {
       calls.push(`update ${JSON.stringify(change)}`);
-      return { error: over.refuse ? { message: over.refuse } : null };
+      return { error: over.refuse ? { message: over.refuse, code: over.refuseCode } : null };
     },
-    signInWithPassword: async ({ email, password }) => {
-      calls.push(`signin ${email} ${password}`);
-      return { error: over.wrongPassword ? { message: "Invalid login credentials" } : null };
-    },
+    getSession: async () => ({ data: { session: { access_token: LIVE } } }),
     mfa: {
       listFactors: async () =>
         over.factorsFail
@@ -45,6 +45,15 @@ function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; 
             },
     },
   };
+  const side = {
+    auth: {
+      signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
+        calls.push(`signin ${email} ${password}`);
+        return { error: over.wrongPassword ? { message: "Invalid login credentials" } : null };
+      },
+    },
+    rpc: async (fn: string, args: unknown) => (calls.push(`side ${fn} ${JSON.stringify(args)}`), { data: null, error: null }),
+  } as unknown as ProofSide;
   const db: AccountDb = {
     rpc: async (fn, args) => {
       calls.push(`${fn} ${JSON.stringify(args)}`);
@@ -57,7 +66,7 @@ function setUp(over: { totp?: boolean; emailStep?: boolean; whoFails?: boolean; 
     return true;
   });
   const no = vi.fn(async () => false);
-  return { auth, db, calls, yes, no };
+  return { auth, db, side, calls, yes, no };
 }
 
 describe("changing the email", () => {
@@ -94,9 +103,10 @@ describe("changing the password", () => {
 
   it("checks the current password first, then changes it, then writes the alert", async () => {
     const t = setUp();
-    const said = await savePassword(t.auth, t.db, t.yes, input);
+    const said = await savePassword(t.auth, t.db, t.yes, t.side, input);
     expect(t.calls).toEqual([
       "signin old@x.com oldpass1",
+      'side confirm_session {"p_session":"here"}',
       'update {"password":"newpass12"}',
       'log_security_alert {"p_body":"Your password was changed"}',
     ]);
@@ -105,40 +115,40 @@ describe("changing the password", () => {
 
   it("a wrong current password changes nothing", async () => {
     const t = setUp({ wrongPassword: true });
-    expect(await savePassword(t.auth, t.db, t.yes, input)).toEqual({ ok: false, text: "Current password is incorrect." });
+    expect(await savePassword(t.auth, t.db, t.yes, t.side, input)).toEqual({ ok: false, text: "Current password is incorrect." });
     expect(t.calls).toEqual(["signin old@x.com oldpass1"]);
   });
 
   it("with two-factor on it asks for the authenticator and never signs in again", async () => {
     const t = setUp({ totp: true });
-    expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(true);
+    expect((await savePassword(t.auth, t.db, t.yes, t.side, input))?.ok).toBe(true);
     expect(t.calls.slice(0, 2)).toEqual(["confirmed", 'update {"password":"newpass12"}']);
   });
 
   it("with email codes on it confirms by code, since a password sign-in would owe one", async () => {
     const t = setUp({ emailStep: true });
-    expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(true);
+    expect((await savePassword(t.auth, t.db, t.yes, t.side, input))?.ok).toBe(true);
     expect(t.calls.slice(0, 2)).toEqual(["confirmed", 'update {"password":"newpass12"}']);
     const unread = setUp({ whoFails: true });
-    expect((await savePassword(unread.auth, unread.db, unread.yes, input))?.ok).toBe(false);
+    expect((await savePassword(unread.auth, unread.db, unread.yes, unread.side, input))?.ok).toBe(false);
     expect(unread.calls).toEqual([]);
   });
 
   it("with two-factor on, backing out changes nothing", async () => {
     const t = setUp({ totp: true });
-    expect(await savePassword(t.auth, t.db, t.no, input)).toBeNull();
+    expect(await savePassword(t.auth, t.db, t.no, t.side, input)).toBeNull();
     expect(t.calls).toEqual([]);
   });
 
   it("a factor list that could not be read stops, rather than being taken as no factor", async () => {
     const t = setUp({ factorsFail: true });
-    expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(false);
+    expect((await savePassword(t.auth, t.db, t.yes, t.side, input))?.ok).toBe(false);
     expect(t.calls).toEqual([]);
   });
 
   it("a Google account sets its first password after confirming", async () => {
     const t = setUp();
-    const said = await savePassword(t.auth, t.db, t.yes, { ...input, hasPassword: false, current: "" });
+    const said = await savePassword(t.auth, t.db, t.yes, t.side, { ...input, hasPassword: false, current: "" });
     expect(t.calls).toEqual([
       "confirmed",
       'update {"password":"newpass12"}',
@@ -149,19 +159,24 @@ describe("changing the password", () => {
 
   it("a Google account backing out sets nothing", async () => {
     const t = setUp();
-    expect(await savePassword(t.auth, t.db, t.no, { ...input, hasPassword: false, current: "" })).toBeNull();
+    expect(await savePassword(t.auth, t.db, t.no, t.side, { ...input, hasPassword: false, current: "" })).toBeNull();
     expect(t.calls).toEqual([]);
   });
 
   it("a refused change is not reported as done, and writes no alert", async () => {
     const t = setUp({ refuse: "New password should be different" });
-    expect(await savePassword(t.auth, t.db, t.yes, input)).toEqual({ ok: false, text: "New password should be different" });
+    expect(await savePassword(t.auth, t.db, t.yes, t.side, input)).toEqual({ ok: false, text: "New password should be different" });
     expect(t.calls.join()).not.toContain("log_security_alert");
+  });
+
+  it("where only a fresh sign-in may change it, it says what to do", async () => {
+    const t = setUp({ refuse: "Password update requires reauthentication", refuseCode: "reauthentication_needed" });
+    expect((await savePassword(t.auth, t.db, t.yes, t.side, input))?.text).toMatch(/Sign out, sign in again/);
   });
 
   it("an alert that could not be written does not deny a change that happened", async () => {
     const t = setUp({ alertFails: true });
-    expect((await savePassword(t.auth, t.db, t.yes, input))?.ok).toBe(true);
+    expect((await savePassword(t.auth, t.db, t.yes, t.side, input))?.ok).toBe(true);
   });
 
   it("needs eight characters, and the current password unless there is none", () => {

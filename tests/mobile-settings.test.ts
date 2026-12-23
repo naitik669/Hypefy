@@ -19,6 +19,7 @@ import {
 } from "../apps/mobile/src/settings/delete";
 import { LEGAL_LINKS } from "../apps/mobile/src/settings/links";
 import { isOpenPath } from "@/lib/invite-gate";
+import type { ProofSide } from "@hypefy/core/session-proofs";
 
 /**
  * The phone's Settings, and the reason it was built: Google Play requires
@@ -142,6 +143,7 @@ function fakeAuth(opts: {
   /** Sign-in methods; a password account unless a test says otherwise. */
   identities?: { provider: string }[];
   otpError?: unknown;
+  vouchError?: unknown;
 }) {
   const log: string[] = [];
   const auth: DeleteAuth = {
@@ -155,18 +157,6 @@ function fakeAuth(opts: {
     getUser: async () => ({
       data: { user: { email: "maya@example.com", identities: opts.identities ?? [{ provider: "email" }] } },
     }),
-    signInWithOtp: async ({ email, options }) => {
-      log.push(`otp ${email} create=${options.shouldCreateUser}`);
-      return { error: (opts.otpError as { message?: string } | null) ?? null };
-    },
-    verifyOtp: async ({ email, token, type }) => {
-      log.push(`verifyotp ${email} ${token} ${type}`);
-      return { error: (opts.otpError as { message?: string } | null) ?? null };
-    },
-    signInWithPassword: async ({ email, password }) => {
-      log.push(`password ${email} ${password}`);
-      return { error: opts.passwordError ?? null };
-    },
     getSession: async () => {
       log.push("session");
       return { data: { session: opts.token === null ? null : { access_token: opts.token ?? "fresh" } } };
@@ -175,8 +165,37 @@ function fakeAuth(opts: {
       log.push(`signout ${scope}`);
     },
   };
-  return { auth, log };
+  /** Where a password or an emailed code is typed. */
+  const side: ProofSide = {
+    auth: {
+      signInWithOtp: async ({ email, options }) => {
+        log.push(`otp ${email} create=${options.shouldCreateUser}`);
+        return { error: (opts.otpError as { message?: string } | null) ?? null };
+      },
+      verifyOtp: async ({ email, token, type }) => {
+        log.push(`verifyotp ${email} ${token} ${type}`);
+        return { error: (opts.otpError as { message?: string } | null) ?? null };
+      },
+      signInWithPassword: async ({ email, password }) => {
+        log.push(`password ${email} ${password}`);
+        return { error: opts.passwordError ?? null };
+      },
+    },
+    rpc: async (fn, args) => {
+      log.push(`side ${fn} ${JSON.stringify(args)}`);
+      return { data: null, error: opts.vouchError ?? null };
+    },
+  };
+  const db = {
+    rpc: async (fn: string, args?: Record<string, unknown>) => {
+      log.push(`${fn} ${JSON.stringify(args)}`);
+      return { data: true, error: null };
+    },
+  };
+  return { auth, log, side, db };
 }
+const LIVE = `h.${Buffer.from(JSON.stringify({ session_id: "here" })).toString("base64url")}.s`;
+const VOUCHED = 'side confirm_session {"p_session":"here"}';
 
 describe("'Confirm it's you' on the phone, decided as the web decides it", () => {
   it("the authenticator code when there is a VERIFIED factor, the password otherwise", async () => {
@@ -203,41 +222,50 @@ describe("'Confirm it's you' on the phone, decided as the web decides it", () =>
   });
 
   it("the emailed code is sent without creating an account, then checked as an email OTP", async () => {
-    const { auth, log } = fakeAuth({ identities: [{ provider: "google" }] });
-    expect(await sendIdentityCode(auth, "maya@example.com")).toEqual({ ok: true, wait: 30 });
-    expect(await confirmIdentity(auth, { mode: "email_code", email: "maya@example.com" }, "12 34 56")).toBeNull();
-    expect(log).toEqual(["otp maya@example.com create=false", "verifyotp maya@example.com 123456 email"]);
+    const { auth, log, side, db } = fakeAuth({ identities: [{ provider: "google" }], token: LIVE });
+    expect(await sendIdentityCode(side.auth, "maya@example.com")).toEqual({ ok: true, wait: 30 });
+    expect(await confirmIdentity(auth, { mode: "email_code", email: "maya@example.com" }, "12 34 56", side, db)).toBeNull();
+    expect(log).toEqual(["otp maya@example.com create=false", "session", "verifyotp maya@example.com 123456 email", VOUCHED]);
 
-    const bad = fakeAuth({ identities: [{ provider: "google" }], otpError: { message: "no" } });
-    expect(await sendIdentityCode(bad.auth, "maya@example.com")).toEqual({
+    const bad = fakeAuth({ identities: [{ provider: "google" }], otpError: { message: "no" }, token: LIVE });
+    expect(await sendIdentityCode(bad.side.auth, "maya@example.com")).toEqual({
       ok: false,
       error: expect.stringMatching(/Couldn't send/),
     });
-    expect(await confirmIdentity(bad.auth, { mode: "email_code", email: "maya@example.com" }, "123456")).toBe(
+    expect(await confirmIdentity(bad.auth, { mode: "email_code", email: "maya@example.com" }, "123456", bad.side, bad.db)).toBe(
       "That code didn't match.",
     );
   });
 
   it("a code goes to that factor, digits only", async () => {
-    const { auth, log } = fakeAuth({});
-    expect(await confirmIdentity(auth, { mode: "totp", factorId: "f1" }, "12 34-56")).toBeNull();
+    const { auth, log, side, db } = fakeAuth({});
+    expect(await confirmIdentity(auth, { mode: "totp", factorId: "f1" }, "12 34-56", side, db)).toBeNull();
     expect(log).toEqual(["verify f1 123456"]);
   });
 
   it("a password is checked against the account's own email", async () => {
-    const { auth, log } = fakeAuth({});
-    expect(await confirmIdentity(auth, { mode: "password" }, "hunter2")).toBeNull();
-    expect(log).toEqual(["password maya@example.com hunter2"]);
+    const { auth, log, side, db } = fakeAuth({ token: LIVE });
+    expect(await confirmIdentity(auth, { mode: "password" }, "hunter2", side, db)).toBeNull();
+    expect(log).toEqual(["session", "password maya@example.com hunter2", VOUCHED]);
+    // Right, but the database would not take it: that is not a yes.
+    const no = fakeAuth({ token: LIVE, vouchError: { message: "x" } });
+    expect(await confirmIdentity(no.auth, { mode: "password" }, "hunter2", no.side, no.db)).toMatch(/Couldn't confirm/);
+  });
+
+  it("a backup code is spent for the session in use", async () => {
+    const { auth, log, side, db } = fakeAuth({});
+    expect(await confirmIdentity(auth, { mode: "backup" }, "AB12C3DE45", side, db)).toBeNull();
+    expect(log).toEqual(['pass_with_backup_code {"p_code":"ab12c-3de45"}']);
   });
 
   it("a wrong answer is a message, and an empty one never reaches GoTrue", async () => {
-    const wrong = fakeAuth({ verifyError: new Error("bad"), passwordError: new Error("bad") });
-    expect(await confirmIdentity(wrong.auth, { mode: "totp", factorId: "f1" }, "000000")).toBe("That code didn't match.");
-    expect(await confirmIdentity(wrong.auth, { mode: "password" }, "x")).toBe("That password isn't right.");
+    const wrong = fakeAuth({ verifyError: new Error("bad"), passwordError: new Error("bad"), token: LIVE });
+    expect(await confirmIdentity(wrong.auth, { mode: "totp", factorId: "f1" }, "000000", wrong.side, wrong.db)).toBe("That code didn't match.");
+    expect(await confirmIdentity(wrong.auth, { mode: "password" }, "x", wrong.side, wrong.db)).toBe("That password isn't right.");
 
     const empty = fakeAuth({});
-    expect(await confirmIdentity(empty.auth, { mode: "password" }, "  ")).toMatch(/Enter your password/);
-    expect(await confirmIdentity(empty.auth, { mode: "totp", factorId: "f1" }, "ab")).toMatch(/6-digit/);
+    expect(await confirmIdentity(empty.auth, { mode: "password" }, "  ", empty.side, empty.db)).toMatch(/Enter your password/);
+    expect(await confirmIdentity(empty.auth, { mode: "totp", factorId: "f1" }, "ab", empty.side, empty.db)).toMatch(/6-digit/);
     expect(empty.log).toEqual([]);
   });
 });
@@ -485,7 +513,7 @@ describe("the path /delete-account promises: profile → Settings → Account �
     expect(ask).not.toMatch(/deleteMyAccount/);
 
     const destroy = src.slice(src.indexOf("const destroy"), src.indexOf("return (", src.indexOf("const destroy")));
-    const verify = destroy.indexOf("await confirmIdentity(auth, step, secret)");
+    const verify = destroy.indexOf("await confirmIdentity(auth, step, secret, side, db)");
     const gate = destroy.indexOf("if (problem)");
     const del = destroy.indexOf("await deleteMyAccount(");
     const leave = destroy.indexOf('router.replace("/onboarding")');

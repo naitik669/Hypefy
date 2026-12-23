@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import { ShieldCheck, Trash2 } from "lucide-react-native";
 import { confirmWord, isArmed } from "@hypefy/core/account-delete";
 import { resendLabel } from "@hypefy/core/step-up";
+import type { ProofDb, ProofSide } from "@hypefy/core/session-proofs";
+import { createSideClient } from "@/auth/side";
 import { useCountdown } from "@/auth/useCountdown";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
@@ -33,11 +35,14 @@ import { palette, type, family, radius } from "@/theme";
  * one ScrollView and nothing else.
  */
 const auth: DeleteAuth = supabase.auth;
+const db = supabase as unknown as ProofDb;
 
 type Phase = "closed" | "typing" | "stepup";
 
 export function DeleteAccount({ username }: { username: string | null }) {
   const word = confirmWord(username);
+  // Keeps no session: see @hypefy/core/session-proofs.
+  const [side] = useState(() => createSideClient() as unknown as ProofSide);
   const [phase, setPhase] = useState<Phase>("closed");
   const [typed, setTyped] = useState("");
   const [step, setStep] = useState<StepUp | null>(null);
@@ -61,7 +66,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
 
   const sendCode = async (email: string, sentWords: string) => {
     setError(null);
-    const sent = await sendIdentityCode(auth, email);
+    const sent = await sendIdentityCode(side.auth, email);
     if (sent.ok) {
       setNotice(sentWords);
       startWait(sent.wait);
@@ -108,7 +113,7 @@ export function DeleteAccount({ username }: { username: string | null }) {
     setBusy(true);
     setError(null);
     try {
-      const problem = await confirmIdentity(auth, step, secret);
+      const problem = await confirmIdentity(auth, step, secret, side, db);
       if (problem) {
         setError(problem);
         setSecret("");
@@ -205,21 +210,30 @@ export function DeleteAccount({ username }: { username: string | null }) {
               ? "Enter the current code from your authenticator app."
               : step?.mode === "email_code"
                 ? "Enter the code we emailed you."
+                : step?.mode === "backup"
+                  ? "Enter one of your backup codes. Each one works once."
                 : "Enter your password to continue."}
           </Text>
           {notice ? <Text style={styles.note}>{notice}</Text> : null}
           <TextInput
+            key={step?.mode}
             accessibilityLabel={
-              step?.mode === "totp" ? "Authenticator code" : step?.mode === "email_code" ? "Emailed code" : "Password"
+              step?.mode === "totp"
+                ? "Authenticator code"
+                : step?.mode === "email_code"
+                  ? "Emailed code"
+                  : step?.mode === "backup"
+                    ? "Backup code"
+                    : "Password"
             }
             value={secret}
             onChangeText={(v) => setSecret(isCode ? v.replace(/\D/g, "") : v)}
-            placeholder={isCode ? "000000" : "Your password"}
+            placeholder={isCode ? "000000" : step?.mode === "backup" ? "xxxxx-xxxxx" : "Your password"}
             placeholderTextColor={palette.faint}
-            secureTextEntry={!isCode}
+            secureTextEntry={step?.mode === "password"}
             keyboardType={isCode ? "number-pad" : "default"}
             maxLength={step?.mode === "totp" ? 6 : undefined}
-            autoComplete={isCode ? "one-time-code" : "current-password"}
+            autoComplete={isCode ? "one-time-code" : step?.mode === "backup" ? "off" : "current-password"}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
@@ -235,6 +249,21 @@ export function DeleteAccount({ username }: { username: string | null }) {
               onPress={() => void resend(step.email)}
             >
               <Text style={[styles.note, wait === 0 && styles.again]}>{resendLabel(wait)}</Text>
+            </Pressable>
+          ) : null}
+          {isCode ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              hitSlop={8}
+              onPress={() => {
+                setStep({ mode: "backup" });
+                setSecret("");
+                setError(null);
+                setNotice(null);
+              }}
+            >
+              <Text style={[styles.note, styles.link]}>Use a backup code instead</Text>
             </Pressable>
           ) : null}
           <View style={styles.buttons}>
@@ -284,6 +313,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   note: { marginTop: 8, color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
+  link: { textDecorationLine: "underline" },
   again: { color: palette.accent, fontFamily: family.semibold },
   word: { color: palette.foreground, fontFamily: family.bold },
   open: {

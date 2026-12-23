@@ -8,6 +8,10 @@ import { useStepUp } from "@/components/auth/StepUpDialog";
 import { afterPasswordChange } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { hasPasswordIdentity } from "@hypefy/core/step-up";
+import { createSideClient } from "@/lib/supabase/side";
+import { changeProblem, confirmPassword, type ProofSide } from "@hypefy/core/session-proofs";
+
+const WRONG_PASSWORD = "Current password is incorrect.";
 
 export function AccountForms({ currentEmail }: { currentEmail: string }) {
   const supabase = createClient();
@@ -75,7 +79,7 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
     const { error } = await supabase.auth.updateUser({ password: newPw });
     setPwBusy(false);
     if (error) {
-      setPwMsg({ ok: false, text: error.message });
+      setPwMsg({ ok: false, text: changeProblem(error, "Couldn't change it. Try again.") });
       return;
     }
     setHasPassword(true);
@@ -92,19 +96,15 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
 
     // Re-auth with the current password first.
     //
-    // For an account with two-factor on, this path is a trap that the new
-    // middleware gate would spring: signInWithPassword mints a BRAND NEW
-    // session at aal1, demoting the live aal2 one, and the next navigation
-    // bounces to the challenge screen — possibly after updateUser has already
-    // run, so the password changed and the user is staring at a code prompt
-    // wondering whether it worked. Those accounts re-authenticate with their
-    // factor instead, which leaves the session where it is.
+    // Beside this session, not in it: signing in here would list this browser
+    // twice and announce it as a new sign-in. An account with a second step
+    // confirms with that instead, because its password alone is refused.
     const { data: factors } = await supabase.auth.mfa.listFactors();
     const totp = (factors?.all ?? []).find(
       (f) => f.factor_type === "totp" && f.status === "verified"
     );
 
-    // The same trap with email codes on: a password sign-in owes one.
+    // The same with email codes on.
     const who = await supabase.auth.getUser();
     if (who.error) {
       setPwBusy(false);
@@ -116,13 +116,11 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
       if (!(await requireStepUp({ maxAge: 0 }))) return;
       setPwBusy(true);
     } else {
-      const { error: authErr } = await supabase.auth.signInWithPassword({
-        email: currentEmail,
-        password: currentPw,
-      });
-      if (authErr) {
+      const side = createSideClient() as unknown as ProofSide;
+      const problem = await confirmPassword(supabase.auth, side, currentEmail, currentPw, WRONG_PASSWORD);
+      if (problem) {
         setPwBusy(false);
-        setPwMsg({ ok: false, text: "Current password is incorrect." });
+        setPwMsg({ ok: false, text: problem });
         return;
       }
     }
@@ -130,7 +128,7 @@ export function AccountForms({ currentEmail }: { currentEmail: string }) {
     const { error } = await supabase.auth.updateUser({ password: newPw });
     setPwBusy(false);
     if (error) {
-      setPwMsg({ ok: false, text: error.message });
+      setPwMsg({ ok: false, text: changeProblem(error, "Couldn't change it. Try again.") });
       return;
     }
     // The password that opens the encryption vault has to follow this one,

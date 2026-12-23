@@ -199,9 +199,9 @@ describe("turning it off", () => {
   });
 
   it("a refused removal clears nothing and logs nothing", async () => {
-    const f = fakes({ unenrollError: new Error("aal2 required") });
+    const f = fakes({ unenrollError: new Error("aal2 required"), rpc: { remove_authenticator: { data: null, error: { message: "x" } } } });
     expect(await turnOff(f.auth, f.db, "f1")).toBe(false);
-    expect(f.log).toEqual(["unenroll f1"]);
+    expect(f.log).toEqual(["unenroll f1", 'rpc remove_authenticator {"p_factor":"f1"}']);
   });
 
   it("the phone's screen confirms who is asking before anything that weakens the account", () => {

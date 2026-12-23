@@ -6,6 +6,7 @@ import { ShieldCheck, Loader2, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
+import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
 import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/lib/useCountdown";
 
@@ -137,21 +138,14 @@ export function Verify2faCard() {
     if (!recoveryCode.trim()) return;
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/mfa/recover", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: recoveryCode.trim() }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
+    const problem = await spendBackupCode(supabase as unknown as ProofDb, recoveryCode);
+    if (problem) {
       setBusy(false);
-      setError(body.error ?? "Couldn't use that code.");
+      setError(problem);
       return;
     }
-    // The factor is gone and every session with it. Signing out locally too,
-    // so the next screen is a clean sign-in rather than a dead cookie.
-    await supabase.auth.signOut();
-    window.location.href = "/signin?recovered=1";
+    // Two-step stays on. A hard navigation, for the reason above.
+    window.location.href = "/home";
   }
 
   async function signOut() {
@@ -175,12 +169,7 @@ export function Verify2faCard() {
             ) : mode === "email" ? (
               sent ? `We sent a code to ${email}.` : "We're emailing you a code."
             ) : (
-              <>
-                Enter one of your backup codes to{" "}
-                <strong className="text-foreground">turn two-factor off</strong>.
-                You&apos;ll be signed out everywhere and can sign in with just
-                your password, then turn it on again.
-              </>
+              "Enter one of your backup codes. Each one works once."
             )}
           </p>
         </div>
@@ -236,7 +225,7 @@ export function Verify2faCard() {
               className="flex items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-bold text-accent-ink transition-opacity disabled:opacity-40"
             >
               {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? "Checking…" : "Turn off two-factor"}
+              {busy ? "Checking…" : "Continue"}
             </button>
           </>
         )}
