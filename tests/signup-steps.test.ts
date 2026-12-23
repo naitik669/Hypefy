@@ -132,9 +132,9 @@ describe("the rules", () => {
     for (const idea of usernameIdeas("a".repeat(20))) expect(idea.length).toBeLessThanOrEqual(20);
   });
 
-  it("holds a longer code than six, should the project send one", () => {
-    expect(codeBoxes("12")).toEqual(["1", "2", "", "", "", ""]);
-    expect(codeBoxes("12345678")).toHaveLength(8);
+  it("draws a box for each of the eight digits we send, and more should they come", () => {
+    expect(codeBoxes("12")).toEqual(["1", "2", "", "", "", "", "", ""]);
+    expect(codeBoxes("1234567890")).toHaveLength(10);
     expect(cleanCode(" 123-456 ")).toBe("123456");
     expect(countdown(24)).toBe("0:24");
     expect(countdown(5)).toBe("0:05");
