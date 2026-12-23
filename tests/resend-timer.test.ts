@@ -107,7 +107,6 @@ describe("every screen that sends a code", () => {
 
   const SCREENS = [
     "apps/mobile/app/verify-2fa.tsx",
-    "apps/mobile/src/settings/DeleteAccount.tsx",
     "apps/mobile/src/settings/EmailStepSetup.tsx",
     "apps/mobile/src/settings/StepUp.tsx",
     "src/components/auth/StepUpDialog.tsx",

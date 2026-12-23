@@ -506,19 +506,16 @@ describe("the path /delete-account promises: profile → Settings → Account �
 
   it("the button asks who you are before it deletes, and leaves after", () => {
     const src = body("apps/mobile/src/settings/DeleteAccount.tsx");
-    // "Delete forever" in the typing phase only opens the step-up.
-    const ask = src.slice(src.indexOf("const askIdentity"), src.indexOf("const destroy"));
-    expect(ask).toMatch(/if \(!armed \|\| busy\) return;/);
-    expect(ask).toMatch(/stepUpFor\(auth\)/);
-    expect(ask).not.toMatch(/deleteMyAccount/);
+    // The asking itself is the shared step, tested where it lives.
+    expect(src).toMatch(/const \{ ask, stepUp \} = useStepUp\(\{ backup: true \}\)/);
+    expect(src).toMatch(/\{stepUp\}/);
 
-    const destroy = src.slice(src.indexOf("const destroy"), src.indexOf("return (", src.indexOf("const destroy")));
-    const verify = destroy.indexOf("await confirmIdentity(auth, step, secret, side, db)");
-    const gate = destroy.indexOf("if (problem)");
+    const destroy = src.slice(src.indexOf("const destroy"), src.indexOf("return (\n    <View style={styles.zone}>"));
+    expect(destroy).toMatch(/^const destroy = async \(\) => \{\s*if \(!armed \|\| busy\) return;/);
+    const gate = destroy.indexOf("if (!(await ask())) return;");
     const del = destroy.indexOf("await deleteMyAccount(");
     const leave = destroy.indexOf('router.replace("/onboarding")');
-    expect(verify).toBeGreaterThan(-1);
-    expect(gate).toBeGreaterThan(verify);
+    expect(gate).toBeGreaterThan(-1);
     expect(del).toBeGreaterThan(gate);
     expect(leave).toBeGreaterThan(del);
     // Leaving only on success.
