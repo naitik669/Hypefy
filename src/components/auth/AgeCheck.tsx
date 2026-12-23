@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarDays, Loader2 } from "lucide-react";
+import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
 import { createClient } from "@/lib/supabase/client";
 
 /** Whole years from a yyyy-mm-dd string, or null if it isn't a real date. */
@@ -68,19 +69,13 @@ export function AgeCheck() {
         </p>
       </div>
 
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-semibold text-muted">Date of birth</span>
-        <input
-          type="date"
-          value={dob}
-          max={new Date().toISOString().slice(0, 10)}
-          onChange={(e) => {
-            setDob(e.target.value);
-            setError(null);
-          }}
-          className="h-12 rounded-xl border border-border bg-elevated px-3 text-sm outline-none focus:border-white/25"
-        />
-      </label>
+      <DateOfBirthPicker
+        value={dob}
+        onChange={(next) => {
+          setDob(next);
+          setError(null);
+        }}
+      />
 
       {age !== null && age < 13 && (
         <p className="text-xs font-semibold text-danger">

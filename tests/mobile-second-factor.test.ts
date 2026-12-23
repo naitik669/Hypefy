@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
 import {
   entryFor,
   owesSecondFactor,
@@ -167,9 +168,29 @@ describe("every way in goes through the step", () => {
     expect(existsSync(path)).toBe(true);
     const src = body(path);
     expect(src).toMatch(
-      /const result = await verifyCode\(supabase as never, factorId, code, misses\);[\s\S]*?if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*router\.replace\("\/"\);/,
+      /const result = await verifyCode\(supabase\.auth, factorId, code, misses\);[\s\S]*?if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*router\.replace\("\/"\);/,
     );
     // And it can be left without the code.
     expect(src).toMatch(/await supabase\.auth\.signOut\(\)[\s\S]*?router\.replace\("\/onboarding"\)/);
+  });
+});
+
+describe("the code screen hands over the part of the client that has two-factor", () => {
+  it("which is supabase.auth, and never behind a cast that hides the mistake", () => {
+    /*
+     * The screen passed the whole client `as never`. Two-factor lives on
+     * supabase.auth, so the lookup threw, the screen swallowed it, and
+     * Continue never turned on. The fakes above have .mfa themselves, so none
+     * of them could see it. With the cast gone the type check sees it too.
+     */
+    const client = createClient("https://placeholder.supabase.co", "k", { auth: { persistSession: false } });
+    expect(typeof client.auth.mfa.listFactors).toBe("function");
+    expect("mfa" in client).toBe(false);
+
+    const screen = readFileSync("apps/mobile/app/verify-2fa.tsx", "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const handed = [...screen.matchAll(/\b(findTotpFactor|verifyCode)\(([^,)]*)/g)].map((m) => [m[1], m[2]]);
+    expect(handed).toEqual([["findTotpFactor", "supabase.auth"], ["verifyCode", "supabase.auth"]]);
   });
 });

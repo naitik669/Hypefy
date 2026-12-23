@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { Check, Eye, EyeOff } from "lucide-react-native";
 import { family } from "@/theme";
@@ -156,8 +156,8 @@ export function LongField({ label, value, onChange, placeholder, max }: Common &
   );
 }
 
-/** The same box as a button, for a value picked from a list. */
-export function ChoiceField({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+/** The same box as a button, for a value picked in a sheet. */
+export function ChoiceField({ label, value, icon, onPress }: { label: string; value: string; icon?: ReactNode; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} style={styles.box}>
       <View style={styles.text}>
@@ -166,6 +166,7 @@ export function ChoiceField({ label, value, onPress }: { label: string; value: s
           {value}
         </Text>
       </View>
+      {icon}
     </Pressable>
   );
 }

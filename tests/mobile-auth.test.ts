@@ -7,7 +7,6 @@ import {
   signupMissing,
 } from "../packages/core/src/signup-check";
 import { composeDob, daysInMonth, parseDob, MIN_DOB_YEAR } from "../packages/core/src/dob";
-import { dobFromParts, digitsOnly } from "../apps/mobile/src/auth/dob-parts";
 import { entryFor, routeFor } from "../apps/mobile/src/auth/entry";
 import { wordDifferences } from "./helpers/screen-words";
 import { nativeReturnUrl, NATIVE_AUTH_REDIRECT } from "../packages/core/src/native-auth-link";
@@ -152,56 +151,18 @@ describe("the date of birth composes the same string on both clients", () => {
     expect(parseDob("")).toBeNull();
   });
 
-  it("the web's fields and the phone's use the same rule", () => {
-    // Which dates exist is the part that could disagree silently.
-    for (const path of ["src/components/auth/flow/BirthdayFields.tsx", "apps/mobile/src/auth/DobField.tsx"]) {
-      expect(code(path), `${path} does not use the shared dob rules`).toMatch(
-        /from "@(hypefy\/core|\/lib)\/dob"/,
-      );
-      expect(code(path), `${path} still has a daysInMonth of its own`).not.toMatch(
-        /(const|function) daysInMonth/,
-      );
+  it("both pickers turn the same wheels and store the date they make", () => {
+    // Which dates exist is the part that could disagree silently. The rule
+    // itself is run in dob-picker.test.ts.
+    for (const path of ["src/components/ui/DateOfBirthPicker.tsx", "apps/mobile/src/auth/DobField.tsx"]) {
+      const src = code(path);
+      expect(src, path).toContain("const wheels = dobWheels(pick, today);");
+      expect(src.match(/onChange\(wheels\.dob\)/g), path).toHaveLength(1);
+      for (const [rows, value] of [["months", "monthIndex"], ["days", "day"], ["years", "year"]]) {
+        expect(src, path).toContain(`options={wheels.${rows}} value={wheels.${value}} onChange={(${value}) => setPick((p) => ({ ...p, ${value} }))}`);
+      }
     }
-  });
-
-  it("and the phone publishes nothing until the date is complete and real", () => {
-    /*
-     * Called, not read. The first version of this asserted `onChange("")`
-     * appeared in DobField — which was satisfied by one of its two
-     * branches while the other published a made-up date. Mutation C3 found
-     * it, so the composing moved into dob-parts.ts where a test can run it.
-     *
-     * A half-typed year matters more than it looks: `new Date("0002-01-01")`
-     * is a real date in the year 2, so publishing as someone types would
-     * hand the age gate a two-thousand-year-old for three keystrokes.
-     */
-    expect(dobFromParts({ d: "05", m: "01", y: "2000" })).toBe("2000-01-05");
-
-    // Incomplete, in each of the three ways.
-    expect(dobFromParts({ d: "05", m: "01", y: "200" })).toBe("");
-    expect(dobFromParts({ d: "", m: "01", y: "2000" })).toBe("");
-    expect(dobFromParts({ d: "05", m: "", y: "2000" })).toBe("");
-
-    // Complete and impossible.
-    expect(dobFromParts({ d: "29", m: "02", y: "2023" })).toBe("");
-    expect(dobFromParts({ d: "31", m: "04", y: "2000" })).toBe("");
-    expect(dobFromParts({ d: "00", m: "01", y: "2000" })).toBe("");
-    expect(dobFromParts({ d: "01", m: "13", y: "2000" })).toBe("");
-    expect(dobFromParts({ d: "01", m: "00", y: "2000" })).toBe("");
-
-    // And the one that exists only every fourth year.
-    expect(dobFromParts({ d: "29", m: "02", y: "2024" })).toBe("2024-02-29");
-
     expect(MIN_DOB_YEAR).toBe(1900);
-  });
-
-  it("the three fields take digits and nothing else", () => {
-    // A paste of "12/05" into the day field should not become "1205".
-    expect(digitsOnly("12/05", 2)).toBe("12");
-    expect(digitsOnly("1e5", 4)).toBe("15");
-    expect(digitsOnly("-5", 2)).toBe("5");
-    expect(digitsOnly("20000", 4)).toBe("2000");
-    expect(digitsOnly("abc", 2)).toBe("");
   });
 });
 
@@ -229,7 +190,7 @@ describe("the copy is the website's copy, word for word", () => {
   it("the birthday, the username field and the frame say the same things", () => {
     const flow = (f: string) => [`src/components/auth/flow/${f}.tsx`, `apps/mobile/src/auth/flow/${f}.tsx`];
     for (const [web, phone] of [
-      ["src/components/auth/flow/BirthdayFields.tsx", "apps/mobile/src/auth/DobField.tsx"],
+      ["src/components/ui/DateOfBirthPicker.tsx", "apps/mobile/src/auth/DobField.tsx"],
       ["src/lib/useUsernameCheck.ts", "apps/mobile/src/onboarding/useUsernameCheck.ts"],
       flow("Field"),
       flow("FlowScreen"),
