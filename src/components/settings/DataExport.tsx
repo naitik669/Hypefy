@@ -4,12 +4,11 @@ import { useState } from "react";
 import { Download, Loader2, Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
-import { PUBLIC_PROFILE_COLUMNS } from "@/lib/profile";
+import { exportFileName, gatherExport, type ExportDb } from "@hypefy/core/account-export";
 
 /**
- * "Download your data" — bundles the viewer's own rows into a JSON file,
- * fetched client-side under RLS so it can only ever contain what the user
- * can already read about themselves.
+ * "Download your data" — the viewer's own rows as a JSON file. What goes in
+ * it is @hypefy/core/account-export, shared with the phone.
  */
 export function DataExport() {
   const supabase = createClient();
@@ -25,138 +24,8 @@ export function DataExport() {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) throw new Error("no session");
-      const uid = user.id;
-
-      /**
-       * Page through a table until it stops returning rows.
-       *
-       * Every one of these used to be a single unpaginated select, and
-       * PostgREST caps a response at 1000 rows by default. A heavy account got
-       * a file labelled "your complete data" that quietly stopped at a
-       * thousand posts — the worst kind of wrong, because it looks right.
-       */
-      const PAGE = 1000;
-      async function all(
-        build: (
-          from: number,
-          to: number
-        ) => PromiseLike<{ data: unknown[] | null }>
-      ) {
-        const rows: unknown[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data } = await build(from, from + PAGE - 1);
-          const batch = data ?? [];
-          rows.push(...batch);
-          if (batch.length < PAGE) return rows;
-        }
-      }
-
-      const [
-        profile,
-        posts,
-        shots,
-        shows,
-        comments,
-        following,
-        followers,
-        saved,
-        notes,
-        hashtags,
-      ] = await Promise.all([
-        // The table gives the public columns; the private ones (date of
-        // birth, notification preferences) come the only way they can.
-        Promise.all([
-          supabase.from("profiles").select(PUBLIC_PROFILE_COLUMNS).eq("id", uid).maybeSingle(),
-          supabase.rpc("my_private_profile"),
-        ]).then(([pub, mine]) => ({
-          data: pub.data
-            ? { ...pub.data, ...(mine.data && typeof mine.data === "object" && !Array.isArray(mine.data) ? mine.data : {}) }
-            : null,
-        })),
-        all((f, t) =>
-          supabase
-            .from("posts")
-            .select("*")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("shots")
-            .select("*")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("shows")
-            .select("*")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("comments")
-            .select("*")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("follows")
-            .select("following_id, created_at")
-            .eq("follower_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("follows")
-            .select("follower_id, created_at")
-            .eq("following_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("saved_posts")
-            .select("post_id, created_at")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-        all((f, t) =>
-          supabase.from("notes").select("*").eq("user_id", uid).range(f, t)
-        ),
-        all((f, t) =>
-          supabase
-            .from("hashtag_follows")
-            .select("tag, created_at")
-            .eq("user_id", uid)
-            .order("created_at")
-            .range(f, t)
-        ),
-      ]);
-
-      const bundle = {
-        exportedAt: new Date().toISOString(),
-        app: "Hypefy",
-        account: { id: uid, email: user.email },
-        profile: profile.data ?? null,
-        posts,
-        shots,
-        shows,
-        comments,
-        following,
-        followers,
-        savedPosts: saved,
-        notes,
-        followedHashtags: hashtags,
-      };
+      const now = new Date();
+      const bundle = await gatherExport(supabase as unknown as ExportDb, user, now);
 
       const blob = new Blob([JSON.stringify(bundle, null, 2)], {
         type: "application/json",
@@ -164,9 +33,7 @@ export function DataExport() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `hypefy-export-${new Date()
-        .toISOString()
-        .slice(0, 10)}.json`;
+      a.download = exportFileName(now);
       document.body.appendChild(a);
       a.click();
       a.remove();
