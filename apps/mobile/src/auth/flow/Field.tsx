@@ -33,6 +33,8 @@ export type FieldProps = Common &
     prefix?: string;
     /** A password: hidden, with a button that shows it. */
     secret?: boolean;
+    /** A code: the digits large and spaced out. */
+    code?: boolean;
   };
 
 /** The resting label's size and place against the floated one's. */
@@ -80,16 +82,16 @@ function Note({ error, note }: { error?: string | null; note?: string | null }) 
 }
 
 /** One text field. */
-export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", secret, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", secret, code, onFocus, onBlur, ...input }: FieldProps) {
   const [using, setUsing] = useState(false);
   const [shown, setShown] = useState(false);
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const bad = !!error && !using;
   return (
     <View style={styles.field}>
-      <Pressable accessible={false} onPress={() => ref.current?.focus()} style={[styles.box, using && styles.using, bad && styles.bad]}>
+      <Pressable accessible={false} onPress={() => ref.current?.focus()} style={[styles.box, code && styles.code, using && styles.using, bad && styles.bad]}>
         <View style={styles.text}>
-          <Label text={label} up={using || !!value} colour={using ? "#5c5c5c" : bad ? "#fca5a5" : "#b4b4b4"} />
+          <Label text={label} up={using || !!value} colour={using ? "#5c5c5c" : bad ? "#fca5a5" : "#b4b4b4"} restY={code ? 16 : undefined} />
           <TextInput
             {...input}
             ref={ref}
@@ -109,7 +111,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, pr
             }}
             cursorColor="#0a0a0a"
             selectionColor="#a3e635"
-            style={[styles.input, using && styles.inputUsing]}
+            style={[styles.input, code && styles.codeInput, using && styles.inputUsing]}
           />
         </View>
         {ok && !error && !using && <Check size={22} strokeWidth={3} color="#a3e635" accessibilityLabel="Looks good" />}
@@ -200,6 +202,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
   },
+  code: { height: 72 },
+  codeInput: { paddingTop: 24, fontFamily: family.extrabold, fontSize: 26, letterSpacing: 2.6 },
   inputUsing: { color: "#0a0a0a" },
   choice: { paddingTop: 30, textAlignVertical: "top" },
   long: { height: 102 },

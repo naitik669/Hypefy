@@ -1,19 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ShieldCheck, Loader2, KeyRound, ArrowLeft, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { createSideClient } from "@/lib/supabase/side";
+import { Field } from "@/components/auth/flow/Field";
+import { FlowScreen, PRIMARY, TEXT_LINK } from "@/components/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
+import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/lib/useCountdown";
 
-const LINK = "min-h-9 text-xs font-semibold text-muted underline transition-colors hover:text-foreground";
-
 /**
- * The screen you land on when a session hasn't cleared its second factor.
+ * The screen you land on when a session hasn't cleared its second factor. It
+ * carries on from the password page: the same banner, photo and name, and one
+ * lit field for the code (design B, his pick, 23 Dec 2026).
  *
  * Deliberately in the (auth) group, not (app). Under (app) the layout would
  * redirect an account with no date_of_birth to /age-check, which the MFA gate
@@ -21,19 +24,21 @@ const LINK = "min-h-9 text-xs font-semibold text-muted underline transition-colo
  * created before the age-gate migration have no date on record.
  *
  * Carries its own sign-out, too: this session cannot reach /settings/account,
- * so without a button here the only ways out are clearing cookies or knowing
- * the code.
+ * so without "Not you?" the only ways out are clearing cookies or knowing the
+ * code. There is no Back arrow until a backup code is being typed: it would
+ * sign out, and on the phone Android's Back does whatever the arrow does.
  */
 export function Verify2faCard() {
   const [supabase] = useState(createClient);
-  const router = useRouter();
 
   const [factorId, setFactorId] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
-  const [mode, setMode] = useState<"totp" | "email" | "recovery">("totp");
+  /** Null until it is known which code to ask for. */
+  const [mode, setMode] = useState<"totp" | "email" | "recovery" | null>(null);
+  const [person, setPerson] = useState<SignInPerson | null>(null);
   const [recoveryCode, setRecoveryCode] = useState("");
   /** The address codes go to, when they are on for this account. */
   const [email, setEmail] = useState<string | null>(null);
@@ -56,6 +61,16 @@ export function Verify2faCard() {
 
   useEffect(() => {
     let live = true;
+    /*
+     * Their photo and name, as the password page had them. Asked as nobody:
+     * until the code is in, the database refuses this session everything,
+     * their own profile included.
+     */
+    void supabase.auth.getSession().then(async (here) => {
+      const id = here.data.session?.user?.id;
+      const found = id ? await readSignInPerson(createSideClient() as unknown as PersonDb, "id", id) : null;
+      if (live) setPerson(found);
+    }).catch(() => {});
     void Promise.all([supabase.auth.mfa.listFactors(), supabase.auth.getUser()]).then(([list, who]) => {
       if (!live) return;
       // Which ways in there are could not be read. Say so, rather than show a
@@ -72,10 +87,9 @@ export function Verify2faCard() {
       setEmail(address);
       // The only way in is the email, so it goes at once. With an
       // authenticator as well, it waits to be asked for.
-      if (address && !verified) {
-        setMode("email");
-        void sendCode(address);
-      }
+      const byEmail = !!address && !verified;
+      setMode(byEmail ? "email" : "totp");
+      if (byEmail) void sendCode(address);
     });
     return () => {
       live = false;
@@ -153,125 +167,133 @@ export function Verify2faCard() {
     window.location.href = "/";
   }
 
+  const ready =
+    mode === "recovery" ? !!recoveryCode.trim() : code.length >= 6 && !!(mode === "email" ? email : factorId);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !ready) return;
+    void (mode === "recovery" ? recover() : mode === "email" ? verifyEmail() : verify());
+  }
+
+  const digits = (v: string, most: number) => {
+    setCode(v.replace(/\D/g, "").slice(0, most));
+    setError(null);
+  };
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full app-column flex-col justify-center px-6 py-10">
-      <div className="flex flex-col gap-5">
+    <form onSubmit={submit}>
+      <FlowScreen
+        onBack={mode === "recovery" ? () => show(factorId ? "totp" : "email") : undefined}
+        {...personPictures(person)}
+        footer={
+          mode ? (
+            <button type="submit" disabled={busy || !ready} className={PRIMARY}>
+              {busy ? "Checking…" : "Continue"}
+            </button>
+          ) : error ? (
+            <button type="button" onClick={() => window.location.reload()} className={PRIMARY}>Try again</button>
+          ) : undefined
+        }
+      >
+        {person && <PersonPhoto person={person} onLeave={signOut} />}
         <div>
-          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-[16px] bg-accent/15 text-accent">
-            {mode === "totp" ? <ShieldCheck size={24} /> : mode === "email" ? <Mail size={24} /> : <KeyRound size={24} />}
-          </span>
-          <h1 className="text-2xl font-extrabold leading-tight tracking-tight">
-            {mode !== "recovery" ? "Enter your code" : factorId ? "Lost your authenticator?" : "Can't get the email?"}
-          </h1>
-          <p className="mt-1.5 text-sm leading-snug text-muted">
+          <PersonName>{person ? `Hi, ${person.name}` : "One more step"}</PersonName>
+          <p className="mt-1.5 text-base leading-normal text-[#b4b4b4]">
             {mode === "totp" ? (
-              "Open your authenticator app and type the 6-digit code for Hypefy."
-            ) : mode === "email" ? (
-              sent ? `We sent a code to ${email}.` : "We're emailing you a code."
-            ) : (
+              "Open your authenticator app and type the code for Hypefy."
+            ) : mode === "recovery" ? (
               "Enter one of your backup codes. Each one works once."
-            )}
+            ) : mode === "email" && sent ? (
+              <>
+                We sent a code to <span className="break-words font-bold text-foreground">{email}</span>.
+              </>
+            ) : mode === "email" && !error ? (
+              "We're emailing you a code."
+            ) : null}
           </p>
         </div>
 
-        {mode !== "recovery" ? (
-          <>
-            <input
-              key={mode}
-              aria-label="Code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              // Supabase email codes are 6 digits by default and can be set to 8.
-              maxLength={mode === "email" ? 8 : 6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void (mode === "email" ? verifyEmail() : verify());
-              }}
-              placeholder="000000"
-              className="w-full rounded-2xl border border-border bg-surface px-4 py-4 text-center font-mono text-2xl tracking-[0.35em] outline-none focus:border-white/25"
-            />
-            {error && <p className="text-xs text-danger">{error}</p>}
-            <button
-              type="button"
-              onClick={() => void (mode === "email" ? verifyEmail() : verify())}
-              disabled={busy || code.length < 6 || !(mode === "email" ? email : factorId)}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-bold text-accent-ink transition-opacity disabled:opacity-40"
-            >
-              {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? "Checking…" : "Continue"}
-            </button>
-          </>
-        ) : (
-          <>
-            <input
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect="off"
-              value={recoveryCode}
-              onChange={(e) => setRecoveryCode(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") recover();
-              }}
-              placeholder="xxxxx-xxxxx"
-              className="w-full rounded-2xl border border-border bg-surface px-4 py-4 text-center font-mono text-lg outline-none focus:border-white/25"
-            />
-            {error && <p className="text-xs text-danger">{error}</p>}
-            <button
-              type="button"
-              onClick={recover}
-              disabled={busy || !recoveryCode.trim()}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-sm font-bold text-accent-ink transition-opacity disabled:opacity-40"
-            >
-              {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? "Checking…" : "Continue"}
-            </button>
-          </>
+        {mode === "email" && (
+          <Field
+            key="email"
+            code
+            label="Code from your email"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            // Eight on live. Six is let through too: it is a setting in Supabase.
+            placeholder="8 digits"
+            value={code}
+            onChange={(v) => digits(v, 8)}
+            error={error}
+          />
         )}
+        {mode === "totp" && (
+          <Field
+            key="totp"
+            code
+            label="Code from your app"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            placeholder="6 digits"
+            value={code}
+            onChange={(v) => digits(v, 6)}
+            error={error}
+          />
+        )}
+        {mode === "recovery" && (
+          <Field
+            key="recovery"
+            code
+            label="Backup code"
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            placeholder="xxxxx-xxxxx"
+            value={recoveryCode}
+            onChange={(v) => {
+              setRecoveryCode(v);
+              setError(null);
+            }}
+            error={error}
+          />
+        )}
+        {!mode && error && <p role="alert" className="text-sm font-semibold text-[#fca5a5]">{error}</p>}
 
-        <div className="flex flex-col gap-2 pt-1 text-center">
-          {mode === "email" && (
-            <button
-              type="button"
-              onClick={() => email && void sendCode(email)}
-              disabled={wait > 0}
-              className={`${LINK} disabled:no-underline disabled:opacity-60`}
-            >
-              {resendLabel(wait)}
-            </button>
-          )}
-          {mode === "totp" && email && (
-            <button type="button" onClick={() => show("email")} className={LINK}>
-              Email me a code instead
-            </button>
-          )}
-          {mode === "email" && factorId && (
-            <button type="button" onClick={() => show("totp")} className={LINK}>
-              Use your authenticator app instead
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => show(mode !== "recovery" ? "recovery" : factorId ? "totp" : "email")}
-            className={LINK}
-          >
-            {mode === "recovery"
-              ? "Back to entering a code"
-              : factorId
-                ? "Lost your authenticator? Use a backup code"
-                : "Can't get the email? Use a backup code"}
-          </button>
-          <button
-            type="button"
-            onClick={signOut}
-            className="flex items-center justify-center gap-1.5 text-xs font-semibold text-faint transition-colors hover:text-muted"
-          >
-            <ArrowLeft size={13} />
-            Sign out and use a different account
-          </button>
-        </div>
-      </div>
-    </div>
+        {mode && (
+          <div className="-mt-2 flex flex-wrap justify-between gap-x-4">
+            {mode === "recovery" ? (
+              <button type="button" onClick={() => show(factorId ? "totp" : "email")} className={TEXT_LINK}>
+                Back to entering a code
+              </button>
+            ) : (
+              <button type="button" onClick={() => show("recovery")} className={TEXT_LINK}>Use a backup code</button>
+            )}
+            {mode === "email" && (
+              <button
+                type="button"
+                onClick={() => email && void sendCode(email)}
+                disabled={wait > 0}
+                className={`${TEXT_LINK} disabled:text-[#b4b4b4]`}
+              >
+                {resendLabel(wait)}
+              </button>
+            )}
+            {mode === "totp" && email && (
+              <button type="button" onClick={() => show("email")} className={TEXT_LINK}>Email me a code instead</button>
+            )}
+            {mode === "email" && factorId && (
+              <button type="button" onClick={() => show("totp")} className={TEXT_LINK}>Use your authenticator app instead</button>
+            )}
+          </div>
+        )}
+        {/* A phone has this beside the photo; without a photo, here. */}
+        <button type="button" onClick={signOut} className={`${TEXT_LINK} ${person ? "hidden lg:flex" : ""}`}>Not you?</button>
+      </FlowScreen>
+    </form>
   );
 }

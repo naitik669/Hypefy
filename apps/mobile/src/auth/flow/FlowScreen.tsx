@@ -130,7 +130,7 @@ export function TextLink({ children, strong, onPress, disabled }: { children?: s
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={styles.link}>
       <Text style={styles.linkText}>
         {children}
-        {strong && <Text style={styles.linkStrong}>{children ? ` ${strong}` : strong}</Text>}
+        {strong && <Text style={!disabled && styles.linkStrong}>{children ? ` ${strong}` : strong}</Text>}
       </Text>
     </Pressable>
   );

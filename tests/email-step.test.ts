@@ -241,14 +241,15 @@ describe("who owes a code", () => {
 });
 
 // ── The website's code screen ────────────────────────────────────────
-const page = vi.hoisted(() => ({ factors: [] as object[], step: true, offline: false, sendError: null as { message: string } | null, log: [] as string[] }));
+const page = vi.hoisted(() => ({ factors: [] as object[], step: true, offline: false, sendError: null as { message: string } | null, person: null as object | null, asked: [] as unknown[], log: [] as string[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {}, refresh() {} }) }));
 vi.mock("@/lib/supabase/client", () => {
   const c = {
     auth: {
       mfa: { listFactors: async () => ({ data: { all: page.factors }, error: null }) },
       getUser: async () => page.offline ? { data: { user: null }, error: { message: "x" } } : ({ data: { user: { email: "me@x.co", app_metadata: { email_step: page.step } } }, error: null }),
-      getSession: async () => ({ data: { session: null } }),
+      getSession: async () => ({ data: { session: { user: { id: "u1" } } } }),
+      signOut: async () => (page.log.push("sign out"), { error: null }),
       signInWithOtp: async ({ email }: { email: string }) => (page.log.push(`send ${email}`), { error: page.sendError }),
       verifyOtp: async ({ token }: { token: string }) => (page.log.push(`check ${token}`), { error: { message: "no" } }),
     },
@@ -256,6 +257,18 @@ vi.mock("@/lib/supabase/client", () => {
   };
   return { createClient: () => c };
 });
+// Signed out: the only client a session that owes a code can read a profile with.
+vi.mock("@/lib/supabase/side", () => ({
+  createSideClient: () => ({
+    from: (table: string) => ({
+      select: () => ({
+        eq: (column: string, value: string) => ({
+          maybeSingle: async () => (page.asked.push([table, column, value]), { data: page.person, error: page.person ? null : { message: "x" } }),
+        }),
+      }),
+    }),
+  }),
+}));
 import { Verify2faCard } from "@/components/auth/Verify2faCard";
 
 describe("the code screen", () => {
@@ -270,7 +283,7 @@ describe("the code screen", () => {
     await settle();
   };
   async function open(factors: object[], step = true, more: Partial<typeof page> = {}) {
-    Object.assign(page, { factors, step, log: [], sendError: null, ...more });
+    Object.assign(page, { factors, step, log: [], sendError: null, person: null, asked: [], ...more });
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(Verify2faCard)));
@@ -295,8 +308,34 @@ describe("the code screen", () => {
     await press("Continue");
     expect(page.log).toContain("check 111111");
     expect(host.textContent).toContain("That code didn't match.");
-    await press("Can't get the email? Use a backup code");
-    expect(host.textContent).toContain("Can't get the email?");
+    await press("Use a backup code");
+    expect(host.textContent).toContain("Each one works once.");
+    expect(host.textContent).not.toContain("That code didn't match.");
+  });
+
+  it("carries on with the person from the password page, read signed out", async () => {
+    await open([], true, { person: { id: "u1", display_name: "Riya", username: "riya.draws", avatar_url: null, avatar_hue: null, banner_url: "https://x.co/b.webp" } });
+    expect(page.asked).toEqual([["profiles", "id", "u1"]]);
+    expect(host.querySelector("h1")!.textContent).toBe("Hi, Riya");
+    expect(host.querySelector('img[src="https://x.co/b.webp"]')).toBeTruthy();
+  });
+
+  it("still works when the person can't be read, with a way out", async () => {
+    await open([]);
+    expect(host.querySelector("h1")!.textContent).toBe("One more step");
+    expect(host.querySelector("input")).toBeTruthy();
+    expect(button("Not you?")).toBeTruthy();
+  });
+
+  it("has a Back only while a backup code is typed, and it goes to the code, never out", async () => {
+    await open(APP_ON);
+    const back = () => host.querySelector<HTMLElement>('[aria-label="Back"]');
+    expect(back()).toBeNull();
+    await press("Use a backup code");
+    await act(async () => back()!.click());
+    await settle();
+    expect(host.textContent).toContain("Open your authenticator app");
+    expect(page.log).toEqual([]);
   });
 
   it("one sent moments ago is not a failure, and the wait is the server's", async () => {
@@ -338,6 +377,9 @@ describe("the code screen", () => {
     await open([]);
     page.offline = false;
     expect(host.textContent).toContain("Couldn't reach Hypefy");
+    // Nothing asks for a code that nobody was sent.
+    expect(host.querySelector("input")).toBeNull();
+    expect(button("Try again")).toBeTruthy();
     expect(page.log).toEqual([]);
   });
 
