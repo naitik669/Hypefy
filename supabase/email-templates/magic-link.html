@@ -3,7 +3,7 @@
 
   This one template serves BOTH code flows in the app:
     - two-step verification  (AuthCard, after a correct password)
-    - passwordless sign-in   ("Email me a code instead")
+    - passwordless sign-in   ("Email me a code")
 
   Both call signInWithOtp({ shouldCreateUser: false }), and Supabase sends
   the Magic Link template for an existing user.
@@ -19,52 +19,72 @@
   /auth/callback?next=/reset-password, which is the only way to reach the
   set-a-new-password screen.
 -->
-<table
-  width="100%"
-  cellpadding="0"
-  cellspacing="0"
-  role="presentation"
-  style="background:#0a0a0a;padding:32px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"
->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Type it in Hypefy to sign in.</div>
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#0a0a0a" style="background:#0a0a0a;">
   <tr>
-    <td align="center">
-      <table
-        width="100%"
-        cellpadding="0"
-        cellspacing="0"
-        role="presentation"
-        style="max-width:420px;background:#141414;border:1px solid #2a2a2a;border-radius:20px;padding:32px;"
-      >
+    <td align="center" style="padding:24px 12px 40px;">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:480px;text-align:left;">
         <tr>
-          <td>
-            <p style="margin:0;font-size:15px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;">
-              Hypefy<span style="color:#a3e635;">.</span>
-            </p>
-
-            <h1 style="margin:20px 0 0;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;">
-              Your sign-in code
+          <td bgcolor="#141414" style="background:#141414;border-radius:28px 28px 0 0;font-size:0;line-height:0;">
+            <!-- public/email/header.jpg on the website. The alt text is what
+                 shows where pictures are blocked, so it is the wordmark. -->
+            <img
+              src="https://app.hypefy.chat/email/header.jpg"
+              width="480"
+              alt="Hypefy."
+              style="display:block;width:100%;height:auto;border:0;border-radius:28px 28px 0 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:30px;line-height:80px;font-weight:800;letter-spacing:-0.04em;color:#ffffff;text-indent:28px;"
+            />
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#141414" style="background:#141414;border-radius:0 0 28px 28px;padding:20px 28px 32px;">
+            <h1 style="margin:0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:32px;line-height:1.12;font-weight:800;letter-spacing:-0.03em;color:#ffffff;">
+              Welcome back.
             </h1>
-            <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#8a8a8a;">
-              Enter this code to finish signing in. It expires shortly and can
-              only be used once.
+            <p style="margin:12px 0 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#c4c4c4;">
+              Type this code to finish signing in. It works once and runs out soon.
             </p>
 
-            <!-- The code. Large and selectable so it can be copied on a phone. -->
-            <p
-              style="margin:24px 0 0;padding:16px;background:#0a0a0a;border:1px solid #2a2a2a;border-radius:14px;text-align:center;font-size:30px;font-weight:800;letter-spacing:0.32em;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
-            >
-              {{ .Token }}
+            <!-- The code. Text, never a picture, so it can be copied and is
+                 still there when images are blocked. -->
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:24px 0 0;">
+              <tr>
+                <td align="center" bgcolor="#a3e635" style="background:#a3e635;border-radius:20px;padding:22px 8px 24px;">
+                  <p style="margin:0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;color:#2c4008;">Your code</p>
+                  <p style="margin:4px 0 0 0.16em;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:44px;line-height:1.1;font-weight:800;letter-spacing:0.16em;color:#0a0a0a;">
+                    {{ .Token }}
+                  </p>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:20px 0 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#9a9a9a;text-align:center;">
+              Signing in on this device? Skip the typing:
             </p>
 
-            <p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#8a8a8a;">
-              Reading this on the device you're signing in on? You can just
-              <a href="{{ .ConfirmationURL }}" style="color:#a3e635;text-decoration:underline;">tap here</a>
-              instead.
+            <!-- A table cell, not a styled link alone: Outlook ignores padding
+                 and background on an anchor. -->
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:12px 0 0;">
+              <tr>
+                <td align="center" bgcolor="#262626" style="background:#262626;border-radius:16px;">
+                  <a
+                    href="{{ .ConfirmationURL }}"
+                    style="display:block;padding:17px 20px;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;font-weight:800;color:#ffffff;text-decoration:none;"
+                  >
+                    Sign me in
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:22px 28px 0;">
+            <p style="margin:0px 0 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;color:#9a9a9a;">
+              Didn't try to sign in? Ignore this email. Nobody can get in with your address alone.
             </p>
-
-            <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #2a2a2a;font-size:12px;line-height:1.6;color:#555555;">
-              If you didn't try to sign in, you can ignore this email — nobody
-              can get in with your address alone.
+            <p style="margin:14px 0 0;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;color:#9a9a9a;">
+              <a href="https://app.hypefy.chat" style="color:#ffffff;font-weight:700;text-decoration:none;">Hypefy<span style="color:#a3e635;">.</span></a>
+              &nbsp;Show up as you.
             </p>
           </td>
         </tr>

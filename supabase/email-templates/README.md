@@ -12,6 +12,14 @@ cannot sign in.
 | `reset-password.html` | **Reset Password** | "Forgot password" |
 | `change-email.html` | **Change Email Address** | Settings → Account → change email |
 
+## The header image
+
+All four load `https://app.hypefy.chat/email/header.jpg`, which is
+`public/email/header.jpg`. Mail apps fetch it with no session, and the invite
+gate in `src/proxy.ts` lets image paths through. Do not rename or delete it:
+emails already sent keep pointing at it. The name is also written as text
+(`alt`), so an inbox that blocks images still says who the email is from.
+
 ## Why Magic Link needs changing
 
 Both code flows call `signInWithOtp({ shouldCreateUser: false })`, and
