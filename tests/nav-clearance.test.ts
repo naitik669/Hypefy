@@ -183,7 +183,7 @@ describe("room under the bottom bar", () => {
   it("and nothing reserves a flat number of its own", () => {
     // A hard-coded pad is the thing that drifted. Only nav-sized ones: a
     // card padding its own 11px is not clearing the bar, and sweeping those
-    // in made this fail on IntroFinale, which has nothing to do with it.
+    // in made this fail on a screen that has nothing to do with it.
     const NAV_ISH = 60;
     const offenders = sourceFiles()
       .filter((f) =>

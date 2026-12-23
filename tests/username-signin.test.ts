@@ -493,9 +493,8 @@ describe("the phone's card matches", () => {
     readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   const phone = strip("apps/mobile/src/auth/AuthCard.tsx");
 
-  it("has the same field words", () => {
-    expect(phone).toMatch(/placeholder=\{mode === "signin" \? "Username or email" : "Enter your email address"\}/);
-    expect(phone).toMatch(/accessibilityLabel=\{mode === "signin" \? "Username or email" : "Email"\}/);
+  it("asks for a username or an email, under those words", () => {
+    expect(phone).toMatch(/label="Username or email"[\s\S]{0,300}?value=\{email\}\s*onChange=\{setEmail\}/);
   });
 
   it("calls the shared sign-in at the site, with what was typed", () => {
@@ -510,7 +509,18 @@ describe("the phone's card matches", () => {
     for (const fn of ["emailCode", "forgotPassword"]) {
       const at = phone.indexOf(`const ${fn} = useCallback`);
       expect(at).toBeGreaterThan(-1);
-      expect(phone.slice(at, at + 160)).toContain("const address = typedEmail(email);");
+      expect(phone.slice(at, at + 160)).toContain("const address = typedEmail(mailTo);");
     }
+    // And the field that address comes from starts empty for a username.
+    expect(phone).toContain('setMailTo(typedEmail(email) ?? "");');
+  });
+
+  it("looks up a username's photo, and never an email", () => {
+    const body = phone.slice(phone.indexOf("async function nextToPassword"), phone.indexOf("function nextToAccount"));
+    const guard = body.indexOf('if (who.kind === "username") {');
+    expect(guard).toBeGreaterThan(-1);
+    expect(body.indexOf('.from("profiles")')).toBeGreaterThan(guard);
+    expect(body.match(/\.from\(/g)).toHaveLength(1);
+    expect(body).toContain('.eq("username", who.username)');
   });
 });

@@ -34,11 +34,7 @@ function walk(dir: string): string[] {
 }
 
 /** Places that draw a made-up person, or a profile with no photo yet. */
-const NO_PHOTO = new Set([
-  "src/onboarding/MockPostStack.tsx",
-  "src/onboarding/ProfilePreviewCard.tsx",
-  "app/setup-profile.tsx",
-]);
+const NO_PHOTO = new Set<string>([]);
 
 describe("photoUri", () => {
   it("passes an http(s) url through", () => {

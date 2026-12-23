@@ -16,7 +16,6 @@
   "src/app/(app)/shows/[showId]/page.tsx": 1,
   "src/app/(app)/u/[username]/page.tsx": 8,
   "src/app/api/push/route.ts": 3,
-  "src/app/onboarding/follow/page.tsx": 3,
   "src/components/auth/AccountGate.tsx": 2,
   "src/components/auth/AuthCard.tsx": 5,
   "src/components/auth/PostAuthTasks.tsx": 4,

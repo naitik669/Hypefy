@@ -11,7 +11,6 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Camera, Check, ChevronRight, IdCard, X } from "lucide-react-native";
 import { USERNAME_ONLY_DIGITS, isOnlyDigits } from "@hypefy/core/username";
@@ -47,7 +46,8 @@ import {
   type EditForm,
   type Replaced,
 } from "@/profile/edit";
-import { uploadPhoneAvatar, uploadPhoneBanner, type Render, type RenderWide } from "@/profile/avatar-upload";
+import { uploadPhoneAvatar, uploadPhoneBanner } from "@/profile/avatar-upload";
+import { render, renderWide } from "@/profile/render-image";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -72,21 +72,6 @@ import { base, palette, type, family, radius } from "@/theme";
  * Files replaced during the edit are removed only once Save has worked, as
  * on the web, so leaving without saving never blanks the profile.
  */
-
-/** A photo rendered square at `edge` px, as JPEG bytes. */
-const render: Render = async (uri, edge) => renderSized(uri, edge, edge, 0.85);
-
-/** A banner rendered at the web's 1080 × 360, as JPEG bytes (the web's cropper writes 0.9). */
-const renderWide: RenderWide = async (uri, width, height) => renderSized(uri, width, height, 0.9);
-
-async function renderSized(uri: string, width: number, height: number, compress: number): Promise<ArrayBuffer> {
-  const context = ImageManipulator.manipulate(uri);
-  context.resize({ width, height });
-  const image = await context.renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress });
-  const res = await fetch(saved.uri);
-  return res.arrayBuffer();
-}
 
 export default function EditProfile() {
   const insets = useSafeAreaInsets();

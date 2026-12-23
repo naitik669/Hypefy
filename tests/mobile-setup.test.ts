@@ -2,18 +2,15 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { entryFor, loadProfileGate, routeFor } from "../apps/mobile/src/auth/entry";
 import {
-  HUES,
-  MAX_TAGS,
-  STEPS,
-  canAdvance,
   checkUsername,
   cleanUsername,
   saveSetup,
   statusBeforeChecking,
-  toggleTag,
   type SetupClient,
   type SetupForm,
 } from "../apps/mobile/src/onboarding/setup";
+import { LINK_PROBLEM } from "@hypefy/core/signup-flow";
+import { wordDifferences } from "./helpers/screen-words";
 import { submitDob } from "../apps/mobile/src/onboarding/age";
 
 /**
@@ -104,7 +101,8 @@ describe("reading the two columns", () => {
 });
 
 type Call = { op: string; table: string; args?: unknown; filters: [string, unknown][] };
-function fake(answer: { data?: unknown; error: { code?: string; message?: string } | null }) {
+type Reply = { data?: unknown; error: { code?: string; message?: string } | null };
+function fake(answer: Reply, inserted: Reply = { error: null }) {
   const calls: Call[] = [];
   const filter = (call: Call) => {
     const f = {
@@ -135,6 +133,10 @@ function fake(answer: { data?: unknown; error: { code?: string; message?: string
           calls.push(call);
           return filter(call);
         },
+        insert(row: Record<string, unknown>) {
+          calls.push({ op: "insert", table, args: row, filters: [] });
+          return Promise.resolve(inserted);
+        },
       };
     },
   };
@@ -146,8 +148,12 @@ const form: SetupForm = {
   username: "Ana.Lee",
   avatarHue: 150,
   avatarUrl: null,
+  bannerUrl: "https://x.test/b.jpg",
   bio: "  ",
+  link: "",
   tags: ["Designer"],
+  interests: ["Music", "Not a real one"],
+  pronouns: "she/her",
 };
 
 describe("the username", () => {
@@ -179,31 +185,6 @@ describe("the username", () => {
   });
 });
 
-describe("the steps", () => {
-  const f = (o: Partial<SetupForm>): SetupForm => ({ ...form, ...o });
-
-  it("name needs two characters; username needs a free, well-formed one", () => {
-    expect(canAdvance(0, f({ displayName: " a " }), "idle")).toBe(false);
-    expect(canAdvance(0, f({ displayName: "ab" }), "idle")).toBe(true);
-    expect(canAdvance(1, f({ username: "ana" }), "checking")).toBe(false);
-    expect(canAdvance(1, f({ username: "ana" }), "taken")).toBe(false);
-    expect(canAdvance(1, f({ username: "ana" }), "available")).toBe(true);
-    expect(canAdvance(1, f({ username: "a" }), "available")).toBe(false);
-  });
-
-  it("the optional steps never block", () => {
-    for (const step of [2, 3, 4]) expect(canAdvance(step, f({}), "idle")).toBe(true);
-  });
-
-  it("tags stop at the cap, and a picked one comes off", () => {
-    const full = ["A", "B", "C"];
-    expect(toggleTag(full, "D")).toEqual(full);
-    expect(toggleTag(full, "B")).toEqual(["A", "C"]);
-    expect(toggleTag([], "A")).toEqual(["A"]);
-    expect(MAX_TAGS).toBe(3);
-  });
-});
-
 describe("saving", () => {
   it("writes the web's update to the account's own row, marking it completed", async () => {
     const { client, calls } = fake({ error: null });
@@ -217,8 +198,11 @@ describe("saving", () => {
         display_name: "Ana Lee",
         bio: null,
         profile_tags: ["Designer"],
+        pronouns: "she/her",
+        interests: ["Music"],
         avatar_hue: 150,
         avatar_url: null,
+        banner_url: "https://x.test/b.jpg",
         profile_completed: true,
       },
       filters: [["id", "me"]],
@@ -233,6 +217,32 @@ describe("saving", () => {
   it("any other refusal is said, not swallowed", async () => {
     const out = await saveSetup(fake({ error: { message: "permission denied" } }).client, "me", form);
     expect(out).toEqual({ ok: false, error: "permission denied" });
+  });
+
+  it("a link becomes the first button on the profile card, once the profile is in", async () => {
+    const { client, calls } = fake({ error: null });
+    expect(await saveSetup(client, "me", { ...form, link: "www.ana.studio/work" })).toEqual({ ok: true });
+    expect(calls.map((c) => c.op)).toEqual(["update", "insert"]);
+    expect(calls[1]).toMatchObject({
+      table: "profile_links",
+      args: { user_id: "me", label: "ana.studio", url: "https://www.ana.studio/work", position: 0 },
+    });
+  });
+
+  it("no link is written when the profile was refused, and a refused link is said", async () => {
+    const refused = fake({ error: { message: "no" } });
+    await saveSetup(refused.client, "me", { ...form, link: "ana.studio" });
+    expect(refused.calls.map((c) => c.op)).toEqual(["update"]);
+
+    const half = fake({ error: null }, { error: { message: "no" } });
+    const out = await saveSetup(half.client, "me", { ...form, link: "ana.studio" });
+    expect(out).toEqual({ ok: false, error: expect.stringContaining("the link isn't") });
+  });
+
+  it("something that is not an address stops the save before anything is written", async () => {
+    const { client, calls } = fake({ error: null });
+    expect(await saveSetup(client, "me", { ...form, link: "hello" })).toEqual({ ok: false, error: LINK_PROBLEM });
+    expect(calls).toHaveLength(0);
   });
 
   it("refuses before writing without a valid username, a name, or a user", async () => {
@@ -295,8 +305,30 @@ function body(path: string): string {
 describe("one set of rules with the web", () => {
   const action = readFileSync("src/app/setup-profile/actions.ts", "utf8");
 
-  // The steps themselves differ for one release: the website moved to the new
-  // sign-up on 23 Dec 2026 and the phone app follows in its own change.
+  it("the two pages say the same things", () => {
+    const diff = wordDifferences(["src/components/onboarding/SetupStepper.tsx"], ["apps/mobile/app/setup-profile.tsx"]);
+    expect(diff.shared).toBeGreaterThan(20);
+    // The web crops in the page and checks the file itself; here the system's
+    // picker crops, and only hands over photos.
+    expect(diff.web).toEqual(["Frame your banner", "Frame your photo", "Image must be under 10MB.", "Please choose an image file."]);
+    // The web's server reads the profile before drawing; here that can fail on screen.
+    expect(diff.phone).toEqual(["Couldn't check who is signed in.", "Couldn't load your profile.", "That didn't load", "Try again"]);
+  });
+
+  it("the same columns are written as the web writes", () => {
+    const keys = (src: string) => [...src.slice(src.indexOf(".update({"), src.indexOf("})", src.indexOf(".update({"))).matchAll(/^\s+(\w+)[:,]/gm)].map((m) => m[1]);
+    const web = keys(action);
+    expect(web.length).toBeGreaterThan(8);
+    expect(keys(readFileSync("apps/mobile/src/onboarding/setup.ts", "utf8"))).toEqual(web);
+  });
+
+  it("find your people says the same things", () => {
+    expect(wordDifferences(["src/components/onboarding/FollowSuggestions.tsx"], ["apps/mobile/app/find-people.tsx"])).toEqual({
+      web: [],
+      phone: [],
+      shared: 11,
+    });
+  });
 
   it("the same username rule and the same refusals", () => {
     expect(action).toContain("/^[a-z0-9_.]{3,20}$/");
@@ -316,18 +348,25 @@ describe("the screens are wired", () => {
 
   it("setup saves through saveSetup and leaves only when it is saved", () => {
     const src = body("apps/mobile/app/setup-profile.tsx");
-    expect(src).toMatch(
-      /const result = await saveSetup\(supabase as never, userId, form\);[\s\S]*?if \(!result\.ok\) \{\s*setError\(result\.error\);\s*return;\s*\}\s*router\.replace\("\/home"\);/,
-    );
-    // Next is held by the shared rule, not by a local one.
-    expect(src).toMatch(/const allowed = canAdvance\(step, form, uStatus\)/);
-    expect(src).toMatch(/disabled=\{!allowed\}/);
+    const finish = src.slice(src.indexOf("async function finish()"), src.indexOf("if (loadError)"));
+    expect(finish).toMatch(/const result = await saveSetup\(supabase as never, userId, \{ \.\.\.form, username: name\.username \}\);/);
+    const refused = finish.slice(finish.indexOf("if (!result.ok) {"), finish.indexOf("router.replace"));
+    expect(refused).toMatch(/setError\(result\.error\);/);
+    expect(refused).toMatch(/return;/);
+    expect(finish.trimEnd()).toMatch(/dropClaimedName\(\);\s*router\.replace\("\/find-people"\);\s*\}$/);
+  });
+
+  it("the first page is held by the shared rule, and a bad link", () => {
+    const src = body("apps/mobile/app/setup-profile.tsx");
+    expect(src).toMatch(/const missing = profileMissing\(\{ displayName: form\.displayName, usernameReady: name\.ready \}\);/);
+    const next = src.slice(src.indexOf("function next()"), src.indexOf("async function finish()"));
+    expect(next).toMatch(/if \(missing \|\| uploading\) return;\s*if \(!signupLink\(form\.link\)\.ok\) return setLinkBad\(true\);\s*setError\(null\);\s*setStep\("about"\);/);
   });
 
   it("a refused profile read is said, never drawn as an empty form that would save blanks", () => {
     const src = body("apps/mobile/app/setup-profile.tsx");
     expect(src).toMatch(
-      /const \{ data: p, error: readError \} = await supabase\s*\.from\("profiles"\)[\s\S]*?if \(readError\) \{\s*setLoadError\([^;]*\);\s*return;\s*\}\s*setUserId\(id\);/,
+      /const \{ data: p, error: readError \} = await supabase\s*\.from\("profiles"\)[\s\S]*?if \(readError\) \{\s*setLoadError\([^;]*\);\s*return;\s*\}[\s\S]*?setUserId\(user\.id\);/,
     );
   });
 

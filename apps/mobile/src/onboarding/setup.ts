@@ -1,7 +1,6 @@
-import { PROFILE_TAGS } from "@hypefy/core/profile";
-import { usernameFromName } from "@hypefy/core/username-seed";
+import { PROFILE_TAGS, pronounLabel, sanitizeInterests } from "@hypefy/core/profile";
+import { LINK_PROBLEM, SIGNUP_BIO_MAX, SIGNUP_NAME_MAX, cleanUsername, signupLink } from "@hypefy/core/signup-flow";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
-import { APP_ORIGIN } from "@hypefy/core/profile-card";
 
 /**
  * Profile setup on the phone, without React, so the tests drive it.
@@ -15,27 +14,10 @@ import { APP_ORIGIN } from "@hypefy/core/profile-card";
  * against these so the two cannot drift apart silently.
  */
 
-export { PROFILE_TAGS, usernameFromName };
+export { PROFILE_TAGS, cleanUsername };
 
-/** The web's avatar colour choices, in the web's order. */
-export const HUES = [280, 200, 150, 30, 330, 95, 250, 10, 180, 45] as const;
-export const MAX_TAGS = 3;
-export const MAX_NAME = 30;
-export const MAX_BIO = 160;
-
-/** The web's link prefix: APP_ORIGIN without its scheme, then /u/. */
-export const PROFILE_URL_PREFIX = `${APP_ORIGIN.replace(/^https?:\/\//, "")}/u/`;
-
-export const STEPS = [
-  { key: "name", label: "Name", optional: false },
-  { key: "username", label: "Username", optional: false },
-  { key: "avatar", label: "Photo", optional: true },
-  { key: "bio", label: "Bio", optional: true },
-  { key: "tags", label: "Tags", optional: true },
-] as const;
-
-/** Input steps plus the completion screen. */
-export const TOTAL_STEPS = STEPS.length + 1;
+export const MAX_NAME = SIGNUP_NAME_MAX;
+export const MAX_BIO = SIGNUP_BIO_MAX;
 
 export { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS };
 
@@ -46,33 +28,19 @@ export type SetupForm = {
   username: string;
   avatarHue: number;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   bio: string;
+  /** As typed; becomes the first button on the profile card. */
+  link: string;
   tags: string[];
+  interests: string[];
+  pronouns: string | null;
 };
-
-/** What the field holds after a keystroke: lower case, allowed characters only. */
-export function cleanUsername(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9_.]/g, "");
-}
 
 /** Where a username stands before anyone has been asked about it. */
 export function statusBeforeChecking(u: string): UsernameStatus {
   if (u.length === 0) return "idle";
   return isUsernameAllowed(u) ? "checking" : "invalid";
-}
-
-/** Whether Next is allowed on this step. */
-export function canAdvance(step: number, form: SetupForm, status: UsernameStatus): boolean {
-  if (step === 0) return form.displayName.trim().length >= 2;
-  if (step === 1) return isUsernameAllowed(form.username) && status === "available";
-  return true;
-}
-
-/** Tapping a tag: on, off, or ignored at the cap. */
-export function toggleTag(selected: string[], tag: string): string[] {
-  return selected.includes(tag)
-    ? selected.filter((t) => t !== tag)
-    : [...selected, tag].slice(0, MAX_TAGS);
 }
 
 type Answer = { data?: unknown; error: { code?: string; message?: string } | null };
@@ -84,6 +52,7 @@ export type SetupClient = {
   from(table: string): {
     select(columns: string): Filter;
     update(row: Record<string, unknown>): Filter;
+    insert(row: Record<string, unknown>): PromiseLike<Answer>;
   };
 };
 
@@ -107,7 +76,7 @@ export async function checkUsername(
   return row && row.id !== userId ? "taken" : "available";
 }
 
-/** saveProfile's checks and its one update, with its words. */
+/** saveProfile's checks, its update and its link, with its words. */
 export async function saveSetup(
   supabase: SetupClient,
   userId: string,
@@ -120,6 +89,8 @@ export async function saveSetup(
     return { ok: false, error: "Pick a valid username (3–20 chars, a–z 0–9 . _)." };
   }
   if (!form.displayName.trim()) return { ok: false, error: "Add a display name." };
+  const link = signupLink(form.link);
+  if (!link.ok) return { ok: false, error: LINK_PROBLEM };
 
   const { error } = await supabase
     .from("profiles")
@@ -128,8 +99,11 @@ export async function saveSetup(
       display_name: form.displayName.trim(),
       bio: form.bio.trim() || null,
       profile_tags: form.tags,
+      pronouns: pronounLabel(form.pronouns),
+      interests: sanitizeInterests(form.interests),
       avatar_hue: form.avatarHue,
       avatar_url: form.avatarUrl ?? null,
+      banner_url: form.bannerUrl ?? null,
       profile_completed: true,
     })
     .eq("id", userId);
@@ -139,6 +113,16 @@ export async function saveSetup(
       return { ok: false, error: "That username is taken. Try another." };
     }
     return { ok: false, error: error.message || "Couldn't save your profile." };
+  }
+  if (link.link) {
+    // After the profile, so a refusal here never leaves a link behind for the
+    // next try to add twice.
+    const { error: linkError } = await supabase
+      .from("profile_links")
+      .insert({ user_id: userId, label: link.link.label, url: link.link.url, position: 0 });
+    if (linkError) {
+      return { ok: false, error: "Your profile is saved, but the link isn't. Try again, or clear it and add it later." };
+    }
   }
   return { ok: true };
 }

@@ -29,13 +29,3 @@ describe("the Shows row is the web's", () => {
     expect(row).toMatch(/right: -2 - 2,\s*bottom: -2 - 2,\s*width: 20 \+ 4,\s*height: 20 \+ 4,/);
   });
 });
-
-describe("the same ring, on the onboarding profile slide", () => {
-  it("the 68 photo keeps its size, the ring-4 outside it", () => {
-    const webSlide = strip(readFileSync("src/components/onboarding/IntroCarousel.tsx", "utf8"));
-    const slide = strip(readFileSync("apps/mobile/src/onboarding/MockProfile.tsx", "utf8"));
-    expect(webSlide).toMatch(/-mt-9 h-\[68px\] w-\[68px\] shrink-0 overflow-hidden rounded-\[22px\] ring-4 ring-surface/);
-    expect(slide).toMatch(/const AVATAR = 68;/);
-    expect(slide).toMatch(/marginTop: -36 - 4,\s*marginLeft: -4,\s*marginBottom: -4,\s*width: AVATAR \+ 8,\s*height: AVATAR \+ 8,\s*borderRadius: 22 \+ 4,/);
-  });
-});

@@ -219,10 +219,10 @@ describe("the picker", () => {
     }
   });
 
-  it("uses the same wheel as the birthday picker, not a second one", () => {
+  it("uses the same wheel as the Show countdown, not a second one", () => {
     // A second drum implementation is a second set of scroll-feedback bugs.
     expect(sheet).toContain('from "@/components/ui/Wheel"');
-    expect(read("src/components/ui/DateOfBirthPicker.tsx")).toContain('from "@/components/ui/Wheel"');
+    expect(read("src/components/shows/CountdownWhen.tsx")).toContain('from "@/components/ui/Wheel"');
     // And the shared one is the only place the behaviour lives.
     expect(read("src/components/ui/Wheel.tsx")).toContain("export function WheelColumn");
   });

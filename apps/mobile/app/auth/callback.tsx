@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@/supabase";
 import { routeAfterSignIn } from "@/auth/entry";
+import { takeBirthday } from "@/auth/signing-up";
+import { submitDob } from "@/onboarding/age";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -77,6 +79,11 @@ export default function AuthCallback() {
             message: "Signed in, but no session came back. Try again.",
           };
         }
+        // The birthday given before leaving for Google, so /age-check does
+        // not ask for it again. Refused (an account that already has one),
+        // nothing changes and the router decides as it always did.
+        const dob = takeBirthday();
+        if (dob) await submitDob(supabase as never, dob);
         // Google gives an aal1 session like a password does, so a
         // two-factor account still owes its code.
         return { kind: "done" as const, to: routeAfterSignIn(stored.session) };
