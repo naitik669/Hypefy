@@ -1,3 +1,4 @@
+import type { StoredFile } from "@hypefy/core/media-release";
 import { extractHashtags, extractMentions } from "@hypefy/core/content-utils";
 import { tagsToStore } from "@hypefy/core/caption-tags";
 import { tolerate } from "@hypefy/core/query";
@@ -212,6 +213,11 @@ export async function publishShot(
     /** The song chosen in the editor, and the clip's level under it. */
     track?: Track | null;
     clipVolume?: number | null;
+    /**
+     * Hands back what went up when the row is refused, for /api/media/release,
+     * as the web's discardUploaded does: otherwise a clip nothing points at.
+     */
+    release?: (files: StoredFile[]) => void;
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string; notice?: string } | { error: string }> {
@@ -234,6 +240,7 @@ export async function publishShot(
   const sent = await args.upload(signed.data.signedUrl, args.video.uri, contentType);
   if (!sent.ok) return { error: sent.error || "Could not upload that clip." };
   const mediaUrl = bucket.getPublicUrl(path).data.publicUrl;
+  const stored: StoredFile[] = [{ bucket: SHOT_BUCKET, path }];
 
   // Best effort: a Shot with no poster still plays, so a failure here must
   // not cost the upload that has already succeeded.
@@ -241,7 +248,10 @@ export async function publishShot(
   if (args.poster) {
     const posterPath = `${args.userId}/${now()}-poster.jpg`;
     const up = await bucket.upload(posterPath, args.poster.bytes, { contentType: "image/jpeg", upsert: false });
-    if (!up.error) posterUrl = bucket.getPublicUrl(posterPath).data.publicUrl;
+    if (!up.error) {
+      posterUrl = bucket.getPublicUrl(posterPath).data.publicUrl;
+      stored.push({ bucket: SHOT_BUCKET, path: posterPath });
+    }
   }
 
   const caption = args.caption.trim();
@@ -264,7 +274,10 @@ export async function publishShot(
     })
     .select("id")
     .single();
-  if (error || !data) return { error: messageOf(error, "Could not post that Shot.") };
+  if (error || !data) {
+    args.release?.(stored);
+    return { error: messageOf(error, "Could not post that Shot.") };
+  }
 
   let notice: string | undefined;
   if (args.commentsOff) {

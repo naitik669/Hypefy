@@ -39,6 +39,7 @@ import { MAX_ALT } from "@hypefy/core/post-media";
 import { availableTopics } from "@hypefy/core/topic-suggest";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
+import { giveBackUploads } from "@/media/give-back";
 import { MAX_PHOTOS, publishPost } from "@/create/post";
 import { mergePicks, preparePhoto, type Picked } from "@/create/photo-prep";
 import { cropWithManipulator, renderWithManipulator } from "@/create/render";
@@ -267,6 +268,7 @@ export default function NewPost() {
       const prepared = [];
       for (const p of pics) prepared.push(await preparePhoto(p.shown, renderWithManipulator));
       const result = await publishPost(supabase as never, {
+        release: giveBackUploads,
         userId: data.user.id,
         caption,
         body,

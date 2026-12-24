@@ -335,3 +335,28 @@ describe("adding to a shared Show (Add yours), 16 Dec 2026", () => {
     expect(f.rows[0].mentions).toEqual(["ana", "maya"]);
   });
 });
+
+// 24 Dec 2026, defect: see tests/mobile-create-shot — the same stranding on a Show.
+describe("a Show that fails after uploading leaves nothing behind", () => {
+  it("a refused row releases the picture", async () => {
+    const f = fakeClient({ insertError: { message: "refused" } });
+    const released: unknown[] = [];
+    const out = await publishPhoneShow(f.client, { ...args(), release: (files) => released.push(...files) });
+    expect(out).toEqual({ ok: false, reason: "insert" });
+    expect(released).toEqual([{ bucket: "show-media", path: expect.stringMatching(/^me\/\d+\.jpg$/) }]);
+  });
+
+  it("a refused row releases a clip and its poster", async () => {
+    const f = fakeClient({ insertError: { message: "refused" } });
+    const released: { path: string }[] = [];
+    await publishPhoneShow(f.client, { ...args({ media: video() }), release: (files) => released.push(...files) });
+    expect(released.map((r) => r.path.endsWith("-poster.jpg"))).toEqual([false, true]);
+  });
+
+  it("a posted Show releases nothing", async () => {
+    const f = fakeClient();
+    const released: unknown[] = [];
+    await publishPhoneShow(f.client, { ...args(), release: (files) => released.push(...files) });
+    expect(released).toHaveLength(0);
+  });
+});

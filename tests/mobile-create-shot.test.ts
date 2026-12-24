@@ -491,3 +491,55 @@ describe("the screen", () => {
     expect(code(CAMERA)).toMatch(/if \(mode === "show"\) \{\s*router\.push\(\{ pathname: "\/create-show", params: \{ \.\.\.toParams\(h\), \.\.\.\(collab \? \{ collab \} : \{\}\) \} \}\);\s*return;\s*\}\s*router\.push\(\{ pathname: "\/create-shot", params: \{ \.\.\.toParams\(h\), \.\.\.\(track \? \{ sound: soundToParam\(track\) \} : \{\}\) \} \}\);/);
   });
 });
+
+/*
+ * 24 Dec 2026, defect: a Shot whose row was refused left its clip and
+ * poster in shot-media with nothing pointing at them. The web's upload
+ * path hands them to /api/media/release (discardUploaded); the phone did
+ * nothing, on the reasoning that the endpoint took only a browser cookie,
+ * which stopped being true when it learned to take the phone's token.
+ */
+describe("a Shot that fails after uploading leaves nothing behind", () => {
+  it("a refused row releases the clip and the poster", async () => {
+    const f = fakeClient({ insertError: { message: "refused" } });
+    const released: unknown[] = [];
+    const out = await publishShot(f.client, {
+      ...base(),
+      upload: uploader().upload,
+      release: (files) => released.push(...files),
+    });
+    expect("error" in out).toBe(true);
+    expect(released).toHaveLength(2);
+    expect(released[0]).toEqual({ bucket: "shot-media", path: expect.stringMatching(/^me\/\d+\.\w+$/) });
+    expect(released[1]).toEqual({ bucket: "shot-media", path: expect.stringMatching(/^me\/\d+-poster\.jpg$/) });
+  });
+
+  it("a posted Shot releases nothing", async () => {
+    const f = fakeClient();
+    const released: unknown[] = [];
+    await publishShot(f.client, { ...base(), upload: uploader().upload, release: (files) => released.push(...files) });
+    expect(released).toHaveLength(0);
+  });
+});
+
+describe("the create screens hand failed uploads to the site", () => {
+  const strip = (p: string) =>
+    readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  for (const [screen, fn] of [
+    ["apps/mobile/app/create-shot.tsx", "publishShot"],
+    ["apps/mobile/app/create-show.tsx", "publishPhoneShow"],
+    ["apps/mobile/app/create/post.tsx", "publishPost"],
+  ] as const) {
+    it(`${screen} passes giveBackUploads to ${fn}`, () => {
+      const src = strip(screen);
+      const call = src.slice(src.indexOf(`await ${fn}(`), src.indexOf("});", src.indexOf(`await ${fn}(`)));
+      expect(call).toMatch(/\brelease: giveBackUploads,/);
+    });
+  }
+
+  it("giveBackUploads sends the files with the phone's token", () => {
+    const src = strip("apps/mobile/src/media/give-back.ts");
+    expect(src).toMatch(/token = session\?\.access_token \?\? null;/);
+    expect(src).toMatch(/releaseOnServer\(\{ fetch: \(url, init\) => fetch\(url, init\), origin: siteOrigin\(\), token, files \}\)/);
+  });
+});

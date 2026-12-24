@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { fromAsset, fromParams, type HandoffParams } from "@/create/handoff";
+import { giveBackUploads } from "@/media/give-back";
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as FileSystem from "expo-file-system/legacy";
@@ -284,6 +285,7 @@ export default function CreateShow() {
           };
         }
         const result = await publishPhoneShow(supabase as never, {
+          release: giveBackUploads,
           userId: data.user.id,
           media,
           caption,

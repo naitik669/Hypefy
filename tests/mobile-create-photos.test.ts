@@ -458,3 +458,43 @@ describe("adding from the gallery", () => {
     expect(mergePicks([p("x")], many)[0].uri).toBe("x");
   });
 });
+
+// 24 Dec 2026, defect: see tests/mobile-create-shot — the same stranding on a post.
+describe("a post that fails after uploading leaves nothing behind", () => {
+  it("a refused row releases every photo and thumbnail that went up", async () => {
+    const f = fakeClient({ insertError: { message: "refused" } });
+    const released: { bucket: string; path: string }[] = [];
+    await publishPost(f.client, {
+      userId: "me",
+      caption: "",
+      photos: [photo("aa"), photo("bb")],
+      now: clock(),
+      release: (files) => released.push(...files),
+    });
+    expect(released.length).toBeGreaterThan(0);
+    expect(released.map((r) => r.path).sort()).toEqual(f.uploads.map((u) => u.path).sort());
+    expect(new Set(released.map((r) => r.bucket))).toEqual(new Set(["post-images"]));
+  });
+
+  it("a photo that fails releases the ones before it", async () => {
+    let n = 0;
+    const f = fakeClient({ failUpload: () => ++n > 2 });
+    const released: { path: string }[] = [];
+    const out = await publishPost(f.client, {
+      userId: "me",
+      caption: "",
+      photos: [photo("aa"), photo("bb")],
+      now: clock(),
+      release: (files) => released.push(...files),
+    });
+    expect("error" in out).toBe(true);
+    expect(released.map((r) => r.path).sort()).toEqual(f.uploads.slice(0, 2).map((u) => u.path).sort());
+  });
+
+  it("a posted post releases nothing", async () => {
+    const f = fakeClient();
+    const released: unknown[] = [];
+    await publishPost(f.client, { userId: "me", caption: "", photos: [photo("aa")], now: clock(), release: (files) => released.push(...files) });
+    expect(released).toHaveLength(0);
+  });
+});
