@@ -8,7 +8,7 @@ import { tolerate } from "./query";
  */
 export type SignInPerson = { name: string; username: string; avatarUrl: string | null; avatarHue: number; bannerUrl: string | null };
 
-type Row = { id: string; display_name: string | null; username: string; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null };
+type Row = { id: string; display_name: string | null; username: string | null; avatar_url: string | null; avatar_hue: number | null; banner_url: string | null };
 
 export type PersonDb = {
   from(table: "profiles"): {
@@ -23,10 +23,12 @@ export async function readSignInPerson(db: PersonDb, by: "id" | "username", valu
     await db.from("profiles").select("id, display_name, username, avatar_url, avatar_hue, banner_url").eq(by, value).maybeSingle(),
     "who is signing in",
   ) as Row | null;
-  if (!p) return null;
+  const name = p?.display_name ?? p?.username;
+  // Before setup an account has neither name, so there is nobody to greet.
+  if (!p || !name) return null;
   return {
-    name: p.display_name ?? p.username,
-    username: p.username,
+    name,
+    username: p.username ?? "",
     avatarUrl: p.avatar_url,
     avatarHue: p.avatar_hue ?? hueFromId(p.id),
     bannerUrl: p.banner_url,

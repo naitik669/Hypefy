@@ -42,11 +42,14 @@ export const SHOT_LIMIT = 80;
  * player needs to know where a Shot begins and ends — a Shot trimmed on
  * the web plays its untrimmed original otherwise, including whatever was
  * cut off the end.
+ *
+ * The profile join is named, as the web's is. `shots` also reaches `profiles`
+ * through the view shot_watch_stats, so an unnamed join is refused with 300.
  */
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
   "save_count, repost_count, duration_secs, trim_start, trim_end, track, clip_volume, " +
-  "profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
+  "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
   id: string;

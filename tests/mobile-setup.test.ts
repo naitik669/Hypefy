@@ -64,19 +64,28 @@ describe("where a signed-in launch goes", () => {
   });
 });
 
-describe("reading the two columns", () => {
-  function gateClient(answer: { data: unknown; error: unknown }) {
-    const asked: { table?: string; columns?: string; eq?: [string, string] } = {};
+describe("reading the gate", () => {
+  /** The live grants: the birthday is readable only through my_private_profile (24 Dec 2026). */
+  function gateClient(row: { data: unknown; error: unknown }, mine: { data: unknown; error: unknown }) {
+    const asked: { table?: string; columns?: string; eq?: [string, string]; rpc?: string } = {};
     const client = {
+      rpc(name: string) {
+        asked.rpc = name;
+        return Promise.resolve(mine);
+      },
       from(table: string) {
         asked.table = table;
         return {
           select(columns: string) {
             asked.columns = columns;
+            const refused = /date_of_birth/.test(columns);
             return {
               eq(column: string, value: string) {
                 asked.eq = [column, value];
-                return { maybeSingle: () => Promise.resolve(answer) };
+                return {
+                  maybeSingle: () =>
+                    Promise.resolve(refused ? { data: null, error: { code: "42501", message: "permission denied" } } : row),
+                };
               },
             };
           },
@@ -85,18 +94,38 @@ describe("reading the two columns", () => {
     };
     return { client, asked };
   }
+  const done = { data: { profile_completed: true }, error: null };
+  const born = { data: { date_of_birth: "2000-01-01" }, error: null };
 
-  it("asks the account's own row for exactly the two columns", async () => {
-    const { client, asked } = gateClient({ data: complete, error: null });
+  it("reads the birthday through my_private_profile, because the table refuses it", async () => {
+    const { client, asked } = gateClient(done, born);
     expect(await loadProfileGate(client, "u1")).toEqual(complete);
-    expect(asked).toEqual({ table: "profiles", columns: "date_of_birth, profile_completed", eq: ["id", "u1"] });
+    expect(asked).toEqual({ table: "profiles", columns: "profile_completed", eq: ["id", "u1"], rpc: "my_private_profile" });
+  });
+
+  it("a new sign-up reaches setup, and one with no birthday the age prompt", async () => {
+    const s = { user: { id: "u1" } };
+    const fresh = { data: { profile_completed: false }, error: null };
+    const gate = await loadProfileGate(gateClient(fresh, born).client, "u1");
+    expect(entryFor({ session: s, profile: gate }).kind).toBe("setup-profile");
+    const ageless = await loadProfileGate(gateClient(done, { data: { date_of_birth: null }, error: null }).client, "u1");
+    expect(entryFor({ session: s, profile: ageless }).kind).toBe("age-check");
   });
 
   it("a failed read or no row is null, never a half-filled gate", async () => {
-    expect(await loadProfileGate(gateClient({ data: null, error: { message: "x" } }).client, "u1")).toBeNull();
-    expect(await loadProfileGate(gateClient({ data: null, error: null }).client, "u1")).toBeNull();
-    // An error is a failure even if a row came with it.
-    expect(await loadProfileGate(gateClient({ data: complete, error: { message: "x" } }).client, "u1")).toBeNull();
+    const x = { message: "x" };
+    for (const [row, mine] of [
+      [{ data: null, error: x }, born],
+      [{ data: null, error: null }, born],
+      // An error is a failure even if a row came with it.
+      [{ data: { profile_completed: true }, error: x }, born],
+      [done, { data: null, error: x }],
+      [done, { data: { date_of_birth: "2000-01-01" }, error: x }],
+      // Signed out as the server sees it: no answer is not "no birthday".
+      [done, { data: null, error: null }],
+    ]) {
+      expect(await loadProfileGate(gateClient(row, mine).client, "u1")).toBeNull();
+    }
   });
 });
 
