@@ -87,6 +87,8 @@ import { DisplayName } from "@/cosmetics/DisplayName";
 import { Nameplate } from "@/cosmetics/Nameplate";
 import { VerifiedStar } from "@/glyphs";
 import { drawnAs } from "@/messages/media";
+import { VaultGate } from "@/vault/VaultGate";
+import { askDoor, vaultLock } from "@/vault/session";
 import { cardOf, cardRoute, withCard } from "@/messages/cards";
 import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
 import { albumOf, voiceOf } from "@/messages/bubbles";
@@ -179,6 +181,8 @@ export default function Thread() {
   const theme = findChatTheme(header?.themeId);
   const [me, setMe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A locked or hidden chat, and the PIN has not been entered: nothing of it is drawn. */
+  const [shut, setShut] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -251,14 +255,19 @@ export default function Thread() {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) return { kind: "signed-out" as const };
-      const [thread, head] = await Promise.all([
+      // Whether the chat is locked is asked beside the rest, as the web's
+      // page does, so opening a chat waits no longer for it. Shut, what was
+      // read goes no further than this function.
+      const [door, thread, head] = await Promise.all([
+        askDoor(id),
         loadThread(supabase as never, id),
         loadThreadHeader(supabase as never, id, data.user.id),
       ]);
+      if (door.shut) return { kind: "shut" as const };
       // Reactions on what is shown. Missing reactions are not a reason to
       // refuse the chat, so a failed read draws none.
       const reacts = await loadReactions(supabase as never, thread.map((m) => m.id)).catch(() => []);
-      return { kind: "ok" as const, messages: thread, reactions: reacts, header: head, me: data.user.id };
+      return { kind: "ok" as const, level: door.level, messages: thread, reactions: reacts, header: head, me: data.user.id };
     } catch (e) {
       return {
         kind: "failed" as const,
@@ -277,17 +286,41 @@ export default function Thread() {
       return;
     }
     setError(null);
+    if (result.kind === "shut") {
+      setShut(true);
+      setMessages(null);
+      setHeader(null);
+      setMe(null);
+      return;
+    }
+    setShut(false);
     setMessages(result.messages);
     setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
   }, []);
 
+  /*
+   * Locked while this screen is still here (away too long, or under another
+   * screen): shut at once, without asking anyone.
+   */
+  const kept = useRef(false);
+  useEffect(
+    () =>
+      vaultLock.subscribe(() => {
+        if (kept.current) apply({ kind: "shut" });
+      }),
+    [apply],
+  );
+
+  /** Bumped when the PIN opens the door, to read the chat again. */
+  const [opened, setOpened] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const result = await fetchAll();
       if (cancelled) return;
+      kept.current = result.kind === "ok" && result.level !== "normal";
       apply(result);
       // Read up to here, as the web does on opening a chat: the inbox's
       // unread count and the other person's "Seen" both come from this.
@@ -296,7 +329,7 @@ export default function Thread() {
     return () => {
       cancelled = true;
     };
-  }, [fetchAll, apply, id]);
+  }, [fetchAll, apply, id, opened]);
 
   useEffect(() => {
     /*
@@ -687,6 +720,10 @@ export default function Thread() {
 
   const hasText = draft.trim().length > 0;
   const presence = header && !header.isGroup ? presenceLabel(header.lastSeenAt) : null;
+
+  if (shut) {
+    return <VaultGate title="This chat is locked" onOpen={() => setOpened((n) => n + 1)} />;
+  }
 
   return (
     <KeyboardAvoidingView

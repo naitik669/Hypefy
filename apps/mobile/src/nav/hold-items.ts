@@ -46,7 +46,7 @@ type Row = {
 /**
  * Your last few chats (web ChatHoldMenu): pins first, then the newest; no
  * requests, since a request is not a chat you have taken up. Locked and
- * hidden chats never reach the inbox rows this reads.
+ * hidden chats are not among them: loadInbox leaves them out.
  */
 export function recentChats(rows: Row[]): Choice[] {
   const usable = rows.filter((r) => !r.isRequest);

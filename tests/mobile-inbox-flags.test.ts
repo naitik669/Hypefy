@@ -56,7 +56,10 @@ function fakeClient(mine: unknown[], myError: unknown = null) {
     asked,
     client: {
       from: (t: string) => builder(t),
-      rpc: async () => ({ data: summary, error: null }),
+      rpc: async (fn: string) =>
+        fn === "my_chat_levels"
+          ? { data: convs.map((c) => ({ conversation_id: c.id, level: "normal" })), error: null }
+          : { data: summary, error: null },
     },
   };
 }

@@ -397,18 +397,8 @@ describe("the screens can be reached, and left", () => {
 });
 
 describe("what is absent, and said to be", () => {
-  it("a locked chat is invisible here, and the screen says so", () => {
-    /*
-     * The web keeps locked and hidden chats at their own levels, reached
-     * by a gesture this app has no equivalent for. A chat that seems to
-     * have vanished is worse than one that is explained.
-     */
-    const src = body(INBOX);
-    expect(src).toMatch(/Locked chats are not shown here yet/);
-    expect(body(LOAD), "chat levels were read without the Vault being ported").not.toMatch(
-      /my_chat_levels/,
-    );
-  });
+  // "a locked chat is invisible here, and the screen says so" stood here. It
+  // was not invisible: see tests/mobile-chat-lock-leak.test.ts (24 Dec 2026).
 
   it("the empty inbox tells someone what to do", () => {
     const src = body(INBOX);

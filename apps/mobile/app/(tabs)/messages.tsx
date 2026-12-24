@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,11 +12,30 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { Ban, BellOff, Check, Pin, Plus, Search, SlidersHorizontal, Users, X } from "lucide-react-native";
+import {
+  Ban,
+  Bell,
+  BellOff,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  LockOpen,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react-native";
+import * as Haptics from "expo-haptics";
+import { NO_VAULT, looksLikePin, type ChatLevel, type VaultOverview } from "@hypefy/core/chat-lock";
 import { navSpace } from "@hypefy/tokens";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
-import { loadInbox, inboxTitle, previewOf, wearerOf, type InboxRow } from "@/messages/load";
+import { leaveChat, loadInbox, inboxTitle, previewOf, setMuted, setPinned, wearerOf, type InboxRow } from "@/messages/load";
 import {
   ROW_FILTERS,
   inboxSections,
@@ -34,6 +53,16 @@ import { PLATE_FADE_PX } from "@/cosmetics/nameplate-geometry";
 import { visibleNameplate } from "@hypefy/core/nameplates";
 import { VerifiedStar } from "@/glyphs";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { Sheet } from "@/library/Sheet";
+import { NoticeStrip } from "@/settings/controls";
+import { useNotice } from "@/settings/notice";
+import { loadOverview, movedWords, setChatLevel } from "@/vault/api";
+import { LockedRow, useLockedRow } from "@/vault/LockedRow";
+import { MenuRow } from "@/vault/MenuRow";
+import { PinSetup } from "@/vault/PinSetup";
+import { askVault, enter, vaultLock } from "@/vault/session";
+import { VaultGate } from "@/vault/VaultGate";
+import { VaultHeader } from "@/vault/VaultHeader";
 import { storyOrder, unseen, type DiaryEntry } from "@hypefy/core/spotlight";
 import { deviceFiles } from "@/spotlight/files";
 import { loadUpdates, readSeen, type Me } from "@/spotlight/load";
@@ -62,15 +91,20 @@ import { base, palette, type, family, radius } from "@/theme";
  *   history it cannot place calls from would be a dead end.
  * - No floating Spotlight card or presence dot yet: those are still
  *   web-only. The UpDates row and its chip are here (src/spotlight).
- * - A locked chat is invisible here, not missing. The web keeps locked and
- *   hidden chats at their own levels, reached by a gesture this app has no
- *   equivalent for; this list is the normal level, which is what the web
- *   shows by default. Said on the screen rather than left as a chat that
- *   seems to have vanished.
+ * - Deleting a chat from the hold menu asks in the system dialog, as it does
+ *   inside the chat; the web deletes at once with five seconds of Undo.
  * - Block asks in the system dialog rather than the web's ConfirmDialog,
  *   with the web's words.
+ *
+ * Locked chats and the Vault (src/vault) are this same list at another
+ * level, as on the web, behind the PIN: app/messages/locked.tsx and
+ * vault.tsx draw `Inbox` with that level.
  */
 export default function Messages() {
+  return <Inbox level="normal" />;
+}
+
+export function Inbox({ level }: { level: ChatLevel }) {
   const insets = useSafeAreaInsets();
   const [threads, setThreads] = useState<InboxRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +113,17 @@ export default function Messages() {
   const [filters, setFilters] = useState<Set<RowFilter>>(new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** A locked list with the PIN not entered: the door, and nothing else. */
+  const [shut, setShut] = useState(false);
+  const [vault, setVault] = useState<VaultOverview>(NO_VAULT);
+  /** What "Add chats" can bring in to a locked list. */
+  const [outside, setOutside] = useState<InboxRow[]>([]);
+  /** The held chat, its sheet open. */
+  const [held, setHeld] = useState<InboxRow | null>(null);
+  /** Locking a first chat: the PIN is chosen, then the chat is locked. */
+  const [pinFor, setPinFor] = useState<{ row: InboxRow; next: ChatLevel } | null>(null);
+  const [notice, say] = useNotice();
+  const lockedRow = useLockedRow();
   // Today's UpDates: the row across the top, its chip, and your composer.
   const [pages, setPages] = useState<DiaryEntry[]>([]);
   const [me, setMe] = useState<Me | null>(null);
@@ -112,20 +157,40 @@ export default function Messages() {
   }, []);
 
   const fetchAll = useCallback(async (): Promise<
-    { kind: "ok"; threads: InboxRow[] } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    | { kind: "ok"; threads: InboxRow[]; outside: InboxRow[]; vault: VaultOverview }
+    | { kind: "shut" }
+    | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) return { kind: "signed-out" };
-      void loadRow(data.user.id);
-      return { kind: "ok", threads: await loadInbox(supabase as never, data.user.id) };
+      const id = data.user.id;
+      setUserId(id);
+      const read = (at: ChatLevel) => loadInbox(supabase as never, id, at);
+      if (level !== "normal") {
+        if (!(await askVault())) return { kind: "shut" };
+        // Anything not already at this level can be brought in from the
+        // three dots; a request is not a chat you have taken up.
+        const [threads, locked, normal] = await Promise.all([
+          read(level),
+          level === "hidden" ? read("locked") : Promise.resolve([]),
+          read("normal"),
+        ]);
+        return { kind: "ok", threads, outside: [...locked, ...normal.filter((r) => !r.isRequest)], vault: NO_VAULT };
+      }
+      void loadRow(id);
+      const [threads, overview] = await Promise.all([
+        read("normal"),
+        loadOverview(supabase as never).catch(() => NO_VAULT),
+      ]);
+      return { kind: "ok", threads, outside: [], vault: overview };
     } catch (e) {
       return {
         kind: "failed",
         message: e instanceof Error ? e.message : "Could not load your messages.",
       };
     }
-  }, [loadRow]);
+  }, [loadRow, level]);
 
   const apply = useCallback((result: Awaited<ReturnType<typeof fetchAll>>) => {
     if (result.kind === "signed-out") {
@@ -137,14 +202,38 @@ export default function Messages() {
       return;
     }
     setError(null);
+    if (result.kind === "shut") {
+      setShut(true);
+      setThreads(null);
+      setOutside([]);
+      return;
+    }
+    setShut(false);
     setThreads(result.threads);
+    setOutside(result.outside);
+    setVault(result.vault);
   }, []);
+  // Locked while this list is still here, on screen or under a chat: shut now.
+  useEffect(() => {
+    if (level === "normal") return;
+    return vaultLock.subscribe(() => apply({ kind: "shut" }));
+  }, [level, apply]);
 
   const reload = useCallback(async () => {
     apply(await fetchAll());
   }, [fetchAll, apply]);
   // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
-  const pull = usePullToRefresh(reload);
+  // Held at full stretch it opens the Vault, when there is something in it.
+  const pull = usePullToRefresh(reload, {
+    onPull: lockedRow.show,
+    onHold:
+      level === "normal" && vault.hidden > 0
+        ? () => {
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            router.push("/messages/vault");
+          }
+        : undefined,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -157,10 +246,81 @@ export default function Messages() {
     };
   }, [fetchAll, apply]);
 
+  const showLockedRow = lockedRow.show;
   useFocusEffect(
     useCallback(() => {
       void reload();
-    }, [reload]),
+      showLockedRow();
+    }, [reload, showLockedRow]),
+  );
+
+  /**
+   * The Vault has no button. Its PIN typed into this search, then Enter,
+   * opens it. A wrong guess is simply a search for some digits: nothing on
+   * screen says a door was tried.
+   */
+  const tryVaultPin = useCallback(async () => {
+    if (level !== "normal" || vault.hidden === 0 || !looksLikePin(q)) return;
+    const got = await enter(q.trim()).catch(() => null);
+    if (!got?.ok) return;
+    setQ("");
+    router.push("/messages/vault");
+  }, [level, vault.hidden, q]);
+
+  /** Lock, hide, unhide or unlock the held chat. The database decides whether it may. */
+  const moveTo = useCallback(
+    async (row: InboxRow, next: ChatLevel) => {
+      setHeld(null);
+      const got = await setChatLevel(supabase as never, row.id, next).catch(() => null);
+      if (!got?.ok) {
+        // No PIN yet: choose one, then do what was asked.
+        if (got?.needsPin) setPinFor({ row, next });
+        else say(got?.error ?? "Couldn't change that chat.", "error");
+        return;
+      }
+      say(movedWords(level, next), "success");
+      await reload();
+    },
+    [level, reload, say],
+  );
+
+  const setFlag = useCallback(
+    async (row: InboxRow, flag: "pin" | "mute") => {
+      setHeld(null);
+      if (!userId) return;
+      const done =
+        flag === "pin"
+          ? await setPinned(supabase as never, row.id, userId, !row.pinned)
+          : await setMuted(supabase as never, row.id, userId, !row.muted);
+      if (!done) {
+        say("Couldn't update that chat.", "error");
+        return;
+      }
+      say(flag === "pin" ? (row.pinned ? "Unpinned" : "Pinned to top") : row.muted ? "Unmuted" : "Muted");
+      await reload();
+    },
+    [userId, reload, say],
+  );
+
+  const deleteChat = useCallback(
+    (row: InboxRow) => {
+      setHeld(null);
+      const group = row.type === "group";
+      Alert.alert(group ? "Leave group" : "Delete chat", group ? "You'll stop getting its messages." : "It leaves your inbox. They aren't told.", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: group ? "Leave" : "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              if (await leaveChat(supabase as never, row.id)) await reload();
+              else say(group ? "Couldn't leave the group" : "Couldn't delete the chat", "error");
+            })();
+          },
+        },
+      ]);
+    },
+    [reload, say],
   );
 
   /**
@@ -204,13 +364,42 @@ export default function Messages() {
     [answer],
   );
 
+  /*
+   * A touch on the list puts the "Locked chats" row away, but not one on the
+   * row itself. The row hears it first, so it says so here.
+   */
+  const onRow = useRef(false);
+  const keepRow = useCallback(() => {
+    onRow.current = true;
+  }, []);
+  const hideLockedRow = lockedRow.hide;
+  const touched = useCallback(() => {
+    if (!onRow.current) hideLockedRow();
+    onRow.current = false;
+  }, [hideLockedRow]);
+
   const sections = useMemo(
     () => (threads ? inboxSections(threads, tab, filters, q) : { pinned: [], rest: [] }),
     [threads, tab, filters, q],
   );
   const counts = useMemo(() => tabCounts(threads ?? []), [threads]);
 
-  const header = <MessagesHeader top={insets.top} />;
+  if (shut) {
+    return (
+      <VaultGate
+        title={level === "hidden" ? "Vault" : "Locked chats"}
+        look={level === "hidden" ? "case" : "plain"}
+        onOpen={() => void reload()}
+      />
+    );
+  }
+
+  const header =
+    level === "normal" ? (
+      <MessagesHeader top={insets.top} />
+    ) : (
+      <VaultHeader level={level} here={threads ?? []} outside={outside} onMoved={() => void reload()} say={say} />
+    );
 
   if (error) {
     return (
@@ -267,6 +456,8 @@ export default function Messages() {
           <TextInput
             value={q}
             onChangeText={setQ}
+            onSubmitEditing={() => void tryVaultPin()}
+            returnKeyType="search"
             placeholder="Search messages"
             placeholderTextColor={palette.faint}
             style={styles.searchInput}
@@ -310,9 +501,12 @@ export default function Messages() {
             </Pressable>
           );
         })}
-        <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />
+        {level === "normal" && <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />}
       </View>
-      {pagesOpen && <PagesStrip mine={update.mine} others={others} me={me} onCompose={() => setComposing(true)} />}
+      {level === "normal" && vault.locked > 0 && tab === "all" && !q.trim() && (
+        <LockedRow shown={lockedRow.shown} count={vault.locked} unread={vault.unread} onTouch={keepRow} />
+      )}
+      {level === "normal" && pagesOpen && <PagesStrip mine={update.mine} others={others} me={me} onCompose={() => setComposing(true)} />}
 
       {tab === "requests" && items.length > 0 && (
         <View style={styles.explainer}>
@@ -327,7 +521,13 @@ export default function Messages() {
   );
 
   const empty =
-    threads.length === 0 ? (
+    level !== "normal" && !q.trim() && tab === "all" ? (
+      <Text style={styles.nothing}>
+        {level === "locked"
+          ? "No locked chats. Hold a chat in Messages and choose Lock chat."
+          : "Your Vault is empty. Hold a locked chat and choose Hide in Vault."}
+      </Text>
+    ) : level === "normal" && threads.length === 0 ? (
       <View style={styles.empty}>
         <Text style={base.title}>No messages yet</Text>
         <Text style={[base.body, styles.gap]}>Tap + to start a chat with someone you follow.</Text>
@@ -349,11 +549,14 @@ export default function Messages() {
   return (
     <View style={base.screen}>
       {header}
-      <View style={styles.pullBox} {...pull.panHandlers}>
+      <View style={styles.pullBox} onTouchStart={touched} {...pull.panHandlers}>
       {pull.indicator}
       <FlatList
         data={items}
-        onScroll={pull.track}
+        onScroll={(e) => {
+          pull.track(e);
+          if (e.nativeEvent.contentOffset.y > 8 && lockedRow.shown) lockedRow.hide();
+        }}
         scrollEventThrottle={16}
         overScrollMode="never"
         keyExtractor={(i) => i.key}
@@ -374,6 +577,10 @@ export default function Messages() {
             <Row
               row={item.row}
               busy={busyId === item.row.id}
+              onHold={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setHeld(item.row);
+              }}
               onApprove={() => void answer(item.row.id, "approve_message_request")}
               onDecline={() => void answer(item.row.id, "leave_conversation")}
               onBlock={() => confirmBlock(item.row.id)}
@@ -382,11 +589,6 @@ export default function Messages() {
         }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
         ListEmptyComponent={empty}
-        ListFooterComponent={
-          threads.length > 0 ? (
-            <Text style={styles.note}>Locked chats are not shown here yet. They are still on the web.</Text>
-          ) : undefined
-        }
       />
       </View>
       {filtersOpen && (
@@ -437,6 +639,53 @@ export default function Messages() {
           )}
         </View>
       )}
+
+      <Sheet open={held !== null} onClose={() => setHeld(null)} title={held ? inboxTitle(held) : ""}>
+        {held && (
+          <>
+            <MenuRow
+              icon={held.pinned ? <PinOff size={18} color={palette.muted} /> : <Pin size={18} color={palette.muted} />}
+              label={held.pinned ? "Unpin" : "Pin to top"}
+              onPress={() => void setFlag(held, "pin")}
+            />
+            <MenuRow
+              icon={held.muted ? <Bell size={18} color={palette.muted} /> : <BellOff size={18} color={palette.muted} />}
+              label={held.muted ? "Unmute" : "Mute"}
+              onPress={() => void setFlag(held, "mute")}
+            />
+            {level === "normal" && (
+              <MenuRow icon={<Lock size={18} color={palette.muted} />} label="Lock chat" onPress={() => void moveTo(held, "locked")} />
+            )}
+            {level === "locked" && (
+              <MenuRow icon={<EyeOff size={18} color={palette.muted} />} label="Hide in Vault" onPress={() => void moveTo(held, "hidden")} />
+            )}
+            {level === "hidden" && (
+              <MenuRow icon={<Eye size={18} color={palette.muted} />} label="Unhide" onPress={() => void moveTo(held, "locked")} />
+            )}
+            {level !== "normal" && (
+              <MenuRow icon={<LockOpen size={18} color={palette.muted} />} label="Unlock chat" onPress={() => void moveTo(held, "normal")} />
+            )}
+            <MenuRow
+              danger
+              icon={<Trash2 size={18} color="#f87171" />}
+              label={held.type === "group" ? "Leave group" : "Delete chat"}
+              onPress={() => deleteChat(held)}
+            />
+          </>
+        )}
+      </Sheet>
+      {pinFor && (
+        <PinSetup
+          reason="first"
+          onClose={() => setPinFor(null)}
+          onDone={() => {
+            const { row, next } = pinFor;
+            setPinFor(null);
+            void moveTo(row, next);
+          }}
+        />
+      )}
+      <NoticeStrip text={notice} bottom={(level === "normal" ? navSpace(insets.bottom) : insets.bottom) + 16} />
 
       <UpdateComposer
         open={composing}
@@ -508,12 +757,14 @@ function GroupAvatar() {
 function Row({
   row,
   busy,
+  onHold,
   onApprove,
   onDecline,
   onBlock,
 }: {
   row: InboxRow;
   busy: boolean;
+  onHold: () => void;
   onApprove: () => void;
   onDecline: () => void;
   onBlock: () => void;
@@ -530,6 +781,9 @@ function Row({
         accessibilityRole="button"
         accessibilityLabel={unread ? `${title}, ${row.unread} unread` : title}
         onPress={() => router.push({ pathname: "/messages/[id]", params: { id: row.id } })}
+        // Requests have their own actions. 420ms, the web's hold.
+        onLongPress={pending ? undefined : onHold}
+        delayLongPress={420}
         style={({ pressed }) => [styles.row, !pending && styles.rowPadded, pressed && styles.pressed]}
       >
         {/* Their nameplate, behind the row, as on the web (inset-x-2
@@ -849,13 +1103,15 @@ const styles = StyleSheet.create({
     fontFamily: family.normal,
     fontSize: type.sm,
   },
-  note: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    color: palette.faint,
-    fontFamily: family.normal,
-    fontSize: type.tiny,
+  // px-8 py-16 text-center text-sm text-muted.
+  nothing: {
+    paddingHorizontal: 32,
+    paddingVertical: 64,
     textAlign: "center",
+    color: palette.muted,
+    fontFamily: family.normal,
+    fontSize: type.sm,
+    lineHeight: 20,
   },
   gap: { marginTop: 10 },
   retry: {
