@@ -16,7 +16,8 @@ import { cardHeight } from "@/spotlight/deck-pose";
 import { deviceFiles } from "@/spotlight/files";
 import { loadSpotlight, markSeen, readSeen, type Spotlight } from "@/spotlight/load";
 import { FriendPageCard, YourPageCard } from "@/spotlight/PageCard";
-import { UpdateComposer } from "@/spotlight/UpdateComposer";
+import { PageEditor } from "@/spotlight/PageEditor";
+import { PAGE_WORDS } from "@/spotlight/page";
 import { useMyUpdate } from "@/spotlight/useMyUpdate";
 
 const NO_FRESH: ReadonlySet<string> = new Set();
@@ -31,10 +32,6 @@ const NO_FRESH: ReadonlySet<string> = new Set();
  *
  * Not here yet, and so different from the web:
  *  - **No Archive button** (past pages) and **no full-screen story view**.
- *  - **Your page is written in the UpDate composer**, the one the web
- *    opens from Messages, not the web's full page editor with a photo and
- *    colours. Saving there keeps the words, song and audience only, as the
- *    web's UpDate composer does.
  *  - **No floating reactions** over your page; who reacted is in the list
  *    at its foot, as on the web.
  */
@@ -82,7 +79,8 @@ export default function SpotlightScreen() {
   const update = useMyUpdate(serverMine, data?.me ?? null, userId);
   const { failed: removeFailed } = update;
   useEffect(() => {
-    if (removeFailed) say(removeFailed, "error");
+    // The page's own words here (web DiaryComposer), not the UpDate's.
+    if (removeFailed) say(PAGE_WORDS.down, "error");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- say is a fresh function each render
   }, [removeFailed]);
 
@@ -186,18 +184,23 @@ export default function SpotlightScreen() {
         </ScrollView>
       )}
 
-      <UpdateComposer
+      <PageEditor
         open={composing}
         onClose={() => setComposing(false)}
-        current={update.current}
+        current={
+          update.current
+            ? { ...update.current, color: update.current.color ?? serverMine?.color ?? null, imageUrl: update.current.imageUrl ?? null }
+            : null
+        }
         onSaved={update.saved}
         onRemove={update.remove}
         me={data?.me ?? null}
+        userId={userId}
       />
       {update.undo ? (
         <View style={[styles.strip, { bottom: insets.bottom + 16 }]}>
           <Text style={styles.stripText} numberOfLines={1}>
-            UpDate removed
+            Page taken down
           </Text>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={update.undo.run}>
             <Text style={styles.stripAction}>Undo</Text>
