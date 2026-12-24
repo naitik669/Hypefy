@@ -215,7 +215,6 @@ export function Verify2faCard() {
           <CodeBoxes
             key={mode}
             label={mode === "email" ? "Code from your email" : "Code from your app"}
-            app={mode === "totp"}
             value={code}
             onChange={(next) => {
               setCode(next);

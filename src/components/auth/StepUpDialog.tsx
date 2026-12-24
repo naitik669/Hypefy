@@ -250,7 +250,6 @@ function StepUpPrompt({
           {(mode === "totp" || mode === "email_code") && (
             <CodeBoxes
               label={mode === "totp" ? "Code from your app" : "Code from your email"}
-              app={mode === "totp"}
               value={value}
               onChange={edit}
               onEnter={submit}

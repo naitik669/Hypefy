@@ -10,7 +10,6 @@ export function CodeBoxes({
   value,
   onChange,
   onEnter,
-  app = false,
   error,
   autoFocus = true,
 }: {
@@ -18,14 +17,11 @@ export function CodeBoxes({
   value: string;
   onChange: (code: string) => void;
   onEnter: () => void;
-  /** From an authenticator app, not an email. */
-  app?: boolean;
   error?: string | null;
   autoFocus?: boolean;
 }) {
   const [hint, setHint] = useState<string | null>(null);
   const cells = codeBoxes(value);
-  const half = cells.length > 6 ? 4 : 3;
 
   const change = (next: string) => {
     setHint(null);
@@ -33,7 +29,7 @@ export function CodeBoxes({
   };
 
   const paste = async () => {
-    const code = pastedCode(await Clipboard.getStringAsync().catch(() => ""), app);
+    const code = pastedCode(await Clipboard.getStringAsync().catch(() => ""));
     if (code) change(code);
     else setHint(NOTHING_TO_PASTE);
   };
@@ -52,7 +48,7 @@ export function CodeBoxes({
         {cells.map((digit, i) => (
           <View
             key={i}
-            style={[styles.box, !!digit && styles.filled, i === half && styles.half, i === value.length && styles.next, !!error && styles.bad]}
+            style={[styles.box, !!digit && styles.filled, i === 3 && styles.half, i === value.length && styles.next, !!error && styles.bad]}
           >
             <Text style={styles.digit}>{digit}</Text>
           </View>
@@ -71,7 +67,7 @@ export function CodeBoxes({
           selectionColor="transparent"
           underlineColorAndroid="transparent"
           value={value}
-          onChangeText={(t) => change(cleanCode(t, app))}
+          onChangeText={(t) => change(cleanCode(t))}
           onSubmitEditing={onEnter}
           style={styles.field}
         />

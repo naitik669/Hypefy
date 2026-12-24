@@ -79,8 +79,10 @@ Until then, a busy hour silently stops people signing in.
 
 ## Worth checking while you're in there
 
-- **Authentication → Providers → Email → Email OTP Expiration.** The default
-  is 3600s (1 hour), which is long for a second factor. 600s is reasonable.
-- **Email OTP Length: 6** (asked for by Naitik on 24 Dec 2026; it was 8). Safe
-  to change at any time: the code page draws six boxes, takes 6 to 10 digits
-  and grows for a longer code. Keep the expiry short with it.
+- **Authentication → Providers → Email → Email OTP Expiration: 3600s.** Leave
+  it: password-reset links run out on the same setting, and their page says an
+  hour.
+- **Email OTP Length: 6** (asked for by Naitik on 24 Dec 2026; it was 8). Every
+  code screen stops at six digits, so a longer code can't be typed: don't raise
+  this without raising `CODE_LENGTH` in `packages/core/src/signup-flow.ts`, and
+  shipping that to the website and the phones, first.

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
-import { cleanCode, NOTHING_TO_PASTE } from "@hypefy/core/signup-flow";
+import { NOTHING_TO_PASTE } from "@hypefy/core/signup-flow";
 
 /** The "Confirm it's you" pop-up, mounted, and the glass boxes a code is typed into. */
 
@@ -99,15 +99,15 @@ describe("Confirm it's you", () => {
     expect(boxes()).toHaveLength(6);
   });
 
-  it("an emailed code gets six boxes, eight if that is what came, and says where it went", async () => {
+  it("an emailed code gets six boxes, stops at six digits, and says where it went", async () => {
     server.factors = [];
     server.providers = ["google"];
     await open();
     expect(boxes()).toHaveLength(6);
     expect(button("Use a backup code")).toBeUndefined();
     expect(card().textContent).toContain("We sent a code to maya@x.co");
-    await type("15337932");
-    expect(boxes().map((b) => b.textContent).join("")).toBe("15337932");
+    await type("3255552554");
+    expect(boxes().map((b) => b.textContent)).toEqual(["3", "2", "5", "5", "5", "5"]);
     expect(button("New code in 30 s") ?? [...card().querySelectorAll("button")].find((b) => b.disabled && /30/.test(b.textContent!))).toBeTruthy();
   });
 
@@ -163,33 +163,7 @@ describe("Confirm it's you", () => {
 });
 
 describe("the boxes", () => {
-  it("an authenticator's code stops at six digits, an email's does not", () => {
-    expect(cleanCode("1234 5678", true)).toBe("123456");
-    expect(cleanCode("1234 5678")).toBe("12345678");
-  });
-
-  // Which screen asks for which: the phone's cannot be mounted here.
   const strip = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$|^import .*$/gm, "");
-  it.each([
-    ["src/components/settings/TwoStepSwitches.tsx", "Then type the 6 digits it shows", true],
-    ["apps/mobile/app/settings/security.tsx", "Then type the 6 digits it shows", true],
-    ["src/components/settings/EmailStepSetup.tsx", "Type the code from the email", false],
-    ["apps/mobile/src/settings/EmailStepSetup.tsx", "Type the code from the email", false],
-  ])("%s", (file, label, app) => {
-    const tags = strip(file).match(/<CodeBoxes[\s\S]*?\/>/g)!;
-    expect(tags).toHaveLength(1);
-    expect(tags[0]).toContain(`label="${label}"`);
-    expect(/\sapp\s/.test(tags[0])).toBe(app);
-  });
-  it.each([
-    "src/components/auth/StepUpDialog.tsx",
-    "src/components/auth/Verify2faCard.tsx",
-    "apps/mobile/src/settings/StepUp.tsx",
-    "apps/mobile/app/verify-2fa.tsx",
-  ])("%s goes by the way in", (file) => {
-    const tag = strip(file).match(/<CodeBoxes[\s\S]*?\/>/)![0];
-    expect(tag).toContain('app={mode === "totp"}');
-  });
 
   // Android shows no "Paste" on a field whose caret is hidden or that is itself invisible.
   it("the phone's field can be pasted into", () => {
@@ -198,6 +172,6 @@ describe("the boxes", () => {
     expect(boxes).not.toMatch(/opacity/);
     expect(boxes).toMatch(/const code = pastedCode\(await Clipboard\.getStringAsync\(\)/);
     expect(boxes).toMatch(/onPress=\{\(\) => void paste\(\)\}/);
-    expect(boxes).toMatch(/onChangeText=\{\(t\) => change\(cleanCode\(t, app\)\)\}/);
+    expect(boxes).toMatch(/onChangeText=\{\(t\) => change\(cleanCode\(t\)\)\}/);
   });
 });
