@@ -77,7 +77,11 @@ describe("the writes behind the new buttons", () => {
   it("rehype writes a Shot rehype, with the web's rollback", () => {
     expect(WEB).toMatch(/setRehype\(supabase as never, currentUserId, "shot", reel\.id, !prev,/);
     const body = REEL.slice(REEL.indexOf("async function toggleRehype"), REEL.indexOf("async function toggleSave"));
-    expect(body).toMatch(/setRehype\(supabase as never, viewerId, "shot", shot\.id, !prev, null\)/);
+    // The person whose rehype brought it into the reel is credited, as on the web.
+    expect(WEB).toMatch(/!prev, prev \? null : \(reel\._rehypedById \?\? null\)\)/);
+    expect(body).toMatch(
+      /setRehype\(\s*supabase as never,\s*viewerId,\s*"shot",\s*shot\.id,\s*!prev,(?:\s*\/\/[^\n]*)?\s*prev \? null : \(shot\._rehypedById \?\? null\),?\s*\)/,
+    );
     expect(body).toMatch(/setRehypedState\(prev\);\s*setRehypeCount\(prevCount\);/);
   });
 

@@ -1,14 +1,20 @@
 import { getBlockedIds } from "@hypefy/core/blocked";
 import { getFeedExclusions, isQuieted } from "@hypefy/core/feed-quiet";
-import { shotFeedScore, diversify } from "@hypefy/core/feed-rank";
-import { rows } from "../query";
+import { diversify } from "@hypefy/core/feed-rank";
+import { placeGhost } from "@hypefy/core/ghost-place";
+import { REHYPE_BOOST, shotScore } from "@hypefy/core/shot-reel";
+import { jsonRecord } from "@hypefy/core/supabase/typed";
+import { rows, tolerate } from "../query";
 
 /**
- * The Shots reel, ranked the way the website ranks it.
+ * The Shots reel, ranked the way the website's /shots page ranks it.
  *
- * `shotFeedScore` from @hypefy/core/feed-rank is the ranking, and it is
- * `feedScore` underneath — so a Shot and a post are weighed on one scale
- * and the two clients agree about both.
+ * Every step is the page's, in its order: the newest eighty, rehypes from
+ * people you follow (ranked by when they rehyped it, with REHYPE_BOOST),
+ * one Ghost Shared Shot placed by placeGhost, author affinity from
+ * get_affinity, and WATCHED_PENALTY for what shot_views says you have
+ * already watched. The scoring itself is @hypefy/core/shot-reel, the same
+ * function the page calls.
  *
  * **`removed_at is null` is not an optimisation.** The select policy
  * allows `removed_at is null OR user_id = auth.uid() OR is_admin()`,
@@ -18,13 +24,12 @@ import { rows } from "../query";
  * its own comment, and leaving the filter out here would reintroduce it
  * on the phone only.
  *
- * **What the web has and this does not, yet:**
+ * The reel itself throws (rows); everything else is enrichment and
+ * degrades through tolerate, as on the page: a reel ranked a little worse
+ * beats no reel.
  *
- *  - **Ghost Share**, which places one Shot chosen for you.
- *  - **The seen penalty.** `shot_views` is what the web reads, and the
- *    phone has no view-recording yet — so nothing is marked seen and
- *    nothing is demoted. Recording views is a write and its own work.
- *  - **Affinity**, for the same reason Discover's feed has none here.
+ * Blocked authors are also left out here, which the page leaves to the
+ * reel's own filter; the result is the same set.
  */
 
 /** The web's window. */
@@ -75,6 +80,9 @@ export type Shot = {
   /** How loud the clip plays under its song (0228), read through shotSound. */
   clip_volume?: unknown;
   profiles: ShotProfile | null;
+  /** Here because someone you follow rehyped it: who, and when. Rehyping passes the id as via. */
+  _rehypedById?: string;
+  _rehypedAt?: string;
 };
 
 type Builder = PromiseLike<{ data: unknown; error: unknown }> & {
@@ -83,6 +91,8 @@ type Builder = PromiseLike<{ data: unknown; error: unknown }> & {
   is(column: string, value: null): Builder;
   order(column: string, options: { ascending: boolean }): Builder;
   limit(count: number): Builder;
+  in(column: string, values: string[]): Builder;
+  maybeSingle(): PromiseLike<{ data: unknown; error: unknown }>;
 };
 
 type Queryable = {
@@ -128,70 +138,119 @@ export function trimOf(shot: {
   return end > start ? { start, end } : { start: 0, end: duration };
 }
 
-/** Ranked and spread by author. Exported so a test can run it. */
+/** Ranked and spread by author, with a Ghost Share placed. Exported so a test can run it. */
 export function rankShots(
   shots: Shot[],
   ctx: {
-    currentUserId: string;
-    following: Set<string>;
     blocked: Set<string>;
     hidden: Set<string>;
+    /** get_affinity's authors: how much you interact with each. */
+    authorAff?: Record<string, number>;
+    /** What shot_views says you have watched. */
+    watched?: Set<string>;
+    /** The Ghost Shared Shot, if one was claimed. */
+    ghostId?: string | null;
     now?: number;
   },
 ): Shot[] {
   const now = ctx.now ?? Date.now();
-  const kept = shots.filter(
-    (s) =>
-      !isQuieted(s, "shot", {
-        muted: ctx.blocked,
-        posts: new Set(),
-        shots: ctx.hidden,
-      }),
+  const authorAff = ctx.authorAff ?? {};
+  const watched = ctx.watched ?? new Set<string>();
+  const scored = shots
+    .filter(
+      (s) =>
+        !isQuieted(s, "shot", {
+          muted: ctx.blocked,
+          posts: new Set(),
+          shots: ctx.hidden,
+        }),
+    )
+    .map((s) => {
+      const seen = watched.has(s.id);
+      const own = shotScore(s, now, authorAff, seen);
+      const viaRehype = s._rehypedAt
+        ? shotScore({ ...s, created_at: s._rehypedAt }, now, authorAff, seen) + REHYPE_BOOST
+        : -Infinity;
+      return { s, score: Math.max(own, viaRehype) };
+    });
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      new Date(b.s.created_at).getTime() - new Date(a.s.created_at).getTime(),
   );
-  const scored = kept.map((s) => ({
-    s,
-    score: shotFeedScore(
-      s,
-      s.user_id === ctx.currentUserId,
-      ctx.following.has(s.user_id),
-      now,
-    ),
-  }));
-  scored.sort((a, b) => b.score - a.score || (a.s.created_at < b.s.created_at ? 1 : -1));
   /*
    * Spread by author, for the same reason the feed and Discover do it:
    * four Shots from one person yesterday would otherwise be the first
    * four a viewer swipes through, which is not a reel.
    */
-  return diversify(scored.map((x) => x.s));
+  const ranked = diversify(scored.map((x) => x.s));
+  return placeGhost(ranked, ctx.ghostId ? ranked.find((s) => s.id === ctx.ghostId) : null);
 }
 
+type RehypeRow = { rehyped_at: string; rehyper_id: string; shot: Record<string, unknown> | null };
+
 export async function loadShots(supabase: Queryable, userId: string): Promise<Shot[]> {
-  const [shotsRes, followsRes, blocked, quiet] = await Promise.all([
+  const [shotsRes, affRes, rehypesRes, ghostRes, blocked, quiet] = await Promise.all([
     supabase
       .from("shots")
       .select(SHOT_COLUMNS)
       .is("removed_at", null)
       .order("created_at", { ascending: false })
       .limit(SHOT_LIMIT),
-    supabase.from("follows").select("following_id").eq("follower_id", userId),
+    supabase.rpc("get_affinity", { p_lookback_days: 60 }),
+    supabase.rpc("followed_shot_rehypes", { p_limit: 20 }),
+    // At most one id; who chose it is never told (core ghost-place).
+    supabase.rpc("claim_ghost_share", { p_kind: "shot" }),
     getBlockedIds(supabase as never),
     getFeedExclusions(supabase as never),
   ]);
 
   for (const id of quiet.muted) blocked.add(id);
 
-  return rankShots(
-    rows<Record<string, unknown>>(shotsRes, "shots").map(normaliseShot),
-    {
-      currentUserId: userId,
-      following: new Set(
-        rows<{ following_id: string }>(followsRes, "follows").map((r) => r.following_id),
-      ),
-      blocked,
-      hidden: quiet.shots,
-    },
-  );
+  // One entry per Shot: a rehyped Shot already in the window keeps its row
+  // (with its song and counts, which the rehype rows lack) and gains the label.
+  const byId = new Map<string, Shot>();
+  for (const s of rows<Record<string, unknown>>(shotsRes, "shots").map(normaliseShot)) {
+    byId.set(s.id, s);
+  }
+  const rehypes = (tolerate(rehypesRes, "rehypes from people you follow") ?? []) as RehypeRow[];
+  for (const r of rehypes) {
+    if (!r.shot || typeof r.shot.id !== "string") continue;
+    byId.set(r.shot.id, {
+      ...(byId.get(r.shot.id) ?? normaliseShot(r.shot)),
+      _rehypedById: r.rehyper_id,
+      _rehypedAt: r.rehyped_at,
+    });
+  }
+
+  const ghostId = (tolerate(ghostRes, "a Ghost Share") as string | null) ?? null;
+  // Outside the newest eighty: fetched, so it is scored like the rest.
+  if (ghostId && !byId.has(ghostId)) {
+    const placed = tolerate(
+      await supabase.from("shots").select(SHOT_COLUMNS).eq("id", ghostId).is("removed_at", null).maybeSingle(),
+      "the Ghost Shared Shot",
+    ) as Record<string, unknown> | null;
+    if (placed) byId.set(ghostId, normaliseShot(placed));
+  }
+
+  const ids = [...byId.keys()];
+  const seenRows =
+    ids.length > 0
+      ? ((tolerate(
+          await supabase.from("shot_views").select("shot_id").eq("viewer_id", userId).in("shot_id", ids),
+          "which Shots you have already watched",
+        ) ?? []) as { shot_id: string }[])
+      : [];
+
+  const affinity = tolerate(affRes, "affinity scores") as { authors?: unknown } | null;
+
+  return rankShots([...byId.values()], {
+    blocked,
+    hidden: quiet.shots,
+    authorAff: jsonRecord((affinity?.authors ?? null) as never),
+    watched: new Set(seenRows.map((v) => v.shot_id)),
+    ghostId,
+  });
 }
 
 /**

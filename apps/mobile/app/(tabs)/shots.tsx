@@ -535,7 +535,15 @@ function Reel({
     setRehypePending(true);
     setRehypedState(!prev);
     setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
-    const res = await setRehype(supabase as never, viewerId, "shot", shot.id, !prev, null);
+    const res = await setRehype(
+      supabase as never,
+      viewerId,
+      "shot",
+      shot.id,
+      !prev,
+      // Credit the person whose rehype brought it here, as the web does.
+      prev ? null : (shot._rehypedById ?? null),
+    );
     setRehypePending(false);
     if (res.ok) {
       setRehypedState(res.rehyped);
