@@ -177,4 +177,11 @@ describe("the boxes", () => {
     const tag = strip(file).match(/<CodeBoxes[\s\S]*?\/>/)![0];
     expect(tag).toMatch(/boxes=\{mode === "(totp"\s*\? 6 : 8|email"\s*\? 8 : 6)\}/);
   });
+
+  // Android shows no "Paste" on a field whose caret is hidden or that is itself invisible.
+  it("the phone's field can be pasted into", () => {
+    const boxes = strip("apps/mobile/src/auth/flow/CodeBoxes.tsx");
+    expect(boxes).not.toContain("caretHidden");
+    expect(boxes).not.toMatch(/opacity/);
+  });
 });
