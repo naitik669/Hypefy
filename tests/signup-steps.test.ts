@@ -134,11 +134,12 @@ describe("the rules", () => {
     for (const idea of usernameIdeas("a".repeat(20))) expect(idea.length).toBeLessThanOrEqual(20);
   });
 
-  it("draws six boxes, and more for a longer code, so the setting can change without locking anyone out", () => {
+  it("draws six boxes and stops at six digits, however many are typed", () => {
     expect(codeBoxes("12")).toEqual(["1", "2", "", "", "", ""]);
-    expect(cleanCode("15337932")).toBe("15337932");
-    expect(codeBoxes("15337932")).toHaveLength(8);
-    expect(codeBoxes("1234567890")).toHaveLength(10);
+    let typed = "";
+    for (const key of "3255552554") typed = cleanCode(typed + key);
+    expect(typed).toBe("325555");
+    expect(codeBoxes(typed)).toHaveLength(6);
     expect(cleanCode(" 123-456 ")).toBe("123456");
     expect(countdown(24)).toBe("0:24");
     expect(countdown(5)).toBe("0:05");
@@ -147,10 +148,9 @@ describe("the rules", () => {
   it("finds the code in whatever was copied", () => {
     for (const copied of ["482103", " 482 103 ", "4\n8\n2\n1\n0\n3", "482103 is your Hypefy code. It runs out in 10 minutes.", "482-103"]) {
       expect(pastedCode(copied), copied).toBe("482103");
-      expect(pastedCode(copied, true), copied).toBe("482103");
     }
-    expect(pastedCode("1 5 3 3 7 9 3 2")).toBe("15337932");
-    for (const other of ["", "hello", "7", "https://hypefy.chat"]) expect(pastedCode(other), other).toBeNull();
+    // Longer than a code is not a code: a phone number, say.
+    for (const other of ["", "hello", "7", "https://hypefy.chat", "15337932", "98765 43210"]) expect(pastedCode(other), other).toBeNull();
   });
 
   it("says hello with a short name whole and a long one's first word", () => {

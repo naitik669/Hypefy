@@ -40,34 +40,37 @@ export function usernameIdeas(typed: string): string[] {
 }
 
 /**
- * Six boxes. An emailed code is as long as a setting in Supabase says (eight
- * until 24 Dec 2026), so six digits are enough to go on with, and the boxes
- * grow for a longer one: changing the setting never locks anyone out.
+ * Every code is six digits, emailed or from an authenticator. The emailed one is
+ * as long as "Email OTP Length" in Supabase says: raise that above six and
+ * nobody can type their code.
  */
 export const CODE_LENGTH = 6;
-export const CODE_MAX = 10;
+
+/** The one run of six digits in the text, if there is just one. */
+function wholeCode(text: string): string | null {
+  const runs = text.split(/\D+/).filter((run) => run.length === CODE_LENGTH);
+  return runs.length === 1 ? runs[0] : null;
+}
 
 /**
  * The code in what was typed or pasted. The digits may come spaced out or on
  * lines of their own, or whole in the middle of a sentence that has other
- * numbers in it. `app`: from an authenticator, which is always six.
+ * numbers in it.
  */
-export function cleanCode(raw: string, app = false): string {
-  const max = app ? CODE_LENGTH : CODE_MAX;
-  const whole = raw.split(/\D+/).filter((run) => run.length >= CODE_LENGTH && run.length <= max);
-  return whole.length === 1 ? whole[0] : raw.replace(/\D/g, "").slice(0, max);
+export function cleanCode(raw: string): string {
+  return wholeCode(raw) ?? raw.replace(/\D/g, "").slice(0, CODE_LENGTH);
 }
 
 export const NOTHING_TO_PASTE = "There's no code to paste. Copy it first, then come back.";
 
 /** What was on the clipboard, or null when that is not a code. */
-export function pastedCode(text: string, app = false): string | null {
-  const code = cleanCode(text, app);
-  return code.length >= CODE_LENGTH ? code : null;
+export function pastedCode(text: string): string | null {
+  const digits = text.replace(/\D/g, "");
+  return wholeCode(text) ?? (digits.length === CODE_LENGTH ? digits : null);
 }
 
 export function codeBoxes(code: string): string[] {
-  return Array.from({ length: Math.max(CODE_LENGTH, code.length) }, (_, i) => code[i] ?? "");
+  return Array.from({ length: CODE_LENGTH }, (_, i) => code[i] ?? "");
 }
 
 /** The name to say hello with: all of a short one, the first word of a long one. */

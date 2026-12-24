@@ -359,7 +359,6 @@ export default function SecuritySettings() {
                     <CopyKey secret={setup.secret} say={say} />
                     <CodeBoxes
                       label="Then type the 6 digits it shows"
-                      app
                       autoFocus={false}
                       value={code}
                       onChange={setCode}

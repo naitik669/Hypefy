@@ -13,7 +13,6 @@ export function CodeBoxes({
   value,
   onChange,
   onEnter,
-  app = false,
   error,
   autoFocus = true,
 }: {
@@ -22,14 +21,11 @@ export function CodeBoxes({
   onChange: (code: string) => void;
   /** Where no form around it hears Enter. */
   onEnter?: () => void;
-  /** From an authenticator app, not an email. */
-  app?: boolean;
   error?: string | null;
   autoFocus?: boolean;
 }) {
   const [hint, setHint] = useState<string | null>(null);
   const cells = codeBoxes(value);
-  const half = cells.length > 6 ? 4 : 3;
 
   function change(next: string) {
     setHint(null);
@@ -44,7 +40,7 @@ export function CodeBoxes({
       setHint("Your browser didn't allow that. Press and hold the boxes to paste.");
       return;
     }
-    const code = pastedCode(text, app);
+    const code = pastedCode(text);
     if (code) change(code);
     else setHint(NOTHING_TO_PASTE);
   }
@@ -63,7 +59,7 @@ export function CodeBoxes({
             data-code-box
             className={`flex h-[60px] min-w-0 flex-1 items-center justify-center rounded-[14px] text-[26px] font-extrabold text-white ring-inset transition-colors ${
               digit ? "bg-white/[.24]" : "bg-white/[.12]"
-            } ${i === half ? "ml-1.5" : ""} ${error ? "ring-2 ring-[#f87171]" : i === value.length ? "ring-2 ring-white" : ""}`}
+            } ${i === 3 ? "ml-1.5" : ""} ${error ? "ring-2 ring-[#f87171]" : i === value.length ? "ring-2 ring-white" : ""}`}
           >
             {digit}
           </span>
@@ -77,7 +73,7 @@ export function CodeBoxes({
           autoComplete="one-time-code"
           autoFocus={autoFocus}
           value={value}
-          onChange={(e) => change(cleanCode(e.target.value, app))}
+          onChange={(e) => change(cleanCode(e.target.value))}
           onKeyDown={(e) => {
             if (e.key === "Enter") onEnter?.();
           }}
