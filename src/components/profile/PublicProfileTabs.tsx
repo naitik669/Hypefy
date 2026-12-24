@@ -55,7 +55,7 @@ export function PublicProfileTabs({
     <div className="mt-2">
       {/* Tab bar — pinned at the top while the grid scrolls; the same as
           ProfileTabs, for the same reason: no header above it to ride with. */}
-      <div className="sticky top-[var(--sat)] z-10 flex border-y border-border chrome-bar">
+      <div className="sticky top-[var(--sat)] z-10 flex border-y border-border chrome-bar" data-profile-tabbar>
         {tabs.map((t) => {
           const Icon = t === "Posts" ? Grid3x3 : t === "Shots" ? Zap : Repeat2;
           return (

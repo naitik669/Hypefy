@@ -437,8 +437,8 @@
   A profile on the desktop (his pick "Cover", 24 Dec, over PF1 of 16 Dec):
   across the width (the [data-desktop-wide] rule above), a tall banner with
   the photo, name, numbers and buttons on its lower part, then the song, bio
-  and tags on the left with the Showcase on the right, and the posts and
-  Shots five across. Keyed on DesktopWideMark, which only renders with a
+  and tags on the left with the Showcase on the right, and the grids
+  three across. Keyed on DesktopWideMark, which only renders with a
   mouse and room; phones keep the phone profile. Web only.
 
   The page itself is the grid. The header, its body and the identity block
@@ -599,19 +599,39 @@
     margin: 16px 0;
     padding: 0 48px 0 24px;
   }
+  /* Three tall tiles to a row, a hairline apart (his ask, 24 Dec, with a
+     screenshot of the grid he meant), over the five squares of 16 Dec. At
+     most 1000px across, tabs and tiles alike: a tile is then 333 x 443 at
+     its largest, which the 480px tile copy of a photo (post-thumbs.ts)
+     still fills, where the banner's full width would stretch it. */
+  :root:has([data-profile-wide]) [data-profile-tabbar] {
+    width: min(1000px, 100% - 48px);
+    margin-inline: auto;
+    border-top: 0;
+  }
   :root:has([data-profile-wide]) [data-profile-grid] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
+    width: min(1000px, 100% - 48px);
+    margin-inline: auto;
+    padding: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    border-radius: 12px 12px 0 0;
+    overflow: clip;
   }
-  /* The grids line up with the banner's 24px edges. Posts sit in a 6px
-     padded container (GRID_WRAP), so 18px more; their rows are the column
-     width: the container less that margin and the four 12px gaps. */
+  :root:has([data-profile-wide]) [data-profile-grid] > * {
+    border-radius: 0;
+  }
+  /* A post with no photo shows its words, sized for a tile this big. */
+  :root:has([data-profile-wide]) [data-profile-grid] .line-clamp-4 {
+    padding: 8px;
+    font-size: 16px;
+  }
+  /* Posts and Rehypes sit in a 6px padded container (GRID_WRAP), so 36px
+     more is the same 24px either side. Their rows are 4/3 of the column's
+     width; a Shot's tile is 3:4 already. */
   :root:has([data-profile-wide]) [data-profile-grid="posts"] {
-    margin: 0 18px;
-    grid-auto-rows: calc((100cqw - 36px - 48px) / 5);
-  }
-  :root:has([data-profile-wide]) [data-profile-grid="shots"] {
-    padding: 0 24px;
+    width: min(1000px, 100cqw - 36px);
+    grid-auto-rows: calc((min(1000px, 100cqw - 36px) - 2px) / 3 * 4 / 3);
   }
 }
 

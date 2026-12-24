@@ -32,7 +32,7 @@ export function ProfileTabs({ userId }: { userId: string }) {
           It used to borrow underHeaderStyle, which pinned it 56px down for a
           header that is not there and, once you scrolled, slid it up over the
           showcase and off the screen. */}
-      <div className="sticky top-[var(--sat)] z-10 flex border-y border-border chrome-bar">
+      <div className="sticky top-[var(--sat)] z-10 flex border-y border-border chrome-bar" data-profile-tabbar>
         {tabs.map(({ key, Icon }) => (
           <button
             key={key}

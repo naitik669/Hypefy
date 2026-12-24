@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 /**
  * A profile on a desktop (his pick "Cover", 24 Dec): a tall banner with the
  * photo, name, numbers and buttons on it, the song, bio and tags beside the
- * Showcase under it, the grids five across. The
+ * Showcase under it, the grids three across. The
  * layout is CSS keyed on DesktopWideMark; phones never get the mark.
  */
 
@@ -69,6 +69,13 @@ describe("profile header and grids carry the hooks the CSS keys on", () => {
       expect(header).toMatch(new RegExp(`<div [^>]*data-ph-${name}[ >]`));
     },
   );
+
+  it("marks the Rehypes grid and both tab bars", () => {
+    expect(code("src/components/profile/RehypesGrid.tsx")).toMatch(/<div [^>]*data-profile-grid="posts"/);
+    for (const f of ["ProfileTabs", "PublicProfileTabs"]) {
+      expect(code(`src/components/profile/${f}.tsx`), f).toMatch(/<div className="sticky [^>]*data-profile-tabbar>/);
+    }
+  });
 
   it("marks both post grids and the Shots grid", () => {
     expect(grids.match(/<div [^>]*data-profile-grid="posts"/g)?.length).toBe(2);
@@ -166,7 +173,16 @@ describe("the cover stylesheet", () => {
     expect(rule("[data-ph-in-rail]")).toMatch(/display:\s*none/);
   });
 
-  it("lays the grids five across", () => {
-    expect(rule("[data-profile-grid]")).toMatch(/repeat\(5,/);
+  it("lays the grids three across, a hairline apart, in tall square-cornered tiles", () => {
+    expect(rule("[data-profile-grid]")).toMatch(/grid-template-columns:\s*repeat\(3,/);
+    expect(rule("[data-profile-grid]")).toMatch(/gap:\s*1px;/);
+    expect(rule("[data-profile-grid] > *")).toMatch(/border-radius:\s*0;/);
+    expect(rule('[data-profile-grid="posts"]')).toMatch(/grid-auto-rows:[^;]*\/ 3 \* 4 \/ 3\);/);
+  });
+
+  it("keeps the tabs and the tiles the same width, no wider than a tile copy can fill", () => {
+    expect(rule("[data-profile-tabbar]")).toMatch(/width:\s*min\(1000px, 100% - 48px\);/);
+    expect(rule("[data-profile-grid]")).toMatch(/width:\s*min\(1000px, 100% - 48px\);/);
+    expect(rule('[data-profile-grid="posts"]')).toMatch(/width:\s*min\(1000px, 100cqw - 36px\);/);
   });
 });
