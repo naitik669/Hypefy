@@ -4,15 +4,13 @@ import { useCallback, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { haptics } from "@/lib/haptics";
 import type { DiaryEntry } from "@/lib/diary";
+// sendError and QUICK_EMOJIS moved to @hypefy/core/diary-actions (the phone
+// answers pages too). QUICK_EMOJIS is re-exported for importers.
+import { QUICK_EMOJIS, sendError } from "@hypefy/core/diary-actions";
+export { QUICK_EMOJIS };
 
 export type ReplyStatus = "idle" | "sending" | "sent" | "error";
 
-function sendError(message: string | undefined): string {
-  if (message?.includes("No active note")) return "This page has ended.";
-  if (message?.includes("dm_restricted")) return "They only take DMs from people they follow.";
-  if (message?.includes("blocked") || message?.includes("Blocked")) return "You can't reply to this account.";
-  return "Couldn't send. Try again.";
-}
 
 /**
  * What you can do with someone's page — the same on the card in the deck and
@@ -106,7 +104,3 @@ export function useDiaryActions({
 
   return { react, reply, hype, status, error, sent, resetStatus };
 }
-
-/** The reactions a tap away; the ⋯ beside them reaches the rest. Five, so
- *  the row still has room for ⋯, the star and the arrow on a card. */
-export const QUICK_EMOJIS = ["❤️", "😂", "🥰", "😮", "😢"] as const;

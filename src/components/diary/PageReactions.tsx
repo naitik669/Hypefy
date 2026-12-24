@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { reactionSummary, type DiaryReaction } from "@/lib/diary";
+import { byPerson, reactionSummary, type DiaryReaction } from "@/lib/diary";
+// byPerson moved to @hypefy/core/spotlight; re-exported for importers.
+export { byPerson };
 
 /**
  * Reactions floating up over your page — each one someone sent since you
@@ -79,17 +81,6 @@ export function FloatingReactions({ reactions }: { reactions: DiaryReaction[] })
       ))}
     </span>
   );
-}
-
-/** One row per person, with everything they sent (an emoji, a hype, or both). */
-export function byPerson(reactions: DiaryReaction[]) {
-  const people = new Map<string, DiaryReaction & { sent: string[] }>();
-  for (const r of reactions) {
-    const p = people.get(r.userId);
-    if (p) p.sent.push(r.emoji);
-    else people.set(r.userId, { ...r, sent: [r.emoji] });
-  }
-  return [...people.values()];
 }
 
 /**

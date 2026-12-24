@@ -28,7 +28,10 @@ describe("the arrow is always there to undo the collapse", () => {
     // The badge is gone; with nobody posting the chip carries your own
     // face, so it is never an empty pill (driven in pages-strip.test.ts).
     expect(strip).toContain("export function PagesTrigger({");
-    expect(strip).toContain('return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];');
+    // The faces rule moved to core (shared with the phone's chip); the web
+    // strip re-exports it.
+    expect(read("packages/core/src/spotlight.ts")).toContain('return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];');
+    expect(strip).toMatch(/import \{[^}]*\btriggerFaces\b[^}]*\} from "@\/lib\/diary";/);
   });
 
   it("the arrow and the strip agree about where they belong", () => {
