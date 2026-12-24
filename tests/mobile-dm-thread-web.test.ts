@@ -471,7 +471,7 @@ describe("drawn to the web's sizes", () => {
   });
 
   it("the send key only appears when there is something to send", () => {
-    expect(src).toMatch(/\{\(hasText \|\| photo \|\| editing\) && \(\s*<Pressable/);
+    expect(src).toMatch(/\{\(hasText \|\| attached \|\| editing\) && \(\s*<Pressable/);
   });
 });
 

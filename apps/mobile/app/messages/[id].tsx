@@ -94,6 +94,9 @@ import { VoiceBubble } from "@/messages/VoiceBubble";
 import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
 import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
+import { sendChatVideo, videoProblem, type PickedClip } from "@/messages/files";
+import { ClipThumb, DocumentBubble, VideoBubble } from "@/messages/FileBubbles";
+import { uploadVideo } from "@/create/upload-video";
 import { renderWithManipulator } from "@/create/render";
 import type { Picked } from "@/create/photo-prep";
 import { listMyPacks, loadShelves, savePack, sendStickerTo, type Shelves } from "@/stickers/store";
@@ -151,7 +154,9 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  *    and the phone cannot record or play one yet. The send key appears as
  *    soon as there is something to send, as on the web.
  *  - The clip opens the gallery. The web's opens a sheet of camera, this
- *    chat's photos and the gallery; the phone sends one gallery photo.
+ *    chat's photos and the gallery; the phone sends one gallery photo or video.
+ *  - No sending a document: picking a file needs a native document picker
+ *    this build does not carry. A document sent to you opens.
  *  - The box is one line, the web's input, and Enter sends.
  *  - Bubble styles and chat themes (premium) are drawn in the web's default
  *    colours, and a frame reaction is drawn as a plain sparkle.
@@ -159,7 +164,7 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  * **What a chat on the web does and this does not:** voice notes, Select,
  * Forward, Pin and the pin board, Find a message, sticker favourites from a
  * message, swipe to reply, double-tap, typing indicators, the unread
- * divider, polls, albums, documents, shared post and Shot cards, OneShots,
+ * divider, sending a poll, an album or a document, OneShots,
  * scheduled messages, nicknames, older history past the newest fifty, and
  * E2EE, which is off and parked on both clients. A message of a kind this
  * cannot draw says what kind it is rather than rendering blank.
@@ -180,6 +185,9 @@ export default function Thread() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   /** A photo picked to go with the next Send, the draft as its caption. */
   const [photo, setPhoto] = useState<Picked | null>(null);
+  /** Or a video, one or the other. */
+  const [clip, setClip] = useState<PickedClip | null>(null);
+  const attached = !!photo || !!clip;
   const [shelves, setShelves] = useState<Shelves | null>(null);
   /*
    * Your packs, for whether a pack card says Add pack, In your stickers or
@@ -379,11 +387,22 @@ export default function Thread() {
     };
   }, [id, messageIds]);
 
-  /** Pick one photo from the gallery; Send sends it, the draft as its caption. */
+  /** Pick one photo or video from the gallery; Send sends it, the draft as its caption. */
   const pickPhoto = useCallback(async () => {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], quality: 1 });
     const a = picked.canceled ? null : picked.assets[0];
-    if (a) setPhoto({ uri: a.uri, width: a.width, height: a.height });
+    if (!a) return;
+    if (a.type !== "video") {
+      setClip(null);
+      setPhoto({ uri: a.uri, width: a.width, height: a.height });
+      return;
+    }
+    const video = { uri: a.uri, width: a.width, height: a.height, mime: a.mimeType ?? null, size: a.fileSize ?? null };
+    const problem = videoProblem(video);
+    setSendError(problem);
+    if (problem) return;
+    setPhoto(null);
+    setClip(video);
   }, []);
 
   const saveEdit = useCallback(async () => {
@@ -432,6 +451,32 @@ export default function Thread() {
       else setDraft("");
       return;
     }
+    if (clip) {
+      if (sending || !me) return;
+      setSending(true);
+      setSendError(null);
+      const result = await sendChatVideo({
+        client: supabase as never,
+        bucket: supabase.storage.from("chat-media") as never,
+        upload: uploadVideo,
+        newId: () => uuid.v4(),
+        userId: me,
+        conversationId: id,
+        clip,
+        caption: draft,
+        replyToId: replyTo?.id ?? null,
+      });
+      setSending(false);
+      if (!result.ok) {
+        setSendError(result.error);
+        return;
+      }
+      setClip(null);
+      setReplyTo(null);
+      if (result.captionFailed) setSendError(CAPTION_FAILED);
+      else setDraft("");
+      return;
+    }
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
@@ -448,7 +493,7 @@ export default function Thread() {
     setReplyTo(null);
     // The row arrives through the channel, so nothing is added here —
     // adding it as well is how a message appears twice.
-  }, [draft, sending, id, photo, me, replyTo, editing, saveEdit]);
+  }, [draft, sending, id, photo, clip, me, replyTo, editing, saveEdit]);
 
   /** The empty chat's Hey, which has nothing typed to read. */
   const sayHey = useCallback(async () => {
@@ -561,6 +606,7 @@ export default function Thread() {
         }
         setReplyTo(null);
         setPhoto(null);
+        setClip(null);
         setEditing(m);
         setDraft(m.body ?? "");
       } else if (action === "unsend") {
@@ -836,15 +882,19 @@ export default function Thread() {
       {/* The web's composer: border-t border-border/60, px-3 py-2. */}
       <View style={[styles.composer, { paddingBottom: insets.bottom + 8 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
-        {photo && (
+        {attached && (
           <View style={styles.attached}>
-            <ExpoImage source={{ uri: photo.uri }} alt="Photo to send" contentFit="cover" style={styles.attachedImage} />
+            {photo && <ExpoImage source={{ uri: photo.uri }} alt="Photo to send" contentFit="cover" style={styles.attachedImage} />}
+            {clip && <ClipThumb uri={clip.uri} />}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Remove photo"
+              accessibilityLabel={clip ? "Remove video" : "Remove photo"}
               disabled={sending}
               hitSlop={8}
-              onPress={() => setPhoto(null)}
+              onPress={() => {
+                setPhoto(null);
+                setClip(null);
+              }}
               style={styles.attachedRemove}
             >
               <X size={14} color="#fff" />
@@ -886,12 +936,12 @@ export default function Thread() {
         <View style={styles.composerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Photo"
+            accessibilityLabel="Photo or video"
             disabled={sending || !!editing}
             onPress={() => void pickPhoto()}
             style={({ pressed }) => [styles.clip, pressed && styles.pressed]}
           >
-            <Paperclip size={19} color={photo ? palette.accent : palette.muted} />
+            <Paperclip size={19} color={attached ? palette.accent : palette.muted} />
           </Pressable>
           <View style={styles.field}>
             <TextInput
@@ -904,9 +954,9 @@ export default function Thread() {
               returnKeyType="send"
               submitBehavior="submit"
               onSubmitEditing={() => void send()}
-              style={[styles.input, !hasText && !photo && !editing && styles.inputTrailing]}
+              style={[styles.input, !hasText && !attached && !editing && styles.inputTrailing]}
             />
-            {!hasText && !photo && !editing && (
+            {!hasText && !attached && !editing && (
               // Stickers & GIFs, inside the field, only while the box is empty.
               <Pressable
                 accessibilityRole="button"
@@ -919,7 +969,7 @@ export default function Thread() {
               </Pressable>
             )}
           </View>
-          {(hasText || photo || editing) && (
+          {(hasText || attached || editing) && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={editing ? "Save changes" : "Send"}
@@ -1307,6 +1357,8 @@ function Bubble({
   if (drawn?.as === "media") {
     return <MediaPicture kind={drawn.kind} url={drawn.url} size={drawn.size} when={when} onLongPress={onHold} />;
   }
+  if (drawn?.as === "video") return <VideoBubble url={drawn.url} size={drawn.size} when={when} onHold={onHold} />;
+  if (drawn?.as === "document") return <DocumentBubble doc={drawn.doc} mine={mine} onHold={onHold} />;
   if (drawn) {
     // A sticker is the picture alone, no bubble; time sits under it.
     return (

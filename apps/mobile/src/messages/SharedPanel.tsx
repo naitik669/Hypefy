@@ -335,7 +335,7 @@ function ViewerPage({ item, width, height }: { item: SharedMedia; width: number;
   );
 }
 
-function ViewerVideo({ src }: { src: string }) {
+export function ViewerVideo({ src }: { src: string }) {
   const player = useVideoPlayer(src, (p) => {
     p.loop = false;
   });
