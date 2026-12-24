@@ -220,14 +220,14 @@ function Burn({ createdAt, burn }: { createdAt: string; burn: string }) {
 }
 
 /** A page's photo, whole, at most 420 tall, on a dark bed (web PagePhoto). */
-function PagePhoto({ url }: { url: string }) {
+export function PagePhoto({ url, maxHeight = 420 }: { url: string; maxHeight?: number }) {
   const [ratio, setRatio] = useState(1);
   return (
     <View style={styles.photo}>
       <ExpoImage
         source={{ uri: url }}
         onLoad={(e) => e.source.width && e.source.height && setRatio(e.source.width / e.source.height)}
-        style={{ width: "100%", aspectRatio: ratio, maxHeight: 420 }}
+        style={{ width: "100%", aspectRatio: ratio, maxHeight }}
         contentFit="contain"
       />
     </View>

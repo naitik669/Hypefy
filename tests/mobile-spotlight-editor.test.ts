@@ -10,6 +10,8 @@ import {
   uploadPagePhoto,
   type PageDraft,
 } from "../apps/mobile/src/spotlight/page";
+import { ARCHIVE_LIMIT, ARCHIVE_WORDS, forgetPage, loadArchive, without } from "../apps/mobile/src/spotlight/archive";
+import { ENDED_LONG, ENDED_SHORT } from "../packages/core/src/spotlight";
 
 /**
  * Writing your Spotlight page on the phone (24 Dec 2026): the web's page
@@ -182,5 +184,72 @@ describe("the editor and the screen", () => {
     const hook = code("apps/mobile/src/spotlight/useMyUpdate.tsx");
     expect(hook).toMatch(/current\.color !== undefined \? \{ color: current\.color \}/);
     expect(hook).toMatch(/current\.imageUrl !== undefined \? \{ imageUrl: current\.imageUrl \}/);
+  });
+});
+
+describe("past pages on the phone", () => {
+  function db(reply: { data?: unknown; error?: unknown }) {
+    const calls: [string, unknown][] = [];
+    return {
+      calls,
+      client: {
+        from: () => ({}),
+        rpc(name: string, args: unknown) {
+          calls.push([name, args]);
+          return Promise.resolve({ data: reply.data ?? null, error: reply.error ?? null });
+        },
+      } as never,
+    };
+  }
+  const row = { text: "hi", audience: "close", track: null, written_at: "2026-12-20T10:00:00Z", ended_how: "taken_down", color: "mint", image_url: null };
+
+  it("reads 200 of your past pages, as the web does, and reads them as pages", async () => {
+    const d = db({ data: [row] });
+    const got = await loadArchive(d.client);
+    expect(d.calls).toEqual([["get_diary_archive", { p_limit: 200 }]]);
+    expect(ARCHIVE_LIMIT).toBe(200);
+    expect(got).toEqual([{ text: "hi", audience: "close", track: null, writtenAt: "2026-12-20T10:00:00Z", endedHow: "taken_down", color: "mint", imageUrl: null }]);
+  });
+
+  it("says it failed rather than showing an empty shelf", async () => {
+    expect(await loadArchive(db({ error: { message: "x" } }).client)).toBeNull();
+  });
+
+  it("deletes one page by when it went up, and says whether the server did", async () => {
+    const ok = db({});
+    expect(await forgetPage(ok.client, "2026-12-20T10:00:00Z")).toBe(true);
+    expect(ok.calls).toEqual([["forget_diary", { p_written_at: "2026-12-20T10:00:00Z" }]]);
+    expect(await forgetPage(db({ error: { message: "no" } }).client, "w")).toBe(false);
+  });
+
+  it("takes only that page off the shelf", () => {
+    const a = { writtenAt: "a" } as never;
+    const b = { writtenAt: "b" } as never;
+    expect(without([a, b], "a")).toEqual([b]);
+    expect(without(null, "a")).toEqual([]);
+  });
+
+  it("says what the web says", () => {
+    const sheet = readFileSync("src/components/diary/DiaryArchiveSheet.tsx", "utf8").replace(/&apos;/g, "'");
+    const view = readFileSync("src/components/diary/PastPageView.tsx", "utf8");
+    expect(sheet).toContain(ARCHIVE_WORDS.failed);
+    expect(sheet).toContain(ARCHIVE_WORDS.empty);
+    expect(view).toContain(ARCHIVE_WORDS.forget);
+    expect(ENDED_SHORT.taken_down).toBe("Taken down");
+    expect(ENDED_LONG.expired).toBe("Ran its 24 hours");
+  });
+
+  it("is opened from Spotlight's header, and deletes from the opened page after asking", () => {
+    const screen = code("apps/mobile/app/messages/spotlight.tsx");
+    const sheet = code("apps/mobile/src/spotlight/ArchiveSheet.tsx");
+    expect(screen).toMatch(/accessibilityLabel="Past pages" onPress=\{\(\) => setArchiveOpen\(true\)\}/);
+    expect(screen).toMatch(/<ArchiveSheet\s+open=\{archiveOpen\}/);
+    expect(sheet).toMatch(/await loadArchive\(supabase as never\)|loadArchive\(supabase as never\)\.then/);
+    expect(sheet).toMatch(/\{confirming && \([\s\S]*?onPress=\{\(\) => onDelete\(page\.writtenAt\)\}/);
+    expect(sheet).toMatch(/onPress=\{\(\) => setConfirming\(true\)\}/);
+    expect(sheet).toMatch(/if \(!done\) \{\s*setFailed\(true\);\s*return;\s*\}\s*setItems\(\(prev\) => without\(prev, writtenAt\)\)/);
+    expect(sheet).toMatch(/Clipboard\.setStringAsync\(text\)/);
+    // No Save: the reason is written in the file (native module missing).
+    expect(sheet).not.toMatch(/"Save"/);
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronDown, PenLine } from "lucide-react-native";
+import { Archive, ChevronDown, PenLine } from "lucide-react-native";
 import { startFrom, storyOrder, unseen } from "@hypefy/core/spotlight";
 import { Avatar } from "@/avatar";
 import { SettingsHeader } from "@/settings/Header";
@@ -17,6 +17,7 @@ import { deviceFiles } from "@/spotlight/files";
 import { loadSpotlight, markSeen, readSeen, type Spotlight } from "@/spotlight/load";
 import { FriendPageCard, YourPageCard } from "@/spotlight/PageCard";
 import { PageEditor } from "@/spotlight/PageEditor";
+import { ArchiveSheet } from "@/spotlight/ArchiveSheet";
 import { PAGE_WORDS } from "@/spotlight/page";
 import { useMyUpdate } from "@/spotlight/useMyUpdate";
 
@@ -31,7 +32,7 @@ const NO_FRESH: ReadonlySet<string> = new Set();
  * that was tapped (?page=).
  *
  * Not here yet, and so different from the web:
- *  - **No Archive button** (past pages) and **no full-screen story view**.
+ *  - **No full-screen story view**.
  *  - **No floating reactions** over your page; who reacted is in the list
  *    at its foot, as on the web.
  */
@@ -47,6 +48,7 @@ export default function SpotlightScreen() {
   const [reacted, setReacted] = useState<Record<string, string>>({});
   const [hyped, setHyped] = useState<ReadonlySet<string>>(new Set());
   const [composing, setComposing] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const load = useCallback(async () => {
     const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -121,7 +123,14 @@ export default function SpotlightScreen() {
 
   return (
     <View style={base.screen}>
-      <SettingsHeader title="Spotlight" />
+      <SettingsHeader
+        title="Spotlight"
+        right={
+          <Pressable accessibilityRole="button" accessibilityLabel="Past pages" onPress={() => setArchiveOpen(true)} style={styles.archive}>
+            <Archive size={20} color={palette.foreground} />
+          </Pressable>
+        }
+      />
       {failed ? (
         <View style={[base.screen, base.centre]}>
           <Text style={base.title}>Couldn&apos;t load Spotlight</Text>
@@ -197,6 +206,13 @@ export default function SpotlightScreen() {
         me={data?.me ?? null}
         userId={userId}
       />
+      <ArchiveSheet
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        hue={data?.me.hue ?? 280}
+        name={data?.me.name ?? "You"}
+        avatarUrl={data?.me.avatarUrl ?? null}
+      />
       {update.undo ? (
         <View style={[styles.strip, { bottom: insets.bottom + 16 }]}>
           <Text style={styles.stripText} numberOfLines={1}>
@@ -234,6 +250,7 @@ const styles = StyleSheet.create({
   next: { marginTop: 16, alignItems: "center", gap: 4 },
   nextText: { textAlign: "center", fontFamily: family.semibold, fontSize: 11, color: palette.faint },
   list: { gap: 16, paddingHorizontal: 12, paddingTop: 16 },
+  archive: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   retry: { marginTop: 16, borderRadius: 999, backgroundColor: palette.surface, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { fontFamily: family.bold, fontSize: 14, color: palette.foreground },
   write: { gap: 10, borderRadius: 28, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, padding: 16, minHeight: 200 },
