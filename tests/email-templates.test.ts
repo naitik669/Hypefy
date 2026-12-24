@@ -29,13 +29,12 @@ describe("the emails", () => {
     expect(mail("change-email")).toContain("{{ .NewEmail }}");
   });
 
-  it("the code is a tile for each of its eight digits, in order, and whole for any other length", () => {
+  it("the code is one piece of text, so a press and hold copies all of it, with a button that copies it", () => {
     for (const n of ["magic-link", "confirm-signup"]) {
-      const [, tiles, whole] = mail(n).match(/\{\{ if eq \(len \.Token\) 8 \}\}([\s\S]*)\{\{ else \}\}([\s\S]*)\{\{ end \}\}/)!;
-      expect([...tiles.matchAll(/>\{\{ slice \.Token (\d) (\d) \}\}<\/td>/g)].map((m) => m[1] + m[2])).toEqual(
-        ["01", "12", "23", "34", "45", "56", "67", "78"],
-      );
-      expect(whole).toContain("{{ .Token }}");
+      expect(mail(n)).toMatch(/color:#ffffff;">\{\{ \.Token \}\}<\/span>/);
+      expect(mail(n)).not.toContain("slice .Token");
+      // After the #: a browser never sends that part to a server.
+      expect(mail(n)).toContain('href="https://app.hypefy.chat/copy-code.html#{{ .Token }}"');
       // Digits together, for the phones that offer to fill a code in.
       expect(mail(n)).toMatch(/opacity:0;">\{\{ \.Token \}\} is your Hypefy code\./);
     }
