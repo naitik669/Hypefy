@@ -251,6 +251,8 @@ const OPEN_FILES = [
   "/manifest.webmanifest",
   "/sw.js",
   "/offline.html",
+  // The "Copy code" button in our emails. Someone signing up has no pass here.
+  "/copy-code.html",
 ];
 
 export function isOpenPath(pathname: string): boolean {

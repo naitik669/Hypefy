@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Copy your code · Hypefy</title>
+<!--
+  "Copy code" in the two code emails opens this. An email cannot copy anything
+  by itself, because mail apps run no scripts.
+
+  The code comes after the # of the address, which a browser never sends to a
+  server, and is taken out of the address at once so it is not left in the
+  history. A plain file rather than an app page, so that no analytics or error
+  reporter is ever loaded beside it.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center;
+    max-width: 440px; margin: 0 auto; padding: 24px; background: #0a0a0a; color: #fff;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .mark { font-size: 20px; font-weight: 800; letter-spacing: -.04em; }
+  .mark span { color: #a3e635; }
+  h1 { margin-top: 28px; font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
+  p { margin-top: 8px; font-size: 16px; line-height: 1.5; color: #c4c4c4; }
+  #code {
+    margin-top: 24px; padding: 16px; border-radius: 18px; background: #3a3a3a; text-align: center;
+    font-size: 34px; font-weight: 800; letter-spacing: .14em; text-indent: .14em; user-select: all; -webkit-user-select: all;
+  }
+  button {
+    margin-top: 16px; width: 100%; height: 54px; border: 0; border-radius: 18px; background: #a3e635; color: #0a0a0a;
+    font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="mark">Hypefy<span>.</span></div>
+<h1 id="title" role="status">Open this from the email</h1>
+<p id="words">The code is in the email we sent you. Tap "Copy code" there.</p>
+<div id="code" hidden></div>
+<button id="copy" type="button" hidden>Copy code</button>
+<script>
+  (function () {
+    var code = location.hash.slice(1);
+    history.replaceState(null, "", location.pathname);
+    if (!/^\d{6,10}$/.test(code)) return;
+    var $ = function (id) { return document.getElementById(id); };
+    $("title").textContent = "Your code";
+    $("words").textContent = "Copy it, then go back to Hypefy and tap Paste.";
+    $("code").textContent = code;
+    $("code").hidden = $("copy").hidden = false;
+    function done() {
+      $("title").textContent = "Copied";
+      $("words").textContent = "Go back to Hypefy and tap Paste.";
+      $("copy").textContent = "Copy again";
+    }
+    function copy() {
+      return navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject();
+    }
+    // Most phones allow it straight away. The rest want a tap.
+    copy().then(done, function () {});
+    $("copy").onclick = function () {
+      copy().then(done, function () {
+        getSelection().selectAllChildren($("code"));
+        if (document.execCommand("copy")) done();
+        else $("words").textContent = "Press and hold the code to copy it.";
+      });
+    };
+  })();
+</script>
+</body>
+</html>

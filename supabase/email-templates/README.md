@@ -20,11 +20,11 @@ buttons used to sit on solid lime. That was loud, and Gmail's dark mode turned
 their black text white, so the code was white on lime. Keep text light on dark
 grey: dark mode leaves that alone.
 
-The code sits in eight tiles, like the boxes it is typed into. Supabase fills
-templates with Go templates, so each tile is `{{ slice .Token 0 1 }}`
-and so on; a code of any other length falls back to one block. The preview line
-at the top still has the code whole, because a phone that offers to fill a code
-in looks for the digits together.
+The code is one piece of text in one box. For a day it was a tile for each
+digit, and a press and hold in Gmail then copied one digit. "Copy code" opens
+`public/copy-code.html` on the website, because an email cannot copy anything
+itself. The preview line at the top has the code whole too, for phones that
+offer to fill a code in.
 
 ## The header image
 
@@ -81,7 +81,6 @@ Until then, a busy hour silently stops people signing in.
 
 - **Authentication → Providers → Email → Email OTP Expiration.** The default
   is 3600s (1 hour), which is long for a second factor. 600s is reasonable.
-- OTP length is 8 on the live project (23 Dec 2026); 6 is easier to type and
-  is what the placeholders show. The code page takes 6 to 10 digits, so a
-  longer code works without a change; a shorter one needs `CODE_LENGTH` in
-  `packages/core/src/signup-flow.ts`.
+- **Email OTP Length: 6** (asked for by Naitik on 24 Dec 2026; it was 8). Safe
+  to change at any time: the code page draws six boxes, takes 6 to 10 digits
+  and grows for a longer code. Keep the expiry short with it.
