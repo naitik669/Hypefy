@@ -3697,7 +3697,8 @@ export function RealChatView({
         // One place, always (Naitik, 27 Nov 2026): it used to hang off the
         // held bubble, above or below by where the bubble was and sideways
         // by its edge, so a tall photo put it somewhere new every time.
-        // Docked to the bottom on the sender's side instead.
+        // Docked to the bottom on the sender's side instead. Absolute, so the
+        // sides are the chat's: on a desktop the chat is not the whole window.
         const mine = menu.msg.sender_id === currentUserId;
         const pos: React.CSSProperties = { bottom: "calc(var(--sab) + 16px)" };
         if (mine) pos.right = 12;
@@ -3709,7 +3710,7 @@ export function RealChatView({
               onPointerDown={() => setMenu(null)}
               onClick={() => setMenu(null)}
             />
-            <div className="fixed z-[206]" style={pos}>
+            <div className="absolute z-[206]" style={pos}>
               <div>
                 {/* Quick reactions */}
                 <div className={`mb-2 flex w-fit gap-0.5 rounded-pill bg-elevated p-1 shadow-xl ring-1 ring-border ${mine ? "ml-auto" : ""}`}>

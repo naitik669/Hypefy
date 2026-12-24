@@ -85,6 +85,17 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
       }
       if (active) setPeople(list.slice(0, 4));
     })();
+    return () => {
+      active = false;
+    };
+  }, [shown, people, currentUserId]);
+
+  // Its own effect: beside the people read, whichever answered first
+  // cancelled the other, and Trending went missing for the visit.
+  useEffect(() => {
+    if (!shown || trends !== null) return;
+    let active = true;
+    const supabase = createClient();
     // Tags on posts in the last 24 hours, rising against the three days
     // before (get_trending_tags). On a quiet day, the tags most used on recent
     // posts instead, titled as what they are, so the card is never empty
@@ -108,19 +119,21 @@ export function DesktopAside({ currentUserId }: { currentUserId: string }) {
     return () => {
       active = false;
     };
-  }, [shown, people, currentUserId]);
+  }, [shown, trends, currentUserId]);
 
   if (!asideSpaceKeptOn(pathname)) return null;
 
   // An empty column on the pages with nothing for it, so the layout does not
   // move between pages (asideSpaceKeptOn). Still the marker --col-shift keys
   // on; no border, since there is nothing beside the column to divide off.
+  // Clicks go through it: Settings pins its page under this column
+  // (globals.css), and an invisible box over its switches ate them.
   if (!shown) {
     return (
       <div
         aria-hidden
         data-desktop-aside="empty"
-        className="sticky top-0 hidden h-dvh shrink-0 xl:block"
+        className="pointer-events-none sticky top-0 hidden h-dvh shrink-0 xl:block"
         style={{ width: "var(--aside-w)" }}
       />
     );

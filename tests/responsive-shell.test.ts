@@ -609,7 +609,9 @@ describe("the rail opens over the page", () => {
     expect(navTag).toMatch(/\babsolute\b/);
     expect(navTag).toContain("w-[var(--sidenav-w)]");
     expect(navTag).toContain("hover:w-[var(--sidenav-open-w)]");
-    expect(navTag).toContain("focus-within:w-[var(--sidenav-open-w)]");
+    expect(navTag).toContain("has-[:focus-visible]:w-[var(--sidenav-open-w)]");
+    // A clicked link keeps focus: :focus-within left it open over the page.
+    expect(sideNav.replace(/\/\*[\s\S]*?\*\//g, "")).not.toContain("focus-within:w-");
   });
 
   it("the open width in CSS is the token's figure, and wider than closed", () => {
@@ -634,7 +636,7 @@ describe("the rail opens over the page", () => {
     expect(dot).toBeGreaterThan(letters);
     expect(logo).toContain("max-w-0");
     expect(logo).toContain("group-hover/rail:max-w-[5ch]");
-    expect(logo).toContain("group-focus-within/rail:max-w-[5ch]");
+    expect(logo).toContain("group-has-[:focus-visible]/rail:max-w-[5ch]");
   });
 
   it("marks where you are with a filled icon and a short lime line, as the phone bar does", () => {
@@ -651,7 +653,7 @@ describe("the rail opens over the page", () => {
     const label = sideNav.match(/const LABEL =\s*"([^"]+)"/)?.[1] ?? "";
     expect(label).toContain("-translate-x-3");
     expect(label).toContain("group-hover/rail:translate-x-0");
-    expect(label).toContain("group-focus-within/rail:translate-x-0");
+    expect(label).toContain("group-has-[:focus-visible]/rail:translate-x-0");
     expect(label).toMatch(/transition-\[[^\]]*translate/);
   });
 

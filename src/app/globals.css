@@ -2526,6 +2526,13 @@ html[data-splash="off"] #hypefy-splash {
     -webkit-backdrop-filter: blur(24px);
     backdrop-filter: blur(24px);
   }
+  /* Not a chat's header. The messages scroll below it, never under it, so
+     there is nothing to frost, and a blur makes it a layer of its own that
+     its menus cannot leave: they opened behind the messages. */
+  [data-chat-view] > .chrome-bar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* The small frosted pills over photos, videos and chat media (a timestamp, a
