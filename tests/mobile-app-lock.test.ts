@@ -94,7 +94,8 @@ describe("when it locks", () => {
     const lock = createAppLock({
       client: async () => ({
         rpc: () => {
-          if (!first) return Promise.resolve(nope);
+          // Nothing known about the second, so only whose answer it was can stop the first's.
+          if (!first) return Promise.resolve(down);
           first = false;
           return new Promise<Answer>((r) => (release = r));
         },
