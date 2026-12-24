@@ -439,6 +439,7 @@ export default function Thread() {
         conversationId: id,
         photo,
         caption: draft,
+        replyToId: replyTo?.id ?? null,
       });
       setSending(false);
       if (!result.ok) {
@@ -447,6 +448,7 @@ export default function Thread() {
         return;
       }
       setPhoto(null);
+      setReplyTo(null);
       if (result.captionFailed) setSendError(CAPTION_FAILED);
       else setDraft("");
       return;
