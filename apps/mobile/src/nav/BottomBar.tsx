@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import * as Haptics from "expo-haptics";
 import { router, type Tabs } from "expo-router";
 import Svg, { Path } from "react-native-svg";
 import { layout } from "@hypefy/tokens";
@@ -7,6 +8,13 @@ import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX, type PhosphorIconName, type PhosphorWeight } from "@/phosphor-paths";
 import { family, palette } from "@/theme";
+import { SAVED_PROFILE_COLUMNS } from "@hypefy/core/account-list";
+import { tolerate } from "@hypefy/core/query";
+import { secureSessionStore } from "@/session-store";
+import { keepSession, otherAccounts, readSaved, switchTo } from "@/accounts/saved";
+import { loadInbox } from "@/messages/load";
+import { HOLD_MS, holdMenu, tileAt, tilePoints, type Layout } from "@/nav/hold";
+import { CREATE_ITEMS, HOME_ITEMS, accountItems, recentChats, type Choice } from "@/nav/hold-items";
 import { BAR_ORDER, loadBarProfile, loadUnread, routeOf, unreadLabel, type BarProfile } from "./bar";
 
 /**
@@ -20,10 +28,16 @@ import { BAR_ORDER, loadBarProfile, loadUnread, routeOf, unreadLabel, type BarPr
  *    it is a 10% black layer over the photo, which is what brightness(0.9)
  *    does to an opaque pixel.
  *  - `shadow-md` on the create button is one native shadow, not two.
- *  - The web's hold menus (shortcuts on Home, recent chats on Messages,
- *    what to make on +, account switcher on Profile) are not here yet; a
- *    tap does what the web's tap does.
+ *
+ * Hold any of four slots, slide to an option and let go to choose it, as
+ * on the web: Home's shortcuts, your recent chats on Messages, what to make
+ * on +, and your other accounts on your photo (nav/hold.ts, HoldMenu.tsx).
+ * A tap still does what the web's tap does.
  */
+
+/** The slots' sizes (styles.item and styles.create below). */
+const ITEM = { width: 48, height: 48 };
+const CREATE = { width: 68, height: 44 };
 
 type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
@@ -51,7 +65,47 @@ function NavDot({ active }: { active: boolean }) {
 export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
   const [me, setMe] = useState<BarProfile | null>(null);
   const [unread, setUnread] = useState(0);
+  const [recents, setRecents] = useState<Choice[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
   const here = state.routes[state.index]?.name;
+  const { width } = useWindowDimensions();
+
+  // Every session this phone signs in with is kept for switching, and kept
+  // fresh as its tokens rotate (web SavedAccountSync + saveSession).
+  useEffect(() => {
+    const keep = (session: Parameters<typeof keepSession>[1] | null) => {
+      if (!session) return;
+      setUserId(session.user.id);
+      // After the callback returns: supabase-js holds its lock during it.
+      setTimeout(() => {
+        void (async () => {
+          // A profile that can't be read keeps what was known (core withSession).
+          const read = await supabase.from("profiles").select(SAVED_PROFILE_COLUMNS).eq("id", session.user.id).maybeSingle();
+          await keepSession(secureSessionStore, session, (tolerate(read, "profile for the switcher") ?? null) as never);
+        })();
+      }, 0);
+    };
+    void supabase.auth.getSession().then((got) => keep(got.data.session));
+    const watch = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION" || event === "USER_UPDATED") keep(session);
+    });
+    return () => watch.data.subscription.unsubscribe();
+  }, []);
+
+  // The chats behind a hold on Messages, read ahead so the menu is ready
+  // the moment the hold completes (the web reads them during the hold).
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void loadInbox(supabase as never, userId)
+      .then((rows) => live && setRecents(recentChats(rows)))
+      .catch(() => {
+        /* no shortcuts this time; the tab still opens Messages */
+      });
+    return () => {
+      live = false;
+    };
+  }, [userId, here]);
 
   useEffect(() => {
     let live = true;
@@ -80,6 +134,76 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
 
   const badge = here === "messages" ? null : unreadLabel(unread);
 
+  /**
+   * The hold completed: raise the slot's menu over it. Where the slot is
+   * comes from the press itself (the finger's place on screen less its
+   * place in the slot), so nothing has to be measured.
+   */
+  function raise(e: GestureResponderEvent, size: { width: number; height: number }, choices: Choice[], layout: Layout, label: string) {
+    if (choices.length === 0) return;
+    const { pageX, pageY, locationX, locationY } = e.nativeEvent;
+    const anchor = { x: pageX - locationX, y: pageY - locationY, ...size };
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    holdMenu.set({ items: choices, points: tilePoints(layout, anchor, choices.length, width), layout, at: null, label });
+  }
+
+  async function raiseAccounts(e: GestureResponderEvent) {
+    // The event is read now: React Native reuses it once this returns.
+    const at = { ...e, nativeEvent: { ...e.nativeEvent } } as GestureResponderEvent;
+    const others = otherAccounts(await readSaved(secureSessionStore), userId);
+    raise(at, ITEM, accountItems(others), "stack", "Switch account");
+  }
+
+  /** The finger moves with the menu up: light the tile under it. */
+  function follow(e: GestureResponderEvent) {
+    const open = holdMenu.get();
+    if (!open) return;
+    const at = tileAt(open.points, e.nativeEvent.pageX, e.nativeEvent.pageY);
+    if (at !== open.at) {
+      if (at !== null) void Haptics.selectionAsync();
+      holdMenu.set({ ...open, at });
+    }
+  }
+
+  /** Let go: choose what is under the finger, or nothing. */
+  function letGo() {
+    const open = holdMenu.get();
+    holdMenu.set(null);
+    if (!open || open.at === null) return;
+    void choose(open.items[open.at] as Choice);
+  }
+
+  function cancel() {
+    holdMenu.set(null);
+  }
+
+  async function choose(c: Choice) {
+    if (c.account) {
+      const done = await switchTo(supabase.auth, secureSessionStore, c.account);
+      if (done === "expired") {
+        Alert.alert("That account was signed out", "Sign in to it again to add it back.");
+        return;
+      }
+      // Everything on screen was drawn for the account you were on.
+      router.replace("/");
+      return;
+    }
+    if (c.chat) {
+      router.push({ pathname: "/messages/[id]", params: { id: c.chat } });
+      return;
+    }
+    if (c.href) router.push(c.href as never);
+  }
+
+  /** What a slot needs to answer a hold. */
+  const holds = (onHold: (e: GestureResponderEvent) => void) => ({
+    delayLongPress: HOLD_MS,
+    onLongPress: onHold,
+    onTouchMove: follow,
+    onTouchEnd: letGo,
+    onTouchCancel: cancel,
+  });
+
   return (
     <View style={[styles.bar, { height: layout.navHeight + Math.max(0, insets.bottom), paddingBottom: Math.max(0, insets.bottom) }]}>
       {BAR_ORDER.map((slot) => {
@@ -90,6 +214,8 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
               accessibilityRole="button"
               accessibilityLabel="Create"
               onPress={() => router.push("/create")}
+              accessibilityHint="Hold for what to make"
+              {...holds((e) => raise(e, CREATE, CREATE_ITEMS, "arc", "What to create"))}
               style={({ pressed }) => [styles.create, pressed && styles.pressed]}
             >
               <Glyph name="Plus" weight="bold" color={palette.accentInk} size={26} />
@@ -104,8 +230,10 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
               key={slot}
               accessibilityRole="button"
               accessibilityLabel="Profile"
+              accessibilityHint="Hold to switch account"
               accessibilityState={{ selected: active }}
               onPress={() => go(name)}
+              {...holds((e) => void raiseAccounts(e))}
               style={({ pressed }) => [styles.item, pressed && styles.pressed]}
             >
               <View style={[styles.photo, active ? styles.photoOn : styles.photoOff]}>
@@ -123,6 +251,11 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
             accessibilityLabel={slot === "/home" ? "Home" : slot === "/messages" ? "Messages" : "Shots"}
             accessibilityState={{ selected: active }}
             onPress={() => go(name)}
+            {...(slot === "/home"
+              ? holds((e) => raise(e, ITEM, HOME_ITEMS, "stack", "Home shortcuts"))
+              : slot === "/messages"
+                ? holds((e) => raise(e, ITEM, recents, "stack", "Recent chats"))
+                : {})}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}
           >
             <View style={active && styles.lift}>

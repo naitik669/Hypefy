@@ -1,3 +1,5 @@
+import { forgetAccount } from "@/accounts/saved";
+import { secureSessionStore } from "@/session-store";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -37,11 +39,14 @@ export function SignOutRow() {
     setBusy(true);
     setError(null);
     try {
+      const who = (await supabase.auth.getSession()).data;
       const { error: err } = await supabase.auth.signOut();
       if (err) {
         setError(err.message);
         return;
       }
+      // Its tokens are revoked now: a face left in the switcher would fail.
+      if (who.session) await forgetAccount(secureSessionStore, who.session.user.id);
       router.replace("/onboarding");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sign out.");
