@@ -35,9 +35,10 @@ function routeName(href: string): string {
  *
  * Discover is the live one: it has never had a tab, and on the phone it is
  * reached by the compass in the top bar or by swiping right from Home. It
- * still needs a route, so it is registered with `href: null`, which keeps
- * it navigable and keeps it off the bar. That mirrors the web exactly,
- * where `bottomBar: false` and `sideNav: true` say the same thing.
+ * still needs a route, so it is registered here, and BottomBar, which draws
+ * its own list, leaves it out. Not with `href: null`: expo-router 58 sends a
+ * focused tab hidden that way straight back to the first visible one, so
+ * Discover opened and bounced to Home.
  */
 const OFF_BAR = DESTINATIONS.filter((d) => !d.bottomBar && d.href === "/discover");
 
@@ -114,7 +115,7 @@ export default function TabsLayout() {
       {OFF_BAR.map((d) => (
         // No Home bar: Discover draws the web's PageHeader (a back arrow and
         // its title), because it is somewhere you go, not a tab.
-        <Tabs.Screen key={d.href} name={routeName(d.href)} options={{ href: null, headerShown: false }} />
+        <Tabs.Screen key={d.href} name={routeName(d.href)} options={{ headerShown: false }} />
       ))}
     </Tabs>
       {/* A hold on the bar raises its menu over everything (nav/HoldMenu). */}

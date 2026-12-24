@@ -130,6 +130,15 @@ describe("every column the phone selects exists in the schema", () => {
     expect(columnsOf("shots").has("media_url")).toBe(true);
   });
 
+  it("an embedded profile join is named wherever the schema offers more than one way", () => {
+    /*
+     * The Shots tab never loaded (24 Dec 2026): `shots` also reaches
+     * `profiles` through the view shot_watch_stats, so PostgREST answered an
+     * unnamed join with 300 "more than one relationship".
+     */
+    expect(SHOT_COLUMNS).toMatch(/profiles!shots_user_id_fkey\(/);
+  });
+
   it("the embedded profile join names a real constraint", () => {
     /*
      * `posts` has more than one foreign key to `profiles`, so the join has
@@ -137,7 +146,7 @@ describe("every column the phone selects exists in the schema", () => {
      * column does.
      */
     const src = readFileSync(TYPES, "utf8");
-    for (const select of [POST_COLUMNS, DISCOVER_POST_COLUMNS, SEARCH_POST_COLUMNS, SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS]) {
+    for (const select of [SHOT_COLUMNS, POST_COLUMNS, DISCOVER_POST_COLUMNS, SEARCH_POST_COLUMNS, SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS]) {
       const m = select.match(/profiles!(\w+)\(/);
       expect(m, "the posts select no longer names its profile join").toBeTruthy();
       expect(

@@ -17,6 +17,7 @@
  */
 import { askWhetherIn, type ProofDb } from "@hypefy/core/session-proofs";
 import { emailStepOn, needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
+import { parsePrivateProfile } from "@hypefy/core/profile";
 
 export type Entry =
   | { kind: "home" }
@@ -26,7 +27,7 @@ export type Entry =
   | { kind: "onboarding" }
   | { kind: "failed"; message: string };
 
-/** The two columns the launch gate reads from the account's profile row. */
+/** What the launch gate knows about the account. */
 export type ProfileGate = {
   date_of_birth: string | null;
   profile_completed: boolean | null;
@@ -61,6 +62,7 @@ export function entryFor(result: {
 }
 
 type GateClient = {
+  rpc(name: "my_private_profile"): PromiseLike<{ data: unknown; error: unknown }>;
   from(table: string): {
     select(columns: string): {
       eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown; error: unknown }> };
@@ -68,19 +70,27 @@ type GateClient = {
   };
 };
 
-/** Reads the gate's two columns, or null if the read failed or found no row. */
+/**
+ * Reads the gate, or null if either read failed or found nothing.
+ *
+ * The birthday comes from my_private_profile, as on the web: the table does
+ * not grant that column, and naming it in the select refuses the whole read.
+ */
 export async function loadProfileGate(
   supabase: GateClient,
   userId: string,
 ): Promise<ProfileGate | null> {
   try {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("date_of_birth, profile_completed")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as ProfileGate;
+    const [row, mine] = await Promise.all([
+      supabase.from("profiles").select("profile_completed").eq("id", userId).maybeSingle(),
+      supabase.rpc("my_private_profile"),
+    ]);
+    const own = mine.error ? null : parsePrivateProfile(mine.data);
+    if (row.error || !row.data || !own) return null;
+    return {
+      date_of_birth: own.dateOfBirth,
+      profile_completed: (row.data as { profile_completed: boolean | null }).profile_completed,
+    };
   } catch {
     return null;
   }

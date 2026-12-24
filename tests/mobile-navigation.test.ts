@@ -160,8 +160,8 @@ describe("the layout reads core rather than restating it", () => {
      * justified here before it can ship. Both of these are navigator
      * concepts core has no opinion about:
      *
-     *   /discover — routable but not in the bar, so it is registered with
-     *     href: null rather than left out, which would make it unroutable.
+     *   /discover — routable but not in the bar (BottomBar draws its own list),
+     *     so it is registered rather than left out.
      *   /shots — full-bleed video, so the header is turned off for it.
      *   /create — an ACTION rather than a destination, and so deliberately
      *     absent from core's list. The web's bar renders a button between
@@ -178,6 +178,18 @@ describe("the layout reads core rather than restating it", () => {
     // screen draws the web's own Messages bar (a navigator reason, like Shots).
     // And "/profile": the web's profile has no bar, its banner is the top.
     expect(quoted).toEqual(["/discover", "/messages", "/profile", "/shots"]);
+  });
+
+  it("never hides Discover from the navigator, which would bounce it to Home", () => {
+    /*
+     * expo-router 58 sends a focused tab with `href: null` back to the first
+     * visible tab, so the compass opened Discover and landed on Home
+     * (24 Dec 2026). BottomBar never draws Discover, so it needs no hiding.
+     */
+    const src = layout();
+    const off = src.slice(src.indexOf("OFF_BAR.map("));
+    expect(off).toMatch(/<Tabs\.Screen key=\{d\.href\} name=\{routeName\(d\.href\)\}/);
+    expect(off).not.toMatch(/href:\s*null|hidden/);
   });
 
   it("takes the bar's height from tokens, not a literal", () => {
@@ -252,7 +264,7 @@ describe("Discover is reachable at all", () => {
     // 14 Dec 2026 Messages, which draws the web's MessagesHeader itself, and
     // Discover, which draws the web's PageHeader (back arrow + title).
     expect(owners).toEqual(["discover", "messages", "shots"]);
-    expect(code(`${TABS_DIR}/_layout.tsx`)).toMatch(/options=\{\{ href: null, headerShown: false \}\}/);
+    expect(code(`${TABS_DIR}/_layout.tsx`)).toMatch(/OFF_BAR\.map\([\s\S]*?options=\{\{ headerShown: false \}\}/);
     // Profile is the third without a header; its body lives in
     // u/[username].tsx, which starts the banner below the notch in the tab.
     expect(code("apps/mobile/app/u/[username].tsx")).toMatch(/marginTop: inTab \? insets\.top \+ 8 : 8/);
