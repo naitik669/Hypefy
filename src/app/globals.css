@@ -434,53 +434,123 @@
 }
 
 /*
-  A profile on the desktop (his pick PF1, 16 Dec): across the width (the
-  [data-desktop-wide] rule above), the banner a 240px band rather than 3:1,
-  then photo, name and bio, numbers and buttons in one row, and the posts
-  and Shots five across. Keyed on DesktopWideMark, which only renders with
-  a mouse and room; phones keep the phone profile. Web only.
+  A profile on the desktop (his pick "Cover", 24 Dec, over PF1 of 16 Dec):
+  across the width (the [data-desktop-wide] rule above), a tall banner with
+  the photo, name, numbers and buttons on its lower part, then the song, bio
+  and tags on the left with the Showcase on the right, and the posts and
+  Shots five across. Keyed on DesktopWideMark, which only renders with a
+  mouse and room; phones keep the phone profile. Web only.
+
+  The page itself is the grid. The header, its body and the identity block
+  are display: contents, so the name can sit on the banner while the bio
+  under it shares a row with the Showcase, which is a sibling of the header.
+  Nothing here takes a z-index: the banner comes first in the page, so what
+  is placed over it paints over it.
+
+  Rows: 1 the banner's free part, 2 name, 3 handle, 4 numbers, 5 song and
+  bio, 6 tags and milestone chips, 7 what is left beside a taller Showcase.
+  Columns: the 48px inset, the tags, the rest, then buttons and Showcase.
 */
 @media (min-width: 1024px) and (pointer: fine) {
-  :root:has([data-profile-wide]) [data-ph-banner] {
-    margin: 12px 24px 0;
-  }
-  :root:has([data-profile-wide]) [data-ph-banner] > * {
-    aspect-ratio: auto;
-    height: 240px;
-  }
-  :root:has([data-profile-wide]) [data-ph-body] {
+  :root:has([data-profile-wide]) :has(> [data-profile-header]) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto minmax(260px, auto);
-    column-gap: 28px;
-    align-items: end;
-    padding: 0 48px;
+    grid-template-columns: 48px auto minmax(120px, 1fr) fit-content(50%);
+    grid-template-rows: 226px repeat(5, auto) minmax(16px, 1fr);
+    padding-top: 12px;
   }
-  :root:has([data-profile-wide]) [data-ph-top] {
-    display: contents;
+  /* Holds rows 5 to 7, so the tabs always start under them. */
+  :root:has([data-profile-wide]) :has(> [data-profile-header])::before {
+    content: "";
+    grid-area: 5 / 1 / 8 / -1;
   }
-  :root:has([data-profile-wide]) [data-ph-avatar] {
-    grid-column: 1;
-    grid-row: 1 / span 2;
+  :root:has([data-profile-wide]) :has(> [data-profile-header]) > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  /* The pull-to-refresh spinner, over the banner rather than in a row. */
+  :root:has([data-profile-wide]) :has(> [data-profile-header]) > :first-child {
+    grid-row: 1;
     align-self: start;
   }
+  :root:has([data-profile-wide]) [data-profile-header],
+  :root:has([data-profile-wide]) [data-ph-body],
+  :root:has([data-profile-wide]) [data-ph-top],
   :root:has([data-profile-wide]) [data-ph-identity] {
-    grid-column: 2;
-    grid-row: 1;
+    display: contents;
   }
-  /* The counts share a phone's whole row equally. This column is only as
-     wide as the words, so equal shares ran the labels together: each is its
-     own width here, with a gap between. */
+  :root:has([data-profile-wide]) [data-ph-banner] {
+    grid-area: 1 / 1 / 5 / -1;
+    margin: 0 24px;
+  }
+  /* Out of the flow, so the picture takes the height of the rows it covers
+     rather than stretching them to its own 3:1. */
+  :root:has([data-profile-wide]) [data-ph-banner] > * {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+  }
+  /* A photo of any colour can be a banner; the fade is what keeps the words
+     on it readable. */
+  :root:has([data-profile-wide]) [data-ph-banner]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+    background: linear-gradient(to top, rgb(10 10 10 / 0.92), rgb(10 10 10 / 0.74) 40%, transparent 82%);
+    pointer-events: none;
+  }
+  /* 128px: the 84px photo, its corners and its frame, scaled together. */
+  :root:has([data-profile-wide]) [data-ph-avatar] {
+    grid-area: 1 / 2 / 5 / 4;
+    place-self: end start;
+    margin: 0 0 22px;
+  }
+  :root:has([data-profile-wide]) [data-ph-avatar] > button {
+    zoom: 1.5238;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] > *,
   :root:has([data-profile-wide]) [data-ph-top] > :last-child {
-    grid-column: 3;
-    grid-row: 1;
-    column-gap: 28px;
+    position: relative;
+    grid-column: 2 / 4;
+    margin: 0 0 0 150px;
+    min-width: 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] > span {
+    grid-row: 2;
+    font-size: 26px;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] > p {
+    grid-row: 3;
+    margin-top: 4px;
+    color: #c4c4c4;
+  }
+  /* The counts in one line, each as wide as its own words. */
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child {
+    grid-row: 4;
+    justify-self: start;
+    column-gap: 20px;
+    margin-block: 10px 22px;
+    padding: 0;
+    translate: none;
   }
   :root:has([data-profile-wide]) [data-ph-top] > :last-child > * {
     flex: none;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child > * > :first-child {
+    font-size: 16px;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child > * > :last-child {
+    font-size: 14px;
+    color: #c4c4c4;
   }
   :root:has([data-profile-wide]) [data-ph-actions] {
-    grid-column: 4;
-    grid-row: 1;
+    position: relative;
+    grid-area: 2 / 4 / 5 / 5;
+    place-self: end;
+    margin: 0 48px 22px 24px;
   }
   /* Edit profile, Follow, Message: never narrower than the words and 20px
      either side. The square icon buttons beside them keep their size. */
@@ -488,13 +558,46 @@
     flex: 1 0 auto;
     padding-inline: 20px;
   }
-  /* The milestone chips and the Showcase start where the photo starts. */
-  :root:has([data-profile-wide]) [data-ph-row] {
-    padding-inline: 48px;
+  /* Following is hollow, which is unreadable over a photo. */
+  :root:has([data-profile-wide]) [data-ph-actions] > [data-follow-button] {
+    background-color: var(--color-elevated);
+  }
+  /* Library and Settings are in the rail beside the page. */
+  :root:has([data-profile-wide]) [data-ph-in-rail] {
+    display: none;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] > [data-ph-intro] {
+    grid-row: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 18px 0 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-intro] > * {
+    margin: 0;
+    max-width: 640px;
   }
   :root:has([data-profile-wide]) [data-ph-tags] {
-    grid-column: 2 / span 3;
-    grid-row: 2;
+    grid-area: 6 / 2 / 7 / 3;
+    align-self: start;
+    margin: 12px 12px 0 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-row="chips"] {
+    grid-area: 6 / 3 / 7 / 4;
+    align-self: start;
+    margin-top: 15px;
+    padding: 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-row="chips"] > * {
+    margin: 0;
+  }
+  :root:has([data-profile-wide]) [data-ph-row="showcase"] {
+    grid-area: 5 / 4 / 8 / 5;
+    justify-self: end;
+    max-width: 100%;
+    margin: 16px 0;
+    padding: 0 48px 0 24px;
   }
   :root:has([data-profile-wide]) [data-profile-grid] {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -509,24 +612,6 @@
   }
   :root:has([data-profile-wide]) [data-profile-grid="shots"] {
     padding: 0 24px;
-  }
-}
-/* Under 1200px one row can't hold the name, the numbers and the buttons
-   without the song chip running under the numbers, so the numbers and the
-   buttons take a row of their own below the tags. */
-@media (min-width: 1024px) and (max-width: 1199.98px) and (pointer: fine) {
-  :root:has([data-profile-wide]) [data-ph-avatar] {
-    grid-row: 1 / span 3;
-  }
-  :root:has([data-profile-wide]) [data-ph-identity] {
-    grid-column: 2 / span 3;
-  }
-  :root:has([data-profile-wide]) [data-ph-top] > :last-child {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  :root:has([data-profile-wide]) [data-ph-actions] {
-    grid-row: 3;
   }
 }
 

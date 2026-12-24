@@ -5,8 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 
 /**
- * A profile on a desktop (his pick PF1, 16 Dec): the banner across the page,
- * photo, name, numbers and buttons in one band, the grids five across. The
+ * A profile on a desktop (his pick "Cover", 24 Dec): a tall banner with the
+ * photo, name, numbers and buttons on it, the song, bio and tags beside the
+ * Showcase under it, the grids five across. The
  * layout is CSS keyed on DesktopWideMark; phones never get the mark.
  */
 
@@ -62,7 +63,7 @@ describe("profile header and grids carry the hooks the CSS keys on", () => {
     expect(header).toMatch(/data-profile-header>\s*<DesktopWideMark \/>/);
   });
 
-  it.each(["banner", "body", "top", "avatar", "identity", "tags", "actions"])(
+  it.each(["banner", "body", "top", "avatar", "identity", "intro", "tags", "actions"])(
     "header has data-ph-%s on an element",
     (name) => {
       expect(header).toMatch(new RegExp(`<div [^>]*data-ph-${name}[ >]`));
@@ -77,19 +78,30 @@ describe("profile header and grids carry the hooks the CSS keys on", () => {
 
 describe("the rows under the header carry the hook too", () => {
   it.each(["src/app/(app)/profile/page.tsx", "src/app/(app)/u/[username]/page.tsx"])("%s: the chips", (path) => {
-    expect(code(path)).toMatch(/<div [^>]*data-ph-row[^>]*>\s*<StreakBadges /);
+    expect(code(path)).toMatch(/<div [^>]*data-ph-row="chips"[^>]*>\s*<StreakBadges /);
+  });
+
+  it("only Library and Settings are marked as already in the rail", () => {
+    const own = code("src/app/(app)/profile/page.tsx");
+    const hidden = [...own.matchAll(/<Link\b[^>]*>/g)].filter((m) => m[0].includes("data-ph-in-rail"));
+    expect(hidden.map((m) => m[0].match(/href="([^"]+)"/)?.[1])).toEqual(["/library", "/settings"]);
+  });
+
+  it("the song and bio wrapper has no box on a phone", () => {
+    expect(code("src/components/profile/ProfileHeader.tsx")).toMatch(/<div className="contents" data-ph-intro>/);
   });
 
   it("the Showcase", () => {
-    expect(code("src/components/showcase/ShowcaseRail.tsx")).toMatch(/return \(\s*<div [^>]*data-ph-row[ >]/);
+    expect(code("src/components/showcase/ShowcaseRail.tsx")).toMatch(/return \(\s*<div [^>]*data-ph-row="showcase"[ >]/);
   });
 });
 
-describe("the PF1 stylesheet", () => {
+describe("the cover stylesheet", () => {
   const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const start = css.indexOf(":root:has([data-profile-wide]) [data-ph-banner]");
   const block = css.slice(css.lastIndexOf("@media", start), css.indexOf("\n}\n", start));
   const rule = (sel: string) => {
+    // The selector as a whole line, alone or at the end of a list.
     const at = block.indexOf(`:root:has([data-profile-wide]) ${sel} {`);
     expect(at, sel).toBeGreaterThan(-1);
     return block.slice(at, block.indexOf("}", at));
@@ -97,27 +109,51 @@ describe("the PF1 stylesheet", () => {
 
   it("applies only with a mouse and room", () => {
     expect(block.startsWith("@media (min-width: 1024px) and (pointer: fine)")).toBe(true);
+    // Every profile rule is in that block, so none can reach a phone.
+    expect(css.split("[data-profile-wide]").length).toBe(block.split("[data-profile-wide]").length);
   });
 
-  it("makes the banner a 240px band", () => {
-    expect(rule("[data-ph-banner] > *")).toMatch(/height:\s*240px/);
-    expect(rule("[data-ph-banner] > *")).toMatch(/aspect-ratio:\s*auto/);
+  it("lays the page itself out as the grid, with the header's boxes gone", () => {
+    expect(rule(":has(> [data-profile-header])")).toMatch(/display:\s*grid/);
+    const gone = block.match(/([^{}]*)\{\s*display:\s*contents;\s*\}/)?.[1] ?? "";
+    for (const box of ["[data-profile-header]", "[data-ph-body]", "[data-ph-top]", "[data-ph-identity]"]) {
+      expect(gone, box).toContain(`:root:has([data-profile-wide]) ${box}`);
+    }
   });
 
-  it("puts photo, name, numbers and buttons in one row", () => {
-    expect(rule("[data-ph-body]")).toMatch(/display:\s*grid/);
-    expect(rule("[data-ph-top]")).toMatch(/display:\s*contents/);
-    expect(rule("[data-ph-avatar]")).toMatch(/grid-column:\s*1;/);
-    expect(rule("[data-ph-identity]")).toMatch(/grid-column:\s*2;/);
-    expect(rule("[data-ph-top] > :last-child")).toMatch(/grid-column:\s*3;/);
-    expect(rule("[data-ph-actions]")).toMatch(/grid-column:\s*4;/);
+  it("puts photo, name, handle, numbers and buttons on the banner's rows", () => {
+    expect(rule("[data-ph-banner]")).toMatch(/grid-area:\s*1 \/ 1 \/ 5 \/ -1;/);
+    expect(rule("[data-ph-avatar]")).toMatch(/grid-area:\s*1 \/ 2 \/ 5 \/ 4;/);
+    expect(rule("[data-ph-identity] > span")).toMatch(/grid-row:\s*2;/);
+    expect(rule("[data-ph-identity] > p")).toMatch(/grid-row:\s*3;/);
+    expect(block).toMatch(/\[data-ph-top\] > :last-child \{\s*grid-row:\s*4;/);
+    expect(rule("[data-ph-actions]")).toMatch(/grid-area:\s*2 \/ 4 \/ 5 \/ 5;/);
+  });
+
+  it("keeps the banner picture from stretching those rows", () => {
+    expect(rule("[data-ph-banner] > *")).toMatch(/position:\s*absolute;/);
+  });
+
+  it("fades the banner so the words on it can be read", () => {
+    expect(rule("[data-ph-banner]::after")).toMatch(/linear-gradient\(to top, rgb\(10 10 10 \/ 0\.92\)/);
+  });
+
+  it("puts the bio, tags and chips on the left and the Showcase on the right, under it", () => {
+    expect(rule("[data-ph-identity] > [data-ph-intro]")).toMatch(/grid-row:\s*5;/);
+    expect(rule("[data-ph-tags]")).toMatch(/grid-area:\s*6 \/ 2 \/ 7 \/ 3;/);
+    expect(rule('[data-ph-row="chips"]')).toMatch(/grid-area:\s*6 \/ 3 \/ 7 \/ 4;/);
+    expect(rule('[data-ph-row="showcase"]')).toMatch(/grid-area:\s*5 \/ 4 \/ 8 \/ 5;/);
+  });
+
+  it("holds those rows so the tabs always start below them", () => {
+    expect(rule(":has(> [data-profile-header])::before")).toMatch(/grid-area:\s*5 \/ 1 \/ 8 \/ -1;/);
   });
 
   // 24 Dec, from his screenshot: the labels ran together as
   // "PostsFollowersFollowing", because the counts share a phone's full row
   // equally and here their column is only as wide as the words.
   it("keeps the counts apart, each as wide as its own label", () => {
-    expect(rule("[data-ph-top] > :last-child")).toMatch(/column-gap:\s*28px/);
+    expect(block).toMatch(/\[data-ph-top\] > :last-child \{[^}]*column-gap:\s*20px/);
     expect(rule("[data-ph-top] > :last-child > *")).toMatch(/flex:\s*none/);
   });
 
@@ -126,24 +162,8 @@ describe("the PF1 stylesheet", () => {
     expect(rule("[data-ph-actions] > .flex-1")).toMatch(/padding-inline:\s*20px/);
   });
 
-  it("starts the chips and the Showcase where the photo starts", () => {
-    const inset = rule("[data-ph-body]").match(/padding:\s*0 (\d+px)/)?.[1];
-    expect(inset).toBe("48px");
-    expect(rule("[data-ph-row]")).toMatch(/padding-inline:\s*48px/);
-  });
-
-  it("under 1200px moves the numbers and the buttons to their own row", () => {
-    const at = css.indexOf("@media (min-width: 1024px) and (max-width: 1199.98px) and (pointer: fine)");
-    expect(at).toBeGreaterThan(-1);
-    const narrow = css.slice(at, css.indexOf("\n}\n", at));
-    const placed = (sel: string) => {
-      const i = narrow.indexOf(`:root:has([data-profile-wide]) ${sel} {`);
-      expect(i, sel).toBeGreaterThan(-1);
-      return narrow.slice(i, narrow.indexOf("}", i));
-    };
-    expect(placed("[data-ph-identity]")).toMatch(/grid-column:\s*2 \/ span 3;/);
-    expect(placed("[data-ph-top] > :last-child")).toMatch(/grid-row:\s*3;/);
-    expect(placed("[data-ph-actions]")).toMatch(/grid-row:\s*3;/);
+  it("drops the buttons the rail already has", () => {
+    expect(rule("[data-ph-in-rail]")).toMatch(/display:\s*none/);
   });
 
   it("lays the grids five across", () => {

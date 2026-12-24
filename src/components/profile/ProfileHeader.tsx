@@ -88,7 +88,7 @@ export function ProfileHeader({
     // text-accent below it and nothing else — the bottom nav and feed are not
     // descendants, so the viewer's own chrome stays Hypefy lime.
     <div style={accentVars(accentId)} data-profile-header>
-      {/* The desktop layout (PF1) is CSS keyed on this mark; the data-ph-*
+      {/* The desktop layout (the cover) is CSS keyed on this mark; the data-ph-*
           names below are what it places. Phones ignore both. */}
       <DesktopWideMark />
       {/* Relative wrapper, not the banner itself: ProfileBanner carries the
@@ -181,17 +181,21 @@ export function ProfileHeader({
               {pronouns && <span>{pronouns}</span>}
             </p>
           )}
-          <AnthemChip
-            anthem={anthem}
-            editable={anthemEditable}
-            userId={anthemEditable ? userId : undefined}
-          />
-          {bio && <p className="mt-1.5 text-sm leading-snug">{bio}</p>}
-          {/* Someone else's profile: the people you have in common. Not on
-              your own, where it would compare you to yourself. */}
-          {currentUserId && currentUserId !== userId && (
-            <SharedFollowsLine otherId={userId} />
-          )}
+          {/* No box of its own on a phone; the desktop cover sets the song
+              and the bio side by side under the banner. */}
+          <div className="contents" data-ph-intro>
+            <AnthemChip
+              anthem={anthem}
+              editable={anthemEditable}
+              userId={anthemEditable ? userId : undefined}
+            />
+            {bio && <p className="mt-1.5 text-sm leading-snug">{bio}</p>}
+            {/* Someone else's profile: the people you have in common. Not on
+                your own, where it would compare you to yourself. */}
+            {currentUserId && currentUserId !== userId && (
+              <SharedFollowsLine otherId={userId} />
+            )}
+          </div>
         </div>
 
         {/* Profile tags */}

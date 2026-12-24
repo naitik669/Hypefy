@@ -112,6 +112,7 @@ export default async function ProfilePage() {
             <Link
               href="/library"
               aria-label="Library"
+              data-ph-in-rail
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-elevated text-foreground transition-colors hover:bg-elevated/70 active:scale-[0.99]"
             >
               <LibraryBig size={18} />
@@ -127,6 +128,7 @@ export default async function ProfilePage() {
             <Link
               href="/settings"
               aria-label="Settings"
+              data-ph-in-rail
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-elevated text-foreground transition-colors hover:bg-elevated/70 active:scale-[0.99]"
             >
               <Settings size={18} />
@@ -136,7 +138,7 @@ export default async function ProfilePage() {
       />
 
       {/* Posting streak + earned milestones */}
-      <div className="px-4" data-ph-row>
+      <div className="px-4" data-ph-row="chips">
         <StreakBadges userId={user.id} />
       </div>
 
