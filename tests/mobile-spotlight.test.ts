@@ -363,8 +363,9 @@ describe("the screens", () => {
 
   it("puts the row and its chip in Messages, and the row never marks anything seen", () => {
     const inbox = code("apps/mobile/app/(tabs)/messages.tsx");
-    expect(inbox).toContain("<PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />");
-    expect(inbox).toMatch(/\{pagesOpen && <PagesStrip mine=\{update\.mine\} others=\{others\}/);
+    expect(inbox).toContain("{level === \"normal\" && <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />}");
+    // Not on the locked lists, which are the same screen (24 Dec 2026).
+    expect(inbox).toMatch(/\{level === "normal" && pagesOpen && <PagesStrip mine=\{update\.mine\} others=\{others\}/);
     expect(inbox).not.toContain("markSeen");
   });
 

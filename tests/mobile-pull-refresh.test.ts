@@ -84,7 +84,7 @@ describe("the pull", () => {
 
   it("letting go armed rests the mark, runs the refresh, and springs back after it", () => {
     const release = PHONE.slice(PHONE.indexOf("const release = () => {"), PHONE.indexOf("return PanResponder.create"));
-    expect(release).toMatch(/if \(armed\(p\) && !refs\.busy\.current\) \{[\s\S]*?spring\(REST\);[\s\S]*?refs\.run\.current\(\)[\s\S]*?\.finally\(\(\) => setTimeout\(settle, SETTLE_MS\)\);/);
+    expect(release).toMatch(/if \(!hold\.end\(\) && armed\(p\) && !refs\.busy\.current\) \{[\s\S]*?spring\(REST\);[\s\S]*?refs\.run\.current\(\)[\s\S]*?\.finally\(\(\) => setTimeout\(settle, SETTLE_MS\)\);/);
     expect(release).toMatch(/\} else \{[\s\S]*?spring\(0\);/);
     expect(PHONE).toMatch(/onMoveShouldSetPanResponderCapture: \(_e, g\) => !refs\.busy\.current && startsPull\(refs\.scrollY\.current, g\.dx, g\.dy\)/);
   });
@@ -100,7 +100,7 @@ describe("the screens that pull", () => {
     it(`${path.split("/").pop()} uses the web's pull, not Android's spinner`, () => {
       const src = code(path);
       expect(src).not.toMatch(/RefreshControl/);
-      expect(src).toMatch(/const pull = usePullToRefresh\(reload\);/);
+      expect(src).toMatch(/const pull = usePullToRefresh\(reload(\);|, \{)/);
       expect(src).toMatch(/\{\.\.\.pull\.panHandlers\}>\s*(\{header\}\s*)?\{pull\.indicator\}/);
       expect(src).toMatch(/pull\.track\(e\)|onScroll=\{pull\.track\}/);
       expect(src).toMatch(/overScrollMode="never"/);
