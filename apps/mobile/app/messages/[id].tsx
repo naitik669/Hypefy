@@ -7,6 +7,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -41,6 +42,7 @@ import * as Clipboard from "expo-clipboard";
 import { Image as ExpoImage } from "expo-image";
 import { uuid } from "expo";
 import type { Sticker } from "@hypefy/core/stickers";
+import { ALBUM_MAX_ITEMS } from "@hypefy/core/chat-album";
 import { dayLabel, faceLift, QUICK, sameDay, showsFace, TIME_BELOW, timeLabel } from "@hypefy/core/chat-rows";
 import { FACES_SHOWN, lastMine, readMarkers, receiptFor } from "@hypefy/core/chat-receipts";
 import { canEdit } from "@hypefy/core/chat-gestures";
@@ -95,12 +97,10 @@ import { albumOf, voiceOf } from "@/messages/bubbles";
 import { VoiceBubble } from "@/messages/VoiceBubble";
 import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
-import { CAPTION_FAILED, sendChatPhoto } from "@/messages/send-photo";
-import { sendChatVideo, videoProblem, type PickedClip } from "@/messages/files";
+import { addPicks, pickUri, sendPicks, type ChatPick } from "@/messages/send-media";
 import { ClipThumb, DocumentBubble, VideoBubble } from "@/messages/FileBubbles";
 import { uploadVideo } from "@/create/upload-video";
 import { renderWithManipulator } from "@/create/render";
-import type { Picked } from "@/create/photo-prep";
 import { listMyPacks, loadShelves, savePack, sendStickerTo, type Shelves } from "@/stickers/store";
 import { packCardState, readPackCard, type PackCardState, type StickerPack } from "@hypefy/core/sticker-packs";
 import { cardAddError, packMaker, railWith } from "@/stickers/packs";
@@ -156,7 +156,7 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  *    and the phone cannot record or play one yet. The send key appears as
  *    soon as there is something to send, as on the web.
  *  - The clip opens the gallery. The web's opens a sheet of camera, this
- *    chat's photos and the gallery; the phone sends one gallery photo or video.
+ *    chat's photos and the gallery; the phone picks up to ten from the gallery.
  *  - No sending a document: picking a file needs a native document picker
  *    this build does not carry. A document sent to you opens.
  *  - The box is one line, the web's input, and Enter sends.
@@ -187,11 +187,9 @@ export default function Thread() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  /** A photo picked to go with the next Send, the draft as its caption. */
-  const [photo, setPhoto] = useState<Picked | null>(null);
-  /** Or a video, one or the other. */
-  const [clip, setClip] = useState<PickedClip | null>(null);
-  const attached = !!photo || !!clip;
+  /** Photos and videos to go with the next Send, the draft as their caption. */
+  const [picks, setPicks] = useState<ChatPick[]>([]);
+  const attached = picks.length > 0;
   const [shelves, setShelves] = useState<Shelves | null>(null);
   /*
    * Your packs, for whether a pack card says Add pack, In your stickers or
@@ -420,23 +418,26 @@ export default function Thread() {
     };
   }, [id, messageIds]);
 
-  /** Pick one photo or video from the gallery; Send sends it, the draft as its caption. */
-  const pickPhoto = useCallback(async () => {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], quality: 1 });
-    const a = picked.canceled ? null : picked.assets[0];
-    if (!a) return;
-    if (a.type !== "video") {
-      setClip(null);
-      setPhoto({ uri: a.uri, width: a.width, height: a.height });
-      return;
-    }
-    const video = { uri: a.uri, width: a.width, height: a.height, mime: a.mimeType ?? null, size: a.fileSize ?? null };
-    const problem = videoProblem(video);
-    setSendError(problem);
-    if (problem) return;
-    setPhoto(null);
-    setClip(video);
-  }, []);
+  /** Pick photos and videos from the gallery; Send sends them, the draft as their caption. */
+  const pickMedia = useCallback(async () => {
+    const chosen = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      allowsMultipleSelection: true,
+      orderedSelection: true,
+      selectionLimit: ALBUM_MAX_ITEMS,
+      quality: 1,
+    });
+    if (chosen.canceled) return;
+    const added = chosen.assets.map((a): ChatPick => {
+      const { uri, width, height } = a;
+      return a.type === "video"
+        ? { type: "video", clip: { uri, width, height, mime: a.mimeType ?? null, size: a.fileSize ?? null } }
+        : { type: "image", photo: { uri, width, height } };
+    });
+    const next = addPicks(picks, added);
+    setSendError(next.problem);
+    setPicks(next.picks);
+  }, [picks]);
 
   const saveEdit = useCallback(async () => {
     if (!editing) return;
@@ -459,57 +460,30 @@ export default function Thread() {
       await saveEdit();
       return;
     }
-    if (photo) {
+    if (picks.length > 0) {
       if (sending || !me) return;
       setSending(true);
       setSendError(null);
-      const result = await sendChatPhoto({
+      const result = await sendPicks({
         client: supabase as never,
         bucket: supabase.storage.from("chat-media") as never,
         render: renderWithManipulator,
-        newId: () => uuid.v4(),
-        userId: me,
-        conversationId: id,
-        photo,
-        caption: draft,
-        replyToId: replyTo?.id ?? null,
-      });
-      setSending(false);
-      if (!result.ok) {
-        // The photo and the words both stay, to send again.
-        setSendError(result.error);
-        return;
-      }
-      setPhoto(null);
-      setReplyTo(null);
-      if (result.captionFailed) setSendError(CAPTION_FAILED);
-      else setDraft("");
-      return;
-    }
-    if (clip) {
-      if (sending || !me) return;
-      setSending(true);
-      setSendError(null);
-      const result = await sendChatVideo({
-        client: supabase as never,
-        bucket: supabase.storage.from("chat-media") as never,
         upload: uploadVideo,
         newId: () => uuid.v4(),
         userId: me,
         conversationId: id,
-        clip,
+        picks,
         caption: draft,
         replyToId: replyTo?.id ?? null,
       });
       setSending(false);
-      if (!result.ok) {
-        setSendError(result.error);
-        return;
-      }
-      setClip(null);
+      setSendError(result.error);
+      // The picks and the words both stay, to send again.
+      if (!result.ok) return;
+      setPicks([]);
       setReplyTo(null);
-      if (result.captionFailed) setSendError(CAPTION_FAILED);
-      else setDraft("");
+      // Words that did not go stay in the box.
+      if (!result.error) setDraft("");
       return;
     }
     const body = draft.trim();
@@ -528,7 +502,7 @@ export default function Thread() {
     setReplyTo(null);
     // The row arrives through the channel, so nothing is added here —
     // adding it as well is how a message appears twice.
-  }, [draft, sending, id, photo, clip, me, replyTo, editing, saveEdit]);
+  }, [draft, sending, id, picks, me, replyTo, editing, saveEdit]);
 
   /** The empty chat's Hey, which has nothing typed to read. */
   const sayHey = useCallback(async () => {
@@ -640,8 +614,7 @@ export default function Thread() {
           return;
         }
         setReplyTo(null);
-        setPhoto(null);
-        setClip(null);
+        setPicks([]);
         setEditing(m);
         setDraft(m.body ?? "");
       } else if (action === "unsend") {
@@ -922,23 +895,27 @@ export default function Thread() {
       <View style={[styles.composer, { paddingBottom: insets.bottom + 8 }]}>
         {sendError && <Text style={styles.sendError}>{sendError}</Text>}
         {attached && (
-          <View style={styles.attached}>
-            {photo && <ExpoImage source={{ uri: photo.uri }} alt="Photo to send" contentFit="cover" style={styles.attachedImage} />}
-            {clip && <ClipThumb uri={clip.uri} />}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={clip ? "Remove video" : "Remove photo"}
-              disabled={sending}
-              hitSlop={8}
-              onPress={() => {
-                setPhoto(null);
-                setClip(null);
-              }}
-              style={styles.attachedRemove}
-            >
-              <X size={14} color="#fff" />
-            </Pressable>
-          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.picks} contentContainerStyle={styles.pickRow}>
+            {picks.map((p) => (
+              <View key={pickUri(p)} style={styles.attached}>
+                {p.type === "image" ? (
+                  <ExpoImage source={{ uri: p.photo.uri }} alt="Photo to send" contentFit="cover" style={styles.attachedImage} />
+                ) : (
+                  <ClipThumb uri={p.clip.uri} />
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={p.type === "video" ? "Remove video" : "Remove photo"}
+                  disabled={sending}
+                  hitSlop={8}
+                  onPress={() => setPicks((now) => now.filter((x) => x !== p))}
+                  style={styles.attachedRemove}
+                >
+                  <X size={14} color="#fff" />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
         )}
         {replyTo && (
           <View style={styles.replyBanner}>
@@ -975,9 +952,9 @@ export default function Thread() {
         <View style={styles.composerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Photo or video"
+            accessibilityLabel="Photos or videos"
             disabled={sending || !!editing}
-            onPress={() => void pickPhoto()}
+            onPress={() => void pickMedia()}
             style={({ pressed }) => [styles.clip, pressed && styles.pressed]}
           >
             <Paperclip size={19} color={attached ? palette.accent : palette.muted} />
@@ -1011,7 +988,7 @@ export default function Thread() {
           {(hasText || attached || editing) && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={editing ? "Save changes" : "Send"}
+              accessibilityLabel={editing ? "Save changes" : picks.length > 1 ? `Send ${picks.length}` : "Send"}
               accessibilityState={{ disabled: sending, busy: sending }}
               disabled={sending}
               onPress={() => void send()}
@@ -1023,6 +1000,11 @@ export default function Thread() {
                 <Check size={20} strokeWidth={2.75} color={palette.accentInk} />
               ) : (
                 <ArrowUp size={20} strokeWidth={2.6} color={palette.accentInk} />
+              )}
+              {picks.length > 1 && !sending && (
+                <View style={styles.sendCount}>
+                  <Text style={styles.sendCountText}>{picks.length}</Text>
+                </View>
               )}
             </Pressable>
           )}
@@ -1965,7 +1947,13 @@ const styles = StyleSheet.create({
     fontSize: type.xs,
   },
   // The web's attachment preview: h-16 w-16 rounded-lg, a dark x in its corner.
-  attached: { width: 64, height: 64, marginBottom: 8 },
+  picks: { flexGrow: 0, marginBottom: 4 },
+  // Room on top and right for the corner buttons, which a scroll view clips.
+  pickRow: { gap: 12, paddingTop: 8, paddingRight: 8, paddingBottom: 4 },
+  attached: { width: 64, height: 64 },
+  // -right-1 -top-1 h-[18px] min-w-[18px] rounded-full bg-white, as the web's picker counts.
+  sendCount: { position: "absolute", right: -4, top: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: "#ffffff" },
+  sendCountText: { color: "#000000", fontFamily: family.extrabold, fontSize: 10, lineHeight: 13 },
   attachedImage: { width: 64, height: 64, borderRadius: 8 },
   attachedRemove: {
     position: "absolute",

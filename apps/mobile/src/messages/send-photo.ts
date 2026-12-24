@@ -17,9 +17,8 @@ import type { PhotoBucket, Picked, Render } from "../create/photo-prep";
  * come in as arguments so the tests drive it. The app passes
  * expo-image-manipulator and expo-modules-core's native uuid.v4.
  *
- * Not here yet: several photos at once (an album), view-once, and cleaning up a photo whose upload
- * landed but whose message was refused (/api/media/release takes cookies
- * only, which the phone does not have).
+ * Several at once go through send-media.ts. Not here yet: view-once, and
+ * cleaning up a photo whose upload landed but whose message was refused.
  */
 
 /** The web's ALBUM_PHOTO_MAX_EDGE (src/lib/chat-album-upload.ts); a test holds them equal. */
@@ -34,6 +33,29 @@ export const CAPTION_FAILED = "The photo went, but the words didn't. Send them a
 type Answer = { data: unknown; error: { message: string } | null };
 export type PhotoClient = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<Answer> };
 
+/** One photo, redrawn and stored. `index` is its place in a folder, as the web names it. Null when it didn't land. */
+export async function uploadChatPhoto(args: {
+  bucket: PhotoBucket;
+  render: Render;
+  newId: () => string;
+  userId: string;
+  photo: Picked;
+  index?: number;
+}): Promise<{ url: string; size: { width: number; height: number } } | null> {
+  const size = fitWithin(args.photo.width, args.photo.height, CHAT_PHOTO_MAX_EDGE);
+  if (!size.width || !size.height) return null;
+  try {
+    const bytes = await args.render(args.photo.uri, size, "jpeg", UPLOAD_QUALITY);
+    if (!bytes.byteLength) return null;
+    const path = `${args.userId}/${args.newId()}-${args.index ?? 0}.jpg`;
+    const up = await args.bucket.upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    if (up.error) return null;
+    return { url: args.bucket.getPublicUrl(path).data.publicUrl, size };
+  } catch {
+    return null;
+  }
+}
+
 export async function sendChatPhoto(args: {
   client: PhotoClient;
   bucket: PhotoBucket;
@@ -46,27 +68,15 @@ export async function sendChatPhoto(args: {
   /** The message being answered, as the web's sendMedia passes. */
   replyToId: string | null;
 }): Promise<{ ok: true; captionFailed: boolean } | { ok: false; error: string }> {
-  const size = fitWithin(args.photo.width, args.photo.height, CHAT_PHOTO_MAX_EDGE);
-  if (!size.width || !size.height) return { ok: false, error: UPLOAD_FAILED };
-
-  let url: string;
-  try {
-    const bytes = await args.render(args.photo.uri, size, "jpeg", UPLOAD_QUALITY);
-    if (!bytes.byteLength) return { ok: false, error: UPLOAD_FAILED };
-    const path = `${args.userId}/${args.newId()}-0.jpg`;
-    const up = await args.bucket.upload(path, bytes, { contentType: "image/jpeg", upsert: false });
-    if (up.error) return { ok: false, error: UPLOAD_FAILED };
-    url = args.bucket.getPublicUrl(path).data.publicUrl;
-  } catch {
-    return { ok: false, error: UPLOAD_FAILED };
-  }
+  const up = await uploadChatPhoto(args);
+  if (!up) return { ok: false, error: UPLOAD_FAILED };
 
   const sent = await args.client.rpc("send_message", {
     p_conversation_id: args.conversationId,
-    p_body: url,
+    p_body: up.url,
     p_kind: "image",
     ...(args.replyToId ? { p_reply_to_id: args.replyToId } : {}),
-    p_metadata: sizeMeta({ w: size.width, h: size.height }),
+    p_metadata: sizeMeta({ w: up.size.width, h: up.size.height }),
   });
   if (sent.error || !sent.data) return { ok: false, error: SEND_FAILED };
 
