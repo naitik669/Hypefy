@@ -373,6 +373,19 @@ export type ThreadHeader = {
  * last_read_at in one query (messages/[threadId]/page.tsx); this is that
  * read. Your own row is in it, which is where muted_at comes from.
  */
+/**
+ * The chat's theme alone, read again when a system notice lands: a theme
+ * change is announced that way, and it is the cue to redraw for whoever did
+ * not make it (web RealChatView). Undefined when the read fails, so the
+ * look on screen stays rather than dropping to the default.
+ */
+export async function loadChatTheme(supabase: Queryable, conversationId: string): Promise<string | null | undefined> {
+  const res = await supabase.from("conversations").select("theme").eq("id", conversationId).maybeSingle();
+  if (res.error || !res.data) return undefined;
+  const theme = (res.data as { theme?: unknown }).theme;
+  return typeof theme === "string" && theme ? theme : null;
+}
+
 export async function loadThreadHeader(
   supabase: Queryable,
   conversationId: string,

@@ -11,6 +11,7 @@ import {
   Ghost,
   LogOut,
   MoreHorizontal,
+  Palette,
   Pencil,
   Search,
   ShieldCheck,
@@ -39,6 +40,8 @@ import {
   addMember,
   blockPerson,
   loadChatInfo,
+  loadThemeAccess,
+  setChatTheme,
   loadNicknames,
   mergeNicknames,
   muteChat,
@@ -56,6 +59,7 @@ import {
   type RosterMember,
 } from "@/messages/info";
 import { family, palette } from "@/theme";
+import { ThemePicker } from "@/messages/ThemePicker";
 
 /**
  * A chat's info page: the web's /messages/[id]/info (ConversationInfo).
@@ -238,18 +242,21 @@ export default function ChatInfoScreen() {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [access, setAccess] = useState<{ isPremium: boolean; owned: string[] }>({ isPremium: false, owned: [] });
 
   const opened = useRef(false);
 
   const load = useCallback(async () => {
     const user = (await supabase.auth.getUser()).data.user;
-    if (!user) return { user: null, found: null, names: { shared: {}, personal: {} }, files: NO_SHARED };
-    const [found, names, files] = await Promise.all([
+    if (!user) return { user: null, found: null, names: { shared: {}, personal: {} }, files: NO_SHARED, access: { isPremium: false, owned: [] } };
+    const [found, names, files, access] = await Promise.all([
       loadChatInfo(supabase as never, conversationId, user.id),
       loadNicknames(supabase as never, conversationId),
       loadShared(supabase as never, conversationId),
+      loadThemeAccess(supabase as never, user.id),
     ]);
-    return { user: user.id, found, names, files };
+    return { user: user.id, found, names, files, access };
   }, [conversationId]);
 
   const apply = useCallback((got: Awaited<ReturnType<typeof load>>) => {
@@ -258,6 +265,7 @@ export default function ChatInfoScreen() {
     setShared(got.names.shared);
     setPersonal(got.names.personal);
     setFiles(got.files);
+    setAccess(got.access);
     if (got.found) {
       setName(got.found.title);
       // A group opens on its people, as on the web; a DM has no Members.
@@ -567,8 +575,13 @@ export default function ChatInfoScreen() {
           ) : null}
         </View>
 
-        {chat.isGroup && isAdmin && (
-          <View style={styles.actions}>
+        {/* The web's quick actions: Chat theme for everyone, Add people for a group's admins. */}
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" onPress={() => setThemeOpen(true)} style={styles.wide}>
+            <Palette size={20} color={palette.foreground} />
+            <Text style={styles.wideText}>Chat theme</Text>
+          </Pressable>
+          {chat.isGroup && isAdmin && (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -580,8 +593,8 @@ export default function ChatInfoScreen() {
               <UserPlus size={20} color={palette.foreground} />
               <Text style={styles.wideText}>Add people</Text>
             </Pressable>
-          </View>
-        )}
+          )}
+        </View>
 
         <View style={styles.tabs} accessibilityRole="tablist">
           {sections.map((s) => {
@@ -829,6 +842,24 @@ export default function ChatInfoScreen() {
         }}
       />
 
+      {chat && (
+        <ThemePicker
+          open={themeOpen}
+          onClose={() => setThemeOpen(false)}
+          current={chat.theme}
+          isPremium={access.isPremium}
+          owned={access.owned}
+          onPick={async (themeId) => {
+            const set = await setChatTheme(supabase as never, conversationId, themeId);
+            if (!set.ok) {
+              say(set.problem, "error");
+              return false;
+            }
+            setInfo((was) => (was ? { ...was, theme: themeId } : was));
+            return true;
+          }}
+        />
+      )}
       <NoticeStrip text={notice} bottom={insets.bottom + 24} />
     </View>
   );
