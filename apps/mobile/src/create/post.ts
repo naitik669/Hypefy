@@ -1,3 +1,4 @@
+import type { StoredFile } from "@hypefy/core/media-release";
 import { extractHashtags, extractMentions } from "@hypefy/core/content-utils";
 import { coverOf, imageUrlsOf, MAX_POST_SLOTS, type PostSlot } from "@hypefy/core/post-media";
 import { tagsToStore } from "@hypefy/core/caption-tags";
@@ -146,7 +147,8 @@ export const COMMENTS_STILL_ON = "Posted, but comments could not be turned off."
  *    post, which is live by then.
  *
  * A post can be words alone, as on the web; nothing at all is not a post.
- * Not ported: the web removes the files of a post that failed half-way.
+ * A post that fails half-way hands every file that went up to `release`
+ * (the site's /api/media/release), as the web's upload path does.
  */
 export async function publishPost(
   supabase: PublishClient,
@@ -159,6 +161,8 @@ export async function publishPost(
     poll?: { options: string[] } | null;
     aspectRatio?: number | null;
     commentsOff?: boolean;
+    /** Hands back what went up when the post fails half-way, for /api/media/release. */
+    release?: (files: StoredFile[]) => void;
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string; notice?: string } | { error: string }> {
@@ -176,6 +180,10 @@ export async function publishPost(
 
   const now = args.now ?? Date.now;
   const urls: string[] = [];
+  const stored: StoredFile[] = [];
+  const giveBack = () => {
+    if (stored.length > 0) args.release?.(stored);
+  };
   for (let i = 0; i < args.photos.length; i++) {
     const up = await uploadPreparedPhoto({
       bucket: supabase.storage.from(PHOTO_BUCKET),
@@ -184,7 +192,11 @@ export async function publishPost(
       index: i,
       photo: args.photos[i],
     });
-    if (!up.ok) return { error: up.error || "Could not upload that photo." };
+    for (const path of up.paths) stored.push({ bucket: PHOTO_BUCKET, path });
+    if (!up.ok) {
+      giveBack();
+      return { error: up.error || "Could not upload that photo." };
+    }
     urls.push(up.url);
   }
 
@@ -203,7 +215,10 @@ export async function publishPost(
     )
     .select("id")
     .single();
-  if (error || !data) return { error: messageOf(error, "Could not post that.") };
+  if (error || !data) {
+    giveBack();
+    return { error: messageOf(error, "Could not post that.") };
+  }
 
   let notice: string | undefined;
   if (args.commentsOff) {

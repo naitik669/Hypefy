@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
-import { shotFeedScore } from "../packages/core/src/feed-rank";
+import { shotScore, WATCHED_PENALTY } from "../packages/core/src/shot-reel";
 import {
   trimOf,
   rankShots,
+  loadShots,
   normaliseShot,
   SHOT_COLUMNS,
   SHOT_LIMIT,
@@ -190,40 +191,69 @@ describe("the reel is paged to the screen, not to a guess", () => {
 });
 
 describe("the ranking and the filters are the website's", () => {
-  it("shotFeedScore, not a ranking of the phone's own", () => {
+  /*
+   * 24 Dec 2026: the phone ranked with feed-rank's shotFeedScore, a
+   * different formula from the web's page (which boosts affinity and
+   * demotes what you watched, and does not boost follows). It now calls
+   * the page's own shotScore, moved to core.
+   */
+  it("the page's shotScore, from core, not a ranking of the phone's own", () => {
     const src = body(LOAD);
-    expect(src).toMatch(/shotFeedScore\(/);
-    expect(src, "the reel is scoring for itself").not.toMatch(/created_at\)\.getTime/);
+    expect(src).toMatch(/shotScore\(s, now, authorAff, seen\)/);
+    expect(src).not.toMatch(/shotFeedScore/);
+    expect(code(WEB)).toMatch(/shotScore\(s, now, authorAff, seen\)/);
   });
 
-  it("a followed author outranks a stranger posted at the same moment", () => {
-    const at = "2026-11-19T11:00:00.000Z";
+  const at = "2026-11-19T11:00:00.000Z";
+  const now = Date.parse("2026-11-19T12:00:00.000Z");
+  const base = { blocked: new Set<string>(), hidden: new Set<string>(), now };
+
+  it("an author you interact with outranks a stranger posted at the same moment", () => {
     const out = rankShots(
       [shot({ id: "stranger", user_id: "s", created_at: at }), shot({ id: "friend", user_id: "f", created_at: at })],
-      {
-        currentUserId: "me",
-        following: new Set(["f"]),
-        blocked: new Set(),
-        hidden: new Set(),
-        now: Date.parse("2026-11-19T12:00:00.000Z"),
-      },
+      { ...base, authorAff: { f: 4 } },
     );
     expect(out[0].id).toBe("friend");
   });
 
-  it("and it is the same function the ranking test would call directly", () => {
-    const at = "2026-11-19T11:00:00.000Z";
-    const now = Date.parse("2026-11-19T12:00:00.000Z");
-    expect(shotFeedScore(shot({ id: "a", user_id: "f", created_at: at }), false, true, now)).
-      toBeGreaterThan(
-        shotFeedScore(shot({ id: "b", user_id: "s", created_at: at }), false, false, now),
-      );
+  it("a Shot you have watched drops behind one you have not", () => {
+    const out = rankShots(
+      [shot({ id: "seen", user_id: "a", created_at: at, hype_count: 5 }), shot({ id: "fresh", user_id: "b", created_at: at })],
+      { ...base, watched: new Set(["seen"]) },
+    );
+    expect(out.map((s) => s.id)).toEqual(["fresh", "seen"]);
+    expect(WATCHED_PENALTY).toBeGreaterThan(15);
+  });
+
+  it("an old Shot a friend rehyped just now is ranked by the rehype, with the boost", () => {
+    const old = shot({ id: "old", user_id: "a", created_at: "2026-11-01T00:00:00.000Z" });
+    const plain = shot({ id: "plain", user_id: "b", created_at: "2026-11-18T00:00:00.000Z" });
+    expect(rankShots([plain, old], base).map((s) => s.id)).toEqual(["plain", "old"]);
+    const out = rankShots([plain, { ...old, _rehypedAt: at, _rehypedById: "r" }], base);
+    expect(out.map((s) => s.id)).toEqual(["old", "plain"]);
+    expect(shotScore({ ...old, created_at: at }, now, {})).toBeGreaterThan(shotScore(plain, now, {}));
+  });
+
+  it("the rehype boost decides between a rehype and a Shot posted at that moment", () => {
+    const rehyped = { ...shot({ id: "rehyped", user_id: "a", created_at: "2026-11-01T00:00:00.000Z" }), _rehypedAt: at };
+    // Two hypes: 6 points, less than the boost (8), more than nothing.
+    const posted = shot({ id: "posted", user_id: "b", created_at: at, hype_count: 2 });
+    expect(rankShots([posted, rehyped], base).map((s) => s.id)).toEqual(["rehyped", "posted"]);
+  });
+
+  it("the Ghost Shared Shot is placed, not left where it ranked", () => {
+    const list = ["a", "b", "c", "d", "e", "g"].map((id, i) =>
+      shot({ id, user_id: id, created_at: at, hype_count: 20 - i }),
+    );
+    const without = rankShots(list, base).map((s) => s.id);
+    const withGhost = rankShots(list, { ...base, ghostId: "g" }).map((s) => s.id);
+    expect(without.indexOf("g")).toBe(5);
+    expect(withGhost.indexOf("g")).toBeLessThan(5);
+    expect(withGhost).toHaveLength(6);
   });
 
   it("a blocked or muted author is left out", () => {
     const out = rankShots([shot({ id: "a", user_id: "blocked" }), shot({ id: "b", user_id: "ok" })], {
-      currentUserId: "me",
-      following: new Set(),
       blocked: new Set(["blocked"]),
       hidden: new Set(),
     });
@@ -232,8 +262,6 @@ describe("the ranking and the filters are the website's", () => {
 
   it("a hidden Shot is left out without hiding its author", () => {
     const out = rankShots([shot({ id: "hidden", user_id: "a" }), shot({ id: "kept", user_id: "a" })], {
-      currentUserId: "me",
-      following: new Set(),
       blocked: new Set(),
       hidden: new Set(["hidden"]),
     });
@@ -251,7 +279,7 @@ describe("the ranking and the filters are the website's", () => {
         shot({ id: "a2", user_id: "a", hype_count: 99 }),
         shot({ id: "b1", user_id: "b", hype_count: 10 }),
       ],
-      { currentUserId: "me", following: new Set(), blocked: new Set(), hidden: new Set() },
+      { blocked: new Set(), hidden: new Set() },
     );
     expect(out.map((s) => s.user_id)).toEqual(["a", "b", "a"]);
     expect(out.length, "diversify dropped a Shot").toBe(3);
@@ -381,11 +409,135 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(src).toMatch(/No Shots yet/);
   });
 
-  it("and what is not ported is written down", () => {
-    const src = read(LOAD);
-    // 18 Dec 2026: Music left this list; the reel plays a Shot's song now (tests/mobile-shot-songs).
-    for (const absent of ["Ghost Share", "seen penalty", "Affinity"]) {
-      expect(src, `${absent} is no longer recorded as absent`).toContain(absent);
-    }
+  // 24 Dec 2026: the list of what the reel lacked (Ghost Share, the seen
+  // penalty, affinity) is gone because all three are ported; the driven
+  // tests in "loadShots reads what the web's page reads" stand in for it.
+  it("the reel's comment no longer claims anything is missing", () => {
+    expect(read(LOAD)).not.toMatch(/What the web has and this does not/);
+  });
+});
+
+describe("loadShots reads what the web's page reads", () => {
+  type Call = { table: string; ops: [string, unknown[]][] };
+  function fake(answers: {
+    shots?: Record<string, unknown>[];
+    rehypes?: unknown;
+    ghost?: string | null;
+    ghostRow?: Record<string, unknown> | null;
+    views?: { shot_id: string }[];
+    viewsError?: boolean;
+    affinity?: unknown;
+  }) {
+    const calls: Call[] = [];
+    const rpcs: [string, unknown][] = [];
+    const client = {
+      from(table: string) {
+        const call: Call = { table, ops: [] };
+        calls.push(call);
+        const done = () => {
+          if (table === "shot_views")
+            return answers.viewsError
+              ? { data: null, error: { message: "refused" } }
+              : { data: answers.views ?? [], error: null };
+          return { data: answers.shots ?? [], error: null };
+        };
+        const b: Record<string, unknown> = {
+          then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) =>
+            Promise.resolve(done()).then(ok, no),
+          maybeSingle: () => Promise.resolve({ data: answers.ghostRow ?? null, error: null }),
+        };
+        for (const op of ["select", "eq", "is", "order", "limit", "in"]) {
+          b[op] = (...args: unknown[]) => {
+            call.ops.push([op, args]);
+            return b;
+          };
+        }
+        return b;
+      },
+      rpc(fn: string, args?: unknown) {
+        rpcs.push([fn, args]);
+        const data =
+          fn === "get_affinity"
+            ? (answers.affinity ?? null)
+            : fn === "followed_shot_rehypes"
+              ? (answers.rehypes ?? [])
+              : fn === "claim_ghost_share"
+                ? (answers.ghost ?? null)
+                : fn === "feed_exclusions"
+                  ? null
+                  : [];
+        return Promise.resolve({ data, error: null });
+      },
+    };
+    return { client, calls, rpcs };
+  }
+  const row = (id: string, user_id: string, extra: Record<string, unknown> = {}) => ({
+    ...shot({ id, user_id }),
+    profiles: [{ id: user_id }],
+    ...extra,
+  });
+
+  it("asks for affinity, friends' rehypes and a Ghost Share with the page's arguments", async () => {
+    const f = fake({});
+    await loadShots(f.client as never, "me");
+    const args = Object.fromEntries(f.rpcs);
+    expect(args.get_affinity).toEqual({ p_lookback_days: 60 });
+    expect(args.followed_shot_rehypes).toEqual({ p_limit: 20 });
+    expect(args.claim_ghost_share).toEqual({ p_kind: "shot" });
+  });
+
+  it("reads your shot_views for exactly the candidates, and demotes them", async () => {
+    const f = fake({
+      shots: [row("seen", "a", { hype_count: 5 }), row("fresh", "b")],
+      views: [{ shot_id: "seen" }],
+    });
+    const out = await loadShots(f.client as never, "me");
+    const views = f.calls.find((c) => c.table === "shot_views");
+    expect(views?.ops).toContainEqual(["eq", ["viewer_id", "me"]]);
+    expect(views?.ops).toContainEqual(["in", ["shot_id", ["seen", "fresh"]]]);
+    expect(out.map((s) => s.id)).toEqual(["fresh", "seen"]);
+  });
+
+  it("a refused shot_views read still gives a reel", async () => {
+    const f = fake({ shots: [row("a", "a")], viewsError: true });
+    expect((await loadShots(f.client as never, "me")).map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("a friend's rehype labels the row already in the window, keeping its song", async () => {
+    const f = fake({
+      shots: [row("x", "a", { track: { id: "t" } })],
+      rehypes: [{ rehyped_at: "2026-11-19T11:00:00.000Z", rehyper_id: "r", shot: { id: "x", user_id: "a" } }],
+    });
+    const out = await loadShots(f.client as never, "me");
+    expect(out).toHaveLength(1);
+    expect(out[0]._rehypedById).toBe("r");
+    expect(out[0].track).toEqual({ id: "t" });
+  });
+
+  it("a rehyped Shot outside the window joins the reel", async () => {
+    const f = fake({
+      shots: [row("x", "a")],
+      rehypes: [{ rehyped_at: "2026-11-19T11:00:00.000Z", rehyper_id: "r", shot: { id: "y", user_id: "b", created_at: "2026-10-01T00:00:00.000Z", profiles: { id: "b" } } }],
+    });
+    const out = await loadShots(f.client as never, "me");
+    expect(out.map((s) => s.id).sort()).toEqual(["x", "y"]);
+    expect(out.find((s) => s.id === "y")?.profiles).toEqual({ id: "b" });
+  });
+
+  it("a Ghost Shared Shot outside the window is fetched by id, live only", async () => {
+    const f = fake({ shots: [row("x", "a")], ghost: "g", ghostRow: row("g", "b") });
+    const out = await loadShots(f.client as never, "me");
+    expect(out.map((s) => s.id)).toContain("g");
+    const fetch = f.calls.find((c) => c.ops.some(([op, a]) => op === "eq" && a[0] === "id"));
+    expect(fetch?.ops).toContainEqual(["eq", ["id", "g"]]);
+    expect(fetch?.ops).toContainEqual(["is", ["removed_at", null]]);
+  });
+
+  it("affinity's authors reach the score", async () => {
+    const f = fake({
+      shots: [row("s", "stranger"), row("f", "friend")],
+      affinity: { authors: { friend: 5 } },
+    });
+    expect((await loadShots(f.client as never, "me"))[0].id).toBe("f");
   });
 });

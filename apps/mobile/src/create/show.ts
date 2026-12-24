@@ -1,3 +1,4 @@
+import type { StoredFile } from "@hypefy/core/media-release";
 import { extractMentions } from "@hypefy/core/content-utils";
 import { tolerate } from "@hypefy/core/query";
 import { pickProblem } from "@hypefy/core/pick-check";
@@ -101,6 +102,8 @@ export async function publishPhoneShow(
     collabId?: string | null;
     /** What is on the picture: the Add yours sticker carried from the Show answered. */
     layers?: ShowLayer[];
+    /** Hands back what went up when the row is refused, for /api/media/release. */
+    release?: (files: StoredFile[]) => void;
     now?: () => number;
   },
 ): Promise<{ ok: true; id: string } | { ok: false; reason: ShowFailure }> {
@@ -128,13 +131,17 @@ export async function publishPhoneShow(
     if (!sent.ok) return { ok: false, reason: "upload" };
   }
   const mediaUrl = bucket.getPublicUrl(path).data.publicUrl;
+  const stored: StoredFile[] = [{ bucket: SHOW_BUCKET, path }];
 
   // The poster, best effort: a Show with none still plays and still draws.
   let posterUrl: string | null = null;
   if (media.kind === "video" && media.poster) {
     const posterPath = `${args.userId}/${now()}-poster.jpg`;
     const up = await bucket.upload(posterPath, media.poster.bytes, { contentType: "image/jpeg", upsert: false });
-    if (!up.error) posterUrl = bucket.getPublicUrl(posterPath).data.publicUrl;
+    if (!up.error) {
+      posterUrl = bucket.getPublicUrl(posterPath).data.publicUrl;
+      stored.push({ bucket: SHOW_BUCKET, path: posterPath });
+    }
   }
 
   const text = args.caption.trim();
@@ -161,6 +168,7 @@ export async function publishPhoneShow(
     .single();
   if (error || !row) {
     console.error("show insert failed", error);
+    args.release?.(stored);
     return { ok: false, reason: "insert" };
   }
 

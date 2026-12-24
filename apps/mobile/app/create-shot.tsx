@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { fromAsset, fromParams, soundFromParam, type HandoffParams } from "@/create/handoff";
+import { giveBackUploads } from "@/media/give-back";
 import { DEFAULT_CLIP_UNDER_SONG, shotSound } from "@hypefy/core/shot-playback";
 import type { Track } from "@hypefy/core/track";
 import { TrackPicker } from "@/music/TrackPicker";
@@ -291,6 +292,7 @@ export default function CreateShot() {
       }
       const poster = await preparePoster(video, coverTime, grab, render);
       const result = await publishShot(supabase as never, {
+        release: giveBackUploads,
         userId: data.user.id,
         video,
         poster,

@@ -24,6 +24,7 @@ const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const rank = read("packages/core/src/feed-rank.ts");
 const home = read("src/app/(app)/home/page.tsx");
 const shots = read("src/app/(app)/shots/page.tsx");
+const reel = read("packages/core/src/shot-reel.ts");
 const m201 = read("supabase/migrations/0201_reach_is_people_not_sums.sql");
 const m200 = read("supabase/migrations/0200_declare_the_stats_cron.sql");
 
@@ -77,12 +78,14 @@ describe("what you already watched stops being re-served", () => {
     // This one had no seen term at all, which is where it bit hardest:
     // the dedicated reel feed re-served the same Shots indefinitely.
     expect(shots).toContain('.from("shot_views")');
-    expect(shots).toContain("WATCHED_PENALTY");
-    expect(shots).toContain("watched ? WATCHED_PENALTY : 0");
+    // The scoring moved to core (shot-reel) so the phone's reel shares it.
+    expect(shots).toContain('from "@hypefy/core/shot-reel"');
+    expect(reel).toContain("WATCHED_PENALTY");
+    expect(reel).toContain("watched ? WATCHED_PENALTY : 0");
   });
 
   it("but not so hard that an empty reel is preferred to a repeat", () => {
-    const penalty = Number(shots.match(/WATCHED_PENALTY = (\d+)/)?.[1]);
+    const penalty = Number(reel.match(/WATCHED_PENALTY = (\d+)/)?.[1]);
     expect(penalty).toBeGreaterThan(0);
     // Below the engagement ceiling (60), so a genuinely popular Shot you
     // have seen can still outrank a dud you have not.

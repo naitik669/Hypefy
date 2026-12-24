@@ -8,46 +8,11 @@ import { getFeedExclusions, isQuieted, NO_EXCLUSIONS } from "@/lib/feed-quiet";
 import { one, jsonRecord } from "@/lib/supabase/typed";
 import { getAdContext } from "@/lib/ads-server";
 import { rows, tolerate } from "@hypefy/core/query";
+import { REHYPE_BOOST, shotScore } from "@hypefy/core/shot-reel";
 
 /** What a Shot in the feed is made of. One list, so every Shot in it has the same fields. */
 const SHOT_COLS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, avatar_url, username)";
-
-/**
- * How far a Shot you have already watched drops.
- *
- * Enough to put it behind anything comparable you have not seen, not
- * enough to hide it: with a small catalogue the alternative to a watched
- * Shot is often no Shot, and an empty reel is worse than a repeat.
- */
-export const WATCHED_PENALTY = 30;
-
-/** Personalized Shot score: engagement (capped) + tiered recency + author affinity. */
-function shotScore(
-  s: any,
-  now: number,
-  authorAff: Record<string, number>,
-  watched = false,
-) {
-  const h = (now - new Date(s.created_at).getTime()) / 3_600_000;
-  const recency = h < 2 ? 24 : h < 24 ? 14 : h < 72 ? 6 : 0;
-  const engagement = Math.min(
-    (s.hype_count ?? 0) * 3 + (s.comment_count ?? 0) * 2 + (s.save_count ?? 0) * 2,
-    60,
-  );
-  const authorBoost = Math.min(Math.max(authorAff[s.user_id] ?? 0, 0) * 1.5, 30);
-  // shot_views has recorded what you have watched since 0132 and this feed
-  // never read it, so the reel re-served the same Shots indefinitely.
-  return recency + engagement + authorBoost - (watched ? WATCHED_PENALTY : 0);
-}
-
-/**
- * A rehype from someone you follow is a signal worth a little lift: it is a
- * person you chose telling you this one is good. Ranked by when they rehyped
- * it, not when it was posted, so an older Shot can resurface — that is the
- * point of rehyping it.
- */
-const REHYPE_BOOST = 8;
 
 type RehypeRow = { rehyped_at: string; rehyper_id: string; rehyper_name: string | null; shot: unknown };
 

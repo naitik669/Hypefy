@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   FlatList,
   Image,
   Pressable,
@@ -21,6 +22,7 @@ import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
+import { countAsWatched, watchTracker, type WatchTracker } from "@/shots/watch";
 import { preview } from "@/music/preview";
 import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, shotLink, type ShotViewer } from "@/shots/viewer";
 import { ShareSheet } from "@/share/ShareSheet";
@@ -469,6 +471,8 @@ function Reel({
   const [captionLong, setCaptionLong] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [icon] = useState(() => new Animated.Value(0));
+  /** The watch being folded while this is the Shot on screen (shots/watch). */
+  const watch = useRef<WatchTracker | null>(null);
 
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
@@ -513,11 +517,38 @@ function Reel({
     if (!active) return;
     const timer = setInterval(() => {
       const end = trim.end ?? player.duration;
+      // Folded in before the loop's seek, as the web does, so the jump back
+      // to the start reads as a replay (shots/watch).
+      watch.current?.advance(player.currentTime - trim.start, end - trim.start);
       if (trim.end !== null && player.currentTime >= trim.end) seek(player, trim.start);
       setProgress(reelProgress(player.currentTime, trim.start, end));
     }, 250);
     return () => clearInterval(timer);
   }, [active, player, trim.end, trim.start]);
+
+  /*
+   * Watched, and how much (shots/watch). The view counts after WATCH_MS on
+   * screen and playing; the watch time goes when this stops being the Shot
+   * on screen, or the app leaves the foreground — the common way a session
+   * ends on a phone, and one that unmounts nothing.
+   */
+  useEffect(() => {
+    if (!active || paused || !viewerId) return;
+    return countAsWatched(supabase as never, shot.id, viewerId);
+  }, [active, paused, viewerId, shot.id]);
+  useEffect(() => {
+    if (!active || !viewerId) return;
+    const tracker = watchTracker(supabase as never, shot.id);
+    watch.current = tracker;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") tracker.flush();
+    });
+    return () => {
+      sub.remove();
+      watch.current = null;
+      tracker.flush();
+    };
+  }, [active, viewerId, shot.id]);
 
   /** The web's flashIcon: the glyph, then a fade after 1.2s. */
   function togglePause() {
@@ -535,7 +566,15 @@ function Reel({
     setRehypePending(true);
     setRehypedState(!prev);
     setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
-    const res = await setRehype(supabase as never, viewerId, "shot", shot.id, !prev, null);
+    const res = await setRehype(
+      supabase as never,
+      viewerId,
+      "shot",
+      shot.id,
+      !prev,
+      // Credit the person whose rehype brought it here, as the web does.
+      prev ? null : (shot._rehypedById ?? null),
+    );
     setRehypePending(false);
     if (res.ok) {
       setRehypedState(res.rehyped);
