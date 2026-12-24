@@ -48,6 +48,9 @@ import { isForwarded, forwardedBody } from "@hypefy/core/chat-forward";
 import { unsendPrompt } from "@hypefy/core/chat-unsend";
 import { frameIdOf } from "@hypefy/core/chat-reactions";
 import { presenceLabel } from "@hypefy/core/presence";
+import { readPoll, type Poll } from "@hypefy/core/chat-poll";
+import { readChatSticker, type ChatSticker } from "@hypefy/core/chat-stickers";
+import { PollCard, StickerCard } from "@/messages/StickerCards";
 import { supabase } from "@/supabase";
 import {
   blockChat,
@@ -790,6 +793,17 @@ export default function Thread() {
                 onReactions={() => setReactionSheet(item.id)}
                 onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
                 receipt={myLast?.id === item.id ? receipt : null}
+                cards={
+                  me && header
+                    ? {
+                        viewerId: me,
+                        // The sender as this viewer knows them (web: senderName in a group, else the peer).
+                        askerName: nameOf(item.sender_id),
+                        memberCount: header.isGroup ? header.memberCount : 2,
+                        onError: say,
+                      }
+                    : null
+                }
                 readBy={(markers.get(item.id) ?? []).map((uid) => ({
                   name: nameOf(uid),
                   hue: header?.members[uid]?.hue ?? 280,
@@ -1008,10 +1022,13 @@ function Row({
   receipt,
   readBy,
   look,
+  cards,
 }: {
   message: ChatMessage;
   mine: boolean;
   newDay: boolean;
+  /** For a poll or sticker card; null before the header and your id are known. */
+  cards: CardsView | null;
   showTime: boolean;
   /** How a text bubble looks under a chat theme or the sender's bubble style; null for the app default. */
   look: Look;
@@ -1102,6 +1119,7 @@ function Row({
               albumSender={albumSender}
               look={look}
               showTime={showTime}
+              cards={cards}
             />
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
@@ -1155,8 +1173,23 @@ function TIME_BELOW_HERE(m: ChatMessage): boolean {
   if (drawn && drawn.as !== "media") return true;
   // A pack card has no bubble to hold its time either (the web's list includes sticker_pack).
   if (readPackCard({ kind: m.kind ?? "text", is_unsent: false, metadata: m.metadata })) return true;
+  // Nor a poll or an interactive sticker card (the web's list has poll and readChatSticker).
+  if (asCard(m)) return true;
   return TIME_BELOW.has(m.kind ?? "text");
 }
+
+/** A poll or interactive sticker in this message, or null (core readPoll / readChatSticker). */
+function asCard(m: ChatMessage): { poll: Poll } | { sticker: ChatSticker } | null {
+  const shape = { kind: m.kind ?? "text", body: m.body, is_unsent: !!m.is_unsent, metadata: m.metadata };
+  if (m.removed_at) return null;
+  const poll = readPoll(shape);
+  if (poll) return { poll };
+  const sticker = readChatSticker(shape);
+  return sticker ? { sticker } : null;
+}
+
+/** What a poll or sticker card needs to know about who is reading (built in the list). */
+type CardsView = { viewerId: string; askerName: string; memberCount: number; onError: (message: string) => void };
 
 /** A pack card's button and line, for whoever is reading (built in the list). */
 type PackView = { state: PackCardState; by: string | null; busy: boolean; error: string | null; onAdd: () => void };
@@ -1172,10 +1205,13 @@ function Bubble({
   albumSender,
   look,
   showTime,
+  cards,
 }: {
   message: ChatMessage;
   mine: boolean;
   look: Look;
+  /** For a poll or sticker card; null before the header and your id are known. */
+  cards: CardsView | null;
   /** The last bubble of a run, which is where a look's decoration sits. */
   showTime: boolean;
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
@@ -1228,6 +1264,20 @@ function Bubble({
         onOpen={() => router.push({ pathname: "/stickers/p/[code]", params: { code: packCard.code } })}
         onHold={onHold}
       />
+    );
+  }
+  const interactive = !gone && cards ? asCard(message) : null;
+  if (interactive && cards) {
+    const context = { messageId: message.id, mine, ...cards };
+    // The hold is the card's edge, as on a voice note: its rows take taps.
+    return (
+      <Pressable disabled={!onHold} onLongPress={onHold} accessibilityHint={onHold ? "Hold for reactions and actions" : undefined}>
+        {"poll" in interactive ? (
+          <PollCard poll={interactive.poll} {...context} />
+        ) : (
+          <StickerCard sticker={interactive.sticker} {...context} />
+        )}
+      </Pressable>
     );
   }
   const voice = !gone && message.kind === "voice" ? voiceOf(message.body) : null;
