@@ -298,7 +298,7 @@ describe("the code screen", () => {
   it("email only: the code goes at once, and a wrong one is said", async () => {
     await open([]);
     expect(page.log).toEqual(["send me@x.co"]);
-    expect(host.textContent).toContain("We sent a code to me@x.co.");
+    expect(host.textContent).toContain("We sent a code to me@x.co");
     expect(button("Use your authenticator app instead")).toBeUndefined();
     const input = host.querySelector("input")!;
     await act(async () => {
@@ -340,7 +340,7 @@ describe("the code screen", () => {
 
   it("one sent moments ago is not a failure, and the wait is the server's", async () => {
     await open([], true, { sendError: { message: "For security purposes, you can only request this after 24 seconds." } });
-    expect(host.textContent).toContain("We sent a code to me@x.co.");
+    expect(host.textContent).toContain("We sent a code to me@x.co");
     expect(host.textContent).not.toContain("Couldn't");
     expect(button("Send a new code in 0:24")!.disabled).toBe(true);
   });

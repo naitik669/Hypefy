@@ -1,41 +1,58 @@
-import { StyleSheet, Text, TextInput, View } from "react-native";
-import { cleanCode, codeBoxes } from "@hypefy/core/signup-flow";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { cleanCode, codeBoxes, NOTHING_TO_PASTE, pastedCode } from "@hypefy/core/signup-flow";
 import { family } from "@/theme";
 
 /** A code, a glass box for each digit: the web's flow/CodeBoxes.tsx. */
 export function CodeBoxes({
   label,
-  hideLabel,
   value,
   onChange,
   onEnter,
-  boxes = 8,
+  app = false,
   error,
   autoFocus = true,
 }: {
   label: string;
-  /** Where the page's own heading already says what to type. */
-  hideLabel?: boolean;
   value: string;
   onChange: (code: string) => void;
   onEnter: () => void;
-  /** Six for an authenticator app, eight for an email. */
-  boxes?: 6 | 8;
+  /** From an authenticator app, not an email. */
+  app?: boolean;
   error?: string | null;
   autoFocus?: boolean;
 }) {
+  const [hint, setHint] = useState<string | null>(null);
+  const cells = codeBoxes(value);
+  const half = cells.length > 6 ? 4 : 3;
+
+  const change = (next: string) => {
+    setHint(null);
+    onChange(next);
+  };
+
+  const paste = async () => {
+    const code = pastedCode(await Clipboard.getStringAsync().catch(() => ""), app);
+    if (code) change(code);
+    else setHint(NOTHING_TO_PASTE);
+  };
+
   return (
     <View>
-      {!hideLabel && (
+      <View style={styles.head}>
         <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.label}>
           {label}
         </Text>
-      )}
+        <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.paste}>
+          <Text style={styles.pasteText}>Paste</Text>
+        </Pressable>
+      </View>
       <View style={styles.row}>
-        {codeBoxes(value, boxes).map((digit, i) => (
+        {cells.map((digit, i) => (
           <View
             key={i}
-            style={[styles.box, !!digit && styles.filled, i === boxes / 2 && styles.half, i === value.length && styles.next, !!error && styles.bad]}
+            style={[styles.box, !!digit && styles.filled, i === half && styles.half, i === value.length && styles.next, !!error && styles.bad]}
           >
             <Text style={styles.digit}>{digit}</Text>
           </View>
@@ -54,7 +71,7 @@ export function CodeBoxes({
           selectionColor="transparent"
           underlineColorAndroid="transparent"
           value={value}
-          onChangeText={(t) => onChange(cleanCode(t, boxes))}
+          onChangeText={(t) => change(cleanCode(t, app))}
           onSubmitEditing={onEnter}
           style={styles.field}
         />
@@ -64,12 +81,20 @@ export function CodeBoxes({
           {error}
         </Text>
       )}
+      {!!hint && !error && (
+        <Text accessibilityLiveRegion="polite" style={styles.hint}>
+          {hint}
+        </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { marginBottom: 8, color: "#e0e0e0", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
+  head: { marginTop: -12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  paste: { height: 44, marginRight: -12, paddingHorizontal: 12, justifyContent: "center" },
+  pasteText: { color: "#ffffff", fontFamily: family.semibold, fontSize: 14 },
+  label: { color: "#e0e0e0", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
   row: { flexDirection: "row", gap: 6 },
   box: {
     flex: 1,
@@ -88,4 +113,5 @@ const styles = StyleSheet.create({
   digit: { color: "#ffffff", fontFamily: family.extrabold, fontSize: 26 },
   field: { ...StyleSheet.absoluteFill, padding: 0, color: "transparent", backgroundColor: "transparent", fontSize: 26 },
   error: { paddingTop: 7, color: "#fca5a5", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
+  hint: { paddingTop: 7, color: "#d4d4d4", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
 });

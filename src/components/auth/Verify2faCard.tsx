@@ -11,6 +11,7 @@ import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/cor
 import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
+import { helloName } from "@hypefy/core/signup-flow";
 import { resendLabel, sendStepUpCode } from "@hypefy/core/step-up";
 import { useCountdown } from "@/lib/useCountdown";
 
@@ -194,7 +195,7 @@ export function Verify2faCard() {
       >
         {person && <PersonPhoto person={person} onLeave={signOut} />}
         <div>
-          <PersonName>{person ? `Hi, ${person.name}` : "One more step"}</PersonName>
+          <PersonName>{person ? `Hi, ${helloName(person.name)}` : "One more step"}</PersonName>
           <p className="mt-1.5 text-base leading-normal text-[#b4b4b4]">
             {mode === "totp" ? (
               "Open your authenticator app and type the code for Hypefy."
@@ -202,7 +203,7 @@ export function Verify2faCard() {
               "Enter one of your backup codes. Each one works once."
             ) : mode === "email" && sent ? (
               <>
-                We sent a code to <span className="break-words font-bold text-foreground">{email}</span>.
+                We sent a code to <span className="block break-words font-bold text-foreground">{email}</span>
               </>
             ) : mode === "email" && !error ? (
               "We're emailing you a code."
@@ -214,7 +215,7 @@ export function Verify2faCard() {
           <CodeBoxes
             key={mode}
             label={mode === "email" ? "Code from your email" : "Code from your app"}
-            boxes={mode === "email" ? 8 : 6}
+            app={mode === "totp"}
             value={code}
             onChange={(next) => {
               setCode(next);
