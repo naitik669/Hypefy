@@ -17,6 +17,10 @@ import { safetyRows } from "@/safety/menu";
 import { supabase } from "@/supabase";
 import { galleryHeight, setSaved, slotsOf, stillOf } from "@/feed/post-view";
 import { ShareSheet } from "@/share/ShareSheet";
+import { PostPeek } from "@/feed/PostPeek";
+import { openComments } from "@/feed/PeekFor";
+import { PEEK_HOLD_MS } from "@/feed/peek";
+import * as Haptics from "expo-haptics";
 
 /**
  * One post in the feed, ported from the web's FeedCard.
@@ -136,6 +140,8 @@ export function FeedCard({
   }
 
   const [shareOpen, setShareOpen] = useState(false);
+  /** The picture a hold lifted out of the card (web peekSrc). It shares the card's own state. */
+  const [peeked, setPeeked] = useState<string | null>(null);
 
   const target = {
     type: "post" as const,
@@ -144,6 +150,18 @@ export function FeedCard({
     username: profile?.username,
   };
   const hasMenu = safetyRows(target, viewerId).length > 0;
+
+  // Inside the peek while that is open: a sheet beside a Modal opens under it on iOS.
+  const share = shareOpen && (
+    <ShareSheet
+      open={shareOpen}
+      onClose={() => setShareOpen(false)}
+      kind="post"
+      id={post.id}
+      imageUrls={slots.map((slot) => stillOf(slot) ?? "")}
+      initialSlide={page}
+    />
+  );
 
   return (
     <View style={styles.card}>
@@ -237,7 +255,16 @@ export function FeedCard({
               renderItem={({ item, index }) => {
                 const still = stillOf(item);
                 return (
-                  <View style={{ width, height: galleryHeight(width, post.aspect_ratio) }}>
+                  <Pressable
+                    accessible={false}
+                    delayLongPress={PEEK_HOLD_MS}
+                    onLongPress={() => {
+                      if (!still) return;
+                      void Haptics.selectionAsync();
+                      setPeeked(still);
+                    }}
+                    style={{ width, height: galleryHeight(width, post.aspect_ratio) }}
+                  >
                     {still && (
                       <Image
                         source={{ uri: still }}
@@ -251,7 +278,7 @@ export function FeedCard({
                         <Play size={18} color="#fff" fill="#fff" />
                       </View>
                     )}
-                  </View>
+                  </Pressable>
                 );
               }}
             />
@@ -346,16 +373,31 @@ export function FeedCard({
       {/* Caption */}
       {post.caption || post.body ? <Caption post={post} name={name} /> : null}
 
-      {shareOpen && (
-        <ShareSheet
-          open={shareOpen}
-          onClose={() => setShareOpen(false)}
+      {peeked && (
+        <PostPeek
           kind="post"
-          id={post.id}
-          imageUrls={slots.map((slot) => stillOf(slot) ?? "")}
-          initialSlide={page}
-        />
+          image={peeked}
+          ratio={post.aspect_ratio}
+          caption={post.caption}
+          hype={hype.state}
+          onHype={hype.toggle}
+          commentCount={post.comment_count ?? 0}
+          onComment={() => {
+            setPeeked(null);
+            openComments("post", post.id, post.user_id);
+          }}
+          onShare={() => setShareOpen(true)}
+          rehyped={rehyped}
+          rehypeCount={rehypeCount}
+          onRehype={() => void toggleRehype()}
+          saved={saved}
+          onSave={() => void toggleSave()}
+          onClose={() => setPeeked(null)}
+        >
+          {share}
+        </PostPeek>
       )}
+      {!peeked && share}
     </View>
   );
 }

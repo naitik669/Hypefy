@@ -34,6 +34,7 @@ export type RehypeItem =
       cover: string | null;
       caption: string | null;
       count: number;
+      ratio: number | null;
       by: string | null;
     }
   | { kind: "shot"; id: string; at: string; media: string; poster: string | null; caption: string | null; by: string | null };
@@ -83,7 +84,7 @@ export async function loadUserRehypes(client: Client, userId: string): Promise<R
   const posts: RehypeItem[] = rows<{ created_at: string; posts: unknown }>(postsRes, "rehyped posts").flatMap((r) => {
     const p = first(
       r.posts as
-        | { id: string; image_url: string | null; image_urls: string[] | null; caption: string | null; profiles: Maker | Maker[] | null }
+        | { id: string; image_url: string | null; image_urls: string[] | null; caption: string | null; aspect_ratio: number | null; profiles: Maker | Maker[] | null }
         | null,
     );
     if (!p) return [];
@@ -95,6 +96,7 @@ export async function loadUserRehypes(client: Client, userId: string): Promise<R
         cover: p.image_urls?.[0] ?? p.image_url ?? null,
         caption: p.caption,
         count: p.image_urls?.length ?? 0,
+        ratio: p.aspect_ratio ?? null,
         by: first(p.profiles)?.username ?? null,
       },
     ];

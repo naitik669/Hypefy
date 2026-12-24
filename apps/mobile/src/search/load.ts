@@ -41,7 +41,7 @@ export const TOPIC_LIMIT = 12;
 
 /** The columns a result row renders. */
 export const SEARCH_POST_COLUMNS =
-  "id, caption, body, hashtags, image_url, image_urls, created_at, user_id, hype_count, comment_count, " +
+  "id, caption, body, hashtags, image_url, image_urls, aspect_ratio, created_at, user_id, hype_count, comment_count, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified)";
 
 export type SearchProfile = {
@@ -62,6 +62,7 @@ export type SearchPost = {
   hashtags?: string[] | null;
   image_url: string | null;
   image_urls: string[] | null;
+  aspect_ratio: number | null;
   created_at: string;
   user_id: string;
   hype_count: number | null;

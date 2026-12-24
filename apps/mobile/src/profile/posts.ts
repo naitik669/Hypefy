@@ -21,6 +21,8 @@ export type GridPost = {
   image_url: string | null;
   image_urls: string[] | null;
   caption: string | null;
+  /** The shape the peek opens at. */
+  aspect_ratio: number | null;
   created_at: string;
 };
 
@@ -36,7 +38,7 @@ type Builder = PromiseLike<Rows> & {
 type Queryable = { from(table: string): Builder };
 
 /** What a tile needs: one picture, or the words if there is no picture. */
-export const GRID_COLUMNS = "id, image_url, image_urls, caption, created_at";
+export const GRID_COLUMNS = "id, image_url, image_urls, caption, aspect_ratio, created_at";
 
 export function firstMedia(post: {
   image_url: string | null;

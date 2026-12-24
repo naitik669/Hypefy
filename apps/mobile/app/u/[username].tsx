@@ -24,6 +24,7 @@ import {
 import { supabase } from "@/supabase";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { loadEntryShow } from "@/profile/card";
+import { peekHold } from "@/feed/peek-hold";
 import { firstMedia, loadUserPosts, type GridPost } from "@/profile/posts";
 import { startChat } from "@/messages/new-chat";
 import {
@@ -542,7 +543,7 @@ type TileData =
  * rehype: square, the rehype mark top left and whose it is along the foot.
  * A post opens its page as the web's grid does: from the Posts tab with
  * `from=profile` (the rest of this profile below it), from Rehypes plainly.
- * A Shot does not open yet: the Shots reel only starts at a Shot it has loaded.
+ * A Shot opens the Shots tab at it. Holding any of them lifts it out.
  */
 function Tile({ tile, name, width }: { tile: TileData; name: string; width: number }) {
   if (tile.kind === "post") {
@@ -552,6 +553,7 @@ function Tile({ tile, name, width }: { tile: TileData; name: string; width: numb
       <Pressable
         accessibilityRole="link"
         onPress={() => router.push({ pathname: "/post/[id]", params: { id: tile.post.id, from: "profile" } })}
+        {...peekHold({ kind: "post", id: tile.post.id, image: cover, ratio: tile.post.aspect_ratio, caption: tile.post.caption })}
         style={[styles.cell, { width }]}
       >
         <Cover uri={cover} caption={tile.post.caption} label={tile.post.caption ?? `Post by ${name}`} />
@@ -561,16 +563,37 @@ function Tile({ tile, name, width }: { tile: TileData; name: string; width: numb
   }
   if (tile.kind === "shot") {
     return (
-      <View style={[styles.cell, styles.shotCell, { width }]}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={tile.shot.caption ?? `Shot by ${name}`}
+        onPress={() => router.push({ pathname: "/shots", params: { start: tile.shot.id } })}
+        {...peekHold({
+          kind: "shot",
+          id: tile.shot.id,
+          image: tile.shot.poster_url,
+          video: tile.shot.media_url,
+          ratio: 9 / 16,
+          caption: tile.shot.caption,
+          ownerId: tile.shot.user_id,
+        })}
+        style={[styles.cell, styles.shotCell, { width }]}
+      >
         <ShotStill poster={tile.shot.poster_url} />
         <PlayMark />
-      </View>
+      </Pressable>
     );
   }
   const it = tile.item;
-  const open = it.kind === "post" ? () => router.push({ pathname: "/post/[id]", params: { id: it.id } }) : undefined;
+  const open = () =>
+    it.kind === "post"
+      ? router.push({ pathname: "/post/[id]", params: { id: it.id } })
+      : router.push({ pathname: "/shots", params: { start: it.id } });
+  const held =
+    it.kind === "post"
+      ? peekHold({ kind: "post", id: it.id, image: it.cover, ratio: it.ratio, caption: it.caption })
+      : peekHold({ kind: "shot", id: it.id, image: it.poster, video: it.media, ratio: 9 / 16, caption: it.caption });
   return (
-    <Pressable accessibilityRole={open ? "link" : undefined} disabled={!open} onPress={open} style={[styles.cell, { width }]}>
+    <Pressable accessibilityRole="link" accessibilityLabel={it.caption ?? (it.kind === "post" ? "Post" : "Shot")} onPress={open} {...held} style={[styles.cell, { width }]}>
       {it.kind === "post" ? (
         <Cover uri={it.cover} caption={it.caption} label={it.caption ?? "Post"} />
       ) : (

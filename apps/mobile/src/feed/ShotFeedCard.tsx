@@ -13,6 +13,9 @@ import { useHype } from "@/feed/useHype";
 import { trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { preview } from "@/music/preview";
+import * as Haptics from "expo-haptics";
+import { PeekFor } from "@/feed/PeekFor";
+import { PEEK_HOLD_MS, type PeekTarget } from "@/feed/peek";
 
 /**
  * A Shot sitting in the feed: the web's ShotFeedCard.
@@ -28,9 +31,11 @@ import { preview } from "@/music/preview";
  * Its song plays as the web card's does (shots/song): while it plays
  * here and the speaker is on, at its author's mix.
  *
- * Not ported yet: the rehype deck on the clip, Not interested,
- * the hold-to-peek, and the comment and share buttons (the Shots tab has
- * comments, which tapping reaches).
+ * Holding it lifts it out (feed/PeekFor), and this copy stops while that
+ * one plays.
+ *
+ * Not ported yet: the rehype deck on the clip, Not interested, and the
+ * comment and share buttons (the peek and the Shots tab have them).
  */
 
 /** The web's 4:5 tile, the same band the post gallery sits in. */
@@ -48,7 +53,7 @@ function setSound(player: VideoPlayer, muted: boolean, volume: number) {
 
 export function ShotFeedCard({
   shot,
-  active,
+  active: inView,
   hyped,
 }: {
   shot: Shot;
@@ -57,6 +62,8 @@ export function ShotFeedCard({
   hyped: boolean;
 }) {
   const trim = trimOf(shot);
+  const [peek, setPeek] = useState<PeekTarget | null>(null);
+  const active = inView && !peek;
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
   const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
@@ -100,6 +107,10 @@ export function ShotFeedCard({
 
   const profile = shot.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
+  const lift = () => {
+    void Haptics.selectionAsync();
+    setPeek({ kind: "shot", id: shot.id, image: shot.poster_url, video: shot.media_url, ratio: 9 / 16, caption: shot.caption, ownerId: shot.user_id, commentCount: shot.comment_count });
+  };
   const openShot = () => router.push({ pathname: "/shots", params: { start: shot.id } });
 
   return (
@@ -124,7 +135,7 @@ export function ShotFeedCard({
         </View>
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s Shot`} onPress={openShot} style={styles.media}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s Shot`} onPress={openShot} delayLongPress={PEEK_HOLD_MS} onLongPress={lift} style={styles.media}>
         {shot.poster_url && <Image source={{ uri: shot.poster_url }} style={StyleSheet.absoluteFill} resizeMode="cover" alt="" />}
         <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
         <View style={styles.badge} pointerEvents="none">
@@ -169,6 +180,7 @@ export function ShotFeedCard({
           {shot.caption}
         </Text>
       ) : null}
+      {peek && <PeekFor target={peek} hype={hype} onClose={() => setPeek(null)} />}
     </View>
   );
 }
