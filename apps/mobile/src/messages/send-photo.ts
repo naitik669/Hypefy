@@ -17,8 +17,7 @@ import type { PhotoBucket, Picked, Render } from "../create/photo-prep";
  * come in as arguments so the tests drive it. The app passes
  * expo-image-manipulator and expo-modules-core's native uuid.v4.
  *
- * Not here yet: several photos at once (an album — the phone does not draw
- * albums yet), video, view-once, and cleaning up a photo whose upload
+ * Not here yet: several photos at once (an album), view-once, and cleaning up a photo whose upload
  * landed but whose message was refused (/api/media/release takes cookies
  * only, which the phone does not have).
  */
@@ -44,6 +43,8 @@ export async function sendChatPhoto(args: {
   conversationId: string;
   photo: Picked;
   caption: string;
+  /** The message being answered, as the web's sendMedia passes. */
+  replyToId: string | null;
 }): Promise<{ ok: true; captionFailed: boolean } | { ok: false; error: string }> {
   const size = fitWithin(args.photo.width, args.photo.height, CHAT_PHOTO_MAX_EDGE);
   if (!size.width || !size.height) return { ok: false, error: UPLOAD_FAILED };
@@ -64,6 +65,7 @@ export async function sendChatPhoto(args: {
     p_conversation_id: args.conversationId,
     p_body: url,
     p_kind: "image",
+    ...(args.replyToId ? { p_reply_to_id: args.replyToId } : {}),
     p_metadata: sizeMeta({ w: size.width, h: size.height }),
   });
   if (sent.error || !sent.data) return { ok: false, error: SEND_FAILED };

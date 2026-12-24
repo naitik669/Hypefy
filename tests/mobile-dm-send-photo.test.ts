@@ -50,8 +50,8 @@ function harness(opts: { upload?: { message: string } | null; send?: { message: 
     renders.push(a);
     return new ArrayBuffer(opts.bytes ?? 1234);
   });
-  const run = (caption = "", photo = { uri: "file:///p.heic", width: 4000, height: 3000 }) =>
-    sendChatPhoto({ client, bucket, render, newId: () => "11111111-2222-4333-8444-555555555555", userId: "me", conversationId: "conv", photo, caption });
+  const run = (caption = "", photo = { uri: "file:///p.heic", width: 4000, height: 3000 }, replyToId: string | null = null) =>
+    sendChatPhoto({ client, bucket, render, newId: () => "11111111-2222-4333-8444-555555555555", userId: "me", conversationId: "conv", photo, caption, replyToId });
   return { run, uploads, rpcs, renders, client };
 }
 
@@ -121,11 +121,30 @@ describe("one photo into a chat", () => {
   });
 });
 
+describe("a photo sent as a reply", () => {
+  it("answers the message you were replying to; the caption does not", async () => {
+    const h = harness();
+    await h.run("words", undefined, "r1");
+    expect(h.rpcs[0]).toMatchObject({ p_kind: "image", p_reply_to_id: "r1" });
+    expect(h.rpcs[1]).not.toHaveProperty("p_reply_to_id");
+    const plain = harness();
+    await plain.run();
+    expect(plain.rpcs[0]).not.toHaveProperty("p_reply_to_id");
+  });
+
+  it("the thread hands over the reply, and lets go of it once the photo is sent", () => {
+    const thread = code("apps/mobile/app/messages/[id].tsx");
+    const part = thread.slice(thread.indexOf("await sendChatPhoto({"), thread.indexOf("if (clip) {"));
+    expect(part).toMatch(/replyToId: replyTo\?\.id \?\? null,/);
+    expect(part).toMatch(/setPhoto\(null\);\s*setReplyTo\(null\);/);
+  });
+});
+
 describe("the composer", () => {
   const THREAD = code("apps/mobile/app/messages/[id].tsx");
 
-  it("Photo opens the gallery for one image; Send carries it with the draft as caption", () => {
-    expect(THREAD).toMatch(/launchImageLibraryAsync\(\{ mediaTypes: \["images"\], quality: 1 \}\)/);
+  it("The clip opens the gallery for one photo or video; Send carries it with the draft as caption", () => {
+    expect(THREAD).toMatch(/launchImageLibraryAsync\(\{ mediaTypes: \["images", "videos"\], quality: 1 \}\)/);
     expect(THREAD).toMatch(/bucket: supabase\.storage\.from\("chat-media"\)/);
     expect(THREAD).toMatch(/newId: \(\) => uuid\.v4\(\)/);
     expect(THREAD).toMatch(/caption: draft,/);
@@ -133,7 +152,7 @@ describe("the composer", () => {
 
   it("a failure keeps the photo and the words; a refused caption keeps only the words", () => {
     const send = THREAD.slice(THREAD.indexOf("const send = useCallback"));
-    const photoPart = send.slice(0, send.indexOf("const body = draft.trim()"));
+    const photoPart = send.slice(0, send.indexOf("if (clip) {"));
     expect(photoPart).toMatch(/if \(!result\.ok\) \{\s*setSendError\(result\.error\);\s*return;\s*\}\s*setPhoto\(null\);/);
     expect(photoPart).toMatch(/if \(result\.captionFailed\) setSendError\(CAPTION_FAILED\);\s*else setDraft\(""\);/);
   });

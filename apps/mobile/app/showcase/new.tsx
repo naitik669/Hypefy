@@ -14,19 +14,16 @@ import { router } from "expo-router";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Svg, { Path } from "react-native-svg";
 import { Upload } from "lucide-react-native";
-import type { Session } from "@supabase/supabase-js";
-import { tolerate } from "@hypefy/core/query";
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX } from "@/phosphor-paths";
-import { supabase, supabaseAnonKey } from "@/supabase";
+import { supabase } from "@/supabase";
 import { SettingsHeader } from "@/settings/Header";
 import { hashOf, type Render } from "@/create/photo-prep";
-import type { UploadVideo } from "@/create/shot";
+import { uploadVideo } from "@/create/upload-video";
 import {
   NAME_MAX,
   createBoard,
@@ -81,27 +78,6 @@ async function preparePhoto(file: UploadFile): Promise<{ bytes: ArrayBuffer; has
   const size = fitWithin(file.width, file.height, UPLOAD_MAX_EDGE);
   return { bytes: await render(file.uri, size, "jpeg", UPLOAD_QUALITY), hash: await hashOf(file.uri, render) };
 }
-
-/** Streamed from disk to the signed URL, with supabase-js's headers (as create-show). */
-const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
-  try {
-    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
-    const res = await FileSystem.uploadAsync(signedUrl, uri, {
-      httpMethod: "PUT",
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: {
-        "content-type": contentType,
-        "x-upsert": "false",
-        "cache-control": "max-age=3600",
-        apikey: supabaseAnonKey,
-        ...(session ? { authorization: `Bearer ${session.access_token}` } : {}),
-      },
-    });
-    return res.status >= 200 && res.status < 300 ? { ok: true } : { ok: false, error: `Upload failed (${res.status}).` };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Upload failed." };
-  }
-};
 
 /** A still for a chosen clip, or null for the glyph. */
 async function stillOf(uri: string): Promise<string | null> {

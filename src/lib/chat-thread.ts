@@ -222,12 +222,7 @@ export const DOC_MIMES = [
 /** Extensions too — some platforms' file pickers match on those, not mime. */
 export const DOC_ACCEPT = `${DOC_MIMES.join(",")},.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip`;
 
-/** "2.4 MB" / "812 KB" — for document bubbles. */
-export function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+export { attachmentSize as fileSize } from "@hypefy/core/chat-shared";
 
 /** How many messages per page (initial load + each scroll-up chunk). */
 export const MSG_PAGE = 30;

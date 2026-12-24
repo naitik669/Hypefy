@@ -28,9 +28,10 @@ import { acceptCaptionEdit, captionTagsOk, tagCounter, TAG_LIMIT_MESSAGE } from 
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, supabaseAnonKey } from "@/supabase";
+import { supabase } from "@/supabase";
 import { hashOf, type Render } from "@/create/photo-prep";
-import { preparePoster, trimProblem, type GrabFrame, type UploadVideo } from "@/create/shot";
+import { preparePoster, trimProblem, type GrabFrame } from "@/create/shot";
+import { uploadVideo } from "@/create/upload-video";
 import { Editor, seek, type Tool } from "@/create/ShotEditor";
 import { publishPhoneShow, showFailureMessage, showProblem, type PickedShow, type ShowMedia } from "@/create/show";
 import { HypeIcon } from "@/glyphs";
@@ -122,28 +123,6 @@ async function paintDrawing(
     return null;
   }
 }
-
-/** Streamed from disk to the signed URL, with supabase-js's headers (as create-shot). */
-const uploadVideo: UploadVideo = async (signedUrl, uri, contentType) => {
-  try {
-    // Without a session the signed URL still works; the header is a courtesy.
-    const { session } = tolerate<{ session: Session | null }>(await supabase.auth.getSession(), "session");
-    const res = await FileSystem.uploadAsync(signedUrl, uri, {
-      httpMethod: "PUT",
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: {
-        "content-type": contentType,
-        "x-upsert": "false",
-        "cache-control": "max-age=3600",
-        apikey: supabaseAnonKey,
-        ...(session ? { authorization: `Bearer ${session.access_token}` } : {}),
-      },
-    });
-    return res.status >= 200 && res.status < 300 ? { ok: true } : { ok: false, error: `Upload failed (${res.status}).` };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Upload failed." };
-  }
-};
 
 
 type Picked = PickedShow & { width: number; height: number; duration: number };

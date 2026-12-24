@@ -1,6 +1,7 @@
 import { MEDIA_W, parseChatMediaUrl, readMediaSize, type MediaSize } from "@hypefy/core/chat-media";
 import { readGiphySticker, type GiphySticker } from "@hypefy/core/giphy-sticker";
 import { readSticker, type Sticker } from "@hypefy/core/stickers";
+import { documentOf, type ChatDocument } from "./files";
 
 /**
  * What a chat message draws on the phone besides text, and the signed
@@ -24,6 +25,8 @@ export type Drawn =
   | { as: "sticker"; sticker: Sticker }
   | { as: "giphy-sticker"; giphy: GiphySticker }
   | { as: "media"; kind: "gif" | "image"; url: string; size: MediaSize | null }
+  | { as: "video"; url: string; size: MediaSize | null }
+  | { as: "document"; doc: ChatDocument }
   | null;
 
 /** How a message is drawn, in the web's order: sticker, GIPHY sticker, GIF or photo. */
@@ -42,19 +45,26 @@ export function drawnAs(m: MessageLike): Drawn {
       size: readMediaSize(m.metadata as { w?: unknown; h?: unknown } | null | undefined),
     };
   }
+  if (kind === "video" && m.body && !unsent) {
+    return { as: "video", url: m.body, size: readMediaSize(m.metadata as { w?: unknown; h?: unknown } | null | undefined) };
+  }
+  if (kind === "document" && !unsent) {
+    const doc = documentOf(m.body);
+    if (doc) return { as: "document", doc };
+  }
   return null;
 }
 
 /**
  * The media box, as numbers: the web's mediaBoxStyle rule.
  *
- * A photo is MEDIA_W wide at its own shape. A GIF is its own width up to
+ * A photo or a video is MEDIA_W wide at its own shape. A GIF is its own width up to
  * MEDIA_W. With no size known yet, the box is MEDIA_W square until the
  * picture says otherwise: React Native cannot size an image from its
  * content the way a browser's <img> does, so the phone measures on load
  * (onLoad) where the web lets the browser do it.
  */
-export function mediaBox(kind: "gif" | "image", size: MediaSize | null): { width: number; height: number } {
+export function mediaBox(kind: "gif" | "image" | "video", size: MediaSize | null): { width: number; height: number } {
   if (!size) return { width: MEDIA_W, height: MEDIA_W };
   const width = kind === "gif" ? Math.min(MEDIA_W, size.w) : MEDIA_W;
   return { width, height: Math.round((width * size.h) / size.w) };

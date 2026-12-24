@@ -189,6 +189,13 @@ export function fileSize(bytes: number | undefined): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+/** "2.4 MB" / "812 KB" — for document bubbles. */
+export function attachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /** The columns the Shared screens read. Kept here so the two pages ask for the same thing. */
 export const SHARED_SELECT =
   "id, kind, body, sender_id, created_at, post_id, shot_id, post:posts(id, image_url, image_urls, profiles!posts_user_id_fkey(username)), shot:shots(id, media_url, poster_url, profiles!shots_user_id_fkey(username))";
