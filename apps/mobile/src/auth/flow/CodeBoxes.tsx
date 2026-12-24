@@ -41,14 +41,18 @@ export function CodeBoxes({
           </View>
         ))}
         {/* One real field over the boxes, so pasting and the keyboard's own
-            code suggestion both work. */}
+            code suggestion both work. Its text and caret are see-through
+            rather than off: Android offers no "Paste" on a field whose caret
+            is hidden (caretHidden), or that is itself invisible. */}
         <TextInput
           accessibilityLabel={label}
           autoFocus={autoFocus}
           keyboardType="number-pad"
           autoComplete="one-time-code"
           textContentType="oneTimeCode"
-          caretHidden
+          cursorColor="transparent"
+          selectionColor="transparent"
+          underlineColorAndroid="transparent"
           value={value}
           onChangeText={(t) => onChange(cleanCode(t, boxes))}
           onSubmitEditing={onEnter}
@@ -82,6 +86,6 @@ const styles = StyleSheet.create({
   next: { borderColor: "#ffffff" },
   bad: { borderColor: "#f87171" },
   digit: { color: "#ffffff", fontFamily: family.extrabold, fontSize: 26 },
-  field: { ...StyleSheet.absoluteFill, opacity: 0 },
+  field: { ...StyleSheet.absoluteFill, padding: 0, color: "transparent", backgroundColor: "transparent", fontSize: 26 },
   error: { paddingTop: 7, color: "#fca5a5", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
 });
