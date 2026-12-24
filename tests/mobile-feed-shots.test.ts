@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { FEED_SHOT_WINDOW, feedShots, mixFeed } from "../apps/mobile/src/feed/shots-mix";
-import { SHOT_COLUMNS, startAt } from "../apps/mobile/src/shots/load";
+import { SHOT_COLUMNS, loadShot, startAt } from "../apps/mobile/src/shots/load";
 import { loadFeed, type FeedContext } from "../apps/mobile/src/feed/load";
 
 /**
@@ -153,6 +153,41 @@ describe("the reel opens at the Shot tapped", () => {
     expect(startAt(list, "zz")).toBe(list);
     expect(startAt(list, undefined)).toBe(list);
     expect(startAt(list, "a")).toBe(list);
+  });
+});
+
+/**
+ * 24 Dec 2026. The tab stays mounted, so a Shot posted after it loaded was
+ * not in its reel, and tapping it in the feed opened somebody else's.
+ */
+describe("a tapped Shot the reel does not hold", () => {
+  const db = (answer: { data: unknown; error: unknown }) => {
+    const ops: unknown[][] = [];
+    const b: Record<string, unknown> = {};
+    for (const op of ["select", "eq", "is"]) b[op] = (...a: unknown[]) => (ops.push([op, ...a]), b);
+    b.maybeSingle = async () => answer;
+    return { client: { from: (t: string) => (ops.push(["from", t]), b) } as never, ops };
+  };
+
+  it("is read by its id, with what the reel draws", async () => {
+    const h = db({ data: shot("s9", "ann"), error: null });
+    const got = await loadShot(h.client, "s9");
+    expect(h.ops).toEqual([["from", "shots"], ["select", SHOT_COLUMNS], ["eq", "id", "s9"], ["is", "removed_at", null]]);
+    expect(got?.profiles?.username).toBe("ann");
+  });
+
+  it("is null when it is gone", async () => {
+    expect(await loadShot(db({ data: null, error: null }).client, "s9")).toBeNull();
+  });
+
+  it("is waited for, put in once with what you did to it, and never fetched back", () => {
+    const TAB = code("apps/mobile/app/(tabs)/shots.tsx");
+    expect(TAB).toMatch(/const missing = !!start && !!shots && !shots\.some\(\(s\) => s\.id === start\) && asked !== start;/);
+    expect(TAB).toMatch(/if \(!shots \|\| missing\) \{/);
+    expect(TAB).toMatch(/if \(!found \|\| !mine\) \{\s*setAsked\(start\);/);
+    expect(TAB).toMatch(/hyped: new Set\(\[\.\.\.v\.hyped, \.\.\.mine\.hyped\]\)/);
+    expect(TAB).toMatch(/setAsked\(start\);\s*setShots\(\(s\) => \(s && !s\.some\(\(x\) => x\.id === found\.id\) \? \[found, \.\.\.s\] : s\)\);/);
+    expect(TAB).toMatch(/setAsked\(start \?\? null\);\s*setShots\(\(prev\) => prev\?\.filter/);
   });
 });
 

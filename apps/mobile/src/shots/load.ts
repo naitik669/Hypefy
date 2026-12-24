@@ -254,9 +254,21 @@ export async function loadShots(supabase: Queryable, userId: string): Promise<Sh
 }
 
 /**
+ * One Shot by id: the one that was tapped, when the reel does not hold it.
+ * Null when it is gone or not yours to see (RLS answers with no row).
+ */
+export async function loadShot(supabase: Pick<Queryable, "from">, id: string): Promise<Shot | null> {
+  const row = tolerate(
+    await supabase.from("shots").select(SHOT_COLUMNS).eq("id", id).is("removed_at", null).maybeSingle(),
+    "the Shot that was opened",
+  ) as Record<string, unknown> | null;
+  return row ? normaliseShot(row) : null;
+}
+
+/**
  * The reel opened at one Shot, as the web's /shots/<id> opens: that Shot
  * first, the rest in their order after it. An id the reel does not hold
- * (expired, removed, past the window) leaves the reel as it was.
+ * leaves the reel as it was; the screen asks for that one (loadShot) first.
  */
 export function startAt<T extends { id: string }>(shots: T[], id: string | null | undefined): T[] {
   if (!id) return shots;
