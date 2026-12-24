@@ -270,6 +270,44 @@ export function archivePeriods(
   })).filter((g) => g.items.length > 0);
 }
 
+/* ─── Past pages, in words ─────────────────────────────────────────────── */
+
+/** How a past page ended, on its shelf (the archive). Expired says nothing. */
+export const ENDED_SHORT: Record<ArchivedDiary["endedHow"], string> = {
+  expired: "",
+  replaced: "Replaced",
+  taken_down: "Taken down",
+};
+
+/** How a past page ended, once it is opened. */
+export const ENDED_LONG: Record<ArchivedDiary["endedHow"], string> = {
+  expired: "Ran its 24 hours",
+  replaced: "Replaced by a newer page",
+  taken_down: "Taken down",
+};
+
+/** When a past page went up, under it on the shelf. */
+export function archiveDay(iso: string) {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (days < 1) return "Today";
+  if (days < 2) return "Yesterday";
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: days > 300 ? "numeric" : undefined });
+}
+
+/** When a past page went up, at the top of it opened. */
+export function pageDayAndTime(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /* ─── Stories ──────────────────────────────────────────────────────────── */
 
 /** How long one Diary stays on screen before the next, when not held. */

@@ -7,21 +7,10 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { diaryTheme, fillSize } from "@/components/diary/DiaryPage";
 import { PastPageView } from "@/components/diary/PastPageView";
 import { archivePeriods, toArchive, type ArchivedDiary } from "@/lib/diary";
+import { ENDED_SHORT, archiveDay } from "@hypefy/core/spotlight";
 
-const ENDED: Record<ArchivedDiary["endedHow"], string> = {
-  expired: "",
-  replaced: "Replaced",
-  taken_down: "Taken down",
-};
-
-function when(iso: string) {
-  const d = new Date(iso);
-  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-  if (days < 1) return "Today";
-  if (days < 2) return "Yesterday";
-  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: days > 300 ? "numeric" : undefined });
-}
+const ENDED = ENDED_SHORT;
+const when = archiveDay;
 
 /** A page on the shelf, px. Three and a bit fit across a phone. */
 const CARD = 132;

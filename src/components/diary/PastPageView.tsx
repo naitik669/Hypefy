@@ -10,6 +10,7 @@ import { PagePhoto } from "@/components/diary/PagePhoto";
 import { diaryTheme, fillSize, pageStops } from "@/components/diary/DiaryPage";
 import { extensionFor, fetchPhoto, loadPhoto, renderPageImage, savePageImage } from "@/lib/page-image";
 import type { ArchivedDiary } from "@/lib/diary";
+import { ENDED_LONG, pageDayAndTime } from "@hypefy/core/spotlight";
 
 /**
  * One past page, opened: the page as it was, and what you can do with it now.
@@ -31,22 +32,8 @@ import type { ArchivedDiary } from "@/lib/diary";
 /** How wide a page is here. Narrower than the screen, so it reads as a card. */
 const CARD_W = "clamp(232px, calc(min(100vw, var(--app-col)) - 96px), 300px)";
 
-function dayAndTime(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-const ENDED: Record<ArchivedDiary["endedHow"], string> = {
-  expired: "Ran its 24 hours",
-  replaced: "Replaced by a newer page",
-  taken_down: "Taken down",
-};
+const dayAndTime = pageDayAndTime;
+const ENDED = ENDED_LONG;
 
 export function PastPageView({
   page,
