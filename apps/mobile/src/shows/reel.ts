@@ -1,4 +1,5 @@
-import { rows } from "@hypefy/core/query";
+import { row, rows } from "@hypefy/core/query";
+import { openShowReel } from "@hypefy/core/show-open";
 import { readLayers, showSong, type ShowLayer } from "@hypefy/core/show-layers";
 import type { Track } from "@hypefy/core/track";
 
@@ -99,8 +100,15 @@ export async function loadReel(
     .order("created_at", { ascending: true });
   const result = await (t.collab_id ? reel.eq("collab_id", t.collab_id) : reel.eq("user_id", t.user_id).is("collab_id", null));
   const shows = rows<Record<string, unknown>>(result, "the Shows in this reel").map(toReelShow);
-  if (!shows.length) return null;
-  return { shows, start: Math.max(0, shows.findIndex((s) => s.id === showId)) };
+  // An archived or kept Show is not live, so not in that list: it plays
+  // alone (core show-open), as the web's page does.
+  return openShowReel(shows, showId, async () => {
+    const one = row<Record<string, unknown>>(
+      await supabase.from("shows").select(REEL_COLUMNS).eq("id", showId).maybeSingle(),
+      "the Show",
+    );
+    return one ? toReelShow(one) : null;
+  });
 }
 
 /**
