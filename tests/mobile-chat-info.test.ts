@@ -252,7 +252,8 @@ describe("the screen", () => {
 
   it("only an admin renames the group or adds people; anyone names anyone", () => {
     expect(page).toMatch(/\{chat\.isGroup && isAdmin && \(\s*<Pressable accessibilityRole="button" accessibilityLabel="Rename group"/);
-    expect(page).toMatch(/\{chat\.isGroup && isAdmin && \(\s*<View style=\{styles\.actions\}>/);
+    // Since the Chat theme action (24 Dec) the actions row is everyone's; Add people inside it stays an admin's.
+    expect(page).toMatch(/\{chat\.isGroup && isAdmin && \(\s*<Pressable\s+accessibilityRole="button"\s+onPress=\{\(\) => \{\s*setSection\("members"\);\s*setAdding\(true\);/);
     expect(page).toMatch(/\{isAdmin && m\.id !== me && \(/);
     expect(page).toMatch(/onPress=\{\(\) => setNaming\(m\.id\)\}/);
   });

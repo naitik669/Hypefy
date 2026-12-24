@@ -56,6 +56,7 @@ import {
   blockChat,
   editMessage,
   leaveChat,
+  loadChatTheme,
   loadReactions,
   loadThread,
   loadThreadHeader,
@@ -321,6 +322,12 @@ export default function Thread() {
           if ((next.kind === "post" && next.post_id) || (next.kind === "shot" && next.shot_id)) {
             void withCard(supabase as never, next).then((full) => {
               if (full !== next) setMessages((prev) => (prev ? prev.map((m) => (m.id === full.id ? { ...m, post: full.post, shot: full.shot } : m)) : prev));
+            });
+          }
+          // A theme change is announced as a system notice: read the theme again.
+          if (next.kind === "system") {
+            void loadChatTheme(supabase as never, id).then((themeId) => {
+              if (themeId !== undefined) setHeader((h) => (h ? { ...h, themeId } : h));
             });
           }
           // Somebody else's, arriving while the chat is open: read.

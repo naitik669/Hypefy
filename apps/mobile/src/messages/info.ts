@@ -1,4 +1,6 @@
 import { tolerate } from "@hypefy/core/query";
+import { CHAT_THEMES, type ChatTheme } from "@hypefy/core/chat-looks";
+import { unlocked } from "@hypefy/core/cosmetic-tiers";
 import { mergeNicknames, tidyNickname, type Nicknames } from "@hypefy/core/nicknames";
 
 /**
@@ -51,6 +53,8 @@ export type ChatInfo = {
   vanishMode: boolean;
   autoDelete: string | null;
   screenshotAlert: boolean;
+  /** The chat's theme id, or null for the default look. */
+  theme: string | null;
 };
 
 type Answer = { data: unknown; error: unknown };
@@ -114,6 +118,49 @@ export async function loadChatInfo(client: InfoClient, conversationId: string, m
     vanishMode: !!conv?.vanish_mode,
     autoDelete: autoDeleteFrom(conv?.auto_delete_after as string | null),
     screenshotAlert: !!conv?.screenshot_alert_at,
+    theme: typeof conv?.theme === "string" && conv.theme ? conv.theme : null,
+  };
+}
+
+/**
+ * What this person can theme a chat with, as the web page reads it: their
+ * Premium and the shop items they have bought. A refused read counts as
+ * neither, which offers the free themes only — never one they would be
+ * refused.
+ */
+export async function loadThemeAccess(client: InfoClient, me: string): Promise<{ isPremium: boolean; owned: string[] }> {
+  const [mineRes, boughtRes] = await Promise.all([
+    client.from("profiles").select("is_premium").eq("id", me).maybeSingle(),
+    client.from("purchases").select("product_id").eq("user_id", me),
+  ]);
+  const mine = tolerate(mineRes, "your Premium") as { is_premium?: boolean | null } | null;
+  const bought = (tolerate(boughtRes, "your purchases") ?? []) as { product_id: string }[];
+  return { isPremium: mine?.is_premium === true, owned: bought.map((b) => b.product_id) };
+}
+
+/**
+ * The themes the phone offers: the ones you can use, and the chat's own.
+ * Why locked ones are left out is written in ThemePicker.tsx.
+ */
+export function themesOffered(current: string | null, isPremium: boolean, owned: string[]): ChatTheme[] {
+  return CHAT_THEMES.filter((t) => t.id === current || unlocked(t.tier, t.id, owned, isPremium));
+}
+
+/**
+ * Set the chat's theme, or null for the default (web ChatThemePicker.pick).
+ * Everyone in the chat sees it, and the server prints who changed it.
+ */
+export async function setChatTheme(
+  client: InfoClient,
+  conversationId: string,
+  themeId: string | null,
+): Promise<{ ok: true } | { ok: false; problem: string }> {
+  const { error } = await client.rpc("set_chat_theme", { p_conversation_id: conversationId, p_theme: themeId });
+  if (!error) return { ok: true };
+  const message = (error as { message?: unknown }).message;
+  return {
+    ok: false,
+    problem: typeof message === "string" && message.includes("Not unlocked") ? "That theme isn't unlocked yet" : "Couldn't change the theme",
   };
 }
 
