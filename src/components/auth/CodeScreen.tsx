@@ -131,11 +131,10 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
       >
         <Title>Check your email</Title>
         <p className="text-base leading-normal text-[#b4b4b4]">
-          We sent a code to <span className="break-all font-bold text-foreground">{email}</span>
+          We sent a code to <span className="block break-words font-bold text-foreground">{email}</span>
         </p>
         <CodeBoxes
           label="Code from the email"
-          hideLabel
           value={code}
           onChange={(next) => {
             setCode(next);

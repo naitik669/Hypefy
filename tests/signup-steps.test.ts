@@ -6,6 +6,8 @@ import {
   cleanCode,
   cleanUsername,
   codeBoxes,
+  helloName,
+  pastedCode,
   countdown,
   matchOptions,
   profileMissing,
@@ -132,12 +134,29 @@ describe("the rules", () => {
     for (const idea of usernameIdeas("a".repeat(20))) expect(idea.length).toBeLessThanOrEqual(20);
   });
 
-  it("draws a box for each of the eight digits we send, and more should they come", () => {
-    expect(codeBoxes("12")).toEqual(["1", "2", "", "", "", "", "", ""]);
+  it("draws six boxes, and more for a longer code, so the setting can change without locking anyone out", () => {
+    expect(codeBoxes("12")).toEqual(["1", "2", "", "", "", ""]);
+    expect(cleanCode("15337932")).toBe("15337932");
+    expect(codeBoxes("15337932")).toHaveLength(8);
     expect(codeBoxes("1234567890")).toHaveLength(10);
     expect(cleanCode(" 123-456 ")).toBe("123456");
     expect(countdown(24)).toBe("0:24");
     expect(countdown(5)).toBe("0:05");
+  });
+
+  it("finds the code in whatever was copied", () => {
+    for (const copied of ["482103", " 482 103 ", "4\n8\n2\n1\n0\n3", "482103 is your Hypefy code. It runs out in 10 minutes.", "482-103"]) {
+      expect(pastedCode(copied), copied).toBe("482103");
+      expect(pastedCode(copied, true), copied).toBe("482103");
+    }
+    expect(pastedCode("1 5 3 3 7 9 3 2")).toBe("15337932");
+    for (const other of ["", "hello", "7", "https://hypefy.chat"]) expect(pastedCode(other), other).toBeNull();
+  });
+
+  it("says hello with a short name whole and a long one's first word", () => {
+    expect(helloName("Maya Rao")).toBe("Maya Rao");
+    expect(helloName("Naitik Kushwaha")).toBe("Naitik");
+    expect(helloName("Dr Venkataramanan")).toBe("Dr Venkataramanan");
   });
 
   it("needs a name and a username, and nothing else", () => {

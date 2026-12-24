@@ -5,6 +5,7 @@ import { X } from "lucide-react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
+import { helloName } from "@hypefy/core/signup-flow";
 import { resendLabel, type SendResult } from "@hypefy/core/step-up";
 import { LOST_APP, type ProofDb, type ProofSide } from "@hypefy/core/session-proofs";
 import { Avatar } from "@/avatar";
@@ -165,12 +166,13 @@ function StepUpCard({ backup, onDone }: { backup: boolean; onDone: (ok: boolean)
         {person && <Avatar name={person.name} hue={person.avatarHue} src={avatarFullUrl(person.avatarUrl)} size={88} />}
         <View style={!person && styles.besideClose}>
           <Text accessibilityRole="header" style={styles.title}>
-            {person ? `Is that you, ${person.name}?` : "Confirm it's you"}
+            {person ? `Is that you, ${helloName(person.name)}?` : "Confirm it's you"}
           </Text>
           {mode === "email_code" ? (
             sentWords && (
               <Text style={styles.sub}>
-                {sentWords} <Text style={styles.address}>{step?.mode === "email_code" ? step.email : ""}</Text>.
+                {sentWords}{"\n"}
+                <Text style={styles.address}>{step?.mode === "email_code" ? step.email : ""}</Text>
               </Text>
             )
           ) : (
@@ -192,7 +194,7 @@ function StepUpCard({ backup, onDone }: { backup: boolean; onDone: (ok: boolean)
           <CodeBoxes
             key={mode}
             label={mode === "totp" ? "Code from your app" : "Code from your email"}
-            boxes={mode === "totp" ? 6 : 8}
+            app={mode === "totp"}
             value={value}
             onChange={edit}
             onEnter={() => void submit()}

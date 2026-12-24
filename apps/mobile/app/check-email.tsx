@@ -117,11 +117,10 @@ export default function CheckEmail() {
     >
       <Title>Check your email</Title>
       <Text style={styles.sent}>
-        We sent a code to <Text style={styles.strong}>{email}</Text>
+        We sent a code to{"\n"}<Text style={styles.strong}>{email}</Text>
       </Text>
       <CodeBoxes
         label="Code from the email"
-        hideLabel
         value={code}
         onChange={(next) => {
           setCode(next);

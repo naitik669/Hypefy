@@ -40,20 +40,41 @@ export function usernameIdeas(typed: string): string[] {
 }
 
 /**
- * The code boxes. Our emails carry eight digits. The length is a setting in
- * Supabase, so six are enough to go on, and the boxes grow for a longer code.
+ * Six boxes. An emailed code is as long as a setting in Supabase says (eight
+ * until 24 Dec 2026), so six digits are enough to go on with, and the boxes
+ * grow for a longer one: changing the setting never locks anyone out.
  */
 export const CODE_LENGTH = 6;
-export const CODE_BOXES = 8;
 export const CODE_MAX = 10;
 
-/** An authenticator app's code is always six digits. An emailed one is as long as the project says. */
-export function cleanCode(raw: string, boxes = CODE_BOXES): string {
-  return raw.replace(/\D/g, "").slice(0, boxes === 6 ? 6 : CODE_MAX);
+/**
+ * The code in what was typed or pasted. The digits may come spaced out or on
+ * lines of their own, or whole in the middle of a sentence that has other
+ * numbers in it. `app`: from an authenticator, which is always six.
+ */
+export function cleanCode(raw: string, app = false): string {
+  const max = app ? CODE_LENGTH : CODE_MAX;
+  const whole = raw.split(/\D+/).filter((run) => run.length >= CODE_LENGTH && run.length <= max);
+  return whole.length === 1 ? whole[0] : raw.replace(/\D/g, "").slice(0, max);
 }
 
-export function codeBoxes(code: string, boxes = CODE_BOXES): string[] {
-  return Array.from({ length: Math.max(boxes, code.length) }, (_, i) => code[i] ?? "");
+export const NOTHING_TO_PASTE = "There's no code to paste. Copy it first, then come back.";
+
+/** What was on the clipboard, or null when that is not a code. */
+export function pastedCode(text: string, app = false): string | null {
+  const code = cleanCode(text, app);
+  return code.length >= CODE_LENGTH ? code : null;
+}
+
+export function codeBoxes(code: string): string[] {
+  return Array.from({ length: Math.max(CODE_LENGTH, code.length) }, (_, i) => code[i] ?? "");
+}
+
+/** The name to say hello with: all of a short one, the first word of a long one. */
+export function helloName(name: string): string {
+  const whole = name.trim();
+  const first = whole.split(/\s+/)[0];
+  return whole.length > 12 && first.length > 2 ? first : whole;
 }
 
 /** Seconds before another code can be asked for. */

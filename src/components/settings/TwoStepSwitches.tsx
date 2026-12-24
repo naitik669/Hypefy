@@ -319,7 +319,7 @@ export function TwoStepSwitches({
                 <CopyKey secret={setup.secret} />
                 <CodeBoxes
                   label="Then type the 6 digits it shows"
-                  boxes={6}
+                  app
                   autoFocus={false}
                   value={code}
                   onChange={setCode}

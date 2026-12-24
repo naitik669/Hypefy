@@ -16,6 +16,7 @@ import {
   type ProofSide,
 } from "@hypefy/core/session-proofs";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
+import { helloName } from "@hypefy/core/signup-flow";
 import { Avatar } from "@/components/ui/Avatar";
 import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { Field } from "@/components/auth/flow/Field";
@@ -227,7 +228,7 @@ function StepUpPrompt({
           {person && <Avatar name={person.name} hue={person.avatarHue} src={person.avatarUrl ?? undefined} size={88} />}
           <div className={person ? undefined : "pr-12"}>
             <h2 className="break-words text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em]">
-              {person ? `Is that you, ${person.name}?` : "Confirm it's you"}
+              {person ? `Is that you, ${helloName(person.name)}?` : "Confirm it's you"}
             </h2>
             <p className="mt-1 text-[15px] leading-normal text-[#e4e4e4]">
               {mode === "totp" ? (
@@ -238,7 +239,7 @@ function StepUpPrompt({
                 "Enter your password to continue."
               ) : mode === "email_code" && sentWords ? (
                 <>
-                  {sentWords} <span className="break-words font-bold text-white">{email}</span>.
+                  {sentWords} <span className="block break-words font-bold text-white">{email}</span>
                 </>
               ) : mode === "loading" ? (
                 "Checking…"
@@ -249,7 +250,7 @@ function StepUpPrompt({
           {(mode === "totp" || mode === "email_code") && (
             <CodeBoxes
               label={mode === "totp" ? "Code from your app" : "Code from your email"}
-              boxes={mode === "totp" ? 6 : 8}
+              app={mode === "totp"}
               value={value}
               onChange={edit}
               onEnter={submit}
