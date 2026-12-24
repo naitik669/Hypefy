@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Music, Plus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { loadSeen, pageText, storyOrder, unseen, type DiaryEntry } from "@/lib/diary";
+import { loadSeen, pageText, storyOrder, triggerFaces, unseen, type DiaryEntry } from "@/lib/diary";
+
+export { triggerFaces };
 import { NoteEditorSheet, type MyNote } from "@/components/notes/NoteEditorSheet";
 import { ThoughtDots } from "@/components/diary/ThoughtBubble";
 
@@ -341,22 +343,6 @@ export function PagesTrigger({
       />
     </button>
   );
-}
-
-/**
- * Up to two faces for the toggle: other people first, then your own page,
- * then you — so there is always someone on it while there is a `me`.
- */
-export function triggerFaces(
-  pages: DiaryEntry[],
-  me?: { name: string; hue: number; avatarUrl: string | null },
-): { key: string; name: string; hue: number; avatarUrl: string | null }[] {
-  const pick = (p: DiaryEntry) => ({ key: p.userId, name: p.name, hue: p.hue, avatarUrl: p.avatarUrl });
-  const others = pages.filter((p) => !p.isSelf).slice(0, 2).map(pick);
-  if (others.length > 0) return others;
-  const mine = pages.find((p) => p.isSelf);
-  if (mine) return [pick(mine)];
-  return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];
 }
 
 /** Whether UpDates were left open, on this device. A collapse that forgets

@@ -352,3 +352,19 @@ export function byPerson(reactions: DiaryReaction[]) {
   }
   return [...people.values()];
 }
+
+/**
+ * Up to two faces for the toggle: other people first, then your own page,
+ * then you — so there is always someone on it while there is a `me`.
+ */
+export function triggerFaces(
+  pages: DiaryEntry[],
+  me?: { name: string; hue: number; avatarUrl: string | null },
+): { key: string; name: string; hue: number; avatarUrl: string | null }[] {
+  const pick = (p: DiaryEntry) => ({ key: p.userId, name: p.name, hue: p.hue, avatarUrl: p.avatarUrl });
+  const others = pages.filter((p) => !p.isSelf).slice(0, 2).map(pick);
+  if (others.length > 0) return others;
+  const mine = pages.find((p) => p.isSelf);
+  if (mine) return [pick(mine)];
+  return me ? [{ key: "me", name: me.name, hue: me.hue, avatarUrl: me.avatarUrl }] : [];
+}
