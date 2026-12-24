@@ -213,7 +213,7 @@ export default async function PublicProfilePage({
 
       {/* Streak + milestones (hidden for locked private accounts) */}
       {!isLocked && (
-        <div className="px-4">
+        <div className="px-4" data-ph-row>
           <StreakBadges userId={profile.id} />
         </div>
       )}

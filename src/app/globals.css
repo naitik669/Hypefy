@@ -467,13 +467,30 @@
     grid-column: 2;
     grid-row: 1;
   }
+  /* The counts share a phone's whole row equally. This column is only as
+     wide as the words, so equal shares ran the labels together: each is its
+     own width here, with a gap between. */
   :root:has([data-profile-wide]) [data-ph-top] > :last-child {
     grid-column: 3;
     grid-row: 1;
+    column-gap: 28px;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child > * {
+    flex: none;
   }
   :root:has([data-profile-wide]) [data-ph-actions] {
     grid-column: 4;
     grid-row: 1;
+  }
+  /* Edit profile, Follow, Message: never narrower than the words and 20px
+     either side. The square icon buttons beside them keep their size. */
+  :root:has([data-profile-wide]) [data-ph-actions] > .flex-1 {
+    flex: 1 0 auto;
+    padding-inline: 20px;
+  }
+  /* The milestone chips and the Showcase start where the photo starts. */
+  :root:has([data-profile-wide]) [data-ph-row] {
+    padding-inline: 48px;
   }
   :root:has([data-profile-wide]) [data-ph-tags] {
     grid-column: 2 / span 3;
@@ -492,6 +509,24 @@
   }
   :root:has([data-profile-wide]) [data-profile-grid="shots"] {
     padding: 0 24px;
+  }
+}
+/* Under 1200px one row can't hold the name, the numbers and the buttons
+   without the song chip running under the numbers, so the numbers and the
+   buttons take a row of their own below the tags. */
+@media (min-width: 1024px) and (max-width: 1199.98px) and (pointer: fine) {
+  :root:has([data-profile-wide]) [data-ph-avatar] {
+    grid-row: 1 / span 3;
+  }
+  :root:has([data-profile-wide]) [data-ph-identity] {
+    grid-column: 2 / span 3;
+  }
+  :root:has([data-profile-wide]) [data-ph-top] > :last-child {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  :root:has([data-profile-wide]) [data-ph-actions] {
+    grid-row: 3;
   }
 }
 

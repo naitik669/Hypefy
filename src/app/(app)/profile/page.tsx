@@ -136,7 +136,7 @@ export default async function ProfilePage() {
       />
 
       {/* Posting streak + earned milestones */}
-      <div className="px-4">
+      <div className="px-4" data-ph-row>
         <StreakBadges userId={user.id} />
       </div>
 
