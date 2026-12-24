@@ -272,7 +272,9 @@ describe("your UpDate", () => {
   it("shares with set_note, the song only when there is one", async () => {
     const f = fakeDb({});
     const got = await saveNote(f.client as never, { emoji: "🎧", text: "locked in" }, "close", null);
-    expect(got).toEqual({ ok: true, note: { text: "🎧 locked in", audience: "close", track: null } });
+    // An UpDate sends no colour or photo: set_note keeps the colour and
+    // clears the photo (its body on live), so the screen is told the same.
+    expect(got).toEqual({ ok: true, note: { text: "🎧 locked in", audience: "close", track: null, imageUrl: null } });
     expect(f.calls).toEqual([["set_note", { p_text: "🎧 locked in", p_audience: "close" }]]);
     const track = { id: "t1", title: "Song", artist: "A", previewUrl: "u", artworkUrl: null } as never;
     const g = fakeDb({});
@@ -366,10 +368,14 @@ describe("the screens", () => {
     expect(inbox).not.toContain("markSeen");
   });
 
-  it("does not draw a full-screen button that would open nothing", () => {
+  it("draws the full-screen button only where it opens the page", () => {
     const card = code("apps/mobile/src/spotlight/PageCard.tsx");
     expect(card).toMatch(/\{onOpen && \(\s*<Pressable[^>]*full-screen/);
     const screen = code("apps/mobile/app/messages/spotlight.tsx");
-    expect(screen).not.toMatch(/onOpen=/);
+    // Every onOpen on the screen opens Stories; none is left empty.
+    const opens = screen.match(/onOpen=\{[^\n]*/g) ?? [];
+    expect(opens).toHaveLength(2);
+    for (const o of opens) expect(o).toMatch(/setStoryAt\(/);
+    expect(screen).toMatch(/storyAt !== null && others\.length > 0 && \(\s*<Stories/);
   });
 });

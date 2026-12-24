@@ -34,7 +34,7 @@ export function useMyUpdate(serverMine: DiaryEntry | null, me: Me | null, userId
       justSaved !== undefined
         ? justSaved
         : serverMine
-          ? { text: serverMine.text, audience: serverMine.audience, track: serverMine.track }
+          ? { text: serverMine.text, audience: serverMine.audience, track: serverMine.track, color: serverMine.color, imageUrl: serverMine.imageUrl }
           : null,
     [justSaved, serverMine],
   );
@@ -57,6 +57,8 @@ export function useMyUpdate(serverMine: DiaryEntry | null, me: Me | null, userId
         text: current.text,
         audience: current.audience,
         track: current.track,
+        ...(current.color !== undefined ? { color: current.color } : {}),
+        ...(current.imageUrl !== undefined ? { imageUrl: current.imageUrl } : {}),
       }
     : null;
 

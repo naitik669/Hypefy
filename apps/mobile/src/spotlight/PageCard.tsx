@@ -63,7 +63,7 @@ export function FriendPageCard({
   entry: DiaryEntry;
   fresh: boolean;
   answering: Answering;
-  /** Full-screen; not on the phone yet (see the note at the top). */
+  /** Open the page full-screen (Stories). */
   onOpen?: () => void;
   inert?: boolean;
   shape?: "spotlight" | "list";
@@ -220,14 +220,14 @@ function Burn({ createdAt, burn }: { createdAt: string; burn: string }) {
 }
 
 /** A page's photo, whole, at most 420 tall, on a dark bed (web PagePhoto). */
-function PagePhoto({ url }: { url: string }) {
+export function PagePhoto({ url, maxHeight = 420 }: { url: string; maxHeight?: number }) {
   const [ratio, setRatio] = useState(1);
   return (
     <View style={styles.photo}>
       <ExpoImage
         source={{ uri: url }}
         onLoad={(e) => e.source.width && e.source.height && setRatio(e.source.width / e.source.height)}
-        style={{ width: "100%", aspectRatio: ratio, maxHeight: 420 }}
+        style={{ width: "100%", aspectRatio: ratio, maxHeight }}
         contentFit="contain"
       />
     </View>
@@ -287,7 +287,16 @@ function HypeStar({ entry, answering, size }: { entry: DiaryEntry; answering: An
  * beside it (web DiaryResponder). A reply and an emoji both land in your
  * DMs with them, the page attached.
  */
-function Responder({ entry, answering }: { entry: DiaryEntry; answering: Answering }) {
+export function Responder({
+  entry,
+  answering,
+  onTyping,
+}: {
+  entry: DiaryEntry;
+  answering: Answering;
+  /** Told while you are typing or choosing an emoji, so a page does not move on under you. */
+  onTyping?: (busy: boolean) => void;
+}) {
   const { mine, onReacted } = answering;
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -296,6 +305,9 @@ function Responder({ entry, answering }: { entry: DiaryEntry; answering: Answeri
   const [face, setFace] = useState(() => lastFace.emoji);
   const first = entry.name.split(" ")[0];
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [focused, setFocused] = useState(false);
+  const busy = focused || fan;
+  useEffect(() => onTyping?.(busy), [busy, onTyping]);
 
   // "Sent" is news for a moment, not a state.
   useEffect(() => {
@@ -368,6 +380,8 @@ function Responder({ entry, answering }: { entry: DiaryEntry; answering: Answeri
             maxLength={500}
             returnKeyType="send"
             onSubmitEditing={() => void submit()}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             style={styles.replyInput}
           />
           {!!draft.trim() && (

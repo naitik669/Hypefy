@@ -26,7 +26,19 @@ export const PROMPTS = [
 ];
 export const PROMPT_MS = 2600;
 
-export type MyNote = { text: string; audience: "mutual" | "close"; track: Track | null } | null;
+/**
+ * What you have up. A page saved from Spotlight also carries its colour and
+ * photo. An UpDate sends neither: set_note then KEEPS the colour
+ * (coalesce, read from live 24 Dec) and clears the photo, so the screen
+ * keeps the colour it had (undefined) and draws no photo (null).
+ */
+export type MyNote = {
+  text: string;
+  audience: "mutual" | "close";
+  track: Track | null;
+  color?: string | null;
+  imageUrl?: string | null;
+} | null;
 
 /** The string set_note stores: the emoji, a space, the words, at most 60. */
 export function noteValue(draft: StatusValue): string {
@@ -57,7 +69,7 @@ export async function saveNote(
     ...(track ? { p_track: track } : {}),
   });
   if (error) return { ok: false, problem: "Couldn't share your UpDate. Try again." };
-  return { ok: true, note: { text: value, audience, track } };
+  return { ok: true, note: { text: value, audience, track, imageUrl: null } };
 }
 
 /** Take it down (clear_note). The caller holds this for Undo's window first. */

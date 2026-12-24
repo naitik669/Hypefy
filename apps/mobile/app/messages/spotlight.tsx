@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronDown, PenLine } from "lucide-react-native";
+import { Archive, ChevronDown, PenLine } from "lucide-react-native";
 import { startFrom, storyOrder, unseen } from "@hypefy/core/spotlight";
 import { Avatar } from "@/avatar";
 import { SettingsHeader } from "@/settings/Header";
@@ -16,7 +16,10 @@ import { cardHeight } from "@/spotlight/deck-pose";
 import { deviceFiles } from "@/spotlight/files";
 import { loadSpotlight, markSeen, readSeen, type Spotlight } from "@/spotlight/load";
 import { FriendPageCard, YourPageCard } from "@/spotlight/PageCard";
-import { UpdateComposer } from "@/spotlight/UpdateComposer";
+import { PageEditor } from "@/spotlight/PageEditor";
+import { ArchiveSheet } from "@/spotlight/ArchiveSheet";
+import { Stories } from "@/spotlight/Stories";
+import { PAGE_WORDS } from "@/spotlight/page";
 import { useMyUpdate } from "@/spotlight/useMyUpdate";
 
 const NO_FRESH: ReadonlySet<string> = new Set();
@@ -30,11 +33,6 @@ const NO_FRESH: ReadonlySet<string> = new Set();
  * that was tapped (?page=).
  *
  * Not here yet, and so different from the web:
- *  - **No Archive button** (past pages) and **no full-screen story view**.
- *  - **Your page is written in the UpDate composer**, the one the web
- *    opens from Messages, not the web's full page editor with a photo and
- *    colours. Saving there keeps the words, song and audience only, as the
- *    web's UpDate composer does.
  *  - **No floating reactions** over your page; who reacted is in the list
  *    at its foot, as on the web.
  */
@@ -50,6 +48,9 @@ export default function SpotlightScreen() {
   const [reacted, setReacted] = useState<Record<string, string>>({});
   const [hyped, setHyped] = useState<ReadonlySet<string>>(new Set());
   const [composing, setComposing] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  /** Which page is open full-screen, as a place in `others`. */
+  const [storyAt, setStoryAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -82,7 +83,8 @@ export default function SpotlightScreen() {
   const update = useMyUpdate(serverMine, data?.me ?? null, userId);
   const { failed: removeFailed } = update;
   useEffect(() => {
-    if (removeFailed) say(removeFailed, "error");
+    // The page's own words here (web DiaryComposer), not the UpDate's.
+    if (removeFailed) say(PAGE_WORDS.down, "error");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- say is a fresh function each render
   }, [removeFailed]);
 
@@ -123,7 +125,14 @@ export default function SpotlightScreen() {
 
   return (
     <View style={base.screen}>
-      <SettingsHeader title="Spotlight" />
+      <SettingsHeader
+        title="Spotlight"
+        right={
+          <Pressable accessibilityRole="button" accessibilityLabel="Past pages" onPress={() => setArchiveOpen(true)} style={styles.archive}>
+            <Archive size={20} color={palette.foreground} />
+          </Pressable>
+        }
+      />
       {failed ? (
         <View style={[base.screen, base.centre]}>
           <Text style={base.title}>Couldn&apos;t load Spotlight</Text>
@@ -153,6 +162,7 @@ export default function SpotlightScreen() {
                 onHyped={onHyped}
                 width={deckWidth}
                 cardH={cardH}
+                onOpen={(id) => setStoryAt(Math.max(0, others.findIndex((o) => o.userId === id)))}
               />
             )}
             <View style={styles.next}>
@@ -171,12 +181,13 @@ export default function SpotlightScreen() {
           {!alone && (
             <View style={styles.list}>
               {yours}
-              {others.map((e) => (
+              {others.map((e, i) => (
                 <FriendPageCard
                   key={e.userId}
                   entry={e}
                   fresh={fresh.has(e.userId)}
                   answering={answeringFor(e.userId, reacted, hyped, onReacted, onHyped)}
+                  onOpen={() => setStoryAt(i)}
                   shape="list"
                   width={listWidth}
                 />
@@ -186,18 +197,38 @@ export default function SpotlightScreen() {
         </ScrollView>
       )}
 
-      <UpdateComposer
+      <PageEditor
         open={composing}
         onClose={() => setComposing(false)}
-        current={update.current}
+        current={
+          update.current
+            ? { ...update.current, color: update.current.color ?? serverMine?.color ?? null, imageUrl: update.current.imageUrl ?? null }
+            : null
+        }
         onSaved={update.saved}
         onRemove={update.remove}
         me={data?.me ?? null}
+        userId={userId}
+      />
+      {storyAt !== null && others.length > 0 && (
+        <Stories
+          list={others}
+          start={Math.min(storyAt, others.length - 1)}
+          onClose={() => setStoryAt(null)}
+          answeringFor={(id) => answeringFor(id, reacted, hyped, onReacted, onHyped)}
+        />
+      )}
+      <ArchiveSheet
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        hue={data?.me.hue ?? 280}
+        name={data?.me.name ?? "You"}
+        avatarUrl={data?.me.avatarUrl ?? null}
       />
       {update.undo ? (
         <View style={[styles.strip, { bottom: insets.bottom + 16 }]}>
           <Text style={styles.stripText} numberOfLines={1}>
-            UpDate removed
+            Page taken down
           </Text>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={update.undo.run}>
             <Text style={styles.stripAction}>Undo</Text>
@@ -231,6 +262,7 @@ const styles = StyleSheet.create({
   next: { marginTop: 16, alignItems: "center", gap: 4 },
   nextText: { textAlign: "center", fontFamily: family.semibold, fontSize: 11, color: palette.faint },
   list: { gap: 16, paddingHorizontal: 12, paddingTop: 16 },
+  archive: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   retry: { marginTop: 16, borderRadius: 999, backgroundColor: palette.surface, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { fontFamily: family.bold, fontSize: 14, color: palette.foreground },
   write: { gap: 10, borderRadius: 28, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, padding: 16, minHeight: 200 },

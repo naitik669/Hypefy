@@ -29,6 +29,7 @@ export function Deck({
   onHyped,
   width,
   cardH,
+  onOpen,
 }: {
   list: DiaryEntry[];
   fresh: ReadonlySet<string>;
@@ -39,6 +40,8 @@ export function Deck({
   /** The deck's width, the screen less its margins. */
   width: number;
   cardH: number;
+  /** Open a page full-screen, by whose it is. */
+  onOpen?: (userId: string) => void;
 }) {
   // The deck is an order of ids over `list`, begun again whenever the set
   // of pages changes.
@@ -145,6 +148,7 @@ export function Deck({
                 fresh={fresh.has(id)}
                 answering={answeringFor(id, reacted, hyped, onReacted, onHyped)}
                 inert={depth !== 0}
+                onOpen={onOpen ? () => onOpen(id) : undefined}
                 shape="spotlight"
                 height={cardH}
                 width={cardW}
