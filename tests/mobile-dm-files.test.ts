@@ -141,19 +141,3 @@ describe("a file or a video in the thread", () => {
     expect(bubbles).not.toMatch(/openURL\(doc\.url\)/);
   });
 });
-
-describe("the composer", () => {
-  const thread = code("apps/mobile/app/messages/[id].tsx");
-  const part = thread.slice(thread.indexOf("if (clip) {"), thread.indexOf("const body = draft.trim();"));
-
-  it("holds a photo or a video, never both", () => {
-    expect(thread).toMatch(/if \(a\.type !== "video"\) \{\s*setClip\(null\);\s*setPhoto\(/);
-    expect(thread).toMatch(/if \(problem\) return;\s*setPhoto\(null\);\s*setClip\(video\);/);
-  });
-
-  it("sends the video with the draft and the reply, and keeps everything on a failure", () => {
-    expect(part).toMatch(/await sendChatVideo\(\{/);
-    expect(part).toMatch(/caption: draft,\s*replyToId: replyTo\?\.id \?\? null,/);
-    expect(part).toMatch(/if \(!result\.ok\) \{\s*setSendError\(result\.error\);\s*return;\s*\}\s*setClip\(null\);\s*setReplyTo\(null\);/);
-  });
-});

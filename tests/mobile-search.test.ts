@@ -411,6 +411,7 @@ describe("the rows the screen builds", () => {
     caption: "hello",
     image_url: null,
     image_urls: null,
+    aspect_ratio: null,
     created_at: "2026-11-19T00:00:00.000Z",
     user_id: "u",
     hype_count: 0,

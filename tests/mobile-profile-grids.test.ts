@@ -102,7 +102,7 @@ describe("Rehypes tab", () => {
     const items = await loadUserRehypes(fake(answers).client as never, "u1");
     expect(items).toEqual([
       { kind: "shot", id: "s1", at: "2026-12-11T00:00:00Z", media: "m.mp4", poster: "p.jpg", caption: null, by: "asha" },
-      { kind: "post", id: "p1", at: "2026-12-10T00:00:00Z", cover: "b.jpg", caption: "hi", count: 2, by: "dev" },
+      { kind: "post", id: "p1", at: "2026-12-10T00:00:00Z", cover: "b.jpg", caption: "hi", count: 2, ratio: null, by: "dev" },
     ]);
   });
 

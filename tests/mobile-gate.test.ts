@@ -129,7 +129,8 @@ describe("the wall stands where the web's does", () => {
   it("in front of sign-in and sign-up", () => {
     for (const mode of ["signin", "signup"]) {
       const src = body(`apps/mobile/app/${mode}.tsx`);
-      expect(src).toMatch(new RegExp(`<Gate>\\s*<AuthCard mode="${mode}" />\\s*</Gate>`));
+      expect(src).toMatch(new RegExp(`<Gate>[^;]*<AuthCard mode="${mode}" />[^;]*</Gate>`));
+      expect(src.match(/return/g)).toHaveLength(1);
     }
   });
 

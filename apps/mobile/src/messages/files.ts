@@ -54,10 +54,33 @@ export type ClipBucket = {
 };
 
 /**
- * One video into a chat: streamed from disk to the private chat-media
- * bucket (supabase-js uploads zero bytes from a React Native file object),
- * then sent as a "video" message carrying its size, then the caption as its
- * own message, as a photo's is.
+ * One clip, streamed from disk to the private chat-media bucket (supabase-js
+ * uploads zero bytes from a React Native file object). `index` is its place
+ * in a folder. Null when it didn't land.
+ */
+export async function uploadChatVideo(args: {
+  bucket: ClipBucket;
+  upload: UploadVideo;
+  newId: () => string;
+  userId: string;
+  clip: PickedClip;
+  index?: number;
+}): Promise<{ url: string } | null> {
+  try {
+    const contentType = uploadContentType({ type: args.clip.mime ?? "", name: args.clip.uri }, "video/mp4");
+    const path = `${args.userId}/${args.newId()}-${args.index ?? 0}.${extensionOf(contentType)}`;
+    const signed = await args.bucket.createSignedUploadUrl(path);
+    if (signed.error || !signed.data) return null;
+    const up = await args.upload(signed.data.signedUrl, args.clip.uri, contentType);
+    return up.ok ? { url: args.bucket.getPublicUrl(path).data.publicUrl } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One video into a chat: stored, then sent as a "video" message carrying its
+ * size, then the caption as its own message, as a photo's is.
  */
 export async function sendChatVideo(args: {
   client: PhotoClient;
@@ -73,22 +96,12 @@ export async function sendChatVideo(args: {
   const problem = videoProblem(args.clip);
   if (problem) return { ok: false, error: problem };
 
-  let url: string;
-  try {
-    const contentType = uploadContentType({ type: args.clip.mime ?? "", name: args.clip.uri }, "video/mp4");
-    const path = `${args.userId}/${args.newId()}-0.${extensionOf(contentType)}`;
-    const signed = await args.bucket.createSignedUploadUrl(path);
-    if (signed.error || !signed.data) return { ok: false, error: UPLOAD_FAILED };
-    const up = await args.upload(signed.data.signedUrl, args.clip.uri, contentType);
-    if (!up.ok) return { ok: false, error: UPLOAD_FAILED };
-    url = args.bucket.getPublicUrl(path).data.publicUrl;
-  } catch {
-    return { ok: false, error: UPLOAD_FAILED };
-  }
+  const up = await uploadChatVideo(args);
+  if (!up) return { ok: false, error: UPLOAD_FAILED };
 
   const sent = await args.client.rpc("send_message", {
     p_conversation_id: args.conversationId,
-    p_body: url,
+    p_body: up.url,
     p_kind: "video",
     ...(args.replyToId ? { p_reply_to_id: args.replyToId } : {}),
     p_metadata: sizeMeta({ w: args.clip.width, h: args.clip.height }),

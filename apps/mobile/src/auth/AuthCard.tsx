@@ -45,14 +45,13 @@ import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
  *
  * Deliberately NOT here:
  *
- *  - Adding a second account (`?add=1`). The account switcher keeps refresh
- *    tokens in web storage — a decision of its own before it is ported.
  *  - E2EE's recovery-code screen. The flag is off and parked.
  */
 
 type Mode = "signin" | "signup";
 
-export function AuthCard({ mode }: { mode: Mode }) {
+/** `onExit` is where Back goes when this was opened from a list of accounts (AddAccount). */
+export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const [step, setStep] = useState<"first" | "second">("first");
   const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
@@ -286,7 +285,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
     }
   }, [mode, age, consent, dob]);
 
-  const leave = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/onboarding")), []);
+  const leave = useCallback(() => (onExit ? onExit() : router.canGoBack() ? router.back() : router.replace("/onboarding")), [onExit]);
   const toFirst = useCallback(() => {
     setError(null);
     setNotice(null);

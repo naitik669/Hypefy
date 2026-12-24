@@ -179,7 +179,7 @@ describe("where the page opens from (JSX, read as source)", () => {
 
   it("a rehyped post opens it plainly, as the web's RehypesGrid", () => {
     const src = read("app/u/[username].tsx");
-    expect(src).toMatch(/it\.kind === "post" \? \(\) => router\.push\(\{ pathname: "\/post\/\[id\]", params: \{ id: it\.id \} \}\)/);
+    expect(src).toMatch(/it\.kind === "post"\s*\? router\.push\(\{ pathname: "\/post\/\[id\]", params: \{ id: it\.id \} \}\)/);
   });
 
   it("a Discover pin opens the post page, not its comments", () => {
