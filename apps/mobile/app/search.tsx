@@ -17,6 +17,7 @@ import { ChevronLeft, Hash, Play, Search as SearchIcon, X } from "lucide-react-n
 import { latestOnly, SEARCH_CATEGORIES } from "@hypefy/core/search-run";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
+import { peekHold } from "@/feed/peek-hold";
 import {
   search,
   suggestions as askSuggestions,
@@ -600,6 +601,16 @@ function PostTile({ post }: { post: SearchPost }) {
       onPress={() =>
         router.push({ pathname: "/post/[id]", params: { id: post.id } })
       }
+      {...peekHold({
+        kind: "post",
+        id: post.id,
+        image: media,
+        ratio: post.aspect_ratio,
+        caption: words,
+        ownerId: post.user_id,
+        hypeCount: hypes,
+        commentCount: comments,
+      })}
       style={styles.postTile}
     >
       {media ? (

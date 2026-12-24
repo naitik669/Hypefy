@@ -21,6 +21,7 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { reshuffle, type Mixed } from "@hypefy/core/discover-mix";
 import { supabase } from "@/supabase";
+import { peekHold } from "@/feed/peek-hold";
 import { loadDiscover, type DiscoverData, type DiscoverProfile, type DiscoverShot, type RankedPost } from "@/discover/load";
 import { BROWSE, STEP, TOPIC_ICONS, imageOf, pinColumns, pinTiles, textOf, textPinColours, tileRatio } from "@/discover/pins";
 import { setFollow } from "@/profile/load";
@@ -42,7 +43,6 @@ import { base, family, palette, radius, type } from "@/theme";
  * **Not here yet, each a gap and not a design choice:**
  *  - **The endless feed.** The web reads on past its 150-post pool; the
  *    phone shows the pool, 24 more at a time as you near the bottom, and stops.
- *  - **Hold to peek** (the web's GridPeek) on a tile.
  *  - **"Hyped by your people"** over the Shots view: it needs the hypes of
  *    the people you follow, which the phone does not read yet.
  */
@@ -341,6 +341,20 @@ function PinBoard({ posts, shots }: { posts: RankedPost[]; shots: DiscoverShot[]
   );
 }
 
+/** Holding a Shot lifts it out and plays it (web GridPeek). */
+const holdShot = (s: DiscoverShot) =>
+  peekHold({
+    kind: "shot",
+    id: s.id,
+    image: s.poster_url,
+    video: s.media_url,
+    ratio: 9 / 16,
+    caption: s.caption,
+    ownerId: s.user_id,
+    hypeCount: s.hype_count,
+    commentCount: s.comment_count,
+  });
+
 function PinTile({ tile, width }: { tile: Mixed<RankedPost, DiscoverShot>; width: number }) {
   if (tile.kind === "shot") {
     const shot = tile.item;
@@ -349,6 +363,7 @@ function PinTile({ tile, width }: { tile: Mixed<RankedPost, DiscoverShot>; width
         accessibilityRole="link"
         accessibilityLabel={shot.caption ? `Shot: ${shot.caption}` : "Shot"}
         onPress={() => router.push({ pathname: "/shots", params: { start: shot.id } })}
+        {...holdShot(shot)}
         style={[styles.shotPin, { height: (width * 16) / 9 }]}
       >
         {shot.poster_url ? <Image source={{ uri: shot.poster_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -365,8 +380,18 @@ function PinTile({ tile, width }: { tile: Mixed<RankedPost, DiscoverShot>; width
   // The web's PinFeed links /p/<id>: the post's own page (18 Dec 2026; it opened the comments before there was one).
   const open = () => router.push({ pathname: "/post/[id]", params: { id: pin.id } });
   if (img) {
+    const held = peekHold({
+      kind: "post",
+      id: pin.id,
+      image: img,
+      ratio: pin.aspect_ratio,
+      caption: text,
+      ownerId: pin.user_id,
+      hypeCount: pin.hype_count,
+      commentCount: pin.comment_count,
+    });
     return (
-      <Pressable accessibilityRole="link" accessibilityLabel={text || `Post by ${name}`} onPress={open} style={[styles.pin, { height: width / tileRatio(pin) }]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={text || `Post by ${name}`} onPress={open} {...held} style={[styles.pin, { height: width / tileRatio(pin) }]}>
         <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" />
       </Pressable>
     );
@@ -403,6 +428,7 @@ function ShotGrid({ shots }: { shots: DiscoverShot[] }) {
           accessibilityRole="link"
           accessibilityLabel={s.caption ? `Shot: ${s.caption}` : "Shot"}
           onPress={() => router.push({ pathname: "/shots", params: { start: s.id } })}
+          {...holdShot(s)}
           style={[styles.shotPin, { width: w, height: (w * 16) / 9 }]}
         >
           {s.poster_url ? <Image source={{ uri: s.poster_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}

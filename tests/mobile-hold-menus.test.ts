@@ -152,7 +152,7 @@ describe("what each hold offers", () => {
   it("lists your other accounts by name, never by email, then Add account", () => {
     const items = accountItems([acct("alt", { displayName: null })]);
     expect(items.map((i) => i.label)).toEqual(["alt", "Add account"]);
-    expect(items[1].href).toBe("/signin");
+    expect(items[1].href).toBe("/signin?add=1");
     expect(accountItems([]).map((i) => i.key)).toEqual(["add"]);
   });
 });

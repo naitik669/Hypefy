@@ -20,7 +20,7 @@ import { setRehype } from "@hypefy/core/rehype";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
-import { loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
+import { loadShot, loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { countAsWatched, watchTracker, type WatchTracker } from "@/shots/watch";
 import { preview } from "@/music/preview";
@@ -88,6 +88,8 @@ export default function Shots() {
   const [current, setCurrent] = useState(0);
   /** The Shot a feed card was tapped on, which the reel opens at. */
   const { start } = useLocalSearchParams<{ start?: string }>();
+  /** The tapped Shot, once it was looked for: it may leave the reel after that without being fetched back. */
+  const [asked, setAsked] = useState<string | null>(null);
   const [focused, setFocused] = useState(true);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<ShotViewer>(NO_SHOT_VIEWER);
@@ -248,6 +250,40 @@ export default function Shots() {
   }, [fetchAll, apply]);
 
   /*
+   * The Shot that was tapped may not be in the reel: posted since this tab
+   * loaded (it stays mounted), or past the newest eighty. It is fetched and
+   * put in, or the reel would open at somebody else's Shot.
+   */
+  const missing = !!start && !!shots && !shots.some((s) => s.id === start) && asked !== start;
+  useEffect(() => {
+    if (!missing || !start || !viewerId) return;
+    let live = true;
+    void (async () => {
+      const found = await loadShot(supabase as never, start).catch(() => null);
+      const mine = found ? await loadShotViewer(supabase as never, viewerId, [found.id]).catch(() => null) : null;
+      if (!live) return;
+      // Without what you have done to it, a tap could take your hype away.
+      if (!found || !mine) {
+        setAsked(start);
+        say("Couldn't open that Shot.", "error");
+        return;
+      }
+      setViewer((v) => ({
+        hyped: new Set([...v.hyped, ...mine.hyped]),
+        saved: new Set([...v.saved, ...mine.saved]),
+        rehyped: new Set([...v.rehyped, ...mine.rehyped]),
+      }));
+      setAsked(start);
+      setShots((s) => (s && !s.some((x) => x.id === found.id) ? [found, ...s] : s));
+    })();
+    return () => {
+      live = false;
+    };
+    // `say` is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing, start, viewerId]);
+
+  /*
    * Leaving the tab stops the sound. `useFocusEffect` fires on blur as
    * well as focus, which a plain effect does not — a tab navigator keeps
    * the scene mounted, so without this the audio follows you to Home.
@@ -319,7 +355,7 @@ export default function Shots() {
     );
   }
 
-  if (!shots) {
+  if (!shots || missing) {
     return (
       <View style={[base.screen, base.centre]}>
         <ActivityIndicator color={palette.accent} />
@@ -361,9 +397,10 @@ export default function Shots() {
             onToggleMute={() => setMuted((m) => !m)}
             // A block or a mute takes their Shots out of the reel at once
             // (the web redraws the reel from the server, which leaves them out).
-            onBlocked={(userId) =>
-              setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev)
-            }
+            onBlocked={(userId) => {
+              setAsked(start ?? null);
+              setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev);
+            }}
             onNotInterested={notInterested}
             onDelete={deleteShot}
             onGone={gone}

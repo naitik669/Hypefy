@@ -91,6 +91,7 @@ const post = (id: string, user_id = "u", hashtags: string[] = []) => ({
   hashtags,
   image_url: null,
   image_urls: null,
+  aspect_ratio: null,
   created_at: "2026-12-15T00:00:00.000Z",
   user_id,
   hype_count: 0,

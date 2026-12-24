@@ -131,29 +131,26 @@ describe("a photo sent as a reply", () => {
     await plain.run();
     expect(plain.rpcs[0]).not.toHaveProperty("p_reply_to_id");
   });
-
-  it("the thread hands over the reply, and lets go of it once the photo is sent", () => {
-    const thread = code("apps/mobile/app/messages/[id].tsx");
-    const part = thread.slice(thread.indexOf("await sendChatPhoto({"), thread.indexOf("if (clip) {"));
-    expect(part).toMatch(/replyToId: replyTo\?\.id \?\? null,/);
-    expect(part).toMatch(/setPhoto\(null\);\s*setReplyTo\(null\);/);
-  });
 });
 
 describe("the composer", () => {
   const THREAD = code("apps/mobile/app/messages/[id].tsx");
+  const part = THREAD.slice(THREAD.indexOf("if (picks.length > 0) {"), THREAD.indexOf("const body = draft.trim();"));
 
-  it("The clip opens the gallery for one photo or video; Send carries it with the draft as caption", () => {
-    expect(THREAD).toMatch(/launchImageLibraryAsync\(\{ mediaTypes: \["images", "videos"\], quality: 1 \}\)/);
-    expect(THREAD).toMatch(/bucket: supabase\.storage\.from\("chat-media"\)/);
-    expect(THREAD).toMatch(/newId: \(\) => uuid\.v4\(\)/);
-    expect(THREAD).toMatch(/caption: draft,/);
+  it("the clip opens the gallery for up to ten photos and videos", () => {
+    const pick = THREAD.slice(THREAD.indexOf("const pickMedia = useCallback"), THREAD.indexOf("const saveEdit = useCallback"));
+    expect(pick).toMatch(/mediaTypes: \["images", "videos"\],\s*allowsMultipleSelection: true,/);
+    expect(pick).toMatch(/selectionLimit: ALBUM_MAX_ITEMS,/);
+    expect(pick).toMatch(/const next = addPicks\(picks, added\);\s*setSendError\(next\.problem\);\s*setPicks\(next\.picks\);/);
   });
 
-  it("a failure keeps the photo and the words; a refused caption keeps only the words", () => {
-    const send = THREAD.slice(THREAD.indexOf("const send = useCallback"));
-    const photoPart = send.slice(0, send.indexOf("if (clip) {"));
-    expect(photoPart).toMatch(/if \(!result\.ok\) \{\s*setSendError\(result\.error\);\s*return;\s*\}\s*setPhoto\(null\);/);
-    expect(photoPart).toMatch(/if \(result\.captionFailed\) setSendError\(CAPTION_FAILED\);\s*else setDraft\(""\);/);
+  it("Send carries what is waiting, with the draft and the reply", () => {
+    expect(part).toMatch(/await sendPicks\(\{/);
+    expect(part).toMatch(/bucket: supabase\.storage\.from\("chat-media"\)/);
+    expect(part).toMatch(/picks,\s*caption: draft,\s*replyToId: replyTo\?\.id \?\? null,/);
+  });
+
+  it("a failure keeps the picks and the words; refused words keep only the words", () => {
+    expect(part).toMatch(/setSendError\(result\.error\);\s*if \(!result\.ok\) return;\s*setPicks\(\[\]\);\s*setReplyTo\(null\);\s*if \(!result\.error\) setDraft\(""\);/);
   });
 });

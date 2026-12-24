@@ -75,6 +75,6 @@ export function accountItems(others: SavedAccount[]): Choice[] {
       account: a,
       avatar: { name: accountName(a), hue: a.avatarHue ?? 200, src: a.avatarUrl },
     })),
-    { key: "add", label: "Add account", icon: "add" as const, href: "/signin" },
+    { key: "add", label: "Add account", icon: "add" as const, href: "/signin?add=1" },
   ];
 }
