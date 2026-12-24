@@ -91,7 +91,7 @@ describe("a locked chat is behind the PIN however it is reached", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
     const load = src.slice(src.indexOf("const fetchAll"), src.indexOf("const apply"));
-    expect(load).toMatch(/chatDoor\(supabase as never, id\)/);
+    expect(load).toMatch(/askDoor\(id\)/);
     expect(load).toMatch(/if \(door\.shut\) return \{ kind: "shut" as const/);
     const put = src.slice(src.indexOf("const apply"), src.indexOf("supabase\n      .channel("));
     const shut = put.slice(put.indexOf('result.kind === "shut"'), put.indexOf("setMessages(result.messages)"));

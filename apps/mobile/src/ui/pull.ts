@@ -42,3 +42,45 @@ export function armed(pull: number): boolean {
 export function startsPull(scrollY: number, dx: number, dy: number): boolean {
   return scrollY <= TOP_SLOP && dy > 4 && Math.abs(dy) > Math.abs(dx);
 }
+
+/** Pulled at least this far counts as held at full stretch (web HOLD_AT). */
+export const HOLD_AT = 100;
+/** A pull this far down is clearly a pull, and is told once (web PULL_EVENT). */
+export const ANNOUNCE_AT = 18;
+
+/**
+ * The pull's second meaning: held at (nearly) its full stretch for `ms`, it
+ * does something else, once. Easing off starts the count again from nothing,
+ * and a pull let go sooner is an ordinary refresh.
+ */
+export function createPullHold(ms: number, on: { counting: (yes: boolean) => void; fire: () => void }) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let fired = false;
+  const stop = () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+    on.counting(false);
+  };
+  return {
+    move(pull: number) {
+      if (fired) return;
+      if (pull < HOLD_AT) return stop();
+      if (timer) return;
+      on.counting(true);
+      timer = setTimeout(() => {
+        timer = null;
+        fired = true;
+        on.counting(false);
+        on.fire();
+      }, ms);
+    },
+    /** The finger is up. True when the hold had fired, so this is not also a refresh. */
+    end(): boolean {
+      stop();
+      const was = fired;
+      fired = false;
+      return was;
+    },
+  };
+}

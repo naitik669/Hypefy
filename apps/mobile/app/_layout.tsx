@@ -11,6 +11,7 @@ import { startReporting } from "@/report";
 import { createLiveUpdates } from "@/updates/live";
 import { siteOrigin } from "@/site";
 import { palette, base } from "@/theme";
+import { VaultAutoLock } from "@/vault/VaultAutoLock";
 
 /**
  * The root of the native app.
@@ -170,6 +171,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       {/* The app is dark-only, as the web is. */}
       <StatusBar style="light" />
+      <VaultAutoLock />
       <Stack
         screenOptions={{
           headerShown: false,

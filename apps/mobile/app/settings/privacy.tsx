@@ -20,6 +20,7 @@ import {
   type PrivacyPatch,
   type PrivacyState,
 } from "@/settings/prefs";
+import { ChatLockCard } from "@/vault/ChatLockCard";
 import { Avatar } from "@/avatar";
 import { base, palette, type, family } from "@/theme";
 
@@ -32,9 +33,8 @@ import { base, palette, type, family } from "@/theme";
  *  - **No "Security" pointer row.** It leads to the web's Security page
  *    (two-factor, devices), which this app does not have yet. A row that
  *    goes nowhere is worse than none; it comes back with that screen.
- *  - **No App lock and no Chat lock.** Both are the web's own PIN screens
- *    held in the browser; the phone has neither the lock screen nor the
- *    Vault to open.
+ *  - **No App lock.** The web's is a PIN screen over the whole site; the
+ *    phone has no such screen yet. Chat lock is here (src/vault).
  *  - **Confirming an unblock** uses the system dialog: the phone has no
  *    in-app ConfirmDialog. Same title, words and button.
  *  - "Saved" is a strip at the foot, not a toast (see NoticeStrip).
@@ -217,6 +217,10 @@ export default function PrivacySettings() {
               { value: "nobody", label: "No one", sub: "You are never notified about a mention" },
             ]}
           />
+
+          <View style={styles.section}>
+            <ChatLockCard say={say} />
+          </View>
 
           <View style={styles.section}>
             <SectionLabel>Blocked accounts</SectionLabel>

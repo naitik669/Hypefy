@@ -34,6 +34,7 @@ import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { leaveChat } from "@/messages/load";
+import { askDoor, vaultLock } from "@/vault/session";
 import {
   AUTO_DELETE_OPTIONS,
   INFO_WORDS,
@@ -288,6 +289,33 @@ export default function ChatInfoScreen() {
       dropped = true;
     };
   }, [load, apply]);
+
+  /*
+   * A locked chat's page is behind the chat's own door: with the PIN not
+   * entered, or run out while this is open, it goes back to the chat, which
+   * asks for it.
+   */
+  useEffect(() => {
+    let live = true;
+    let locked = false;
+    const leave = () =>
+      router.canGoBack() ? router.back() : router.replace({ pathname: "/messages/[id]", params: { id: conversationId } });
+    void askDoor(conversationId).then(
+      (door) => {
+        if (!live) return;
+        locked = door.level !== "normal";
+        if (door.shut) leave();
+      },
+      () => live && leave(),
+    );
+    const stop = vaultLock.subscribe(() => {
+      if (locked) leave();
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [conversationId]);
 
   // Add-people search, 300ms after typing stops, as the web's.
   const memberIds = useMemo(() => new Set((info?.members ?? []).map((m) => m.id)), [info]);

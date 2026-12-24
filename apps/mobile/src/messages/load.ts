@@ -1,5 +1,6 @@
 import { visibleBubbleStyle } from "@hypefy/core/chat-looks";
 import { rows, row } from "../query";
+import type { ChatLevel } from "@hypefy/core/chat-lock";
 import { chatLevels } from "../vault/api";
 import { inboxPreview } from "@hypefy/core/inbox-preview";
 import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS, type SharedPostRow, type SharedShotRow } from "./cards";
@@ -169,26 +170,40 @@ function one<T>(raw: unknown): T | null {
 export async function loadInbox(
   supabase: Queryable,
   userId: string,
+  /** Which list: the inbox, the locked chats, or the Vault's hidden ones. */
+  level: ChatLevel = "normal",
 ): Promise<InboxRow[]> {
   // Both at once, as the web's loader does: knowing the levels costs no
-  // extra wait. Only a normal chat's id goes on to the queries below, so
-  // nothing about a locked or hidden one is ever fetched.
-  const [levels, convsRes] = await Promise.all([
-    chatLevels(supabase),
+  // extra wait. Only ids at the level asked for go on to the queries below,
+  // so the inbox never receives a locked chat's name, face or last message.
+  const newest = () =>
     supabase
       .from("conversations")
       .select("id, last_message_at, type, title, conversation_members!inner(user_id)")
       .eq("conversation_members.user_id", userId)
       .order("last_message_at", { ascending: false })
-      .limit(INBOX_LIMIT),
-  ]);
+      .limit(INBOX_LIMIT);
+  const asked = level === "normal" ? newest() : null;
+  const [levels, first] = await Promise.all([chatLevels(supabase), asked]);
+  let convsRes = first;
+  if (!convsRes) {
+    // A locked or hidden list is every chat at that level, however old:
+    // there is nowhere else to find one. That needs the ids first.
+    const at = [...levels].flatMap(([id, l]) => (l === level ? [id] : []));
+    if (at.length === 0) return [];
+    convsRes = await supabase
+      .from("conversations")
+      .select("id, last_message_at, type, title")
+      .in("id", at)
+      .order("last_message_at", { ascending: false });
+  }
 
   const convs = rows<{
     id: string;
     last_message_at: string | null;
     type: string | null;
     title: string | null;
-  }>(convsRes, "conversations").filter((c) => levels.get(c.id) === "normal");
+  }>(convsRes, "conversations").filter((c) => levels.get(c.id) === level);
   if (convs.length === 0) return [];
 
   const ids = convs.map((c) => c.id);
@@ -520,6 +535,23 @@ export async function setMuted(
   const { data: changed, error } = await supabase
     .from("conversation_members")
     .update({ muted_at: muted ? now() : null })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", userId)
+    .select("conversation_id");
+  return !error && Array.isArray(changed) && changed.length > 0;
+}
+
+/** Pin or unpin a chat to the top of your list. The row asked back, as setMuted says why. */
+export async function setPinned(
+  supabase: Queryable,
+  conversationId: string,
+  userId: string,
+  pinned: boolean,
+  now: () => string = () => new Date().toISOString(),
+): Promise<boolean> {
+  const { data: changed, error } = await supabase
+    .from("conversation_members")
+    .update({ pinned_at: pinned ? now() : null })
     .eq("conversation_id", conversationId)
     .eq("user_id", userId)
     .select("conversation_id");
