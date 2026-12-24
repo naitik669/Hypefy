@@ -90,7 +90,7 @@ export function ShowcaseRail({
   if (boards.length === 0 && !isOwn) return null;
 
   return (
-    <div className="mt-3 px-4" data-ph-row>
+    <div className="mt-3 px-4" data-ph-row="showcase">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-faint">
         <Television size={14} weight="fill" />
         Showcase
