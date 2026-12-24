@@ -16,7 +16,8 @@ import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const plateSrc = read("src/components/ui/Nameplate.tsx");
-const themeSrc = read("src/lib/chat-themes.ts");
+// The themes moved to core (chat-looks) so the phone draws them too.
+const themeSrc = read("packages/core/src/chat-looks.ts");
 const chat = read("src/components/messages/RealChatView.tsx");
 
 /* ── colour maths, the WCAG way ──────────────────────────────────────── */

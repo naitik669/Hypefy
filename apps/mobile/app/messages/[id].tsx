@@ -104,6 +104,10 @@ import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/Me
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { base, palette, family, type } from "@/theme";
+import { findChatTheme, resolveBubble, type BubbleStyle, type ChatTheme } from "@hypefy/core/chat-looks";
+import { readBorder, readHardShadow } from "@hypefy/core/css-paint";
+import { Paint } from "@/ui/Paint";
+import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
 
 /**
  * One chat, drawn as the web's RealChatView draws it.
@@ -162,6 +166,8 @@ export default function Thread() {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   const [header, setHeader] = useState<ThreadHeader | null>(null);
+  /** The chat's theme (conversations.theme), drawn behind the list and on text bubbles. */
+  const theme = findChatTheme(header?.themeId);
   const [me, setMe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -719,6 +725,9 @@ export default function Thread() {
           <ActivityIndicator color={palette.accent} />
         </View>
       ) : (
+        <View style={styles.listArea}>
+        {theme && <Paint css={theme.background} />}
+        {theme?.ambient && <ChatAmbient kind={theme.ambient} />}
         <FlatList
           data={rows}
           keyExtractor={(m) => m.id}
@@ -747,6 +756,8 @@ export default function Thread() {
                 mine={mine}
                 newDay={newDay}
                 showTime={showTime}
+                // The sender's own bubble style, else this side of the chat theme (web resolveBubble).
+                look={resolveBubble({ mine, senderStyleId: header?.bubbleStyles[item.sender_id], theme })}
                 face={face ? { name: who?.name ?? header?.title ?? "", hue: who?.hue ?? 280, src: who?.avatarUrl ?? null, username: who?.username ?? null, lift: faceLift({ kind }, reacts.length > 0, showTime) } : null}
                 sender={
                   header?.isGroup && !mine && (!prev || prev.sender_id !== item.sender_id || newDay)
@@ -798,6 +809,7 @@ export default function Thread() {
             ) : undefined
           }
         />
+        </View>
       )}
 
       {/* The web's composer: border-t border-border/60, px-3 py-2. */}
@@ -995,11 +1007,14 @@ function Row({
   onHold,
   receipt,
   readBy,
+  look,
 }: {
   message: ChatMessage;
   mine: boolean;
   newDay: boolean;
   showTime: boolean;
+  /** How a text bubble looks under a chat theme or the sender's bubble style; null for the app default. */
+  look: Look;
   /** The other person's face at the foot of their run, or null. */
   face: Face | null;
   /** A group member's name over their run. */
@@ -1078,7 +1093,16 @@ function Row({
                 {quote.text}
               </Text>
             )}
-            <Bubble message={message} mine={mine} onHold={onHold} pageOwner={pageOwner} pack={pack} albumSender={albumSender} />
+            <Bubble
+              message={message}
+              mine={mine}
+              onHold={onHold}
+              pageOwner={pageOwner}
+              pack={pack}
+              albumSender={albumSender}
+              look={look}
+              showTime={showTime}
+            />
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
                 {reacts.map((r) => (
@@ -1137,6 +1161,8 @@ function TIME_BELOW_HERE(m: ChatMessage): boolean {
 /** A pack card's button and line, for whoever is reading (built in the list). */
 type PackView = { state: PackCardState; by: string | null; busy: boolean; error: string | null; onAdd: () => void };
 
+type Look = { bubble: BubbleStyle; decor?: ChatTheme["decor"] } | null;
+
 function Bubble({
   message,
   mine,
@@ -1144,9 +1170,14 @@ function Bubble({
   pageOwner,
   pack,
   albumSender,
+  look,
+  showTime,
 }: {
   message: ChatMessage;
   mine: boolean;
+  look: Look;
+  /** The last bubble of a run, which is where a look's decoration sits. */
+  showTime: boolean;
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
   pack: PackView | null;
   albumSender: { name: string; hue: number; avatarUrl: string | null };
@@ -1252,21 +1283,65 @@ function Bubble({
     );
   }
 
+  /*
+   * A chat theme or bubble style dresses plain text only, as on the web:
+   * a pink tint over someone's photo is not a theme. Its background is
+   * painted (ui/Paint) inside the bubble's corners; its border, a hard
+   * shadow, the words' colour and face come from the same entry.
+   *
+   * Platform difference, kept here: two bubble styles (Aurora, Chrome) move
+   * their gradient on the web (hy-drift, hy-shimmer). Here they stand still,
+   * which is what the web itself shows under reduced motion: animating an
+   * SVG gradient's position has no native-driver path in React Native.
+   */
+  const dressed = look && !unsupported ? look : null;
+  const tail = mine ? styles.tailMine : styles.tailTheirs;
+  const corners = { borderRadius: 16, ...(mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) };
+  const border = dressed ? readBorder(dressed.bubble.border) : null;
+  const shadow = dressed ? readHardShadow(dressed.bubble.boxShadow) : null;
+  const decorated = !!(dressed?.decor && showTime);
+  const ink = dressed ? { color: dressed.bubble.color } : null;
+  const face = dressed?.bubble.fontFamily?.includes("monospace") ? styles.mono : null;
+  const meta = dressed ? { color: dressed.bubble.meta } : null;
+
   return (
     <Pressable
       disabled={!onHold}
       onLongPress={onHold}
       accessibilityHint={onHold ? "Hold for reactions and actions" : undefined}
-      style={[styles.bubble, mine ? styles.tailMine : styles.tailTheirs, mine ? styles.mine : styles.theirs]}
+      style={[
+        styles.bubble,
+        tail,
+        dressed ? styles.dressed : mine ? styles.mine : styles.theirs,
+        border && { borderWidth: border.width, borderColor: border.color, borderStyle: border.style },
+        decorated && styles.decorated,
+      ]}
     >
-      <Text style={[styles.body, mine ? styles.bodyMine : null, unsupported && styles.quiet]}>
+      {shadow && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.hardShadow,
+            corners,
+            // Over the border box, not just inside the border: a CSS shadow is cast by the whole box.
+            (() => {
+              const out = -(border?.width ?? 0);
+              return { top: out, left: out, right: out, bottom: out };
+            })(),
+            { backgroundColor: shadow.color, transform: [{ translateX: shadow.x }, { translateY: shadow.y }] },
+          ]}
+        />
+      )}
+      {dressed && <Paint css={dressed.bubble.background} clip={corners} />}
+      {decorated && dressed?.decor && <ChatDecor decor={dressed.decor} mine={mine} />}
+      <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet]}>
         {unsupported
           ? `Sent a ${message.kind} — open it on the web`
           : (forwardedBody(message.body) ?? message.body ?? "")}
       </Text>
       <View style={styles.timeRow}>
-        {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine]}>edited ·</Text>}
-        <Text style={[styles.time, mine && styles.timeMine]}>{when}</Text>
+        {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine, meta]}>edited ·</Text>}
+        <Text style={[styles.time, mine && styles.timeMine, meta]}>{when}</Text>
       </View>
     </Pressable>
   );
@@ -1630,6 +1705,12 @@ const styles = StyleSheet.create({
   tailMine: { borderBottomRightRadius: 6 },
   tailTheirs: { borderBottomLeftRadius: 6 },
   mine: { backgroundColor: palette.accent },
+  dressed: { backgroundColor: "transparent" },
+  // mt-3 under a decoration, so it does not sit on the bubble above.
+  decorated: { marginTop: 12 },
+  hardShadow: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  mono: { fontFamily: "monospace" },
+  listArea: { flex: 1 },
   theirs: { backgroundColor: palette.surface },
   body: { color: palette.foreground, fontFamily: family.normal, fontSize: type.sm, lineHeight: 20 },
   bodyMine: { color: palette.accentInk },

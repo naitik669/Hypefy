@@ -1,3 +1,4 @@
+import { visibleBubbleStyle } from "@hypefy/core/chat-looks";
 import { rows, row } from "../query";
 import { inboxPreview } from "@hypefy/core/inbox-preview";
 import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS, type SharedPostRow, type SharedShotRow } from "./cards";
@@ -359,6 +360,10 @@ export type ThreadHeader = {
   lastSeenAt: string | null;
   /** You muted this chat (your conversation_members.muted_at). */
   muted: boolean;
+  /** The chat's theme id (conversations.theme), or null for the default look. */
+  themeId: string | null;
+  /** Everyone's own bubble style, yours included, as they can show it now (core chat-looks). */
+  bubbleStyles: Record<string, string | null>;
 };
 
 /**
@@ -374,16 +379,16 @@ export async function loadThreadHeader(
   userId: string,
 ): Promise<ThreadHeader> {
   const [convRes, memberRes] = await Promise.all([
-    supabase.from("conversations").select("type, title").eq("id", conversationId).maybeSingle(),
+    supabase.from("conversations").select("type, title, theme").eq("id", conversationId).maybeSingle(),
     supabase
       .from("conversation_members")
       .select(
-        "user_id, last_read_at, muted_at, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, last_seen_at, show_activity, hide_read_receipts, nameplate)",
+        "user_id, last_read_at, muted_at, profiles(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration, name_font, name_glow, bubble_style, last_seen_at, show_activity, hide_read_receipts, nameplate)",
       )
       .eq("conversation_id", conversationId),
   ]);
 
-  const conv = row<{ type: string | null; title: string | null }>(convRes, "conversation");
+  const conv = row<{ type: string | null; title: string | null; theme: string | null }>(convRes, "conversation");
   const all = rows<{ user_id: string; last_read_at: string | null; muted_at: string | null; profiles: unknown }>(
     memberRes,
     "conversation members",
@@ -406,6 +411,12 @@ export async function loadThreadHeader(
       avatarUrl: p.avatar_url ?? null,
       nameplate: p.nameplate ?? null,
     };
+  }
+  // As the web's thread page: everyone's, including yours.
+  const bubbleStyles: Record<string, string | null> = {};
+  for (const m of all) {
+    const p = one<{ bubble_style?: string | null; is_premium?: boolean | null }>(m.profiles);
+    if (p) bubbleStyles[m.user_id] = visibleBubbleStyle(p);
   }
   const readers: ChatReader[] = others.map((m, i) => ({
     userId: m.user_id,
@@ -431,6 +442,8 @@ export async function loadThreadHeader(
     readers,
     lastSeenAt: first && first.show_activity !== false ? (first.last_seen_at ?? null) : null,
     muted: !!mine?.muted_at,
+    themeId: conv?.theme ?? null,
+    bubbleStyles,
   };
 }
 
@@ -487,12 +500,15 @@ export async function setMuted(
   muted: boolean,
   now: () => string = () => new Date().toISOString(),
 ): Promise<boolean> {
-  const { error } = await supabase
+  // The row asked back, as the web's chat info does: an update RLS filters
+  // out changes nothing and says nothing, and that is not a mute.
+  const { data: changed, error } = await supabase
     .from("conversation_members")
     .update({ muted_at: muted ? now() : null })
     .eq("conversation_id", conversationId)
-    .eq("user_id", userId);
-  return !error;
+    .eq("user_id", userId)
+    .select("conversation_id");
+  return !error && Array.isArray(changed) && changed.length > 0;
 }
 
 /** Block the other person from this chat: block_message_request, as the web's header menu. */

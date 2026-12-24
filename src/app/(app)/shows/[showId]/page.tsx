@@ -4,6 +4,8 @@ import { GoneScreen } from "@/components/empty/GoneScreen";
 import type { Metadata } from "next";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { loadShowCard } from "@/lib/share/share-card";
+import { openShowReel } from "@hypefy/core/show-open";
+import { tolerate } from "@hypefy/core/query";
 
 /**
  * The words under the link preview. Read signed out, like the picture
@@ -86,7 +88,7 @@ export default async function ShowPage({
     ? reel.eq("collab_id", target.collab_id)
     : reel.eq("user_id", target.user_id).is("collab_id", null));
 
-  const shows = (raw ?? []).map((s: any) => ({
+  const shape = (s: any) => ({
     ...s,
     kept: ((s.showcase_items ?? []) as { removed_at: string | null }[]).some(
       (i) => i.removed_at == null,
@@ -101,15 +103,20 @@ export default async function ShowPage({
           })(),
         }
       : null,
-  }));
+  });
+  const shows = (raw ?? []).map(shape);
 
-  // Found, but expired: the same "off air" screen rather than a bare 404.
-  if (shows.length === 0) return <GoneScreen kind="show" />;
+  // An archived or kept Show is not live, so not in that list: it plays
+  // alone if it can still be read (core show-open). Found but unreadable
+  // gets the same "off air" screen rather than a bare 404.
+  const opened = await openShowReel(shows, showId, async () => {
+    const one = tolerate(
+      await supabase.from("shows").select(selectStr).eq("id", showId).maybeSingle(),
+      "the Show on its own",
+    );
+    return one ? shape(one) : null;
+  });
+  if (!opened) return <GoneScreen kind="show" />;
 
-  const startIdx = Math.max(
-    shows.findIndex((s) => s.id === showId),
-    0,
-  );
-
-  return <ShowViewer shows={shows} startIdx={startIdx} currentUserId={user?.id ?? null} />;
+  return <ShowViewer shows={opened.shows} startIdx={opened.start} currentUserId={user?.id ?? null} />;
 }
