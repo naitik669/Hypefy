@@ -216,7 +216,7 @@ export function RehypesGrid({
   return (
     <div>
       <div className={GRID_WRAP}>
-        <div className={GRID}>
+        <div className={GRID} data-profile-grid="posts">
           {items.map((it) => (
             // Holdable, like every other grid. The peek finds out who owns it
             // and what it has collected as it opens.
