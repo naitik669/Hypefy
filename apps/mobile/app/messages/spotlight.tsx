@@ -18,6 +18,7 @@ import { loadSpotlight, markSeen, readSeen, type Spotlight } from "@/spotlight/l
 import { FriendPageCard, YourPageCard } from "@/spotlight/PageCard";
 import { PageEditor } from "@/spotlight/PageEditor";
 import { ArchiveSheet } from "@/spotlight/ArchiveSheet";
+import { Stories } from "@/spotlight/Stories";
 import { PAGE_WORDS } from "@/spotlight/page";
 import { useMyUpdate } from "@/spotlight/useMyUpdate";
 
@@ -32,7 +33,6 @@ const NO_FRESH: ReadonlySet<string> = new Set();
  * that was tapped (?page=).
  *
  * Not here yet, and so different from the web:
- *  - **No full-screen story view**.
  *  - **No floating reactions** over your page; who reacted is in the list
  *    at its foot, as on the web.
  */
@@ -49,6 +49,8 @@ export default function SpotlightScreen() {
   const [hyped, setHyped] = useState<ReadonlySet<string>>(new Set());
   const [composing, setComposing] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  /** Which page is open full-screen, as a place in `others`. */
+  const [storyAt, setStoryAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -160,6 +162,7 @@ export default function SpotlightScreen() {
                 onHyped={onHyped}
                 width={deckWidth}
                 cardH={cardH}
+                onOpen={(id) => setStoryAt(Math.max(0, others.findIndex((o) => o.userId === id)))}
               />
             )}
             <View style={styles.next}>
@@ -178,12 +181,13 @@ export default function SpotlightScreen() {
           {!alone && (
             <View style={styles.list}>
               {yours}
-              {others.map((e) => (
+              {others.map((e, i) => (
                 <FriendPageCard
                   key={e.userId}
                   entry={e}
                   fresh={fresh.has(e.userId)}
                   answering={answeringFor(e.userId, reacted, hyped, onReacted, onHyped)}
+                  onOpen={() => setStoryAt(i)}
                   shape="list"
                   width={listWidth}
                 />
@@ -206,6 +210,14 @@ export default function SpotlightScreen() {
         me={data?.me ?? null}
         userId={userId}
       />
+      {storyAt !== null && others.length > 0 && (
+        <Stories
+          list={others}
+          start={Math.min(storyAt, others.length - 1)}
+          onClose={() => setStoryAt(null)}
+          answeringFor={(id) => answeringFor(id, reacted, hyped, onReacted, onHyped)}
+        />
+      )}
       <ArchiveSheet
         open={archiveOpen}
         onClose={() => setArchiveOpen(false)}

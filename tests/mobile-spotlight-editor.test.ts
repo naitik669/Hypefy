@@ -12,6 +12,8 @@ import {
 } from "../apps/mobile/src/spotlight/page";
 import { ARCHIVE_LIMIT, ARCHIVE_WORDS, forgetPage, loadArchive, without } from "../apps/mobile/src/spotlight/archive";
 import { ENDED_LONG, ENDED_SHORT } from "../packages/core/src/spotlight";
+import { fillSize } from "../packages/core/src/page-look";
+import { STORY_MS, screenSize, segmentFill, storyMove } from "../apps/mobile/src/spotlight/story";
 
 /**
  * Writing your Spotlight page on the phone (24 Dec 2026): the web's page
@@ -251,5 +253,63 @@ describe("past pages on the phone", () => {
     expect(sheet).toMatch(/Clipboard\.setStringAsync\(text\)/);
     // No Save: the reason is written in the file (native module missing).
     expect(sheet).not.toMatch(/"Save"/);
+  });
+});
+
+describe("pages full screen", () => {
+  const at = (o: Partial<{ dx: number; dy: number; ms: number; x: number }>) => storyMove({ dx: 0, dy: 0, ms: 100, x: 200, width: 300, ...o });
+
+  it("reads a press the way the web does", () => {
+    expect(at({ dy: 120 })).toBe("close");
+    expect(at({ dy: 80 })).toBe("none");
+    expect(at({ dy: 120, dx: 130 })).toBe("back");
+    expect(at({ dx: -70 })).toBe("next");
+    expect(at({ dx: 70 })).toBe("back");
+    expect(at({ dx: 50 })).toBe("none");
+    expect(at({ x: 99 })).toBe("back");
+    expect(at({ x: 100 })).toBe("next");
+    expect(at({ ms: 250 })).toBe("none");
+    expect(at({ ms: 100, dx: 12 })).toBe("none");
+  });
+
+  it("fills the segments behind, none ahead, and this one by the clock", () => {
+    expect(STORY_MS).toBe(6000);
+    expect(segmentFill(0, 2, 0)).toBe(1);
+    expect(segmentFill(3, 2, 5000)).toBe(0);
+    expect(segmentFill(2, 2, 3000)).toBe(0.5);
+    expect(segmentFill(2, 2, 9000)).toBe(1);
+  });
+
+  it("draws the words a third larger than a card, at most 150", () => {
+    expect(screenSize("hey")).toBe(Math.min(150, Math.round(fillSize("hey", 330 / 1.3) * 1.3)));
+    expect(screenSize("ok")).toBeLessThanOrEqual(150);
+    const web = readFileSync("src/components/diary/DiaryStories.tsx", "utf8");
+    expect(web).toMatch(/const scale = 1\.3;\s*return Math\.min\(150, Math\.round\(fillSize\(text, 330 \/ scale\) \* scale\)\);/);
+  });
+
+  it("moves, pauses and closes as the press says", () => {
+    const stories = code("apps/mobile/src/spotlight/Stories.tsx");
+    expect(stories).toMatch(/if \(move === "close"\) onClose\(\);\s*else if \(move === "next"\) go\(1\);\s*else if \(move === "back"\) go\(-1\);/);
+    expect(stories).toMatch(/const paused = held \|\| typing;/);
+    expect(stories).toMatch(/if \(paused \|\| !entry\) return;/);
+    expect(stories).toMatch(/if \(e >= STORY_MS\) go\(1\);/);
+    expect(stories).toMatch(/if \(next === null\) \{\s*onClose\(\);/);
+    expect(stories).toMatch(/onTyping=\{setTyping\}/);
+    expect(stories).toMatch(/preview\.claim\(track, \{ loop: true, restart: true \}\)/);
+  });
+
+  it("tells the page when a reply is being typed", () => {
+    const card = code("apps/mobile/src/spotlight/PageCard.tsx");
+    expect(card).toMatch(/const busy = focused \|\| fan;\s*useEffect\(\(\) => onTyping\?\.\(busy\), \[busy, onTyping\]\);/);
+    expect(card).toMatch(/onFocus=\{\(\) => setFocused\(true\)\}\s*onBlur=\{\(\) => setFocused\(false\)\}/);
+  });
+
+  it("opens from the deck's top card and from every card in the list", () => {
+    const screen = code("apps/mobile/app/messages/spotlight.tsx");
+    const deck = code("apps/mobile/src/spotlight/Deck.tsx");
+    expect(deck).toMatch(/onOpen=\{onOpen \? \(\) => onOpen\(id\) : undefined\}/);
+    expect(screen).toMatch(/onOpen=\{\(id\) => setStoryAt\(Math\.max\(0, others\.findIndex\(\(o\) => o\.userId === id\)\)\)\}/);
+    expect(screen).toMatch(/others\.map\(\(e, i\) => \([\s\S]*?onOpen=\{\(\) => setStoryAt\(i\)\}/);
+    expect(screen).toMatch(/<Stories\s+list=\{others\}/);
   });
 });
