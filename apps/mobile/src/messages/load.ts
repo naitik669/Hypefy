@@ -487,12 +487,15 @@ export async function setMuted(
   muted: boolean,
   now: () => string = () => new Date().toISOString(),
 ): Promise<boolean> {
-  const { error } = await supabase
+  // The row asked back, as the web's chat info does: an update RLS filters
+  // out changes nothing and says nothing, and that is not a mute.
+  const { data: changed, error } = await supabase
     .from("conversation_members")
     .update({ muted_at: muted ? now() : null })
     .eq("conversation_id", conversationId)
-    .eq("user_id", userId);
-  return !error;
+    .eq("user_id", userId)
+    .select("conversation_id");
+  return !error && Array.isArray(changed) && changed.length > 0;
 }
 
 /** Block the other person from this chat: block_message_request, as the web's header menu. */

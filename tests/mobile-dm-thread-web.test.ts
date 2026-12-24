@@ -221,19 +221,33 @@ describe("every write the thread makes", () => {
   });
 
   it("mute writes muted_at on your own row only, and unmute clears it", async () => {
-    const on = db(() => ({ data: null, error: null }));
+    const on = db(() => ({ data: [{ conversation_id: "c1" }], error: null }));
     expect(await setMuted(on.client as never, "c1", "me", true, () => "T")).toBe(true);
     expect(on.log).toEqual([
       "from(conversation_members)",
       `conversation_members.update(${JSON.stringify([{ muted_at: "T" }])})`,
       `conversation_members.eq(${JSON.stringify(["conversation_id", "c1"])})`,
       `conversation_members.eq(${JSON.stringify(["user_id", "me"])})`,
+      `conversation_members.select(${JSON.stringify(["conversation_id"])})`,
     ]);
-    const off = db(() => ({ data: null, error: null }));
+    const off = db(() => ({ data: [{ conversation_id: "c1" }], error: null }));
     await setMuted(off.client as never, "c1", "me", false, () => "T");
     expect(off.log[1]).toBe(`conversation_members.update(${JSON.stringify([{ muted_at: null }])})`);
     const no = db(() => ({ data: null, error: { message: "x" } }));
     expect(await setMuted(no.client as never, "c1", "me", true)).toBe(false);
+  });
+
+  /*
+   * 24 Dec 2026, defect: an update RLS filters out (the restrictive
+   * second_factor policy, or a chat you have left) changes no row and
+   * returns no error, and the phone said "muted". The web's chat info
+   * asks for the row back and treats none as a refusal; this does too.
+   */
+  it("an update that changed no row is a refusal, not a mute", async () => {
+    const none = db(() => ({ data: [], error: null }));
+    expect(await setMuted(none.client as never, "c1", "me", true)).toBe(false);
+    const nothing = db(() => ({ data: null, error: null }));
+    expect(await setMuted(nothing.client as never, "c1", "me", false)).toBe(false);
   });
 
   it("a reply carries the message it answers, as the web sends it", async () => {
