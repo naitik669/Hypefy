@@ -1,3 +1,5 @@
+import { StyleSheet, View } from "react-native";
+import { HoldMenuHost } from "@/nav/HoldMenu";
 import { Tabs } from "expo-router";
 import { bottomBarDestinations, DESTINATIONS } from "@hypefy/core/navigation";
 import { TopBar } from "@/TopBar";
@@ -43,6 +45,7 @@ export default function TabsLayout() {
   const bar = bottomBarDestinations();
 
   return (
+    <View style={styles.root}>
     <Tabs
       /*
        * The bar itself is the web's BottomNav, drawn by BottomBar in the
@@ -114,5 +117,10 @@ export default function TabsLayout() {
         <Tabs.Screen key={d.href} name={routeName(d.href)} options={{ href: null, headerShown: false }} />
       ))}
     </Tabs>
+      {/* A hold on the bar raises its menu over everything (nav/HoldMenu). */}
+      <HoldMenuHost />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({ root: { flex: 1 } });

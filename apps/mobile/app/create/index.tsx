@@ -83,7 +83,9 @@ export default function Create() {
   const [facing, setFacing] = useState<CameraType>("back");
   const [torch, setTorch] = useState(false);
   const [maxSeconds, setMaxSeconds] = useState<Duration>(DURATIONS[0]);
-  const [note, setNote] = useState<Note>(null);
+  // Arriving from the + button's Live (its hold menu), the note says Live
+  // is not built yet, as tapping Live here does.
+  const [note, setNote] = useState<Note>(() => (params.mode === "live" ? "live" : null));
   const [pickError, setPickError] = useState<string | null>(null);
   /** ?sound=: "Use this sound" on a sound's page or in the Library (sounds/page.ts). */
   const [track, setTrack] = useState<Track | null>(() => soundFromParam(params.sound));
@@ -105,9 +107,12 @@ export default function Create() {
     if (wantsCamera && camPermission && !camPermission.granted && camPermission.canAskAgain) void requestCam();
   }, [wantsCamera, camPermission, requestCam]);
 
-  useEffect(() => () => {
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-  }, []);
+  useEffect(() => {
+    if (params.mode === "live") noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
+    return () => {
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+    };
+  }, [params.mode]);
 
   function sayUnderConstruction(which: "live" | "effects") {
     setNote(which);
