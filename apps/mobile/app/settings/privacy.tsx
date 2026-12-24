@@ -20,6 +20,7 @@ import {
   type PrivacyPatch,
   type PrivacyState,
 } from "@/settings/prefs";
+import { AppLockCard } from "@/applock/AppLockCard";
 import { ChatLockCard } from "@/vault/ChatLockCard";
 import { Avatar } from "@/avatar";
 import { base, palette, type, family } from "@/theme";
@@ -217,6 +218,10 @@ export default function PrivacySettings() {
               { value: "nobody", label: "No one", sub: "You are never notified about a mention" },
             ]}
           />
+
+          <View style={styles.section}>
+            <AppLockCard say={say} />
+          </View>
 
           <View style={styles.section}>
             <ChatLockCard say={say} />
