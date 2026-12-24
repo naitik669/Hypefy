@@ -1281,7 +1281,7 @@ export function PostComposer({
           somewhere to show what you picked. */}
         {(step === 1 || wide) && (
           <>
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+            <div className="shrink-0 overflow-hidden rounded-2xl border border-border bg-surface">
               {track ? (
                 <div className="border-b border-border p-3">
                   <TrackChip track={track} onRemove={() => setTrack(null)} />

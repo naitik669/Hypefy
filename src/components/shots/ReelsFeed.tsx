@@ -28,6 +28,7 @@ import { RehypeReplySheet } from "@/components/feed/RehypeReplySheet";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
 import { CommentsSheet } from "@/components/feed/CommentsSheet";
+import { createWheelPager } from "@/lib/wheel-page";
 import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ShareButton } from "@/components/feed/QuickShare";
 import { HypeParticles } from "@/components/feed/HypeParticles";
@@ -411,6 +412,7 @@ export function ReelsFeed({
   };
   const swipeStartedAt = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const [wheelPager] = useState(createWheelPager);
   const fetchingMore = useRef(false);
   /**
    * Whether the table is exhausted.
@@ -675,6 +677,13 @@ export function ReelsFeed({
     }
   }
 
+  /** A mouse has no swipe: the wheel turns the reel (lib/wheel-page). */
+  function onStageWheel(e: React.WheelEvent) {
+    if (sheetOpen || overlayCount() > 0) return;
+    const way = wheelPager(e, e.timeStamp);
+    if (way) step(way);
+  }
+
   function onSwipeTouchEnd() {
     if (sheetOpen) return;
     const dy = drag.current ?? 0;
@@ -725,6 +734,7 @@ export function ReelsFeed({
         trackSettle(activeIdx);
       }}
       onKeyDown={onStageKeyDown}
+      onWheel={onStageWheel}
       tabIndex={0}
       role="region"
       aria-roledescription="carousel"

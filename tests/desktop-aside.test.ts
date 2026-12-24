@@ -17,6 +17,8 @@ const pathname = vi.hoisted(() => ({ value: "/home" }));
 const rpcCalls = vi.hoisted(() => [] as string[]);
 const rpcArgs = vi.hoisted(() => ({} as Record<string, unknown>));
 const trending = vi.hoisted(() => ({ value: [] as { tag: string; recent: number; score: number }[] }));
+/** An answer held back until the test lets it go. */
+const slow = vi.hoisted(() => ({ value: {} as Record<string, Promise<void> | undefined> }));
 const suggested = vi.hoisted(() => ({
   value: [
     { id: "me", display_name: "Me", username: "me", avatar_hue: 1, avatar_url: null },
@@ -42,6 +44,7 @@ vi.mock("@/lib/supabase/client", () => ({
     rpc: async (fn: string, args?: unknown) => {
       rpcCalls.push(fn);
       rpcArgs[fn] = args;
+      await slow.value[fn];
       return {
         data: fn === "get_suggested_people" ? suggested.value : fn === "get_trending_tags" ? trending.value : null,
         error: null,
@@ -167,6 +170,24 @@ describe("DesktopAside", () => {
       ["/tag/nameplates", "#nameplates4 posts today"],
       ["/tag/fit%20check", "#fit check1 post today"],
     ]);
+  });
+
+  it("keeps whichever answer comes second: tags or people", async () => {
+    // Setting the first used to cancel the read still out (24 Dec 2026).
+    trending.value = [{ tag: "nameplates", recent: 4, score: 3 }];
+    for (const late of ["get_trending_tags", "get_suggested_people"]) {
+      let answer = () => {};
+      slow.value = { [late]: new Promise<void>((r) => (answer = r)) };
+      await render("/home");
+      await act(async () => {
+        answer();
+        for (let i = 0; i < 12; i++) await Promise.resolve();
+      });
+      expect(host.querySelectorAll('a[href^="/tag/"]'), late).toHaveLength(1);
+      expect(host.querySelectorAll("[data-follow]"), late).toHaveLength(1);
+      act(() => root!.unmount());
+    }
+    slow.value = {};
   });
 
   it("on a quiet day, shows the most used recent tags, titled as popular rather than trending", async () => {

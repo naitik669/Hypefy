@@ -155,7 +155,7 @@ describe("SideNav", () => {
     const nav = host.querySelector("nav")!;
     expect([...nav.attributes].map((a) => a.name).filter((n) => n.startsWith("data-account"))).toEqual([]);
     expect(nav.className.split(" ").filter((c) => c.includes("w-[var(--sidenav-open-w)]")).sort()).toEqual([
-      "focus-within:w-[var(--sidenav-open-w)]",
+      "has-[:focus-visible]:w-[var(--sidenav-open-w)]",
       "hover:w-[var(--sidenav-open-w)]",
     ]);
   });

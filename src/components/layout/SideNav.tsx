@@ -35,7 +35,9 @@ import { isActivityDrawerOpen, setActivityDrawerOpen, useActivityDrawerOpen } fr
  * underneath never moves, which was the point of choosing "over" rather than
  * "push": a feed that jumps sideways whenever the mouse brushes the edge is
  * worse than a rail without labels. Keyboard users get the same opening
- * through :focus-within, so the labels are there for them as they tab down.
+ * through :focus-visible, so the labels are there for them as they tab down.
+ * Not :focus-within: a clicked link keeps focus, so the rail stayed open over
+ * the page until you clicked somewhere else.
  *
  * Where you are is the phone bar's own mark — the icon filled, with a short
  * lime line under it (BottomNav's NavDot) — on a faint grey tile, so the row
@@ -82,7 +84,7 @@ const FOOT: { href: string; label: string; Icon: PhosphorIcon }[] = [
  * appearing in front of it. Asked for on 3 Dec: "A but with a slide".
  */
 const LABEL =
-  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100 group-focus-within/rail:delay-75";
+  "whitespace-nowrap -translate-x-3 opacity-0 transition-[opacity,translate] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-75 group-has-[:focus-visible]/rail:translate-x-0 group-has-[:focus-visible]/rail:opacity-100 group-has-[:focus-visible]/rail:delay-75";
 
 export function SideNav({
   currentUserId,
@@ -118,7 +120,7 @@ export function SideNav({
     >
       <nav
         aria-label="Main"
-        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] focus-within:w-[var(--sidenav-open-w)] focus-within:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
+        className="group/rail absolute inset-y-0 left-0 flex w-[var(--sidenav-w)] flex-col gap-1 overflow-hidden border-r border-border/60 bg-background px-3 py-4 transition-[width,box-shadow] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:w-[var(--sidenav-open-w)] hover:shadow-[24px_0_48px_rgba(0,0,0,0.6)] has-[:focus-visible]:w-[var(--sidenav-open-w)] has-[:focus-visible]:shadow-[24px_0_48px_rgba(0,0,0,0.6)] lg:flex"
       >
         {/* "H." closed, "Hypefy." open: the letters grow out between the H
             and the dot, so the dot travels right as they appear. */}
@@ -131,7 +133,7 @@ export function SideNav({
           H
           <span
             aria-hidden
-            className="inline-block max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:max-w-[5ch] group-hover/rail:opacity-100 group-focus-within/rail:max-w-[5ch] group-focus-within/rail:opacity-100"
+            className="inline-block max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] group-hover/rail:max-w-[5ch] group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:max-w-[5ch] group-has-[:focus-visible]/rail:opacity-100"
           >
             ypefy
           </span>
