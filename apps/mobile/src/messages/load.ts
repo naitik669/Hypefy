@@ -1,5 +1,6 @@
 import { visibleBubbleStyle } from "@hypefy/core/chat-looks";
 import { rows, row } from "../query";
+import { chatLevels } from "../vault/api";
 import { inboxPreview } from "@hypefy/core/inbox-preview";
 import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS, type SharedPostRow, type SharedShotRow } from "./cards";
 
@@ -27,11 +28,6 @@ import { SHARED_POST_COLUMNS, SHARED_SHOT_COLUMNS, type SharedPostRow, type Shar
  *
  * **What the web has and this does not:**
  *
- *  - **Locked and hidden chats.** `my_chat_levels` decides those, and the
- *    Vault is reached by a gesture this app has no equivalent for yet.
- *    The inbox here is the normal level only, which is what the web shows
- *    by default — but a locked chat is INVISIBLE rather than missing, and
- *    that is the honest description.
  *  - **Nicknames**, so a chat renamed on the web reads by real name here.
  *  - **Reactions as the preview**, pinning, muting, requests, groups'
  *    own titles beyond what the row carries.
@@ -174,19 +170,25 @@ export async function loadInbox(
   supabase: Queryable,
   userId: string,
 ): Promise<InboxRow[]> {
-  const convsRes = await supabase
-    .from("conversations")
-    .select("id, last_message_at, type, title, conversation_members!inner(user_id)")
-    .eq("conversation_members.user_id", userId)
-    .order("last_message_at", { ascending: false })
-    .limit(INBOX_LIMIT);
+  // Both at once, as the web's loader does: knowing the levels costs no
+  // extra wait. Only a normal chat's id goes on to the queries below, so
+  // nothing about a locked or hidden one is ever fetched.
+  const [levels, convsRes] = await Promise.all([
+    chatLevels(supabase),
+    supabase
+      .from("conversations")
+      .select("id, last_message_at, type, title, conversation_members!inner(user_id)")
+      .eq("conversation_members.user_id", userId)
+      .order("last_message_at", { ascending: false })
+      .limit(INBOX_LIMIT),
+  ]);
 
   const convs = rows<{
     id: string;
     last_message_at: string | null;
     type: string | null;
     title: string | null;
-  }>(convsRes, "conversations");
+  }>(convsRes, "conversations").filter((c) => levels.get(c.id) === "normal");
   if (convs.length === 0) return [];
 
   const ids = convs.map((c) => c.id);

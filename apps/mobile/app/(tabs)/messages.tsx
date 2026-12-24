@@ -62,11 +62,6 @@ import { base, palette, type, family, radius } from "@/theme";
  *   history it cannot place calls from would be a dead end.
  * - No floating Spotlight card or presence dot yet: those are still
  *   web-only. The UpDates row and its chip are here (src/spotlight).
- * - A locked chat is invisible here, not missing. The web keeps locked and
- *   hidden chats at their own levels, reached by a gesture this app has no
- *   equivalent for; this list is the normal level, which is what the web
- *   shows by default. Said on the screen rather than left as a chat that
- *   seems to have vanished.
  * - Block asks in the system dialog rather than the web's ConfirmDialog,
  *   with the web's words.
  */
@@ -382,11 +377,6 @@ export default function Messages() {
         }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
         ListEmptyComponent={empty}
-        ListFooterComponent={
-          threads.length > 0 ? (
-            <Text style={styles.note}>Locked chats are not shown here yet. They are still on the web.</Text>
-          ) : undefined
-        }
       />
       </View>
       {filtersOpen && (
@@ -848,14 +838,6 @@ const styles = StyleSheet.create({
     color: palette.faint,
     fontFamily: family.normal,
     fontSize: type.sm,
-  },
-  note: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    color: palette.faint,
-    fontFamily: family.normal,
-    fontSize: type.tiny,
-    textAlign: "center",
   },
   gap: { marginTop: 10 },
   retry: {
