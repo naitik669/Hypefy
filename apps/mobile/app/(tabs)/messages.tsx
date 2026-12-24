@@ -34,6 +34,13 @@ import { PLATE_FADE_PX } from "@/cosmetics/nameplate-geometry";
 import { visibleNameplate } from "@hypefy/core/nameplates";
 import { VerifiedStar } from "@/glyphs";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { storyOrder, unseen, type DiaryEntry } from "@hypefy/core/spotlight";
+import { deviceFiles } from "@/spotlight/files";
+import { loadUpdates, readSeen, type Me } from "@/spotlight/load";
+import { PagesStrip, PagesTrigger } from "@/spotlight/PagesStrip";
+import { readOpen, writeOpen } from "@/spotlight/strip";
+import { UpdateComposer } from "@/spotlight/UpdateComposer";
+import { useMyUpdate } from "@/spotlight/useMyUpdate";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -53,8 +60,8 @@ import { base, palette, type, family, radius } from "@/theme";
  *   arrow would open nothing.
  * - No call-log button. Calls are web-only; a phone button to a call
  *   history it cannot place calls from would be a dead end.
- * - No pages strip, floating Spotlight card or presence dot yet: those are
- *   still web-only features on the phone.
+ * - No floating Spotlight card or presence dot yet: those are still
+ *   web-only. The UpDates row and its chip are here (src/spotlight).
  * - A locked chat is invisible here, not missing. The web keeps locked and
  *   hidden chats at their own levels, reached by a gesture this app has no
  *   equivalent for; this list is the normal level, which is what the web
@@ -72,6 +79,37 @@ export default function Messages() {
   const [filters, setFilters] = useState<Set<RowFilter>>(new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Today's UpDates: the row across the top, its chip, and your composer.
+  const [pages, setPages] = useState<DiaryEntry[]>([]);
+  const [me, setMe] = useState<Me | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [pagesOpen, setPagesOpen] = useState(true);
+  const [composing, setComposing] = useState(false);
+  const serverMine = useMemo(() => pages.find((p) => p.isSelf) ?? null, [pages]);
+  const update = useMyUpdate(serverMine, me, userId);
+  const others = useMemo(() => storyOrder(pages, fresh), [pages, fresh]);
+  useEffect(() => {
+    void readOpen(deviceFiles).then(setPagesOpen);
+  }, []);
+  const togglePages = useCallback(() => {
+    setPagesOpen((v) => {
+      void writeOpen(deviceFiles, !v);
+      return !v;
+    });
+  }, []);
+  /** The row is a side read: if it fails, Messages still opens without it. */
+  const loadRow = useCallback(async (id: string) => {
+    try {
+      const [got, seen] = await Promise.all([loadUpdates(supabase as never, id), readSeen(deviceFiles)]);
+      setUserId(id);
+      setMe(got.me);
+      setPages(got.entries);
+      setFresh(new Set(unseen(got.entries, seen).map((e) => e.userId)));
+    } catch {
+      /* no row this time; the chats are what this screen is for */
+    }
+  }, []);
 
   const fetchAll = useCallback(async (): Promise<
     { kind: "ok"; threads: InboxRow[] } | { kind: "failed"; message: string } | { kind: "signed-out" }
@@ -79,6 +117,7 @@ export default function Messages() {
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError || !data.user) return { kind: "signed-out" };
+      void loadRow(data.user.id);
       return { kind: "ok", threads: await loadInbox(supabase as never, data.user.id) };
     } catch (e) {
       return {
@@ -86,7 +125,7 @@ export default function Messages() {
         message: e instanceof Error ? e.message : "Could not load your messages.",
       };
     }
-  }, []);
+  }, [loadRow]);
 
   const apply = useCallback((result: Awaited<ReturnType<typeof fetchAll>>) => {
     if (result.kind === "signed-out") {
@@ -271,7 +310,9 @@ export default function Messages() {
             </Pressable>
           );
         })}
+        <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />
       </View>
+      {pagesOpen && <PagesStrip mine={update.mine} others={others} me={me} onCompose={() => setComposing(true)} />}
 
       {tab === "requests" && items.length > 0 && (
         <View style={styles.explainer}>
@@ -397,6 +438,26 @@ export default function Messages() {
         </View>
       )}
 
+      <UpdateComposer
+        open={composing}
+        onClose={() => setComposing(false)}
+        current={update.current}
+        onSaved={update.saved}
+        onRemove={update.remove}
+        me={me}
+      />
+      {(update.undo || update.failed) && (
+        <View style={[styles.undo, { bottom: navSpace(insets.bottom) + 16 }]}>
+          <Text style={styles.undoText} numberOfLines={1}>
+            {update.undo ? "UpDate removed" : update.failed}
+          </Text>
+          {update.undo && (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={update.undo.run}>
+              <Text style={styles.undoAction}>Undo</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -548,6 +609,22 @@ function Row({
 }
 
 const styles = StyleSheet.create({
+  undo: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 16,
+    backgroundColor: palette.elevated,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  undoText: { flex: 1, fontFamily: family.semibold, fontSize: 14, color: palette.foreground },
+  undoAction: { fontFamily: family.bold, fontSize: 14, color: palette.accent },
   pullBox: { flex: 1 },
   header: {
     flexDirection: "row",
