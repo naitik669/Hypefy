@@ -75,6 +75,16 @@ describe("profile header and grids carry the hooks the CSS keys on", () => {
   });
 });
 
+describe("the rows under the header carry the hook too", () => {
+  it.each(["src/app/(app)/profile/page.tsx", "src/app/(app)/u/[username]/page.tsx"])("%s: the chips", (path) => {
+    expect(code(path)).toMatch(/<div [^>]*data-ph-row[^>]*>\s*<StreakBadges /);
+  });
+
+  it("the Showcase", () => {
+    expect(code("src/components/showcase/ShowcaseRail.tsx")).toMatch(/return \(\s*<div [^>]*data-ph-row[ >]/);
+  });
+});
+
 describe("the PF1 stylesheet", () => {
   const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const start = css.indexOf(":root:has([data-profile-wide]) [data-ph-banner]");
@@ -101,6 +111,39 @@ describe("the PF1 stylesheet", () => {
     expect(rule("[data-ph-identity]")).toMatch(/grid-column:\s*2;/);
     expect(rule("[data-ph-top] > :last-child")).toMatch(/grid-column:\s*3;/);
     expect(rule("[data-ph-actions]")).toMatch(/grid-column:\s*4;/);
+  });
+
+  // 24 Dec, from his screenshot: the labels ran together as
+  // "PostsFollowersFollowing", because the counts share a phone's full row
+  // equally and here their column is only as wide as the words.
+  it("keeps the counts apart, each as wide as its own label", () => {
+    expect(rule("[data-ph-top] > :last-child")).toMatch(/column-gap:\s*28px/);
+    expect(rule("[data-ph-top] > :last-child > *")).toMatch(/flex:\s*none/);
+  });
+
+  it("gives the worded buttons room either side of the words", () => {
+    expect(rule("[data-ph-actions] > .flex-1")).toMatch(/flex:\s*1 0 auto/);
+    expect(rule("[data-ph-actions] > .flex-1")).toMatch(/padding-inline:\s*20px/);
+  });
+
+  it("starts the chips and the Showcase where the photo starts", () => {
+    const inset = rule("[data-ph-body]").match(/padding:\s*0 (\d+px)/)?.[1];
+    expect(inset).toBe("48px");
+    expect(rule("[data-ph-row]")).toMatch(/padding-inline:\s*48px/);
+  });
+
+  it("under 1200px moves the numbers and the buttons to their own row", () => {
+    const at = css.indexOf("@media (min-width: 1024px) and (max-width: 1199.98px) and (pointer: fine)");
+    expect(at).toBeGreaterThan(-1);
+    const narrow = css.slice(at, css.indexOf("\n}\n", at));
+    const placed = (sel: string) => {
+      const i = narrow.indexOf(`:root:has([data-profile-wide]) ${sel} {`);
+      expect(i, sel).toBeGreaterThan(-1);
+      return narrow.slice(i, narrow.indexOf("}", i));
+    };
+    expect(placed("[data-ph-identity]")).toMatch(/grid-column:\s*2 \/ span 3;/);
+    expect(placed("[data-ph-top] > :last-child")).toMatch(/grid-row:\s*3;/);
+    expect(placed("[data-ph-actions]")).toMatch(/grid-row:\s*3;/);
   });
 
   it("lays the grids five across", () => {
