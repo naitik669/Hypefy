@@ -162,6 +162,8 @@ describe("the editor and the screen", () => {
     expect(editor).toMatch(/await savePage\(supabase as never, \{ text, audience, track, color, imageUrl: photo\?\.url \?\? null \}\)/);
     expect(editor).toMatch(/await uploadPagePhoto\(supabase as never, userId, bytes\)/);
     expect(editor).toMatch(/onSaved\(done\.page\)/);
+    // A photo taken off mid-upload does not come back when the upload lands.
+    expect(editor).toMatch(/setPhoto\(\(p\) => \(p\?\.preview === asset\.uri \? \{ preview: asset\.uri, url: up\.url \} : p\)\)/);
   });
 
   it("draws the colours, starters, titles and Take it down", () => {
@@ -290,6 +292,9 @@ describe("pages full screen", () => {
   it("moves, pauses and closes as the press says", () => {
     const stories = code("apps/mobile/src/spotlight/Stories.tsx");
     expect(stories).toMatch(/if \(move === "close"\) onClose\(\);\s*else if \(move === "next"\) go\(1\);\s*else if \(move === "back"\) go\(-1\);/);
+    expect(stories).toMatch(/x: e\.nativeEvent\.pageX,/);
+    expect(stories).not.toMatch(/locationX/);
+    expect(stories).toMatch(/<KeyboardAvoidingView/);
     expect(stories).toMatch(/const paused = held \|\| typing;/);
     expect(stories).toMatch(/if \(paused \|\| !entry\) return;/);
     expect(stories).toMatch(/if \(e >= STORY_MS\) go\(1\);/);

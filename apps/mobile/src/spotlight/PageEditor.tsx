@@ -83,6 +83,8 @@ export function PageEditor({
   const [picking, setPicking] = useState(false);
   const [openFor, setOpenFor] = useState(false);
   const [lastRoll, setLastRoll] = useState(-1);
+  /** One group of colours fills the row, whatever the phone's width. */
+  const [rowWidth, setRowWidth] = useState(0);
   const field = useRef<TextInputInstance>(null);
 
   // Starts from what is saved each time it opens, never from a half-typed draft.
@@ -118,7 +120,8 @@ export function PageEditor({
       const bytes = await (await fetch(saved.uri)).arrayBuffer();
       const up = await uploadPagePhoto(supabase as never, userId, bytes);
       if (!up.ok) throw new Error(up.problem);
-      setPhoto({ preview: asset.uri, url: up.url });
+      // Taken off while it was going up: it stays off.
+      setPhoto((p) => (p?.preview === asset.uri ? { preview: asset.uri, url: up.url } : p));
     } catch {
       setPhoto(null);
       setProblem(PAGE_WORDS.photo);
@@ -236,9 +239,15 @@ export function PageEditor({
             </View>
 
             {/* The page's colour: a line of colours per group, swiped for the next. */}
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} accessibilityLabel="Page colour">
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              accessibilityLabel="Page colour"
+              onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
+            >
               {pageColorGroups(hue).map((g) => (
-                <View key={g.key} style={styles.group}>
+                <View key={g.key} style={[styles.group, { width: rowWidth }]}>
                   <Text style={styles.groupLabel}>{g.label}</Text>
                   <View style={styles.swatches}>
                     {g.colors.map((c) => (
@@ -357,7 +366,7 @@ const styles = StyleSheet.create({
   emojiRow: { flexDirection: "row", justifyContent: "space-between" },
   emoji: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   emojiText: { fontSize: 22 },
-  group: { width: 330, gap: 6 },
+  group: { gap: 6 },
   groupLabel: { fontFamily: family.semibold, fontSize: 11, color: palette.muted },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   swatch: { width: 34, height: 34, borderRadius: 17, overflow: "hidden", borderWidth: 2, borderColor: "transparent" },

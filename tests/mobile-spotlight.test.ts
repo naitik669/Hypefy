@@ -368,10 +368,14 @@ describe("the screens", () => {
     expect(inbox).not.toContain("markSeen");
   });
 
-  it("does not draw a full-screen button that would open nothing", () => {
+  it("draws the full-screen button only where it opens the page", () => {
     const card = code("apps/mobile/src/spotlight/PageCard.tsx");
     expect(card).toMatch(/\{onOpen && \(\s*<Pressable[^>]*full-screen/);
     const screen = code("apps/mobile/app/messages/spotlight.tsx");
-    expect(screen).not.toMatch(/onOpen=/);
+    // Every onOpen on the screen opens Stories; none is left empty.
+    const opens = screen.match(/onOpen=\{[^\n]*/g) ?? [];
+    expect(opens).toHaveLength(2);
+    for (const o of opens) expect(o).toMatch(/setStoryAt\(/);
+    expect(screen).toMatch(/storyAt !== null && others\.length > 0 && \(\s*<Stories/);
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Star, X } from "lucide-react-native";
 import { stepStory, type DiaryEntry } from "@hypefy/core/spotlight";
@@ -95,7 +95,9 @@ export function Stories({
       dx: e.nativeEvent.pageX - p.x,
       dy: e.nativeEvent.pageY - p.y,
       ms: Date.now() - p.t,
-      x: e.nativeEvent.locationX,
+      // The page is as wide as the screen. locationX would be measured from
+      // whatever was under the finger (the words, the photo), not the page.
+      x: e.nativeEvent.pageX,
       width,
     });
     if (move === "close") onClose();
@@ -105,7 +107,12 @@ export function Stories({
 
   return (
     <Modal visible transparent={false} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.root} accessibilityViewIsModal accessibilityLabel={`${entry.name}'s page`}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        accessibilityViewIsModal
+        accessibilityLabel={`${entry.name}'s page`}
+      >
         <Paint css={theme.screen} />
         <View style={[styles.progress, { paddingTop: Math.max(insets.top, 12) }]} accessibilityElementsHidden>
           {list.map((d, i) => (
@@ -157,7 +164,7 @@ export function Stories({
         <View key={entry.userId} style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <Responder entry={entry} answering={answeringFor(entry.userId)} onTyping={setTyping} />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
