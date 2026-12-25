@@ -31,6 +31,8 @@ export type SafetyTarget = {
   /** Whose it is. Blocking acts on this person. */
   authorId: string;
   username?: string | null;
+  /** For a Spotlight page: when it went up. See core submitReport. */
+  writtenAt?: string;
 };
 
 const at = (username?: string | null) => (username ? ` @${username}` : "");
@@ -132,5 +134,6 @@ export function sendSafetyReport(
     targetId: target.id,
     reason,
     details,
+    writtenAt: target.writtenAt,
   });
 }

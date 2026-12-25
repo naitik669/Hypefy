@@ -1362,11 +1362,11 @@ export type Database = {
         Row: {
           acknowledged_at: string | null
           acknowledged_by: string | null
-          conversation_id: string
+          conversation_id: string | null
           created_at: string
           details: string | null
           id: string
-          message_id: string
+          message_id: string | null
           reason: string | null
           reporter_id: string
           resolved_at: string | null
@@ -1376,11 +1376,11 @@ export type Database = {
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
-          conversation_id: string
+          conversation_id?: string | null
           created_at?: string
           details?: string | null
           id?: string
-          message_id: string
+          message_id?: string | null
           reason?: string | null
           reporter_id: string
           resolved_at?: string | null
@@ -1390,11 +1390,11 @@ export type Database = {
         Update: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
-          conversation_id?: string
+          conversation_id?: string | null
           created_at?: string
           details?: string | null
           id?: string
-          message_id?: string
+          message_id?: string | null
           reason?: string | null
           reporter_id?: string
           resolved_at?: string | null
@@ -2486,6 +2486,67 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      report_evidence: {
+        Row: {
+          author_id: string
+          body: string | null
+          id: string
+          image_url: string | null
+          kind: string
+          message_report_id: string | null
+          metadata: Json
+          report_id: string | null
+          said_at: string
+          taken_at: string
+        }
+        Insert: {
+          author_id: string
+          body?: string | null
+          id?: string
+          image_url?: string | null
+          kind: string
+          message_report_id?: string | null
+          metadata?: Json
+          report_id?: string | null
+          said_at: string
+          taken_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string | null
+          id?: string
+          image_url?: string | null
+          kind?: string
+          message_report_id?: string | null
+          metadata?: Json
+          report_id?: string | null
+          said_at?: string
+          taken_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_evidence_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_evidence_message_report_id_fkey"
+            columns: ["message_report_id"]
+            isOneToOne: true
+            referencedRelation: "message_reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_evidence_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: true
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reports: {
         Row: {
@@ -4678,6 +4739,10 @@ export type Database = {
           unacknowledged_over_24h: number
         }[]
       }
+      report_spotlight_page: {
+        Args: { p_details?: string; p_owner: string; p_reason: string; p_written_at: string }
+        Returns: undefined
+      }
       respond_playlist_invite: {
         Args: { p_accept: boolean; p_collection: string }
         Returns: undefined
@@ -4895,6 +4960,10 @@ export type Database = {
       admin_sticker_packs: {
         Args: { p_ids: string[] }
         Returns: { id: string; code: string; name: string; owner_id: string; deleted_at: string | null }[]
+      }
+      admin_remove_spotlight_page: {
+        Args: { p_reason?: string; p_report_id: string }
+        Returns: undefined
       }
       admin_remove_sticker_pack: {
         Args: { p_pack_id: string; p_reason?: string; p_report_id?: string }

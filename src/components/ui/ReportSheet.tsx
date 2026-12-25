@@ -24,6 +24,7 @@ export function ReportSheet({
   targetType,
   targetId,
   currentUserId,
+  writtenAt,
   onReported,
 }: {
   open: boolean;
@@ -31,6 +32,8 @@ export function ReportSheet({
   targetType: ReportTarget;
   targetId: string;
   currentUserId: string;
+  /** For a Spotlight page: when it went up. See submitReport. */
+  writtenAt?: string;
   onReported?: () => void;
 }) {
   const supabase = createClient();
@@ -38,28 +41,32 @@ export function ReportSheet({
   const [details, setDetails] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   function reset() {
     setReason(null);
     setDetails("");
     setSubmitting(false);
     setDone(false);
+    setProblem(null);
   }
 
   async function submit() {
     if (!reason || submitting) return;
     setSubmitting(true);
+    setProblem(null);
     const result = await submitReport(supabase as never, {
       reporterId: currentUserId,
       targetType,
       targetId,
       reason,
       details,
+      writtenAt,
     });
     setSubmitting(false);
     // A repeat report counts as sent; submitReport decides that.
     if (!result.ok) {
-      setReason(null);
+      setProblem(result.error);
       return;
     }
     setDone(true);
@@ -116,6 +123,11 @@ export function ReportSheet({
           >
             {submitting ? <><Loader2 size={16} className="animate-spin" /> Submitting…</> : "Submit report"}
           </button>
+          {problem && (
+            <p role="alert" className="pt-2 text-center text-xs text-danger">
+              {problem}
+            </p>
+          )}
         </div>
       )}
     </BottomSheet>

@@ -110,6 +110,7 @@ describe("a notification names a place, which each client routes itself", () => 
       { kind: "security" },
       { kind: "subscription" },
       { kind: "moderation" },
+      { kind: "appeal" },
       { kind: "activity" },
       { kind: "none" },
     ];
