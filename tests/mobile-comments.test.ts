@@ -323,7 +323,7 @@ describe("the screen can be reached, and left", () => {
       // 14 Dec: share and save gained handlers too (tests/mobile-feed-card-actions.test.ts),
       // and later that day rehype, which the web's card has beside save.
     ).toBe(5);
-    expect(actions).toMatch(/onPress=\{hype\.toggle\}/);
+    expect(actions).toMatch(/onPress=\{pressHype\}/);
   });
 
   it("and pushes rather than replaces, so Back returns to the feed", () => {

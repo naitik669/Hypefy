@@ -110,7 +110,7 @@ describe("saving", () => {
 
   it("the card fills at once and puts it back when refused", () => {
     const card = code("apps/mobile/src/feed/FeedCard.tsx");
-    expect(card).toMatch(/setSavedState\(next\);\s*const ok = await setSaved\(supabase as never, viewerId, post\.id, next\);/);
+    expect(card).toMatch(/setSavedState\(next\);\s*void Haptics\.selectionAsync\(\);\s*const ok = await setSaved\(supabase as never, viewerId, post\.id, next\);/);
     expect(card).toMatch(/if \(!ok\) setSavedState\(!next\);/);
     // 14 Dec 2026: saved is the accent, as the web's Bookmark turns
     // text-accent with fill="currentColor" (it was white here).
