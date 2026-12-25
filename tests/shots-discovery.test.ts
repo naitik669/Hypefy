@@ -30,7 +30,7 @@ const shotsPage = code("src/app/(app)/shots/page.tsx");
 const shotPage = code("src/app/(app)/shots/[shotId]/page.tsx");
 // The reel's queries after the first Shot (the deep link's tail, and every
 // later page) are built here since the profile reel (2 Dec 2026).
-const shotQueue = code("src/lib/shot-queue.ts");
+const shotQueue = code("packages/core/src/shot-queue.ts");
 const discover = code("src/app/(app)/discover/page.tsx");
 
 const NOW = new Date("2026-11-15T20:00:00Z").getTime();

@@ -410,7 +410,8 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(src).toMatch(/ActivityIndicator/);
     expect(src).toMatch(/Could not load Shots/);
     expect(src).toMatch(/\{error\}/);
-    expect(src).toMatch(/No Shots yet/);
+    // 25 Dec 2026: the web's own empty reel now (tests/mobile-shot-ends).
+    expect(src).toMatch(/if \(shots\.length === 0\) \{[\s\S]{0,160}<EmptyReel \/>/);
   });
 
   // 24 Dec 2026: the list of what the reel lacked (Ghost Share, the seen

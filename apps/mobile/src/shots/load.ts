@@ -84,6 +84,10 @@ export type Shot = {
   layers?: unknown;
   /** How loud the clip plays under its song (0228), read through shotSound. */
   clip_volume?: unknown;
+  /** Your account has watched it (shot_views). */
+  _watched?: boolean;
+  /** Came with a later page, so it stays at the foot of the reel (reel.ts). */
+  _later?: boolean;
   profiles: ShotProfile | null;
   /** Here because someone you follow rehyped it: who, and when. Rehyping passes the id as via. */
   _rehypedById?: string;
@@ -247,13 +251,14 @@ export async function loadShots(supabase: Queryable, userId: string): Promise<Sh
         ) ?? []) as { shot_id: string }[])
       : [];
 
+  const watched = new Set(seenRows.map((v) => v.shot_id));
   const affinity = tolerate(affRes, "affinity scores") as { authors?: unknown } | null;
 
-  return rankShots([...byId.values()], {
+  return rankShots([...byId.values()].map((s) => (watched.has(s.id) ? { ...s, _watched: true } : s)), {
     blocked,
     hidden: quiet.shots,
     authorAff: jsonRecord((affinity?.authors ?? null) as never),
-    watched: new Set(seenRows.map((v) => v.shot_id)),
+    watched,
     ghostId,
   });
 }

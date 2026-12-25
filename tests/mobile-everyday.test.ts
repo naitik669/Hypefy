@@ -86,12 +86,11 @@ describe("no signal is not signed out", () => {
 
   /*
    * Every screen that sends a signed-out person to the launch screen has to
-   * ask through signedIn. Shots is left to the thread rebuilding it, and is
-   * named here so that it is not forgotten.
+   * ask through signedIn.
    */
   it("no screen decides it from the error alone", () => {
     const screens = [
-      "(tabs)/home", "(tabs)/messages", "(tabs)/discover", "(tabs)/profile", "messages/[id]", "messages/new", "messages/spotlight",
+      "(tabs)/home", "(tabs)/messages", "(tabs)/discover", "(tabs)/shots", "(tabs)/profile", "messages/[id]", "messages/new", "messages/spotlight",
       "notifications", "requests", "hypers", "activity", "creator", "create-show", "create-shot", "create/post", "create/scheduled",
       "settings/account", "settings/profile", "settings/archive", "showcase/new",
     ];
