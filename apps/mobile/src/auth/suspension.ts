@@ -5,7 +5,7 @@ import { suspendedNow } from "@hypefy/core/suspension";
 export type Suspension = { reason: string | null; until: string | null };
 
 type Db = {
-  auth: { getSession(): PromiseLike<{ data: { session: { user: { id: string } } | null } }> };
+  auth: { getSession(): PromiseLike<{ data: { session: { user: { id: string } } | null }; error?: unknown }> };
   rpc(name: "my_private_profile"): PromiseLike<{ data: unknown; error: unknown }>;
   from(table: string): {
     select(columns: string): {
@@ -23,7 +23,9 @@ type Db = {
  */
 export async function loadSuspension(supabase: Db): Promise<Suspension | "over" | null> {
   try {
-    const { data } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.getSession();
+    // A session that could not be read or renewed is not a sign-out.
+    if (error) return null;
     // Signed out somewhere else: the launch router knows what to do.
     if (!data.session) return "over";
     const [row, mine] = await Promise.all([

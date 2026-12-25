@@ -83,6 +83,9 @@ describe("what the phone's screen knows", () => {
     expect(await loadSuspension(db({ data: null, error: null }, mine))).toBeNull();
     const broken = { ...db(ok({}), mine), rpc: () => Promise.reject(new Error("offline")) };
     expect(await loadSuspension(broken)).toBeNull();
+    // A session that could not be renewed comes back empty, with an error.
+    const stale = { ...db(ok({}), mine, null), auth: { getSession: () => Promise.resolve({ data: { session: null }, error: { message: "offline" } }) } };
+    expect(await loadSuspension(stale)).toBeNull();
   });
 });
 
