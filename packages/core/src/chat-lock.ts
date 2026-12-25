@@ -83,3 +83,36 @@ export const VAULT_HOLD_MS = 600;
 export function inMessages(pathname: string | null | undefined): boolean {
   return !!pathname && (pathname === "/messages" || pathname.startsWith("/messages/"));
 }
+
+/**
+ * What hiding a chat says the first time. The Vault has no button anywhere,
+ * so without this the chat is simply gone: on 25 Dec 2026 its owner hid one,
+ * went back to Messages and reported the Vault could not be reached.
+ */
+export const VAULT_HINT = {
+  title: "Hidden in your Vault",
+  intro: "Your Vault has no button. There are two ways to open it from Messages:",
+  ways: [
+    "Pull the list down and keep holding until the lock fills.",
+    "Type your PIN into search, then press Enter or the search key.",
+  ],
+  again: "This is also written in Settings, under Privacy.",
+  done: "Got it",
+};
+
+const HINT_KEY = "hypefy-vault-hint";
+export type HintStore = { read(name: string): Promise<string | null>; write(name: string, text: string): Promise<unknown> };
+
+/**
+ * Is this the first chat hidden on this device? Says yes when it cannot
+ * tell: hearing it twice costs a tap, never hearing it loses the chat.
+ */
+export async function firstHide(store: HintStore): Promise<boolean> {
+  try {
+    if ((await store.read(HINT_KEY)) !== null) return false;
+    await store.write(HINT_KEY, "1");
+  } catch {
+    /* told again next time */
+  }
+  return true;
+}

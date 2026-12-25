@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Avatar } from "@/components/ui/Avatar";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useVaultHint } from "@/components/vault/VaultHint";
 import type { ChatLevel } from "@/lib/chat-vault";
 
 /** As much of a chat as a row in a picker needs. */
@@ -57,6 +58,7 @@ export function VaultHeader({
   const supabase = createClient();
   const router = useRouter();
   const toast = useToast();
+  const { hint, hidden } = useVaultHint();
   const [menu, setMenu] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -102,6 +104,7 @@ export function VaultHeader({
     if (moved > 0) {
       toast(`${moved} ${moved === 1 ? "chat" : "chats"} ${spec.done}`, "success");
       router.refresh();
+      if (spec.to === "hidden") void hidden();
     }
     if (refusal) toast(refusal, "error");
   }
@@ -190,6 +193,7 @@ export function VaultHeader({
           </button>
         </div>
       </BottomSheet>
+      {hint}
     </>
   );
 }
