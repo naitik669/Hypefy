@@ -21,6 +21,7 @@ import { setRehype } from "@hypefy/core/rehype";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { loadShot, loadShots, startAt, trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { countAsWatched, watchTracker, type WatchTracker } from "@/shots/watch";
@@ -240,12 +241,12 @@ export default function Shots() {
     { kind: "ok"; shots: Shot[]; viewer: ShotViewer; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) return { kind: "signed-out" };
-      const shots = await loadShots(supabase as never, data.user.id);
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" };
+      const shots = await loadShots(supabase as never, user.id);
       // What you have already done to each, so a hyped Shot arrives hyped.
-      const viewer = await loadShotViewer(supabase as never, data.user.id, shots.map((s) => s.id));
-      return { kind: "ok", shots, viewer, viewerId: data.user.id };
+      const viewer = await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id));
+      return { kind: "ok", shots, viewer, viewerId: user.id };
     } catch (e) {
       return {
         kind: "failed",
