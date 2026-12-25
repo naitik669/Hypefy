@@ -24,25 +24,25 @@ import { submitDob } from "../apps/mobile/src/onboarding/age";
  * fakes; the screens are read only for their wiring.
  */
 
-const complete = { date_of_birth: "2000-01-01", profile_completed: true };
+const complete = { date_of_birth: "2000-01-01", profile_completed: true, suspended: false };
 
 describe("where a signed-in launch goes", () => {
   const s = { user: { id: "u1" } };
 
   it("no date of birth: the age prompt first, even before setup", () => {
-    expect(entryFor({ session: s, profile: { date_of_birth: null, profile_completed: false } })).toEqual({
+    expect(entryFor({ session: s, profile: { date_of_birth: null, profile_completed: false, suspended: false } })).toEqual({
       kind: "age-check",
     });
-    expect(entryFor({ session: s, profile: { date_of_birth: null, profile_completed: true } }).kind).toBe(
+    expect(entryFor({ session: s, profile: { date_of_birth: null, profile_completed: true, suspended: false } }).kind).toBe(
       "age-check",
     );
   });
 
   it("a date but an unfinished profile: setup", () => {
-    expect(entryFor({ session: s, profile: { date_of_birth: "2000-01-01", profile_completed: false } })).toEqual({
+    expect(entryFor({ session: s, profile: { date_of_birth: "2000-01-01", profile_completed: false, suspended: false } })).toEqual({
       kind: "setup-profile",
     });
-    expect(entryFor({ session: s, profile: { date_of_birth: "2000-01-01", profile_completed: null } }).kind).toBe(
+    expect(entryFor({ session: s, profile: { date_of_birth: "2000-01-01", profile_completed: null, suspended: false } }).kind).toBe(
       "setup-profile",
     );
   });
@@ -58,7 +58,7 @@ describe("where a signed-in launch goes", () => {
   it("each outcome has its route", () => {
     expect(routeFor({ kind: "age-check" })).toBe("/age-check");
     expect(routeFor({ kind: "setup-profile" })).toBe("/setup-profile");
-    for (const r of ["/age-check", "/setup-profile"]) {
+    for (const r of ["/age-check", "/setup-profile", "/suspended"]) {
       expect(existsSync(`apps/mobile/app${r}.tsx`), `${r} has no screen`).toBe(true);
     }
   });
@@ -100,7 +100,7 @@ describe("reading the gate", () => {
   it("reads the birthday through my_private_profile, because the table refuses it", async () => {
     const { client, asked } = gateClient(done, born);
     expect(await loadProfileGate(client, "u1")).toEqual(complete);
-    expect(asked).toEqual({ table: "profiles", columns: "profile_completed", eq: ["id", "u1"], rpc: "my_private_profile" });
+    expect(asked).toEqual({ table: "profiles", columns: "profile_completed, suspended_at, suspended_until", eq: ["id", "u1"], rpc: "my_private_profile" });
   });
 
   it("a new sign-up reaches setup, and one with no birthday the age prompt", async () => {

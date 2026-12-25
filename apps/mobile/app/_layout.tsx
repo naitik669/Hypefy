@@ -70,8 +70,8 @@ function useLiveUpdates() {
 }
 
 /**
- * The database wants a code this phone did not know was owed. See
- * auth/second-factor-owed.ts.
+ * The database wants a code this phone did not know was owed, or has suspended
+ * the account since launch. See auth/second-factor-owed.ts.
  *
  * @/supabase is imported here and not at the top because it throws when its
  * settings are missing, and that must reach the reporter above rather than
@@ -85,7 +85,8 @@ function useSecondFactorOwed() {
       if (gone) return;
       stop = secondFactorOwed.listen(async () => {
         // Fresh factors, or no session if it was signed out elsewhere. The
-        // launch router then sends them to the code screen or to sign in.
+        // launch router then sends them to the code screen, to sign in, or to
+        // the suspended screen.
         await supabase.auth.refreshSession();
         router.replace("/");
       });

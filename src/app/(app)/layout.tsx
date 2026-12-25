@@ -28,6 +28,7 @@ import { VaultAutoLock } from "@/components/vault/VaultAutoLock";
 import { toVaultOverview } from "@/lib/chat-vault";
 import { EncryptionSetup } from "@/components/e2ee/EncryptionSetup";
 import { AppLockGate } from "@/components/settings/AppLockGate";
+import { suspendedNow } from "@hypefy/core/suspension";
 import { SuspendedScreen } from "@/components/moderation/SuspendedScreen";
 
 /**
@@ -124,11 +125,7 @@ export default async function AppLayout({
     ? undefined
     : "lg:mx-auto lg:min-h-dvh lg:w-full lg:max-w-[520px]";
 
-  const suspendedNow =
-    !!profile.suspendedAt &&
-    (!profile.suspendedUntil || new Date(profile.suspendedUntil) > new Date());
-
-  if (suspendedNow) {
+  if (suspendedNow(profile.suspendedAt, profile.suspendedUntil)) {
     // The routes a suspended person must keep: how to appeal, what the rules
     // are, and how to export or delete their account.
     const allowed = ["/help", "/settings/account", "/guidelines"];
