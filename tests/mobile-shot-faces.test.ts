@@ -205,7 +205,7 @@ describe("where they sit on the screen", () => {
   const sheets = code("apps/mobile/src/shots/FaceSheets.tsx");
 
   it("above the author, for the Shot on screen and the next one only", () => {
-    const words = shots.slice(shots.indexOf("style={styles.words}"));
+    const words = shots.slice(shots.indexOf("<View style={[styles.words, "));
     expect(words.indexOf("<FaceDeck")).toBeGreaterThan(-1);
     expect(words.indexOf("<FaceDeck")).toBeLessThan(words.indexOf("style={styles.author}"));
     expect(shots).toContain("near={index === current || index === current + 1}");

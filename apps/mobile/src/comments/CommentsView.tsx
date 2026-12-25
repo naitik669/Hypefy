@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   View,
+  type GestureResponderHandlers,
   type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -82,8 +83,9 @@ import { SafetyMenu } from "@/safety/SafetyMenu";
  * composer with a photo button, GIF, a reply banner and the lime send key.
  *
  * Where this differs from the web, and why:
- *  - **A screen, not a sheet.** On the web this is a BottomSheet over the
- *    feed. Here it is a route, so the system back gesture and the hardware
+ *  - **A screen, not a sheet, for a post.** On the web this is a BottomSheet
+ *    over the feed; over a Shot it is one here too (shots/CommentsSheet),
+ *    because the Shot goes on playing above it. For a post it is a route, so the system back gesture and the hardware
  *    button close it; the surface is the sheet's own (elevated), and the
  *    title is the sheet's title.
  *  - **No Forward** in the held menu: it opens the share-to-DM sheet, which
@@ -100,11 +102,22 @@ export function CommentsView({
   id,
   owner: named,
   target,
+  sheet,
+  onCount,
 }: {
   id: string;
   owner?: string;
   /** A Shot's comments, or a post's: whoever opens this says which. */
   target: "shot" | "post";
+  /** Drawn in a sheet over what it is about: a grip in place of Back. */
+  sheet?: {
+    /** Closes the sheet, which would otherwise stay over whatever opens next. */
+    onLeave: () => void;
+    handle: GestureResponderHandlers;
+    pull: GestureResponderHandlers;
+  };
+  /** How many there are, as it changes. */
+  onCount?: (n: number) => void;
 }) {
   const insets = useSafeAreaInsets();
   /** Whose post it is: from the card that opened this, or read when a notification did. */
@@ -326,21 +339,33 @@ export function CommentsView({
   }, []);
 
   const shown = total ?? comments?.length ?? 0;
+  useEffect(() => {
+    if (total !== null) onCount?.(total);
+  }, [total, onCount]);
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={10}
-          onPress={() => router.back()}
-          style={styles.back}
-        >
-          <ChevronLeft size={24} color={palette.foreground} />
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
-      </View>
+      {sheet ? (
+        <View {...sheet.pull}>
+          <View {...sheet.handle} style={styles.sheetHead}>
+            <View style={styles.grip} />
+            <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={10}
+            onPress={() => router.back()}
+            style={styles.back}
+          >
+            <ChevronLeft size={24} color={palette.foreground} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
+        </View>
+      )}
 
       {error ? (
         <View style={base.centre}>
@@ -372,6 +397,7 @@ export function CommentsView({
               onHype={(n) => void hype(n)}
               onReply={(threadId, username) => setReplyTo({ id: threadId, username })}
               onHold={(node, threadId) => setHeld({ node, threadId })}
+              onLeave={sheet?.onLeave}
               editing={editing}
               onEditChange={(text) => setEditing((e) => (e ? { ...e, text: text.slice(0, 1000) } : e))}
               onEditSave={() => void saveEdit()}
@@ -459,6 +485,7 @@ type RowHandlers = {
   onEditSave: () => void;
   onEditCancel: () => void;
   savingEdit: boolean;
+  onLeave?: () => void;
 };
 
 /** A root, the "N replies" toggle under it, and the replies on a rule when open. */
@@ -508,6 +535,7 @@ function Row({
   onEditSave,
   onEditCancel,
   savingEdit,
+  onLeave,
 }: { node: Comment; threadId: string; compact?: boolean } & RowHandlers) {
   const profile = node.profiles;
   const name = profile?.display_name ?? profile?.username ?? "User";
@@ -524,7 +552,11 @@ function Row({
         accessibilityRole="link"
         accessibilityLabel={`${name}'s profile`}
         disabled={!username}
-        onPress={() => username && router.push({ pathname: "/u/[username]", params: { username } })}
+        onPress={() => {
+          if (!username) return;
+          onLeave?.();
+          router.push({ pathname: "/u/[username]", params: { username } });
+        }}
       >
         <AvatarFrame wearer={profile} size={size}>
           <Avatar name={name} hue={profile?.avatar_hue ?? 280} size={size} src={profile?.avatar_url} />
@@ -895,6 +927,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.elevated },
 
   head: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingBottom: 8 },
+  // The web's BottomSheet: its grip, then the title.
+  sheetHead: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
+  grip: { alignSelf: "center", marginBottom: 12, height: 6, width: 40, borderRadius: 3, backgroundColor: palette.border },
   back: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   title: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
 

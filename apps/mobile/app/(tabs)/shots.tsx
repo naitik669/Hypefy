@@ -3,9 +3,11 @@ import {
   ActivityIndicator,
   AppState,
   Animated,
+  Easing,
   FlatList,
   Image,
   Linking,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -41,6 +43,9 @@ import { QUIET_COPY, hideContent, muteUser, unhideContent } from "@hypefy/core/f
 import { dismissShot, withoutDismissed } from "@hypefy/core/shot-dismiss";
 import { undoable } from "@/comments/actions";
 import { SoundRoll } from "@/shots/SoundRoll";
+import { CommentsSheet } from "@/shots/CommentsSheet";
+import { aboveComments, pinch, TALK } from "@/shots/stage";
+import { useSheet } from "@/motion/SheetModal";
 import { ReelLine } from "@/shots/ReelLine";
 import { FaceDeck } from "@/shots/FaceDeck";
 import { HypedBySheet, ReplySheet } from "@/shots/FaceSheets";
@@ -131,6 +136,8 @@ export default function Shots() {
   const list = useRef<FlatList<Slide<Shot>>>(null);
   /** Sound on by default, one switch for the reel: the web's muted state. */
   const [muted, setMuted] = useState(false);
+  /** Two fingers are looking closer at a Shot, so the reel holds still. */
+  const [heldStill, setHeldStill] = useState(false);
   /** The Shot a tap paused. Swiping to another clears it, so the next plays. */
   const [pausedId, setPausedId] = useState<string | null>(null);
   /** Taken off the reel this visit: Not interested (core shot-dismiss), or your own deleted or archived. */
@@ -587,11 +594,13 @@ export default function Shots() {
             onNotInterested={notInterested}
             onDelete={deleteShot}
             onGone={gone}
+            onPinch={setHeldStill}
             say={say}
           />
           );
         }}
         pagingEnabled
+        scrollEnabled={!heldStill}
         showsVerticalScrollIndicator={false}
         snapToInterval={pageHeight}
         snapToAlignment="start"
@@ -649,6 +658,7 @@ function Reel({
   onNotInterested,
   onDelete,
   onGone,
+  onPinch,
   say,
 }: {
   shot: Shot;
@@ -680,6 +690,8 @@ function Reel({
   /** Your own: deleted with Undo, or gone from the reel (archived). The screen runs both. */
   onDelete: (shot: Shot) => void;
   onGone: (id: string) => void;
+  /** Two fingers are on the picture, so the reel must not turn. */
+  onPinch: (on: boolean) => void;
   /** A line in the screen's notice strip, for the web's toasts. */
   say: (text: string, kind?: "success" | "error") => void;
 }) {
@@ -711,7 +723,16 @@ function Reel({
   const [buffering, setBuffering] = useState(false);
   /** The web's Send to sheet covers the clip, so it stops the clip. */
   const [shareOpen, setShareOpen] = useState(false);
-  const running = active && !paused && !shareOpen && !scrubbing;
+  /** The comments, over the Shot, which makes room above them and plays on. */
+  const [talking, setTalking] = useState(false);
+  const [comments, setComments] = useState(shot.comment_count ?? 0);
+  const talk = useSheet(talking, () => setTalking(false));
+  /** Two fingers on the picture: it stops for as long as they look, and then does whatever it was doing. */
+  const [pinching, setPinching] = useState(false);
+  const running = active && !paused && !shareOpen && !scrubbing && !pinching;
+  const [zoom] = useState(() => new Animated.Value(1));
+  const [fingers] = useState(() => zoomWith(zoom, setPinching));
+  useEffect(() => onPinch(pinching), [pinching, onPinch]);
   useEffect(() => {
     if (!hype.pending) onHyped(shot.id, hype.state.hyped, hype.state.count);
   }, [hype.pending, hype.state.hyped, hype.state.count, onHyped, shot.id]);
@@ -1025,70 +1046,86 @@ function Reel({
       onBlocked(shot.user_id);
     } else say(QUIET_COPY.muteFailed, "error");
   }
-  const comments = shot.comment_count ?? 0;
+  const half = height * TALK;
+  const up = aboveComments(width, height);
+  /** 0 with the comments resting at half the screen, 1 with them gone; everything that makes room follows it. */
+  const stage = {
+    transform: [
+      { translateY: talk.y.interpolate({ inputRange: [0, half], outputRange: [up.shift, 0], extrapolate: "clamp" }) },
+      { scale: talk.y.interpolate({ inputRange: [0, half], outputRange: [up.scale, 1], extrapolate: "clamp" }) },
+      { scale: zoom },
+    ],
+  };
+  const lineUp = { transform: [{ translateY: talk.y.interpolate({ inputRange: [0, half], outputRange: [-half, 0], extrapolate: "clamp" }) }] };
   const link = firstPreviewable(caption);
 
   return (
-    <View style={[styles.page, { height }]}>
-      {/* The poster, under the video, so the page is never black. */}
-      {shot.poster_url && (
-        <Image
-          source={{ uri: shot.poster_url }}
+    <View style={[styles.page, { height }]} {...fingers}>
+      <Animated.View style={[styles.fill, stage]}>
+        {/* The poster, under the video, so the page is never black. */}
+        {shot.poster_url && (
+          <Image
+            source={{ uri: shot.poster_url }}
+            style={styles.fill}
+            resizeMode="contain"
+            accessibilityLabel={`Shot by ${name}`}
+          />
+        )}
+        {/* The whole frame, never cropped to the screen: the web's object-contain. */}
+        <VideoView
+          player={player}
           style={styles.fill}
-          resizeMode="contain"
+          contentFit="contain"
+          nativeControls={false}
+          // A surface of its own does not follow a scale frame by frame; this one is drawn with the page.
+          surfaceType="textureView"
           accessibilityLabel={`Shot by ${name}`}
         />
-      )}
-      {/* The whole frame, never cropped to the screen: the web's object-contain. */}
-      <VideoView
-        player={player}
-        style={styles.fill}
-        contentFit="contain"
-        nativeControls={false}
-        accessibilityLabel={`Shot by ${name}`}
-      />
 
-      <ShotWords layers={shot.layers} width={width} height={height} />
+        <ShotWords layers={shot.layers} width={width} height={height} />
 
-      {/* One tap plays or pauses, two hype, as on the web. */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={paused ? "Play Shot" : "Pause Shot"}
-        onPress={taps.tap}
-        style={styles.fill}
-      />
-      {buffering && running && (
-        <View pointerEvents="none" style={[styles.fill, styles.centre]}>
-          <ActivityIndicator size={40} color="rgba(255,255,255,0.8)" />
-        </View>
-      )}
-      {pop > 0 && (
-        <View pointerEvents="none" style={[styles.fill, styles.centre]}>
-          <HypePop key={pop} />
-        </View>
-      )}
-      <Animated.View pointerEvents="none" style={[styles.fill, styles.centre, { opacity: icon }]}>
-        <View style={styles.playMark}>
-          {paused ? (
-            <Play size={30} color="#ffffff" fill="#ffffff" style={{ marginLeft: 4 }} />
-          ) : (
-            <Pause size={28} color="#ffffff" fill="#ffffff" />
-          )}
-        </View>
+        {/* One tap plays or pauses, two hype, as on the web. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={paused ? "Play Shot" : "Pause Shot"}
+          onPress={taps.tap}
+          style={styles.fill}
+        />
+        {buffering && running && (
+          <View pointerEvents="none" style={[styles.fill, styles.centre]}>
+            <ActivityIndicator size={40} color="rgba(255,255,255,0.8)" />
+          </View>
+        )}
+        {pop > 0 && (
+          <View pointerEvents="none" style={[styles.fill, styles.centre]}>
+            <HypePop key={pop} />
+          </View>
+        )}
+        <Animated.View pointerEvents="none" style={[styles.fill, styles.centre, { opacity: icon }]}>
+          <View style={styles.playMark}>
+            {paused ? (
+              <Play size={30} color="#ffffff" fill="#ffffff" style={{ marginLeft: 4 }} />
+            ) : (
+              <Pause size={28} color="#ffffff" fill="#ffffff" />
+            )}
+          </View>
+        </Animated.View>
       </Animated.View>
 
       {/* The scrim that holds the words off the picture: the web's
           h-2/3 from-black/70 via-black/10 to-transparent. */}
-      <Svg pointerEvents="none" style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id="scrim" x1="0" y1="1" x2="0" y2="0">
-            <Stop offset="0" stopColor="#000000" stopOpacity={0.7} />
-            <Stop offset="0.5" stopColor="#000000" stopOpacity={0.1} />
-            <Stop offset="1" stopColor="#000000" stopOpacity={0} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#scrim)" />
-      </Svg>
+      {!talking && (
+        <Svg pointerEvents="none" style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="scrim" x1="0" y1="1" x2="0" y2="0">
+              <Stop offset="0" stopColor="#000000" stopOpacity={0.7} />
+              <Stop offset="0.5" stopColor="#000000" stopOpacity={0.1} />
+              <Stop offset="1" stopColor="#000000" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#scrim)" />
+        </Svg>
+      )}
 
       {/* Back, top left, as the web's (safeBack: back, or Home when there is nothing behind). */}
       <Pressable
@@ -1116,7 +1153,7 @@ function Reel({
 
       {/* The action rail: the web's bottom-6 right-3 gap-2 column of
           RailButtons, a count under each only when there is one. */}
-      <View style={styles.rail}>
+      <View style={[styles.rail, talking && styles.away]}>
         <RailButton
           label={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
           count={hype.state.count}
@@ -1130,12 +1167,7 @@ function Reel({
         <RailButton
           label="Comments"
           count={comments}
-          onPress={() =>
-            router.push({
-              pathname: "/post/[id]/comments",
-              params: { id: shot.id, owner: shot.user_id, kind: "shot" },
-            })
-          }
+          onPress={() => setTalking(true)}
         >
           <CommentIcon size={28} color="#ffffff" />
         </RailButton>
@@ -1203,7 +1235,7 @@ function Reel({
       )}
 
       {/* Author and caption: the web's p-4 pr-16 gap-2 block. */}
-      <View style={styles.words} pointerEvents="box-none">
+      <View style={[styles.words, talking && styles.away]} pointerEvents="box-none">
         {/* Who passed this on, and who you follow that hyped it. */}
         <FaceDeck seated={faces} here={active} onPick={(p) => (p.mark === "hype" ? setHypedBy(true) : setReplyTo(p))} />
         <Pressable
@@ -1261,7 +1293,10 @@ function Reel({
         ) : null}
       </View>
 
-      <ReelLine player={player} active={active} running={running} start={trim.start} end={trim.end} width={width} onHold={setScrubbing} />
+      <Animated.View pointerEvents="box-none" style={[styles.fill, lineUp]}>
+        <ReelLine player={player} active={active} running={running} start={trim.start} end={trim.end} width={width} onHold={setScrubbing} />
+      </Animated.View>
+      <CommentsSheet sheet={talk} shotId={shot.id} ownerId={shot.user_id} onCount={setComments} />
 
       <ReplySheet person={replyTo} shotId={shot.id} onClose={() => setReplyTo(null)} />
       <HypedBySheet open={hypedBy} shotId={shot.id} total={hype.state.count} friendCount={people.friendCount} onClose={() => setHypedBy(false)} />
@@ -1318,6 +1353,31 @@ async function accessToken(): Promise<string | null> {
   }
 }
 
+/** Two fingers on the picture. The page takes the touch from the reel under it the moment there are two. */
+function zoomWith(zoom: Animated.Value, onPinching: (on: boolean) => void) {
+  const p = pinch({
+    start() {
+      onPinching(true);
+      void Haptics.selectionAsync();
+    },
+    scale: (to) => zoom.setValue(to),
+    end() {
+      onPinching(false);
+      // A look, not a mode: 220ms ease-out back to where it was.
+      Animated.timing(zoom, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    },
+  });
+  return PanResponder.create({
+    onStartShouldSetPanResponderCapture: (e) => p.wants(e.nativeEvent.touches),
+    onMoveShouldSetPanResponderCapture: (e) => p.wants(e.nativeEvent.touches),
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderMove: (e) => p.move(e.nativeEvent.touches),
+    onPanResponderRelease: () => p.stop(),
+    onPanResponderTerminate: () => p.stop(),
+  }).panHandlers;
+}
+
 /** Writes to the player, outside the component: the compiler forbids writing to a hook's value. */
 function seek(player: VideoPlayer, t: number) {
   player.currentTime = t;
@@ -1365,6 +1425,8 @@ function RailButton({
 const SHADOW = { textShadowColor: "rgba(0, 0, 0, 0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 };
 
 const styles = StyleSheet.create({
+  /** While the comments are up a Shot is only its picture, as on the web. Kept mounted, so nothing starts over. */
+  away: { display: "none" },
   // The web's .input, rows={3}: rounded-2xl border surface px-4 py-3 text-sm.
   captionInput: {
     minHeight: 84,
