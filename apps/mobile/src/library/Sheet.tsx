@@ -1,12 +1,14 @@
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { palette, family, type } from "@/theme";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 
 /**
  * The web's BottomSheet as the playlist screens use it: a panel from the
  * foot with a grip, a title and a close button, over a dimmed page. The
- * same panel as SafetyMenu's (src/safety/SafetyMenu.tsx).
+ * same panel as SafetyMenu's (src/safety/SafetyMenu.tsx). How it moves is
+ * motion/SheetModal.
  *
  * Forced by the platform: one sheet at a time. Two React Native Modals open
  * together on Android drop touches on the lower one, so a caller closes one
@@ -26,32 +28,31 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const sheet = useSheet(open, onClose);
   return (
-    <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
+    <SheetModal sheet={sheet}>
+      <View {...sheet.panel} style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
+        <View {...sheet.handle}>
           <View style={styles.grip} />
           <View style={styles.head}>
             <Text style={styles.title} numberOfLines={1}>
               {title}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={styles.x}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={sheet.dismiss} style={styles.x}>
               <X size={18} color={palette.muted} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={styles.body}>
-            {children}
-          </ScrollView>
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.body}>
+          {children}
+        </ScrollView>
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </View>
+    </SheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0, 0, 0, 0.6)" },
   panel: {
     maxHeight: "88%",
     borderTopLeftRadius: 24,

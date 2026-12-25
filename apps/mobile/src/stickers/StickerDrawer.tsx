@@ -15,6 +15,7 @@ import {
 import { packCover, type StickerPack } from "@hypefy/core/sticker-packs";
 import type { Sticker } from "@hypefy/core/stickers";
 import { StickerPicture } from "@/messages/MessageMedia";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 import { phoneEmptyText, type Shelves } from "./store";
 import { GifPane } from "./GifPane";
@@ -73,6 +74,7 @@ export function StickerDrawer({
   onGif: (gif: PhoneGif) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const sheet = useSheet(open, onClose);
   const scroll = useRef<ScrollViewInstance>(null);
   const [tops, setTops] = useState<Record<string, number>>({});
   const [active, setActive] = useState<Shelf>(FIRST_SHELF);
@@ -85,10 +87,11 @@ export function StickerDrawer({
   }, [open]);
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close stickers" />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
-        <View style={styles.grab} />
+    <SheetModal sheet={sheet} dim={0.4}>
+      <View {...sheet.panel} style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
+        <View {...sheet.handle}>
+          <View style={styles.grab} />
+        </View>
         <View accessibilityRole="tablist" accessibilityLabel="Stickers and GIFs" style={styles.tabs}>
           {(["stickers", "gifs"] as const).map((t) => (
             <Pressable
@@ -197,7 +200,7 @@ export function StickerDrawer({
         </>
         )}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -208,7 +211,6 @@ function PackCover({ pack }: { pack: StickerPack }) {
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)" },
   sheet: {
     height: "55%",
     backgroundColor: palette.background,

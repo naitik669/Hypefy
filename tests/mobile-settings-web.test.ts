@@ -397,7 +397,8 @@ describe("the controls are the web's", () => {
     const src = read(CONTROLS);
     expect(styleBlock(src, "track")).toMatch(/width: 44, height: 24/);
     expect(styleBlock(src, "knob")).toMatch(/width: 20,\s*height: 20/);
-    expect(code(CONTROLS)).toMatch(/left: on \? 22 : 2/);
+    // It slides there (motion/Slide) rather than being placed at `left`.
+    expect(code(CONTROLS)).toMatch(/<Slide x=\{on \? 22 : 2\} style=\{styles\.knob\} \/>/);
     expect(read(WEB_TOGGLE)).toMatch(/h-6 w-11/);
     expect(read(WEB_TOGGLE)).toMatch(/left-\[22px\]" : "left-0\.5/);
   });
