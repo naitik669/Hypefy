@@ -1,5 +1,6 @@
 import { tolerate } from "@hypefy/core/query";
 import { tidyCollabTitle } from "@hypefy/core/show-collab";
+import { isGone } from "../own/held";
 
 /**
  * Your Shows and one shared Show, from the phone: the reads of the web's
@@ -54,7 +55,7 @@ export async function loadYourShows(client: ShowsClient, me: string, now = Date.
     const c = one<{ id?: string; title?: string }>(r.collab);
     return c?.id ? [{ id: c.id, title: c.title ?? "", joined: r.joined_at != null }] : [];
   });
-  const all = (tolerate(showsRes, "your shows") ?? []) as YourShow[];
+  const all = ((tolerate(showsRes, "your shows") ?? []) as YourShow[]).filter((s) => !isGone("show", s.id));
   const nowIso = new Date(now).toISOString();
   return {
     collabs,

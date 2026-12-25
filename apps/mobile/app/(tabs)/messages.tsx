@@ -35,6 +35,7 @@ import { NO_VAULT, looksLikePin, type ChatLevel, type VaultOverview } from "@hyp
 import { navSpace } from "@hypefy/tokens";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { leaveChat, loadInbox, inboxTitle, previewOf, setMuted, setPinned, wearerOf, type InboxRow } from "@/messages/load";
 import {
   ROW_FILTERS,
@@ -162,9 +163,9 @@ export function Inbox({ level }: { level: ChatLevel }) {
     | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) return { kind: "signed-out" };
-      const id = data.user.id;
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" };
+      const id = user.id;
       setUserId(id);
       const read = (at: ChatLevel) => loadInbox(supabase as never, id, at);
       if (level !== "normal") {

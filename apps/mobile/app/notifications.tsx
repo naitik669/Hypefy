@@ -25,9 +25,10 @@ import { parsePrivateProfile } from "@hypefy/core/profile";
 import { followRowActors, lookupFollowStates, mergeFollowStates, type FollowStates } from "@hypefy/core/activity-follow";
 import { followAction, followLabel, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { loadNotifs, markRead, PAGE, readAll, resolveRequest, type NotifRow } from "@/notifications/load";
 import { setFollow } from "@/profile/load";
-import { elsewhere, mobileRoute } from "@/notifications/route";
+import { elsewhere, mobileRoute, phoneBody } from "@/notifications/route";
 import { PushNudge } from "@/notifications/PushNudge";
 import { Avatar } from "@/avatar";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
@@ -80,15 +81,15 @@ export default function Notifications() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) return { kind: "signed-out" as const };
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" as const };
       const [list, me] = await Promise.all([
-        loadNotifs(supabase as never, data.user.id),
+        loadNotifs(supabase as never, user.id),
         supabase.rpc("my_private_profile"),
       ]);
       return {
         kind: "ok" as const,
-        userId: data.user.id,
+        userId: user.id,
         list,
         prefs: (parsePrivateProfile(me.data)?.notifPrefs ?? {}) as ActivityPrefs,
       };
@@ -372,6 +373,7 @@ function Row({
 }) {
   const route = mobileRoute(g.target);
   const onWeb = elsewhere(g.target);
+  const words = phoneBody(g.type, g.body);
   const name = actorSummary(g);
   const noActor = hasNoActor(g.type);
   const cluster = g.actors.length > 1;
@@ -432,7 +434,7 @@ function Row({
       <View style={styles.text}>
         <Text style={styles.body}>
           {!noActor && <Text style={styles.who}>{name} </Text>}
-          <Text style={noActor ? styles.who : styles.what}>{g.body}</Text>
+          <Text style={noActor ? styles.who : styles.what}>{words}</Text>
           <Text style={styles.when}> {timeAgoShort(g.latestAt)}</Text>
         </Text>
         {onWeb && (
@@ -476,7 +478,7 @@ function Row({
   ) : (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${noActor ? "" : `${name} `}${g.body ?? ""}`.trim()}
+      accessibilityLabel={`${noActor ? "" : `${name} `}${words ?? ""}`.trim()}
       onPress={() => router.push(route as never)}
       style={({ pressed }) => [...shape, pressed && styles.pressed]}
     >

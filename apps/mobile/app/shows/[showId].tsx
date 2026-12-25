@@ -21,6 +21,7 @@ import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
 import { SafetyMenu } from "@/safety/SafetyMenu";
+import { ShowMenu } from "@/own/ShowMenu";
 import { ResultsSheet } from "@/shows/ResultsSheet";
 import { safetyRows } from "@/safety/menu";
 import { loadReel, recordView, type ReelShow } from "@/shows/reel";
@@ -51,10 +52,9 @@ import { base, palette, type, family, radius } from "@/theme";
  *
  * Not ported yet, and said here rather than hidden: polls, questions and
  * the other layers that answer back (a Show that carries one says so at
- * the foot), the song playing, Hype, replies, the author's menu
- * (viewers, delete, keep on a Showcase) and the view count. Report and
- * Block are here, since a Show is the easiest thing to misuse and the
- * hardest to moderate after the fact.
+ * the foot), Hype, replies, and who has watched your own with its view
+ * count. On somebody else's the ⋯ menu is Report and Block; on your own it
+ * is the web's owner menu, Showcase and Delete (own/ShowMenu).
  */
 
 /** Moves the player; a function because the player is a hook's value. */
@@ -288,7 +288,8 @@ export function OneShow({
   const pan = useStoryPan(press, layout, setHeld);
 
   const target = { type: "show" as const, id: show.id, authorId: show.user_id, username: show.author.username };
-  const hasMenu = !board && safetyRows(target, viewerId).length > 0;
+  const own = !!viewerId && viewerId === show.user_id;
+  const hasMenu = !board && (own || safetyRows(target, viewerId).length > 0);
 
   return (
     <View style={styles.full} onLayout={(e: LayoutChangeEvent) =>
@@ -367,7 +368,7 @@ export function OneShow({
         {hasMenu && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Report or block"
+            accessibilityLabel={own ? "Show options" : "Report or block"}
             hitSlop={8}
             onPress={() => setMenuOpen(true)}
             style={styles.icon}
@@ -393,7 +394,8 @@ export function OneShow({
         <ResultsSheet showId={show.id} layers={show.layers} focus={results} onClose={() => setResults(null)} />
       )}
 
-      {hasMenu && (
+      {hasMenu && own && <ShowMenu open={menuOpen} onClose={() => setMenuOpen(false)} show={show} onDeleted={onClose} />}
+      {hasMenu && !own && (
         <SafetyMenu
           open={menuOpen}
           onClose={() => setMenuOpen(false)}

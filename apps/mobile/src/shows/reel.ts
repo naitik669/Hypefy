@@ -2,6 +2,7 @@ import { row, rows } from "@hypefy/core/query";
 import { openShowReel } from "@hypefy/core/show-open";
 import { readLayers, showSong, type ShowLayer } from "@hypefy/core/show-layers";
 import type { Track } from "@hypefy/core/track";
+import { isGone } from "../own/held";
 
 /**
  * The Shows that play together when one is opened, as the web's
@@ -99,7 +100,9 @@ export async function loadReel(
     .gt("expires_at", now.toISOString())
     .order("created_at", { ascending: true });
   const result = await (t.collab_id ? reel.eq("collab_id", t.collab_id) : reel.eq("user_id", t.user_id).is("collab_id", null));
-  const shows = rows<Record<string, unknown>>(result, "the Shows in this reel").map(toReelShow);
+  const shows = rows<Record<string, unknown>>(result, "the Shows in this reel")
+    .map(toReelShow)
+    .filter((s) => !isGone("show", s.id));
   // An archived or kept Show is not live, so not in that list: it plays
   // alone (core show-open), as the web's page does.
   return openShowReel(shows, showId, async () => {

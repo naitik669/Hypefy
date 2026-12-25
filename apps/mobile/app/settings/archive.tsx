@@ -6,6 +6,7 @@ import { Image } from "expo-image";
 import { Archive, Play, RotateCcw } from "lucide-react-native";
 import type { ArchivedItem } from "@hypefy/core/post-controls";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
@@ -37,13 +38,12 @@ export default function ArchiveSettings() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await supabase.auth.getUser();
-      if (res.error || !res.data.user) {
-        if (!cancelled) router.replace("/");
-        return;
-      }
       let got: State;
       try {
+        if (!signedIn(await supabase.auth.getUser())) {
+          if (!cancelled) router.replace("/");
+          return;
+        }
         got = { kind: "ready", items: await loadMyArchive(db) };
       } catch {
         got = { kind: "failed" };

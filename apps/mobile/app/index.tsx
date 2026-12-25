@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
+import { OFFLINE, sessionGone } from "@/auth/who";
 import type { ProofDb } from "@hypefy/core/session-proofs";
 import { entryFor, loadProfileGate, routeFor, stillOwes, type Entry } from "@/auth/entry";
 import { base, palette, type, family, radius } from "@/theme";
@@ -30,13 +31,17 @@ import { base, palette, type, family, radius } from "@/theme";
  */
 export default function Index() {
   const [entry, setEntry] = useState<Entry | null>(null);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
 
     async function look(): Promise<Entry> {
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error: refused } = await supabase.auth.getSession();
+        // An expired token is renewed here, so no signal at launch lands on
+        // this error. Said plainly: the session itself is fine.
+        const error = refused && !sessionGone(refused) ? { message: OFFLINE } : refused;
         const session = data?.session ?? null;
         // The profile is read only for a session that is otherwise in:
         // an error, no session or an owed code decide without it.
@@ -63,7 +68,7 @@ export default function Index() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tries]);
 
   return (
     <View style={[base.screen, base.centre]}>
@@ -78,13 +83,25 @@ export default function Index() {
               already gone wrong, and a paraphrase would hide the one thing
               worth knowing. */}
           <Text style={[base.body, styles.gap]}>{entry.message}</Text>
+          {/* First, because the usual cause is no signal at launch, and the
+              session is still on the phone: signing in again is not needed. */}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setEntry(null);
+              setTries((n) => n + 1);
+            }}
+            style={styles.button}
+          >
+            <Text style={styles.buttonText}>Try again</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Sign in"
-            style={styles.button}
+            style={styles.quiet}
             onPress={() => router.replace("/signin")}
           >
-            <Text style={styles.buttonText}>Sign in</Text>
+            <Text style={styles.quietText}>Sign in</Text>
           </Pressable>
         </>
       ) : (
@@ -114,5 +131,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  quiet: { marginTop: 8, minHeight: 44, minWidth: 120, alignItems: "center", justifyContent: "center" },
+  quietText: { color: palette.muted, fontFamily: family.bold, fontSize: type.sm },
   buttonText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
 });

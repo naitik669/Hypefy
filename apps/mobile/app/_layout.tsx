@@ -14,6 +14,7 @@ import { palette, base } from "@/theme";
 import { VaultAutoLock } from "@/vault/VaultAutoLock";
 import { AppLockGate } from "@/applock/AppLockGate";
 import { PeekHost } from "@/feed/PeekHost";
+import { ToastHost } from "@/ui/ToastHost";
 
 /**
  * The root of the native app.
@@ -181,6 +182,7 @@ export default function RootLayout() {
           animation: "slide_from_right",
         }}
       />
+      <ToastHost />
       <PeekHost />
       <AppLockGate />
     </SafeAreaProvider>

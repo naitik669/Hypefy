@@ -52,7 +52,7 @@ describe("the gallery", () => {
     expect(card).toMatch(/height: galleryHeight\(width, post\.aspect_ratio\)/);
     expect(card).toMatch(/slots\.length > 1 && \(\s*<View style=\{styles\.dots\}/);
     expect(card).toMatch(/dotOn: \{ width: 16, backgroundColor: "#fff" \}/);
-    expect(card).toMatch(/return slotsOf\(post\)\.length > 0 \|\| Boolean\(post\.caption\?\.trim\(\)\)/);
+    // isRenderable moved to post-view, where tests/mobile-everyday drives it (25 Dec).
   });
 });
 

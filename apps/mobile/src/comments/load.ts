@@ -180,6 +180,22 @@ export async function commentsOff(supabase: Queryable, postId: string, kind: "po
   return !!row?.comments_off;
 }
 
+/**
+ * Whose post or Shot these comments are on, for a screen opened without
+ * being told: a tapped notification names the post and not its author. It
+ * decides who may pin and delete; null when it could not be read, and then
+ * only your own comments are yours to change.
+ */
+export async function ownerOf(supabase: Queryable, postId: string, kind: "post" | "shot" = "post"): Promise<string | null> {
+  const res = await supabase
+    .from(kind === "shot" ? "shots" : "posts")
+    .select("user_id")
+    .eq("id", postId)
+    .maybeSingle();
+  const row = tolerate(res, "whose post this is") as { user_id?: string } | null;
+  return row?.user_id ?? null;
+}
+
 /** Hype or un-hype a comment: the web's toggle_hype call, word for word. */
 export async function hypeComment(supabase: Queryable, id: string): Promise<{ ok: true } | { error: string }> {
   const { error } = await supabase.rpc("toggle_hype", {
@@ -258,7 +274,8 @@ export async function createComment(
   supabase: Queryable,
   args: {
     postId: string;
-    ownerId: string;
+    /** Whose post it is, when known. The server looks it up and notifies them itself (0245). */
+    ownerId?: string | null;
     body: string;
     kind?: "post" | "shot";
     /** The thread's root, when this is a reply. */
@@ -273,7 +290,7 @@ export async function createComment(
       ? await supabase.rpc("create_shot_comment", {
           p_shot_id: args.postId,
           p_body: args.body,
-          p_owner_id: args.ownerId,
+          p_owner_id: args.ownerId ?? undefined,
           p_parent_id: args.parentId ?? undefined,
           p_image_url: args.imageUrl ?? undefined,
         })

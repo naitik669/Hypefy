@@ -221,7 +221,7 @@ describe("the screens", () => {
     // 16 Dec 2026 (later): the board passes its id too, for the grid button.
     expect(player).toMatch(/board=\{\{ id: board\.id, title: board\.title, reactable: board\.reactable\[idx\] \?\? false \}\}/);
     expect(player).toMatch(/onNext=\{\(\) => \(idx < board\.items\.length - 1 \? setIdx\(idx \+ 1\) : close\(\)\)\}/);
-    expect(viewer).toMatch(/const hasMenu = !board && safetyRows\(target, viewerId\)\.length > 0;/);
+    expect(viewer).toMatch(/const hasMenu = !board && \(own \|\| safetyRows\(target, viewerId\)\.length > 0\);/);
     expect(viewer).toMatch(/\{board \? `\$\{board\.title\} · \$\{idx \+ 1\} of \$\{total\}` : timeAgo\(show\.created_at\)\}/);
   });
 

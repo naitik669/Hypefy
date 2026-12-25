@@ -15,6 +15,7 @@ import { useNotice } from "@/settings/notice";
 import { ShowStill } from "@/shows/ShowStill";
 import { SHOWS_WORDS, archiveNote, createCollab, loadYourShows, timeLeft, type YourShow, type YourShows } from "@/shows/mine";
 import { supabase } from "@/supabase";
+import { onGone } from "@/own/held";
 import { base, family, palette } from "@/theme";
 
 /**
@@ -37,13 +38,17 @@ export default function YourShowsScreen() {
   useFocusEffect(
     useCallback(() => {
       let dropped = false;
-      void (async () => {
+      const read = async () => {
         const me = (await supabase.auth.getUser()).data.user?.id;
         const got = me ? await loadYourShows(supabase as never, me) : null;
         if (!dropped) setData(got);
-      })();
+      };
+      void read();
+      // One deleted or taken back while you look at the list (own/held).
+      const stop = onGone(() => void read());
       return () => {
         dropped = true;
+        stop();
       };
     }, []),
   );

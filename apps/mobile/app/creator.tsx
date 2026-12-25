@@ -32,6 +32,7 @@ import {
 } from "@hypefy/core/creator-content";
 import { bestRecent, dayLabel } from "@hypefy/core/creator-overview";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote } from "@/settings/controls";
 import { BarChart, Donut, LineChart, Sparkline } from "@/charts/Charts";
@@ -84,15 +85,14 @@ export default function CreatorTools() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await supabase.auth.getUser();
-      if (res.error || !res.data.user) {
-        if (!cancelled) router.replace("/");
-        return;
-      }
-      const id = res.data.user.id;
       let next: Gate;
       try {
-        next = { kind: (await creatorModeOn(db)) ? "on" : "off", viewerId: id };
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
+          if (!cancelled) router.replace("/");
+          return;
+        }
+        next = { kind: (await creatorModeOn(db)) ? "on" : "off", viewerId: user.id };
       } catch {
         next = { kind: "failed" };
       }

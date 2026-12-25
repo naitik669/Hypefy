@@ -413,7 +413,7 @@ describe("what the card's actions do", () => {
 
   it("a row with neither media nor caption is skipped, not rendered empty", () => {
     const src = body(SCREEN);
-    expect(src).toMatch(/\.filter\(isRenderable\)/);
+    expect(src).toMatch(/posts\.filter\(\(p\) => isRenderable\(p\) && !isGone\("post", p\.id\)\)/);
   });
 });
 
@@ -445,7 +445,8 @@ describe("the screen can be reached, and left", () => {
      */
     const src = body(SCREEN);
     expect(src).toMatch(/router\.replace\("\/"\)/);
-    expect(src).toMatch(/authError \|\| !data\.user/);
+    // Only when it HAS gone: auth/who tells that from no signal (25 Dec).
+    expect(src).toMatch(/const user = signedIn\(await supabase\.auth\.getUser\(\)\);\s*if \(!user\) return \{ kind: "signed-out" \};/);
   });
 
   it("there is still a way to sign out from the bar", () => {

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Check, Plus, Star, X } from "lucide-react-native";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { Avatar } from "@/avatar";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
@@ -51,14 +52,15 @@ export default function Hypers() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await supabase.auth.getUser();
-      if (res.error || !res.data.user) {
-        if (!cancelled) router.replace("/");
-        return;
-      }
-      const viewerId = res.data.user.id;
+      let viewerId: string;
       let rows: HypePerson[];
       try {
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
+          if (!cancelled) router.replace("/");
+          return;
+        }
+        viewerId = user.id;
         rows = await loadHypers(db, viewerId);
       } catch {
         if (!cancelled) setState({ kind: "failed" });

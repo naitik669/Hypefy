@@ -89,7 +89,14 @@ export const UNDO_MS = 5000;
 export function undoable(
   commit: () => void | Promise<void>,
   delayMs = UNDO_MS,
-  timers: { set: typeof setTimeout; clear: typeof clearTimeout } = { set: setTimeout, clear: clearTimeout },
+  timers: {
+    set: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
+    clear: (timer: ReturnType<typeof setTimeout>) => void;
+  } = {
+    // Called plainly: a browser refuses setTimeout as another object's method.
+    set: (run, ms) => setTimeout(run, ms),
+    clear: (timer) => clearTimeout(timer),
+  },
 ): { cancel: () => void; flush: () => void } {
   let live = true;
   const timer = timers.set(() => {

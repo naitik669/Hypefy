@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { BarChart3, IdCard, LibraryBig, Settings, Share2 } from "lucide-react-native";
 import { profileShareMessage } from "@/invite/load";
 import { ProfileBody } from "../u/[username]";
@@ -28,18 +29,19 @@ import { base, palette, type, family } from "@/theme";
 export default function ProfileTab() {
   const [username, setUsername] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
 
     async function look(): Promise<{ username: string } | { problem: string }> {
       try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user) return { problem: "signed-out" };
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) return { problem: "signed-out" };
         const { data: row } = await supabase
           .from("profiles")
           .select("username")
-          .eq("id", data.user.id)
+          .eq("id", user.id)
           .maybeSingle();
         const name = (row as { username?: string | null } | null)?.username;
         if (!name) return { problem: "no-username" };
@@ -65,7 +67,7 @@ export default function ProfileTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tries]);
 
   if (problem) {
     /*
@@ -84,6 +86,18 @@ export default function ProfileTab() {
             ? "Finish setting up your profile on app.hypefy.chat and it will appear here."
             : problem}
         </Text>
+        {problem !== "no-username" && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setProblem(null);
+              setTries((n) => n + 1);
+            }}
+            style={({ pressed }) => [styles.edit, styles.again, pressed && styles.pressed]}
+          >
+            <Text style={styles.editText}>Try again</Text>
+          </Pressable>
+        )}
         <SignOutRow />
       </View>
     );
@@ -170,6 +184,7 @@ export default function ProfileTab() {
 }
 
 const styles = StyleSheet.create({
+  again: { flex: 0, marginTop: 20, paddingHorizontal: 22 },
   gap: { marginTop: 10 },
   pressed: { transform: [{ scale: 0.98 }] },
   // h-10 flex-1 rounded-xl border bg-elevated, as the web's Edit profile.

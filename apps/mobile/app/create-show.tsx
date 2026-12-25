@@ -29,6 +29,7 @@ import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { hashOf, type Render } from "@/create/photo-prep";
 import { preparePoster, trimProblem, type GrabFrame } from "@/create/shot";
 import { uploadVideo } from "@/create/upload-video";
@@ -243,8 +244,8 @@ export default function CreateShow() {
       setBusy(room);
       setError(null);
       try {
-        const { data, error: authError } = await supabase.auth.getUser();
-        if (authError || !data.user) {
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
           router.replace("/");
           return;
         }
@@ -265,7 +266,7 @@ export default function CreateShow() {
         }
         const result = await publishPhoneShow(supabase as never, {
           release: giveBackUploads,
-          userId: data.user.id,
+          userId: user.id,
           media,
           caption,
           audience: room,

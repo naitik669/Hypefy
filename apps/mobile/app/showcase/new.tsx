@@ -21,6 +21,7 @@ import { Upload } from "lucide-react-native";
 import { UPLOAD_MAX_EDGE, UPLOAD_QUALITY, fitWithin } from "@hypefy/core/upload-size";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX } from "@/phosphor-paths";
 import { supabase } from "@/supabase";
+import { OFFLINE, signedIn } from "@/auth/who";
 import { SettingsHeader } from "@/settings/Header";
 import { hashOf, type Render } from "@/create/photo-prep";
 import { uploadVideo } from "@/create/upload-video";
@@ -138,15 +139,19 @@ export default function NewShowcase() {
   useEffect(() => {
     let dropped = false;
     void (async () => {
-      const me = (await supabase.auth.getUser()).data.user;
-      if (!me) {
-        router.replace("/");
-        return;
+      try {
+        const me = signedIn(await supabase.auth.getUser());
+        if (!me) {
+          router.replace("/");
+          return;
+        }
+        const found = await loadMakeable(supabase as never, me.id);
+        if (dropped) return;
+        setUserId(me.id);
+        setTiles(found);
+      } catch (e) {
+        if (!dropped) setNote(e instanceof Error ? e.message : OFFLINE);
       }
-      const found = await loadMakeable(supabase as never, me.id);
-      if (dropped) return;
-      setUserId(me.id);
-      setTiles(found);
     })();
     return () => {
       dropped = true;

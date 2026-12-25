@@ -6,6 +6,7 @@ import { Check, UserPlus, X } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { requestAgo, type RequestRow } from "@hypefy/core/follow-requests";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { Avatar } from "@/avatar";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
@@ -39,10 +40,10 @@ const db = supabase as unknown as RequestsDb;
 type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; rows: Requests };
 
 async function read(): Promise<State | null> {
-  const res = await supabase.auth.getUser();
-  if (res.error || !res.data.user) return null;
   try {
-    return { kind: "ready", rows: await loadRequests(db, res.data.user.id) };
+    const user = signedIn(await supabase.auth.getUser());
+    if (!user) return null;
+    return { kind: "ready", rows: await loadRequests(db, user.id) };
   } catch {
     return { kind: "failed" };
   }

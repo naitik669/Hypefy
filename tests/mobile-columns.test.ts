@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { POST_COLUMNS } from "../apps/mobile/src/feed/load";
 import { COMMENT_COLUMNS } from "../apps/mobile/src/comments/load";
 import { PROFILE_COLUMNS } from "../apps/mobile/src/profile/load";
+import { POST_FILE_COLUMNS, POST_STATE_COLUMNS, SHOW_FILE_COLUMNS, SHOW_KEPT_COLUMNS } from "../apps/mobile/src/own/rows";
 import { GRID_COLUMNS } from "../apps/mobile/src/profile/posts";
 import { DISCOVER_POST_COLUMNS } from "../apps/mobile/src/discover/load";
 import { SEARCH_POST_COLUMNS } from "../apps/mobile/src/search/load";
@@ -81,6 +82,10 @@ function selected(select: string): string[] {
 const SELECTS: ReadonlyArray<readonly [string, string, string]> = [
   ["the feed", "posts", POST_COLUMNS],
   ["the profile grid", "posts", GRID_COLUMNS],
+  ["your post's menu", "posts", POST_STATE_COLUMNS],
+  ["your deleted post's files", "posts", POST_FILE_COLUMNS],
+  ["your deleted Show's files", "shows", SHOW_FILE_COLUMNS],
+  ["whether your Show is kept", "showcase_items", SHOW_KEPT_COLUMNS],
   ["discover", "posts", DISCOVER_POST_COLUMNS],
   ["comments", "comments", COMMENT_COLUMNS],
   ["a profile", "profiles", PROFILE_COLUMNS],

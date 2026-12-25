@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { Image } from "expo-image";
 import { CalendarClock, ImageIcon, Trash2 } from "lucide-react-native";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
@@ -53,13 +54,13 @@ export default function ScheduledScreen() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await supabase.auth.getUser();
-      if (res.error || !res.data.user) {
-        if (!cancelled) router.replace("/");
-        return;
-      }
       try {
-        const list = await loadScheduled(db, res.data.user.id);
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
+          if (!cancelled) router.replace("/");
+          return;
+        }
+        const list = await loadScheduled(db, user.id);
         if (!cancelled) setState({ kind: "ready", list });
       } catch {
         if (!cancelled) setState({ kind: "failed" });

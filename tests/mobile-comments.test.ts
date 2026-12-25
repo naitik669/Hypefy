@@ -248,18 +248,18 @@ describe("posting a comment goes through the website's own RPC", () => {
 
   it("with the post's AUTHOR as the owner, because that is who gets told", () => {
     /*
-     * Passing the commenter instead sends the notification to the wrong
-     * person — silent and wrong rather than broken, which is why it is
-     * asserted rather than left to review.
+     * Never the commenter. Since 0245 the server looks the author up itself
+     * and ignores this, so the screen no longer refuses without it: that
+     * refusal is what stopped every reply opened from Activity (25 Dec).
+     * tests/mobile-everyday drives both.
      */
     const src = body(LOAD);
     expect(src).toMatch(/p_owner_id: args\.ownerId/);
     expect(src).toMatch(/p_post_id: args\.postId/);
     expect(src).toMatch(/p_body: args\.body/);
-    // The card hands the author through, and the screen refuses without it.
+    // The card hands the author through.
     expect(body(CARD)).toMatch(/owner: post\.user_id/);
-    expect(body(SCREEN)).toMatch(/if \(!owner\)/);
-    expect(body(SCREEN)).toMatch(/Could not tell who to notify/);
+    expect(body(SCREEN)).not.toMatch(/Could not tell who to notify/);
   });
 
   it("Postgres's own message is shown, not one catch-all sentence", () => {

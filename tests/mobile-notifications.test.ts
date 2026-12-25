@@ -240,11 +240,16 @@ describe("a row this app cannot open is not made tappable", () => {
     // A milestone or a sign-in alert has no destination anywhere. Telling
     // somebody to go and look for one is worse than saying nothing.
     expect(elsewhere({ kind: "none" })).toBe(false);
-    expect(elsewhere({ kind: "shot", id: "s1" })).toBe(true);
-    // 14 Dec: a Show opens in the phone's Show viewer now; its answers do not.
+    // 25 Dec: posts, Shots and Show answers have screens here now.
+    expect(elsewhere({ kind: "shot", id: "s1" })).toBe(false);
+    expect(elsewhere({ kind: "calls" })).toBe(true);
+    expect(elsewhere({ kind: "moderation" })).toBe(true);
+    // Not Premium: Play does not let an app send people elsewhere to pay.
+    expect(elsewhere({ kind: "subscription" })).toBe(false);
+    // 14 Dec: a Show opens in the phone's Show viewer now.
     expect(elsewhere({ kind: "show", id: "w1" })).toBe(false);
-    expect(elsewhere({ kind: "show-answers", id: "w1" })).toBe(true);
-    expect(elsewhere({ kind: "post", id: "p1" })).toBe(true);
+    expect(elsewhere({ kind: "show-answers", id: "w1" })).toBe(false);
+    expect(elsewhere({ kind: "post", id: "p1" })).toBe(false);
     expect(elsewhere({ kind: "profile", username: "a" })).toBe(false);
   });
 

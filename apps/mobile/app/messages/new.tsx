@@ -15,6 +15,7 @@ import { router } from "expo-router";
 import { Check, ChevronLeft, Search, Users, X } from "lucide-react-native";
 import { layout } from "@hypefy/tokens";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { Avatar } from "@/avatar";
 import { loadChatCandidates, matchPeople, startChat, type Person } from "@/messages/new-chat";
 import { base, palette, type, family, radius } from "@/theme";
@@ -40,12 +41,12 @@ export default function NewMessage() {
     let cancelled = false;
     void (async () => {
       try {
-        const { data, error: authError } = await supabase.auth.getUser();
-        if (authError || !data.user) {
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
           if (!cancelled) setPeople([]);
           return;
         }
-        const list = await loadChatCandidates(supabase as never, data.user.id);
+        const list = await loadChatCandidates(supabase as never, user.id);
         if (!cancelled) setPeople(list);
       } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load people.");

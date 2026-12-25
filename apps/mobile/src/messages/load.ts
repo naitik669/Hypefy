@@ -141,6 +141,7 @@ type Answer = { data: unknown; error: unknown };
 type Builder = PromiseLike<Answer> & {
   select(columns: string): Builder;
   eq(column: string, value: string): Builder;
+  lt(column: string, value: string): Builder;
   neq(column: string, value: string): Builder;
   in(column: string, values: string[]): Builder;
   order(column: string, options: { ascending: boolean }): Builder;
@@ -333,15 +334,18 @@ export function previewOf(r: InboxRow): string {
   );
 }
 
-/** One thread's messages, oldest last — the order a chat is read in. */
+/**
+ * One page of a thread's messages, newest last — the order a chat is read
+ * in. The newest page, or with `before` the page older than that moment
+ * (the web's loadOlder). Fewer than THREAD_PAGE means that was the start.
+ */
 export async function loadThread(
   supabase: Queryable,
   conversationId: string,
+  before?: string,
 ): Promise<ChatMessage[]> {
-  const res = await supabase
-    .from("messages")
-    .select(MESSAGE_COLUMNS)
-    .eq("conversation_id", conversationId)
+  const mine = supabase.from("messages").select(MESSAGE_COLUMNS).eq("conversation_id", conversationId);
+  const res = await (before ? mine.lt("created_at", before) : mine)
     .order("created_at", { ascending: false })
     .limit(THREAD_PAGE);
 
@@ -478,16 +482,31 @@ export async function loadThreadHeader(
 }
 
 /** The reactions on these messages. */
+/** How many messages one reactions read asks about. */
+export const REACTION_LOT = 100;
+
 export async function loadReactions(supabase: Queryable, messageIds: string[]): Promise<ReactionRow[]> {
   if (messageIds.length === 0) return [];
-  const res = await supabase.from("message_reactions").select(REACTION_COLUMNS).in("message_id", messageIds);
-  return rows<ReactionRow>(res, "reactions");
+  // The ids travel in the address, which has a length limit: a chat scrolled
+  // far back is asked about in lots.
+  const lots: string[][] = [];
+  for (let i = 0; i < messageIds.length; i += REACTION_LOT) lots.push(messageIds.slice(i, i + REACTION_LOT));
+  const got = await Promise.all(
+    lots.map((ids) => supabase.from("message_reactions").select(REACTION_COLUMNS).in("message_id", ids)),
+  );
+  return got.flatMap((res) => rows<ReactionRow>(res, "reactions"));
 }
 
 function said(error: unknown, fallback: string): string {
   return error && typeof error === "object" && "message" in error
     ? String((error as { message: unknown }).message)
     : fallback;
+}
+
+/** Older messages put above the ones on screen, each message once (the web's loadOlder). */
+export function withOlder(shown: readonly ChatMessage[], older: readonly ChatMessage[]): ChatMessage[] {
+  const have = new Set(shown.map((m) => m.id));
+  return [...older.filter((m) => !have.has(m.id)), ...shown];
 }
 
 /** Add, change or take back your reaction: toggle_reaction, as the web calls it. */
@@ -591,6 +610,11 @@ export async function sendMessage(
     // The message this answers, as the web sends it.
     p_reply_to_id: replyToId ?? undefined,
   });
-  if (error) return { error: said(error, "Could not send that.") };
+  if (error) {
+    // The web's words. The server's are for a log: "blocked", a constraint's
+    // name, "TypeError: Network request failed".
+    console.warn("[thread] message not sent", said(error, "no reason given"));
+    return { error: "Couldn't send. Try again." };
+  }
   return { ok: true };
 }

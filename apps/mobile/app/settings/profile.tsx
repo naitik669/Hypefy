@@ -17,6 +17,7 @@ import { Camera, Check, ChevronRight, IdCard, X } from "lucide-react-native";
 import { USERNAME_ONLY_DIGITS, isOnlyDigits } from "@hypefy/core/username";
 import { ACCENTS, DEFAULT_ACCENT_ID } from "@hypefy/core/profile-accent";
 import { supabase } from "@/supabase";
+import { OFFLINE, signedIn } from "@/auth/who";
 import { Avatar } from "@/avatar";
 import { hslToHex } from "@/avatar-color";
 import { SettingsHeader } from "@/settings/Header";
@@ -97,11 +98,16 @@ export default function EditProfile() {
     | { kind: "failed"; error: string }
     | { kind: "ok"; userId: string; form: EditForm; isPremium: boolean }
   > {
-    const { data, error: authError } = await supabase.auth.getUser();
-    if (authError || !data.user) return { kind: "signed-out" };
-    const result = await loadEditable(supabase as never, data.user.id);
+    let user;
+    try {
+      user = signedIn(await supabase.auth.getUser());
+    } catch (e) {
+      return { kind: "failed", error: e instanceof Error ? e.message : OFFLINE };
+    }
+    if (!user) return { kind: "signed-out" };
+    const result = await loadEditable(supabase as never, user.id);
     if (!result.ok) return { kind: "failed", error: result.error };
-    return { kind: "ok", userId: data.user.id, form: result.form, isPremium: result.isPremium };
+    return { kind: "ok", userId: user.id, form: result.form, isPremium: result.isPremium };
   }
 
   function apply(result: Awaited<ReturnType<typeof fetchEditable>>) {

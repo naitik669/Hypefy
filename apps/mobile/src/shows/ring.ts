@@ -1,5 +1,6 @@
 import { getBlockedIds } from "@hypefy/core/blocked";
 import { isRestricted } from "@hypefy/core/show-audience";
+import { isGone } from "../own/held";
 import { rows, tolerate } from "@hypefy/core/query";
 
 /**
@@ -210,7 +211,8 @@ export async function loadRing(
     avatar_hue?: number | null;
     avatar_url?: string | null;
   } | null;
-  const mine = (tolerate(mineRes, "your Shows") ?? []) as { id: string }[];
+  // Not one you just deleted: its row stays until Undo's window passes (own/held).
+  const mine = ((tolerate(mineRes, "your Shows") ?? []) as { id: string }[]).filter((s) => !isGone("show", s.id));
   const followed = (tolerate(followedRes, "Shows from people you follow") ?? []) as RingShow[];
   const collabIds = ((tolerate(collabRes, "the Show collabs you joined") ?? []) as { collab_id: string }[]).map(
     (m) => m.collab_id,
@@ -229,7 +231,7 @@ export async function loadRing(
       ) ?? []) as RingShow[])
     : [];
 
-  const all = [...followed, ...collabShows];
+  const all = [...followed, ...collabShows].filter((s) => !isGone("show", s.id));
   const ids = [...new Set(all.map((s) => s.id))];
   const viewed = new Set(
     ids.length
