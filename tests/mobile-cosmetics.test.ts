@@ -195,7 +195,7 @@ describe("drawn where the web draws them", () => {
     // 38 since 14 Dec 2026, the web ReelCard's Avatar size (it was 34).
     ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{38\}>\s*<Avatar /],
     // 15 Dec: the row's size is the web's `compact ? 28 : 34`.
-    ["app/post/[id]/comments.tsx", /<AvatarFrame wearer=\{profile\} size=\{size\}>\s*<Avatar /],
+    ["src/comments/CommentsView.tsx", /<AvatarFrame wearer=\{profile\} size=\{size\}>\s*<Avatar /],
     // 52 since 14 Dec 2026, the web inbox's size (it was 48).
     ["app/(tabs)/messages.tsx", /<AvatarFrame wearer=\{wearer\} size=\{52\}>\s*<Avatar /],
     // size 36 since 15 Dec 2026: the web's chat header (was 30).

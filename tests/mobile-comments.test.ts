@@ -22,7 +22,7 @@ import {
 
 const WEB = "src/components/feed/CommentsSheet.tsx";
 const LOAD = "apps/mobile/src/comments/load.ts";
-const SCREEN = "apps/mobile/app/post/[id]/comments.tsx";
+const SCREEN = "apps/mobile/src/comments/CommentsView.tsx";
 const CARD = "apps/mobile/src/feed/FeedCard.tsx";
 
 function read(path: string): string {

@@ -207,7 +207,7 @@ describe("a failed read is never mistaken for an empty one", () => {
     // The guard is only useful if the thrown message reaches a person.
     for (const screen of [
       "apps/mobile/app/(tabs)/home.tsx",
-      "apps/mobile/app/post/[id]/comments.tsx",
+      "apps/mobile/src/comments/CommentsView.tsx",
       "apps/mobile/app/u/[username].tsx",
     ]) {
       const src = body(screen);
