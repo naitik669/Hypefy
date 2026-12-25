@@ -182,7 +182,7 @@ describe("a reply opened from Activity", () => {
     await ownerOf(shot.db, "s1", "shot");
     expect(shot.calls[0]).toEqual({ op: "from", args: ["shots"] });
     expect(await ownerOf(fake({ data: null, error: { message: "x" } }).db, "p1")).toBeNull();
-    const src = code("apps/mobile/app/post/[id]/comments.tsx");
+    const src = code("apps/mobile/src/comments/CommentsView.tsx");
     expect(src).toMatch(/named \? Promise\.resolve\(named\) : ownerOf\(supabase as never, id, target\)/);
     expect(src).toMatch(/const owner = named \?\? found;/);
   });

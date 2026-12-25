@@ -60,7 +60,7 @@ describe("the action rail", () => {
     expect([...webAt].sort((a, b) => a - b)).toEqual(webAt);
 
     // 18 Dec 2026: the rail ends in the sound disc, as the web's (ShotSound), not a ⋯.
-    const rail = REEL.slice(REEL.indexOf("<View style={styles.rail}>"), REEL.indexOf("<SoundCard"));
+    const rail = REEL.slice(REEL.indexOf("<View style={[styles.rail, "), REEL.indexOf("<SoundCard"));
     const phoneAt = order(rail, ["<HypeStar size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark size={28}", "<SoundRoll"]);
     expect(phoneAt.every((i) => i >= 0), String(phoneAt)).toBe(true);
     expect([...phoneAt].sort((a, b) => a - b)).toEqual(phoneAt);

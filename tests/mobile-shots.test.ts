@@ -137,7 +137,7 @@ describe("only the Shot on screen plays", () => {
     expect(src).toMatch(/return \(\) => setFocused\(false\)/);
     // 14 Dec 2026: a tap pauses the Shot on screen, as on the web.
     // 25 Dec 2026: so do the share sheet and a finger on the line.
-    expect(src).toMatch(/const running = active && !paused && !shareOpen && !scrubbing;/);
+    expect(src).toMatch(/const running = active && !paused && !shareOpen && !scrubbing && !pinching;/);
     expect(src).toMatch(/if \(running\) player\.play\(\);\s*else player\.pause\(\)/);
   });
 
@@ -373,12 +373,12 @@ describe("the screen can be reached, and what it does not do", () => {
     expect(src.slice(src.indexOf("function pressHype"), src.indexOf("taps.answer("))).toMatch(/if \(hype\.pending\) return;[\s\S]*hype\.toggle\(\);\s*\}/);
   });
 
-  it("comments open the comments screen", () => {
+  it("comments open over the Shot, as the website's do", () => {
     const src = body(SCREEN);
-    expect(src).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    // As a Shot: without kind the screen read post_id and wrote through
+    expect(src).toMatch(/label="Comments"\s*count=\{comments\}\s*onPress=\{\(\) => setTalking\(true\)\}/);
+    // As a Shot: without that the screen read post_id and wrote through
     // create_comment, so a Shot's comments never showed (tests/mobile-shot-comments).
-    expect(src).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id, kind: "shot" \}/);
+    expect(src).toContain("<CommentsSheet sheet={talk} shotId={shot.id} ownerId={shot.user_id} onCount={setComments} />");
   });
 
   it("every rail button does something, Share included", () => {
@@ -391,7 +391,7 @@ describe("the screen can be reached, and what it does not do", () => {
      * disc, which opens the sound card (mobile-shot-disc).
      */
     const src = body(SCREEN);
-    const rail = src.slice(src.indexOf("<View style={styles.rail}>"), src.indexOf("<SoundCard"));
+    const rail = src.slice(src.indexOf("<View style={[styles.rail, "), src.indexOf("<SoundCard"));
     expect(rail.length, "the rail block could not be found").toBeGreaterThan(0);
     expect([...rail.matchAll(/<RailButton/g)].length).toBe(5);
     expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
