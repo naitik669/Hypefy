@@ -195,7 +195,7 @@ describe("the card's own rows are the web's", () => {
     }
   });
   it("Delete Shot on its own, in red, closing the card first", () => {
-    expect(CARD).toMatch(/<MoreGroup>\s*<MoreRow icon=\{Trash2\} label="Delete Shot" hint="5 seconds to undo" danger disabled=\{busy !== null\} onPress=\{run\(actions\.onDelete\)\} \/>/);
+    expect(CARD).toMatch(/<MoreGroup danger>\s*<MoreRow icon=\{Trash2\} label="Delete Shot" hint="5 seconds to undo" danger disabled=\{busy !== null\} onPress=\{run\(actions\.onDelete\)\} \/>/);
   });
   it("Showcase, Comments and Archive are not closed by the card (the reel decides)", () => {
     expect(CARD).toMatch(/onPress=\{actions\.onToggleShowcase\}/);

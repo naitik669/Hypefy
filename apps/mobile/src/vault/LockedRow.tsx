@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-nativ
 import { router } from "expo-router";
 import { ChevronRight, Lock } from "lucide-react-native";
 import { LOCKED_ROW_LINGER_MS } from "@hypefy/core/chat-lock";
-import { family, palette, type } from "@/theme";
+import { family, palette, type } from "../theme";
 
 /** The row, with its margins: 8 over a 76 card (52 tile, 11 padding, 1 border) over 4. */
 const ROW_HEIGHT = 88;
@@ -12,6 +12,11 @@ const ROW_HEIGHT = 88;
  * When the "Locked chats" row is there (web LockedChatsRow): it shows as
  * Messages opens, goes at the first scroll or touch of the list or after a
  * few seconds of neither, and a pull brings it back.
+ *
+ * The clock is kept here, by the screen, so the list can hide the row. It
+ * starts when the ROW arrives (LockedRow's onAppear), not when the screen
+ * does: the row comes with the first chat you lock, by when the screen's own
+ * seconds are long gone, and it was then drawn already hidden.
  */
 export function useLockedRow() {
   const [shown, setShown] = useState(true);
@@ -37,15 +42,19 @@ export function LockedRow({
   shown,
   count,
   unread,
+  onAppear,
   onTouch,
 }: {
   shown: boolean;
   count: number;
   unread: boolean;
+  /** The row has just come to exist: show it, and start its seconds. */
+  onAppear: () => void;
   /** Touching the row itself is using it, not dismissing it. */
   onTouch: () => void;
 }) {
   const [open] = useState(() => new Animated.Value(shown ? 1 : 0));
+  useEffect(() => onAppear(), [onAppear]);
   useEffect(() => {
     const move = Animated.timing(open, {
       toValue: shown ? 1 : 0,

@@ -4823,6 +4823,7 @@ export type Database = {
           term: string
         }[]
       }
+      second_factor_ok: { Args: never; Returns: boolean }
       send_ghost_share: {
         Args: { p_content_id: string; p_kind: string; p_recipient: string }
         Returns: undefined

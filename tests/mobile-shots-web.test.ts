@@ -35,7 +35,7 @@ describe("the action rail", () => {
     const rail = styleBlock(PHONE, "rail");
     expect(rail).toMatch(/right: 12,/);
     expect(rail).toMatch(/bottom: 24,/);
-    expect(rail).toMatch(/gap: 8 /);
+    expect(rail).toMatch(/gap: 8, zIndex: 30 /);
   });
 
   it("each button is the web's RailButton: min-h-11, gap-0.5, an 11px bold count", () => {
@@ -61,7 +61,7 @@ describe("the action rail", () => {
 
     // 18 Dec 2026: the rail ends in the sound disc, as the web's (ShotSound), not a ⋯.
     const rail = REEL.slice(REEL.indexOf("<View style={styles.rail}>"), REEL.indexOf("<SoundCard"));
-    const phoneAt = order(rail, ["<HypeIcon\n            size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark size={28}", "<SoundDisc"]);
+    const phoneAt = order(rail, ["<HypeStar size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark size={28}", "<SoundRoll"]);
     expect(phoneAt.every((i) => i >= 0), String(phoneAt)).toBe(true);
     expect([...phoneAt].sort((a, b) => a - b)).toEqual(phoneAt);
   });
@@ -69,7 +69,8 @@ describe("the action rail", () => {
   it("a saved Shot's bookmark is the accent, filled; a hyped Shot's star is the hype colour, filled", () => {
     expect(WEB).toMatch(/className=\{saved \? "text-accent" : "text-white"\}\s*fill=\{saved \? "currentColor" : "none"\}/);
     expect(REEL).toMatch(/<Bookmark size=\{28\} color=\{saved \? palette\.accent : "#ffffff"\} fill=\{saved \? palette\.accent : "none"\} \/>/);
-    expect(REEL).toMatch(/color=\{hype\.state\.hyped \? palette\.hype : "#ffffff"\}\s*fill=\{hype\.state\.hyped \? palette\.hype : "none"\}/);
+    expect(REEL).toMatch(/<HypeStar size=\{29\} hyped=\{hype\.state\.hyped\} color="#ffffff" fx=\{fx\} \/>/);
+    expect(code("apps/mobile/src/feed/HypeFx.tsx")).toMatch(/color=\{hyped \? palette\.hype : color\} fill=\{hyped \? palette\.hype : "none"\}/);
   });
 });
 
@@ -86,9 +87,9 @@ describe("the writes behind the new buttons", () => {
   });
 
   it("save writes saved_shots through setShotSaved and puts the mark back when refused", () => {
-    const body = REEL.slice(REEL.indexOf("async function toggleSave"), REEL.indexOf("const [shareOpen, setShareOpen]"));
+    const body = REEL.slice(REEL.indexOf("async function toggleSave"), REEL.indexOf("const profile = shot.profiles"));
     expect(body).toMatch(/const ok = await setShotSaved\(supabase as never, viewerId, shot\.id, next\);/);
-    expect(body).toMatch(/if \(!ok\) setSavedState\(!next\);/);
+    expect(body).toMatch(/if \(!ok\) \{\s*setSavedState\(!next\);\s*say\(/);
   });
 
   // 15 Dec 2026: Share opens the web's Send to sheet now, not the system
@@ -128,7 +129,7 @@ describe("the rest of the card", () => {
     expect(PHONE).toMatch(/const \[muted, setMuted\] = useState\(false\);/);
     expect(PHONE).toMatch(/muted=\{muted\}/);
     // 18 Dec 2026: the switch now goes through the Shot's mix (shots/song), which mutes clip and song together.
-    expect(REEL).toMatch(/shotMix\(shot, \{ onScreen: active, playing: !paused, muted \}\)/);
+    expect(REEL).toMatch(/shotMix\(shot, \{ onScreen: active, playing: running, muted \}\)/);
     expect(REEL).toMatch(/useEffect\(\(\) => \{\s*setSound\(player, mix\.clipMuted, mix\.clipVolume\);\s*\}, \[mix\.clipMuted, mix\.clipVolume, player\]\);/);
   });
 
@@ -158,9 +159,13 @@ describe("the rest of the card", () => {
   it("the progress line: 3px of accent on white/15 along the bottom", () => {
     expect(WEB).toMatch(/const PROGRESS_H = 3;/);
     expect(WEB).toContain(`scrubbing ? "bg-white/30" : "bg-white/15"`);
-    expect(styleBlock(PHONE, "track")).toMatch(/bottom: 0, height: 3,.*backgroundColor: "rgba\(255, 255, 255, 0\.15\)"/);
-    expect(styleBlock(PHONE, "trackFill")).toMatch(/backgroundColor: palette\.accent/);
-    expect(REEL).toMatch(/setProgress\(reelProgress\(player\.currentTime, trim\.start, end\)\)/);
+    // 25 Dec 2026: its own file now, since it can be dragged (tests/mobile-shot-play).
+    const LINE = code("apps/mobile/src/shots/ReelLine.tsx");
+    expect(LINE).toMatch(/const LINE = 3;/);
+    expect(LINE).toMatch(/const height = held \? LINE \* 3 : LINE;/);
+    expect(styleBlock(LINE, "track")).toMatch(/bottom: 0,.*backgroundColor: "rgba\(255, 255, 255, 0\.15\)"/);
+    expect(styleBlock(LINE, "fill")).toMatch(/backgroundColor: palette\.accent/);
+    expect(LINE).toMatch(/const p = reelProgress\(player\.currentTime, start, to\);\s*at\.setValue\(p\);/);
   });
 });
 

@@ -158,7 +158,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
   }, []);
 
   const fetchAll = useCallback(async (): Promise<
-    | { kind: "ok"; threads: InboxRow[]; outside: InboxRow[]; vault: VaultOverview }
+    | { kind: "ok"; threads: InboxRow[]; outside: InboxRow[]; vault: VaultOverview | null }
     | { kind: "shut" }
     | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
@@ -182,7 +182,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
       void loadRow(id);
       const [threads, overview] = await Promise.all([
         read("normal"),
-        loadOverview(supabase as never).catch(() => NO_VAULT),
+        loadOverview(supabase as never).catch(() => null),
       ]);
       return { kind: "ok", threads, outside: [], vault: overview };
     } catch (e) {
@@ -212,7 +212,8 @@ export function Inbox({ level }: { level: ChatLevel }) {
     setShut(false);
     setThreads(result.threads);
     setOutside(result.outside);
-    setVault(result.vault);
+    // Not known this time: keep the row, and the way into the Vault, as they were.
+    if (result.vault) setVault(result.vault);
   }, []);
   // Locked while this list is still here, on screen or under a chat: shut now.
   useEffect(() => {
@@ -281,8 +282,10 @@ export function Inbox({ level }: { level: ChatLevel }) {
       }
       say(movedWords(level, next), "success");
       await reload();
+      // Show where it went, even when the row was already here and hidden.
+      if (next === "locked") showLockedRow();
     },
-    [level, reload, say],
+    [level, reload, say, showLockedRow],
   );
 
   const setFlag = useCallback(
@@ -505,7 +508,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
         {level === "normal" && <PagesTrigger open={pagesOpen} pages={pages} me={me} onToggle={togglePages} />}
       </View>
       {level === "normal" && vault.locked > 0 && tab === "all" && !q.trim() && (
-        <LockedRow shown={lockedRow.shown} count={vault.locked} unread={vault.unread} onTouch={keepRow} />
+        <LockedRow shown={lockedRow.shown} count={vault.locked} unread={vault.unread} onAppear={showLockedRow} onTouch={keepRow} />
       )}
       {level === "normal" && pagesOpen && <PagesStrip mine={update.mine} others={others} me={me} onCompose={() => setComposing(true)} />}
 
