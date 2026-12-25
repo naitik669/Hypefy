@@ -281,21 +281,9 @@ describe("realtime, the first subscription the phone makes", () => {
     expect(src).toMatch(/return \(\) => \{\s*void supabase\.removeChannel\(channel\)/);
   });
 
-  it("and the sender's own insert does not arrive twice", () => {
-    /*
-     * The sender receives their own row back through the channel, so a
-     * message sent from this device would appear twice — once optimistic
-     * and once echoed. Nothing is added locally, and the echo is
-     * de-duplicated by id as well.
-     */
-    const src = body(THREAD);
-    expect(src).toMatch(/if \(prev\.some\(\(m\) => m\.id === next\.id\)\) return prev;/);
-    // To the next function: the slice used to run to the list, and now the
-    // reaction, unsend and edit handlers (which DO change rows locally, as
-    // the web's do) sit between (15 Dec 2026).
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
-    expect(send, "the message is added locally as well as echoed").not.toMatch(/setMessages\(/);
-  });
+  // "and the sender's own insert does not arrive twice" read the source here.
+  // It is run now, on the real screen: tests/mobile-chat-live.test.ts and
+  // tests/mobile-chat-send.test.ts (25 Dec 2026).
 });
 
 describe("sending", () => {

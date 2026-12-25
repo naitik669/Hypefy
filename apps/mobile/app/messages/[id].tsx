@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -62,6 +63,7 @@ import {
   loadChatTheme,
   loadReactions,
   THREAD_PAGE,
+  loadNewer,
   loadThread,
   withOlder,
   loadThreadHeader,
@@ -84,6 +86,7 @@ import {
   type HeldAction,
   type ReactionChip,
 } from "@/messages/thread";
+import { isStandIn, newestAt, oneAtATime, rowKey, settleRows } from "@/messages/outgoing";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
@@ -123,6 +126,9 @@ import { readBorder, readHardShadow } from "@hypefy/core/css-paint";
 import { Paint } from "@/ui/Paint";
 import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
 
+/** The door was asked, and the reactions read, this recently: a catch-up need not ask again. */
+const JUST_OPENED_MS = 10_000;
+
 /**
  * One chat, drawn as the web's RealChatView draws it.
  *
@@ -133,6 +139,10 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  * (unsent, edited, pinned) are merged into the row they change, as on the
  * web; reactions are read again when any changes; members' read positions
  * move "Seen" along.
+ *
+ * A channel says nothing about what happened while it was down, so each time
+ * it joins again, and each time the app comes back to the front, the chat
+ * reads everything from the last message it is sure of (`catchUp`).
  *
  * The list is inverted rather than scrolled to the end: an inverted
  * FlatList starts at the newest message with no scroll call, so a chat
@@ -179,7 +189,16 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
 export default function Thread() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [messages, drawMessages] = useState<ChatMessage[] | null>(null);
+  /** The list as it stands now, for what outlives a render: a catch-up, a send, the channel. */
+  const shown = useRef<ChatMessage[] | null>(null);
+  const setMessages = useCallback(
+    (next: ChatMessage[] | null | ((prev: ChatMessage[] | null) => ChatMessage[] | null)) => {
+      shown.current = typeof next === "function" ? next(shown.current) : next;
+      drawMessages(shown.current);
+    },
+    [],
+  );
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   /** The newest message when the chat was read: later ones arrived while it was open, and move in. */
   const [newestAtLoad, setNewestAtLoad] = useState("");
@@ -285,6 +304,11 @@ export default function Thread() {
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const olderBusy = useRef(false);
+  /** Every message up to here has been read. Moved on by reading, never by the channel, which can miss some. */
+  const upTo = useRef("");
+  const loadedAt = useRef(0);
+  /** Something arrived while there was no list to put it in: read again once there is. */
+  const missed = useRef(false);
   /** Bumped whenever the chat is read afresh or shut, so a page asked for before then is dropped. */
   const visit = useRef(0);
 
@@ -308,12 +332,15 @@ export default function Thread() {
     }
     setShut(false);
     setMessages(result.messages);
+    upTo.current = newestAt(result.messages);
+    loadedAt.current = Date.now();
+    meRef.current = result.me;
     setHasOlder(result.messages.length === THREAD_PAGE);
     setNewestAtLoad(result.messages.reduce((at, m) => (m.created_at > at ? m.created_at : at), ""));
     setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
-  }, []);
+  }, [setMessages]);
 
   /**
    * The page above, as you near the top (the web's loadOlder). `messages` is
@@ -338,7 +365,7 @@ export default function Thread() {
       olderBusy.current = false;
       setLoadingOlder(false);
     }
-  }, [messages, hasOlder, id, say]);
+  }, [messages, hasOlder, id, say, setMessages]);
 
   /*
    * Locked while this screen is still here (away too long, or under another
@@ -353,11 +380,57 @@ export default function Thread() {
     [apply],
   );
 
+  /** Reads the reactions on what is shown now. Held in a ref so a new message does not make a new channel. */
+  const readReactions = useRef(async () => {
+    const asked = visit.current;
+    const ids = (shown.current ?? []).filter((m) => !isStandIn(m)).map((m) => m.id);
+    const rows = await loadReactions(supabase as never, ids).catch(() => null);
+    if (rows && visit.current === asked) setReactions(rows);
+  });
+
+  /**
+   * Reads what arrived while the channel was down or the phone slept. "ok"
+   * only when everything up to now has been read.
+   *
+   * The door is asked again too: the chat may have been locked on another
+   * device meanwhile. Not in the moments after opening, when it has just
+   * been asked and this only closes the gap before the channel joined.
+   */
+  const readNewer = useCallback(async (): Promise<"ok" | "failed" | "shut"> => {
+    const asked = visit.current;
+    const from = upTo.current;
+    if (!shown.current) return "shut";
+    const justOpened = Date.now() - loadedAt.current < JUST_OPENED_MS;
+    try {
+      const [door, newer] = await Promise.all([justOpened ? null : askDoor(id), loadNewer(supabase as never, id, from)]);
+      if (visit.current !== asked) return "shut";
+      if (door) kept.current = door.level !== "normal";
+      if (door?.shut) {
+        apply({ kind: "shut" });
+        return "shut";
+      }
+      const had = new Set(shown.current.map((m) => m.id));
+      const mine = meRef.current ?? "";
+      setMessages((prev) => (prev ? settleRows(prev, newer, mine) : prev));
+      if (upTo.current === from) upTo.current = newestAt(newer, from);
+      const theirs = newer.some((m) => m.sender_id !== mine);
+      if (theirs && AppState.currentState === "active") void markRead(supabase as never, id);
+      // Reactions say nothing of when they were made, so all are read again.
+      if (!justOpened || newer.some((m) => !had.has(m.id))) void readReactions.current();
+      return "ok";
+    } catch {
+      return "failed";
+    }
+  }, [id, apply, setMessages]);
+  const [inTurn] = useState(() => oneAtATime<"ok" | "failed" | "shut">());
+  const catchUp = useCallback(() => inTurn(readNewer), [inTurn, readNewer]);
+
   /** Bumped when the PIN opens the door, to read the chat again. */
   const [opened, setOpened] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      missed.current = false;
       const result = await fetchAll();
       if (cancelled) return;
       kept.current = result.kind === "ok" && result.level !== "normal";
@@ -365,11 +438,21 @@ export default function Thread() {
       // Read up to here, as the web does on opening a chat: the inbox's
       // unread count and the other person's "Seen" both come from this.
       if (result.kind === "ok") await markRead(supabase as never, id);
+      if (result.kind === "ok" && missed.current) void catchUp();
     })();
     return () => {
       cancelled = true;
     };
-  }, [fetchAll, apply, id, opened]);
+  }, [fetchAll, apply, id, opened, catchUp]);
+
+  useEffect(() => {
+    // The socket may not have noticed yet that it was dropped, so this asks
+    // without waiting for the channel to join again.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void catchUp();
+    });
+    return () => sub.remove();
+  }, [catchUp]);
 
   useEffect(() => {
     /*
@@ -390,14 +473,10 @@ export default function Thread() {
         },
         (payload) => {
           const next = payload.new as ChatMessage;
-          setMessages((prev) => {
-            if (!prev) return prev;
-            // The sender gets their own insert back through the channel
-            // as well, so a message sent from this device would appear
-            // twice without this.
-            if (prev.some((m) => m.id === next.id)) return prev;
-            return [...prev, next];
-          });
+          if (!shown.current) missed.current = true;
+          // The sender gets their own insert back through the channel as
+          // well: settleRows keeps it to one bubble.
+          setMessages((prev) => (prev ? settleRows(prev, [next], meRef.current ?? "") : prev));
           // A realtime row carries no joined post or Shot: read the card
           // (the web's hydratePost / hydrateShot), and draw it once it is in.
           if ((next.kind === "post" && next.post_id) || (next.kind === "shot" && next.shot_id)) {
@@ -438,27 +517,27 @@ export default function Thread() {
           );
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        if (shown.current) void catchUp();
+        else missed.current = true;
+      });
 
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id]);
+  }, [id, catchUp, setMessages]);
 
-  const messageIds = useMemo(() => (messages ?? []).map((m) => m.id).join(","), [messages]);
   useEffect(() => {
     // The web refetches the affected set on any reaction change; so does this.
     const channel = supabase
       .channel(`reacts:${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => {
-        const ids = messageIds ? messageIds.split(",") : [];
-        void loadReactions(supabase as never, ids).then(setReactions, () => {});
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => void readReactions.current())
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id, messageIds]);
+  }, [id]);
 
   /** Pick photos and videos from the gallery; Send sends them, the draft as their caption. */
   const pickMedia = useCallback(async () => {
@@ -495,7 +574,7 @@ export default function Thread() {
       setMessages((p) => (p ? p.map((x) => (x.id === before.id ? before : x)) : p));
       say("Couldn't edit message", "error");
     }
-  }, [editing, draft, say]);
+  }, [editing, draft, say, setMessages]);
 
   const send = useCallback(async () => {
     if (editing) {
@@ -634,7 +713,7 @@ export default function Thread() {
         },
       ]);
     },
-    [say],
+    [say, setMessages],
   );
 
   const pick = useCallback(
@@ -851,7 +930,7 @@ export default function Thread() {
         {theme?.ambient && <ChatAmbient kind={theme.ambient} />}
         <FlatList
           data={rows}
-          keyExtractor={(m) => m.id}
+          keyExtractor={rowKey}
           renderItem={({ item, index }) => {
             const at = list.length - 1 - index;
             const prev = list[at - 1];
