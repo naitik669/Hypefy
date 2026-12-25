@@ -124,7 +124,7 @@ describe("the reel wires both in", () => {
 
   it("the view counts only while on screen, playing, signed in", () => {
     expect(src).toMatch(
-      /if \(!active \|\| paused \|\| !viewerId\) return;\s*return countAsWatched\(supabase as never, shot\.id, viewerId\);\s*\}, \[active, paused, viewerId, shot\.id\]\)/,
+      /const running = active && !paused && !shareOpen && !scrubbing;[\s\S]*if \(!running \|\| !viewerId\) return;\s*return countAsWatched\(supabase as never, shot\.id, viewerId\);\s*\}, \[running, viewerId, shot\.id\]\)/,
     );
   });
 

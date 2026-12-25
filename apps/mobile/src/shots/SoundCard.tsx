@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import {
   Archive,
   Ban,
@@ -40,12 +40,17 @@ import { palette, family } from "@/theme";
  * has read where they stand (the web starts the switch at "on" and reads
  * it as the page opens; a flip before that read would flip the wrong way).
  *
- * Forced by the platform: it grows in (scale and fade from the disc's
- * corner) and goes at once, without the web's 160ms shrink back into the
- * disc — React Native unmounts it the moment it is closed.
+ * It grows out of the disc and shrinks back into it, about the middle of the
+ * cross, at the web's sizes and speeds (globals.css sound-card-in and -out).
+ *
+ * Forced by the platform: the ground is the web's bg-black/85 without its
+ * backdrop blur, which Android cannot draw over a playing video.
  */
 
 const DISC = 44;
+/** sound-card-in: 0.26s with an overshoot; sound-card-out: 0.16s, none. */
+const IN = { ms: 260, easing: Easing.bezier(0.34, 1.46, 0.64, 1) };
+const OUT = { ms: 160, easing: Easing.bezier(0.4, 0, 1, 1) };
 
 export type SoundCardActions = {
   onOpenSound: () => void;
@@ -75,6 +80,8 @@ export type OwnerRows = {
 
 export function SoundCard({
   track,
+  open,
+  reelHeight,
   onClose,
   isOwner,
   who,
@@ -84,6 +91,10 @@ export function SoundCard({
   actions,
 }: {
   track: Track;
+  /** It stays drawn for the shrink after this goes false, and takes no taps then. */
+  open: boolean;
+  /** The Shot's height: the card stops 80px short of it. */
+  reelHeight: number;
   onClose: () => void;
   isOwner: boolean;
   /** The author, as Mute and the second page's heading name them. */
@@ -97,11 +108,39 @@ export function SoundCard({
 }) {
   const busy = owner?.busy ?? null;
   const { width } = useWindowDimensions();
+  const cardWidth = Math.min(304, width - 24);
   const [page, setPage] = useState<"main" | "more">("main");
   const [grow] = useState(() => new Animated.Value(0));
+  const [drawn, setDrawn] = useState(open);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [height, setHeight] = useState(0);
+  // Every opening starts on the first page.
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setDrawn(true);
+      setPage("main");
+    }
+  }
+  // It cannot grow about the cross until its height is known.
+  const measured = height > 0;
   useEffect(() => {
-    Animated.timing(grow, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-  }, [grow]);
+    if (!drawn || !measured) return;
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((still) => {
+      if (!live) return;
+      const to = open ? 1 : 0;
+      const { ms, easing } = open ? IN : OUT;
+      Animated.timing(grow, { toValue: to, duration: still ? 0 : ms, easing, useNativeDriver: true }).start(({ finished }) => {
+        if (finished && live && !open) setDrawn(false);
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, drawn, measured, grow]);
+
+  if (!drawn) return null;
 
   /** Done, and the card goes away: every one of these leaves this screen. */
   const run = (fn: () => void) => () => {
@@ -112,16 +151,22 @@ export function SoundCard({
   return (
     <>
       {/* A tap anywhere else closes it, over the rail too: a stray tap must not hype a Shot. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.veil} />
+      <Animated.View pointerEvents={open ? "auto" : "none"} style={[styles.veil, { opacity: grow.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+      </Animated.View>
       <Animated.View
+        pointerEvents={open ? "auto" : "none"}
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         accessibilityRole="menu"
         accessibilityLabel={page === "more" ? "More options" : "Sound and more"}
         style={[
           styles.card,
-          { width: Math.min(304, width - 24) },
+          { width: cardWidth, maxHeight: reelHeight - 80 },
           {
-            opacity: grow,
-            transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+            opacity: grow.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }),
+            // The middle of the cross, which is the middle of where the disc sits.
+            transformOrigin: [cardWidth - DISC / 2, height - DISC / 2, 0],
+            transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [0.16, 1] }) }],
           },
         ]}
       >
@@ -210,7 +255,7 @@ export function SoundCard({
                           onPress={actions.onArchive}
                         />
                       </MoreGroup>
-                      <MoreGroup>
+                      <MoreGroup danger>
                         <MoreRow icon={Trash2} label="Delete Shot" hint="5 seconds to undo" danger disabled={busy !== null} onPress={run(actions.onDelete)} />
                       </MoreGroup>
                     </>
@@ -264,7 +309,7 @@ function MenuIcon({ icon: Icon, label, short, danger, onPress }: { icon: LucideI
 }
 
 /** A titled group on the second page: rows in one grey squircle with hairlines between. */
-function MoreGroup({ title, face, children }: { title?: string; face?: React.ReactNode; children: React.ReactNode }) {
+function MoreGroup({ title, face, danger, children }: { title?: string; face?: React.ReactNode; danger?: boolean; children: React.ReactNode }) {
   const rows = Array.isArray(children) ? children : [children];
   return (
     <View style={styles.group}>
@@ -276,7 +321,7 @@ function MoreGroup({ title, face, children }: { title?: string; face?: React.Rea
           </Text>
         </View>
       ) : null}
-      <View style={styles.groupBox}>
+      <View style={[styles.groupBox, danger && styles.groupDanger]}>
         {rows.map((row, i) => (
           <View key={i} style={i > 0 ? styles.hairline : undefined}>
             {row}
@@ -369,14 +414,14 @@ const styles = StyleSheet.create({
     bottom: 24,
     right: 12,
     zIndex: 50,
-    maxHeight: "85%",
     borderRadius: 28,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.15)",
     backgroundColor: "rgba(0,0,0,0.85)",
     padding: 16,
     paddingBottom: 0,
-    transformOrigin: "right bottom",
+    // shadow-[0_16px_40px_rgba(0,0,0,0.6)]
+    boxShadow: "0 16px 40px rgba(0, 0, 0, 0.6)",
   },
   main: { gap: 16, paddingBottom: 0 },
   soundRow: { flexDirection: "row", alignItems: "center", gap: 14 },
@@ -401,6 +446,8 @@ const styles = StyleSheet.create({
   groupHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 6 },
   groupTitle: { flexShrink: 1, color: "rgba(255,255,255,0.55)", fontFamily: family.bold, fontSize: 12 },
   groupBox: { overflow: "hidden", borderRadius: 16, backgroundColor: "rgba(255,255,255,0.07)" },
+  // bg-danger/12: a group holding only a destructive row.
+  groupDanger: { backgroundColor: `${palette.danger}1f` },
   hairline: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.08)" },
   // h-[46px] gap-3 px-3.5 text-sm font-semibold
   moreRow: { height: 46, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14 },

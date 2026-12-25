@@ -16,24 +16,32 @@ export function discGeometry(size: number): { radius: number; inset: number; hub
 export const SPIN_MS = 3600;
 
 /**
- * The rainbow a disc throws, as wedges: [from, to] in turns from the top,
- * clockwise, and a colour. The web paints a conic-gradient from 20deg with
- * two bands (8-26% and 50-74%); SVG has no conic gradient, so each band is
- * drawn as its two coloured peaks.
+ * How the turn carries on from where a pause left it (0 to 1 of a turn):
+ * finish this turn at the same speed, then whole turns from the top. Looping
+ * from the paused place instead would jump back to it on every turn.
  */
-export const SHEEN_WEDGES: readonly { from: number; to: number; color: string }[] = [
-  { from: 20 / 360 + 0.08, to: 20 / 360 + 0.16, color: "rgba(150,255,230,0.30)" },
-  { from: 20 / 360 + 0.16, to: 20 / 360 + 0.26, color: "rgba(255,160,240,0.30)" },
-  { from: 20 / 360 + 0.5, to: 20 / 360 + 0.635, color: "rgba(150,210,255,0.27)" },
-  { from: 20 / 360 + 0.635, to: 20 / 360 + 0.74, color: "rgba(255,240,160,0.27)" },
-];
+export function restOfTurn(from: number): { from: number; ms: number } {
+  const at = ((from % 1) + 1) % 1;
+  return { from: at, ms: Math.round((1 - at) * SPIN_MS) };
+}
 
-/** A wedge of a circle centred at (c, c) with radius r, as an SVG path. */
-export function wedgePath(c: number, r: number, from: number, to: number): string {
-  const at = (t: number) => {
-    const a = t * Math.PI * 2;
-    return `${+(c + r * Math.sin(a)).toFixed(2)} ${+(c - r * Math.cos(a)).toFixed(2)}`;
-  };
-  const large = to - from > 0.5 ? 1 : 0;
-  return `M${c} ${c} L${at(from)} A${r} ${r} 0 ${large} 1 ${at(to)} Z`;
+export type Slice = { left: number; top: number; width: number; height: number };
+
+/**
+ * The parts of a notched disc that show, as plain rectangles: everything
+ * above the notch, and the strip of sleeve either side of it (core
+ * sound-disc's notchPath: 12 to 32 across, from 34 down, on its 44 square).
+ * React Native clips a view to a rectangle but not to a path, and the
+ * artwork has to be a view to turn on the native driver.
+ */
+export function notchSlices(size: number): Slice[] {
+  const k = size / 44;
+  const top = 34 * k;
+  const left = 12 * k;
+  const right = 32 * k;
+  return [
+    { left: 0, top: 0, width: size, height: top },
+    { left: 0, top, width: left, height: size - top },
+    { left: right, top, width: size - right, height: size - top },
+  ];
 }

@@ -48,7 +48,7 @@ export const SHOT_LIMIT = 80;
  */
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
-  "save_count, repost_count, duration_secs, trim_start, trim_end, track, clip_volume, " +
+  "save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, " +
   "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
@@ -80,6 +80,8 @@ export type Shot = {
   trim_end: number | null;
   /** The song stored beside the clip, as saved (parseTrack reads it). */
   track?: unknown;
+  /** Words and emoji over the clip (0228), read through core shotLayers. */
+  layers?: unknown;
   /** How loud the clip plays under its song (0228), read through shotSound. */
   clip_volume?: unknown;
   profiles: ShotProfile | null;

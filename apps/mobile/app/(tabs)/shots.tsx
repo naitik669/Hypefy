@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   AppState,
+  Animated,
   FlatList,
   Image,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -20,7 +21,7 @@ import { setRehype } from "@hypefy/core/rehype";
 import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
-import { loadShot, loadShots, reelProgress, startAt, trimOf, type Shot } from "@/shots/load";
+import { loadShot, loadShots, startAt, trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { countAsWatched, watchTracker, type WatchTracker } from "@/shots/watch";
 import { preview } from "@/music/preview";
@@ -28,9 +29,9 @@ import { loadShotViewer, NO_SHOT_VIEWER, setShotSaved, shotLink, type ShotViewer
 import { ShareSheet } from "@/share/ShareSheet";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
-import { HypeIcon, CommentIcon, ShareIcon, RehypeIcon } from "@/glyphs";
+import { CommentIcon, ShareIcon, RehypeIcon } from "@/glyphs";
 import { useHype } from "@/feed/useHype";
-import { Bookmark, ChevronLeft, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
+import { Bookmark, ChevronLeft, Link2, Pause, Play, Volume2, VolumeX } from "lucide-react-native";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import * as Clipboard from "expo-clipboard";
 import { originalTrackFor, parseTrack } from "@hypefy/core/track";
@@ -38,7 +39,13 @@ import { saveSound, soundSaveState, unsaveSound } from "@hypefy/core/sound-shelf
 import { QUIET_COPY, hideContent, muteUser, unhideContent } from "@hypefy/core/feed-quiet";
 import { dismissShot, withoutDismissed } from "@hypefy/core/shot-dismiss";
 import { undoable } from "@/comments/actions";
-import { SoundDisc } from "@/music/SoundDisc";
+import { SoundRoll } from "@/shots/SoundRoll";
+import { ReelLine } from "@/shots/ReelLine";
+import { ShotWords } from "@/shots/ShotWords";
+import { reelTaps } from "@/shots/reel-play";
+import { HypePop, HypeStar, useHypeFx } from "@/feed/HypeFx";
+import { firstPreviewable, hostLabel } from "@hypefy/core/link-preview";
+import * as Haptics from "expo-haptics";
 import { SoundCard } from "@/shots/SoundCard";
 import { NoticeStrip } from "@/settings/controls";
 import { Sheet } from "@/library/Sheet";
@@ -504,7 +511,17 @@ function Reel({
   const [rehyped, setRehypedState] = useState(rehypedAtFirst);
   const [rehypeCount, setRehypeCount] = useState(shot.repost_count ?? 0);
   const [rehypePending, setRehypePending] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const { width } = useWindowDimensions();
+  const { fx, play: playFx } = useHypeFx();
+  /** The big star over a double-tapped clip; a new number plays it again. */
+  const [pop, setPop] = useState(0);
+  /** A finger on the playback line holds the clip still (shots/ReelLine). */
+  const [scrubbing, setScrubbing] = useState(false);
+  /** The clip is waiting for more of itself. */
+  const [buffering, setBuffering] = useState(false);
+  /** The web's Send to sheet covers the clip, so it stops the clip. */
+  const [shareOpen, setShareOpen] = useState(false);
+  const running = active && !paused && !shareOpen && !scrubbing;
   const [captionLong, setCaptionLong] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [icon] = useState(() => new Animated.Value(0));
@@ -520,9 +537,13 @@ function Reel({
   });
 
   useEffect(() => {
-    if (active && !paused) player.play();
+    if (running) player.play();
     else player.pause();
-  }, [active, paused, player]);
+  }, [running, player]);
+  useEffect(() => {
+    const sub = player.addListener("statusChange", ({ status }) => setBuffering(status === "loading"));
+    return () => sub.remove();
+  }, [player]);
 
   /*
    * The song, and the clip under it (shots/song): the web's ReelCard plays
@@ -530,7 +551,7 @@ function Reel({
    * muted, at the mix its author chose. The id, not the object, keys the
    * claim, so a re-render does not start the song again.
    */
-  const mix = shotMix(shot, { onScreen: active, playing: !paused, muted });
+  const mix = shotMix(shot, { onScreen: active, playing: running, muted });
   useEffect(() => {
     setSound(player, mix.clipMuted, mix.clipVolume);
   }, [mix.clipMuted, mix.clipVolume, player]);
@@ -543,25 +564,22 @@ function Reel({
   }, [songId]);
 
   /*
-   * The end of a trim, and the progress bar. expo-video loops the WHOLE
-   * file, so a Shot trimmed to its first three seconds would run on into
-   * the part the author cut. Polled rather than driven by an event,
-   * because there is no "reached time" event to subscribe to. The bar
-   * moves in these 250ms steps where the web's moves every frame: an
-   * animation frame loop on the JS thread for a 3px line is not worth it.
+   * The end of a trim. expo-video loops the WHOLE file, so a Shot trimmed
+   * to its first three seconds would run on into the part the author cut.
+   * Polled rather than driven by an event, because there is no "reached
+   * time" event to subscribe to.
    */
   useEffect(() => {
-    if (!active) return;
+    if (!active || scrubbing) return;
     const timer = setInterval(() => {
       const end = trim.end ?? player.duration;
       // Folded in before the loop's seek, as the web does, so the jump back
       // to the start reads as a replay (shots/watch).
       watch.current?.advance(player.currentTime - trim.start, end - trim.start);
       if (trim.end !== null && player.currentTime >= trim.end) seek(player, trim.start);
-      setProgress(reelProgress(player.currentTime, trim.start, end));
     }, 250);
     return () => clearInterval(timer);
-  }, [active, player, trim.end, trim.start]);
+  }, [active, scrubbing, player, trim.end, trim.start]);
 
   /*
    * Watched, and how much (shots/watch). The view counts after WATCH_MS on
@@ -570,9 +588,9 @@ function Reel({
    * ends on a phone, and one that unmounts nothing.
    */
   useEffect(() => {
-    if (!active || paused || !viewerId) return;
+    if (!running || !viewerId) return;
     return countAsWatched(supabase as never, shot.id, viewerId);
-  }, [active, paused, viewerId, shot.id]);
+  }, [running, viewerId, shot.id]);
   useEffect(() => {
     if (!active || !viewerId) return;
     const tracker = watchTracker(supabase as never, shot.id);
@@ -595,6 +613,37 @@ function Reel({
     Animated.timing(icon, { toValue: 0, delay: 1200, duration: 500, useNativeDriver: true }).start();
   }
 
+  /** The rail's star: the web's toggleHype, with its burst, or the star snapping when it is taken back. */
+  function pressHype() {
+    if (hype.pending) return;
+    const up = !hype.state.hyped;
+    playFx(up ? "up" : "down");
+    if (up) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    hype.toggle();
+  }
+
+  /*
+   * One tap plays or pauses after a beat; two hype, and only ever add: a
+   * double tap on a Shot you have hyped plays the star again and takes
+   * nothing back.
+   */
+  const [taps] = useState(() => reelTaps());
+  useEffect(() =>
+    taps.answer({
+      single: togglePause,
+      double: () => {
+        setPop((n) => n + 1);
+        if (!hype.state.hyped && !hype.pending && viewerId) pressHype();
+        else playFx("up");
+      },
+    }),
+  );
+  useEffect(() => {
+    if (!active) taps.cancel();
+    return () => taps.cancel();
+  }, [active, taps]);
+
   /** The web's toggleRehype: optimistic, then put back if refused. */
   async function toggleRehype() {
     if (!viewerId || rehypePending) return;
@@ -603,6 +652,8 @@ function Reel({
     setRehypePending(true);
     setRehypedState(!prev);
     setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
+    if (prev) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    else void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const res = await setRehype(
       supabase as never,
       viewerId,
@@ -615,10 +666,19 @@ function Reel({
     setRehypePending(false);
     if (res.ok) {
       setRehypedState(res.rehyped);
+      if (!prev) say("Rehyped to your followers", "success");
       return;
     }
     setRehypedState(prev);
     setRehypeCount(prevCount);
+    say(
+      res.reason === "not-allowed"
+        ? "Shots from private accounts can't be rehyped."
+        : prev
+          ? "Couldn't undo that. Try again."
+          : "Couldn't rehype. Try again.",
+      "error",
+    );
   }
 
   /** The web's persistSave: fill now, put it back if the write is refused. */
@@ -627,13 +687,14 @@ function Reel({
     const next = !saved;
     setSavePending(true);
     setSavedState(next);
+    void Haptics.selectionAsync();
     const ok = await setShotSaved(supabase as never, viewerId, shot.id, next);
     setSavePending(false);
-    if (!ok) setSavedState(!next);
+    if (!ok) {
+      setSavedState(!next);
+      say(next ? "Couldn't save that Shot." : "Couldn't unsave that Shot.", "error");
+    }
   }
-
-  /** The web's Send to sheet, as the web's ReelCard opens it. */
-  const [shareOpen, setShareOpen] = useState(false);
 
   const profile = shot.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
@@ -719,6 +780,7 @@ function Reel({
     const was = soundSaved;
     setSoundSavePending(true);
     setSoundSaved(!was);
+    void Haptics.selectionAsync();
     const ok = was ? await unsaveSound(supabase as never, viewerId, sound.id) : await saveSound(supabase as never, viewerId, sound);
     setSoundSavePending(false);
     if (!ok) {
@@ -732,6 +794,7 @@ function Reel({
   async function copyLink() {
     try {
       await Clipboard.setStringAsync(shotLink(shot.id));
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       say("Link copied", "success");
     } catch {
       say("Couldn't copy that link", "error");
@@ -745,6 +808,7 @@ function Reel({
     } else say(QUIET_COPY.muteFailed, "error");
   }
   const comments = shot.comment_count ?? 0;
+  const link = firstPreviewable(caption);
 
   return (
     <View style={[styles.page, { height }]}>
@@ -753,25 +817,38 @@ function Reel({
         <Image
           source={{ uri: shot.poster_url }}
           style={styles.fill}
-          resizeMode="cover"
+          resizeMode="contain"
           accessibilityLabel={`Shot by ${name}`}
         />
       )}
+      {/* The whole frame, never cropped to the screen: the web's object-contain. */}
       <VideoView
         player={player}
         style={styles.fill}
-        contentFit="cover"
+        contentFit="contain"
         nativeControls={false}
         accessibilityLabel={`Shot by ${name}`}
       />
 
-      {/* A tap anywhere on the clip plays or pauses it, as on the web. */}
+      <ShotWords layers={shot.layers} width={width} height={height} />
+
+      {/* One tap plays or pauses, two hype, as on the web. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={paused ? "Play Shot" : "Pause Shot"}
-        onPress={togglePause}
+        onPress={taps.tap}
         style={styles.fill}
       />
+      {buffering && running && (
+        <View pointerEvents="none" style={[styles.fill, styles.centre]}>
+          <ActivityIndicator size={40} color="rgba(255,255,255,0.8)" />
+        </View>
+      )}
+      {pop > 0 && (
+        <View pointerEvents="none" style={[styles.fill, styles.centre]}>
+          <HypePop key={pop} />
+        </View>
+      )}
       <Animated.View pointerEvents="none" style={[styles.fill, styles.centre, { opacity: icon }]}>
         <View style={styles.playMark}>
           {paused ? (
@@ -825,13 +902,9 @@ function Reel({
           count={hype.state.count}
           selected={hype.state.hyped}
           busy={hype.pending}
-          onPress={hype.toggle}
+          onPress={pressHype}
         >
-          <HypeIcon
-            size={29}
-            color={hype.state.hyped ? palette.hype : "#ffffff"}
-            fill={hype.state.hyped ? palette.hype : "none"}
-          />
+          <HypeStar size={29} hyped={hype.state.hyped} color="#ffffff" fx={fx} />
         </RailButton>
 
         <RailButton
@@ -867,36 +940,36 @@ function Reel({
 
         {/* The sound and the menu in one button: the web's ShotSound disc,
             which opens the sound card (report and block are inside it). */}
-        <SoundDisc track={sound} spinning={active && !paused} onPress={openCard} expanded={cardOpen} />
+        <SoundRoll track={sound} playing={running} active={active} onPress={openCard} expanded={cardOpen} />
       </View>
 
-      {cardOpen && (
-        <SoundCard
-          track={sound}
-          onClose={() => setCardOpen(false)}
-          isOwner={isOwner}
-          who={who}
-          face={<Avatar name={name} hue={profile?.avatar_hue ?? 200} size={18} src={profile?.avatar_url} />}
-          saved={viewerId ? soundSaved : undefined}
-          owner={isOwner ? owner : undefined}
-          actions={{
-            onOpenSound: () => router.push({ pathname: "/sound/[trackId]", params: { trackId: sound.id } }),
-            onToggleSave: () => void toggleSoundSave(),
-            onCopyLink: () => void copyLink(),
-            onNotInterested: () => onNotInterested(shot.id),
-            onMute: () => void muteAuthor(),
-            onReport: () => setSafety({ start: "report", profile: false }),
-            onSend: () => setShareOpen(true),
-            onReportAccount: () => setSafety({ start: "report", profile: true }),
-            onBlock: () => setSafety({ start: "confirm", profile: true }),
-            onEditCaption: () => setEditCaption(caption ?? ""),
-            onToggleShowcase: () => void toggleShowcase(),
-            onToggleComments: () => void toggleComments(),
-            onArchive: () => void archive(),
-            onDelete: () => onDelete(shot),
-          }}
-        />
-      )}
+      <SoundCard
+        track={sound}
+        open={cardOpen}
+        reelHeight={height}
+        onClose={() => setCardOpen(false)}
+        isOwner={isOwner}
+        who={who}
+        face={<Avatar name={name} hue={profile?.avatar_hue ?? 200} size={18} src={profile?.avatar_url} />}
+        saved={viewerId ? soundSaved : undefined}
+        owner={isOwner ? owner : undefined}
+        actions={{
+          onOpenSound: () => router.push({ pathname: "/sound/[trackId]", params: { trackId: sound.id } }),
+          onToggleSave: () => void toggleSoundSave(),
+          onCopyLink: () => void copyLink(),
+          onNotInterested: () => onNotInterested(shot.id),
+          onMute: () => void muteAuthor(),
+          onReport: () => setSafety({ start: "report", profile: false }),
+          onSend: () => setShareOpen(true),
+          onReportAccount: () => setSafety({ start: "report", profile: true }),
+          onBlock: () => setSafety({ start: "confirm", profile: true }),
+          onEditCaption: () => setEditCaption(caption ?? ""),
+          onToggleShowcase: () => void toggleShowcase(),
+          onToggleComments: () => void toggleComments(),
+          onArchive: () => void archive(),
+          onDelete: () => onDelete(shot),
+        }}
+      />
       {safety && (
         <SafetyMenu
           key={`${safety.start}-${safety.profile}`}
@@ -955,12 +1028,18 @@ function Reel({
             )}
           </View>
         ) : null}
+        {/* A link in the caption: a chip naming the site. No card over the clip. */}
+        {link ? (
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(link)} style={styles.linkChip}>
+            <Link2 size={14} strokeWidth={2.4} color="#ffffff" />
+            <Text numberOfLines={1} style={styles.linkText}>
+              {hostLabel(link)}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {/* Playback: the web's 3px accent line on white/15 at the very bottom. */}
-      <View style={styles.track} pointerEvents="none">
-        <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
-      </View>
+      <ReelLine player={player} active={active} running={running} start={trim.start} end={trim.end} width={width} onHold={setScrubbing} />
 
       {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}
 
@@ -1106,21 +1185,24 @@ const styles = StyleSheet.create({
   scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "66.67%" },
   roundButton: { position: "absolute", width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0, 0, 0, 0.4)", alignItems: "center", justifyContent: "center" },
 
-  rail: { position: "absolute", right: 12, bottom: 24, alignItems: "center", gap: 8 },
+  // z-30, over the words: the sound's name rolls out across them.
+  rail: { position: "absolute", right: 12, bottom: 24, alignItems: "center", gap: 8, zIndex: 30 },
   railItem: { minHeight: 44, alignItems: "center", justifyContent: "center", gap: 2 },
   pressed: { transform: [{ scale: 0.9 }] },
   railCount: { color: "#ffffff", fontFamily: family.bold, fontSize: 11, lineHeight: 11, fontVariant: ["tabular-nums"], ...SHADOW },
 
-  words: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingRight: 64, gap: 8 },
+  words: { zIndex: 20, position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingRight: 64, gap: 8 },
   author: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start" },
-  avatarShadow: { shadowColor: "#000000", shadowOpacity: 0.55, shadowRadius: 8, shadowOffset: { width: 0, height: 1 }, elevation: 6 },
+  // shadow-[0_1px_8px_rgba(0,0,0,0.55)], on the avatar's own 30% corner
+  avatarShadow: { borderRadius: 38 * 0.3, boxShadow: "0 1px 8px rgba(0, 0, 0, 0.55)" },
   handle: { color: "#ffffff", fontFamily: family.bold, fontSize: type.sm, flexShrink: 1, ...SHADOW },
   caption: { color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: type.sm, ...SHADOW },
   measure: { position: "absolute", left: 0, right: 0, opacity: 0 },
   more: { marginTop: 2, color: "rgba(255, 255, 255, 0.8)", fontFamily: family.semibold, fontSize: type.sm },
 
-  track: { position: "absolute", left: 0, right: 0, bottom: 0, height: 3, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(255, 255, 255, 0.15)" },
-  trackFill: { height: "100%", borderRadius: 999, backgroundColor: palette.accent },
+  // self-start rounded-xl bg-black/60 px-2.5 py-1.5 gap-1.5 text-xs font-bold
+  linkChip: { alignSelf: "flex-start", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, backgroundColor: "rgba(0, 0, 0, 0.6)", paddingHorizontal: 10, paddingVertical: 6 },
+  linkText: { flexShrink: 1, color: "#ffffff", fontFamily: family.bold, fontSize: 12 },
 
   gap: { marginTop: 10 },
   retry: {

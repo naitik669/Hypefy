@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { SHEEN_WEDGES, SPIN_MS, discGeometry, wedgePath } from "../apps/mobile/src/music/disc";
+import sharp from "sharp";
+import { NOTCH_DOTS } from "../packages/core/src/sound-disc";
+import { SPIN_MS, discGeometry, notchSlices, restOfTurn } from "../apps/mobile/src/music/disc";
 
 /**
  * The reel's sound disc and its card on the phone (18 Dec 2026): the web's
@@ -37,25 +39,47 @@ describe("the disc's measures are the web's", () => {
     expect(WEB_BOX).toContain("animate-[spin_3600ms_linear_infinite]");
     expect(SPIN_MS).toBe(3600);
   });
-  it("the sheen falls where the web's conic bands do", () => {
-    const start = 20 / 360;
-    for (const w of SHEEN_WEDGES) {
-      const a = w.from - start;
-      const b = w.to - start;
-      const inFirst = a >= 0.08 - 1e-9 && b <= 0.26 + 1e-9;
-      const inSecond = a >= 0.5 - 1e-9 && b <= 0.74 + 1e-9;
-      expect(inFirst || inSecond, `${a}-${b}`).toBe(true);
-    }
-    expect(WEB_BOX).toContain("conic-gradient(from 20deg, transparent 0 8%");
+  // 25 Dec 2026: the sheen was hand-made SVG wedges in flat colour. It is now a
+  // picture of the web's own gradient, so it is read pixel by pixel here.
+  it("the sheen picture is the web's conic gradient, stop for stop", async () => {
+    expect(WEB_BOX).toContain(
+      "conic-gradient(from 20deg, transparent 0 8%, rgba(150,255,230,0.42) 13%, rgba(255,160,240,0.42) 19%, transparent 26% 50%, rgba(150,210,255,0.38) 60%, rgba(255,240,160,0.38) 67%, transparent 74%)",
+    );
+    const { data, info: png } = await sharp("apps/mobile/assets/shots/disc-sheen.png").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const at = (turn: number, r = 0.7) => {
+      const a = (turn + 20 / 360) * 2 * Math.PI;
+      const x = Math.floor(png.width / 2 + Math.sin(a) * r * (png.width / 2));
+      const y = Math.floor(png.height / 2 - Math.cos(a) * r * (png.height / 2));
+      const i = (y * png.width + x) * 4;
+      return [...data.subarray(i, i + 4)];
+    };
+    const near = (turn: number, want: number[]) =>
+      at(turn).forEach((v, i) => expect(Math.abs(v - want[i]), `${turn}: ${at(turn)}`).toBeLessThan(14));
+    near(0.13, [150, 255, 230, 107]);
+    near(0.19, [255, 160, 240, 107]);
+    near(0.6, [150, 210, 255, 97]);
+    near(0.67, [255, 240, 160, 97]);
+    for (const clear of [0.04, 0.3, 0.45, 0.8, 0.95]) expect(at(clear)[3], String(clear)).toBe(0);
   });
-  it("a wedge starts at the centre and sweeps clockwise from the top", () => {
-    expect(wedgePath(22, 19, 0, 0.25)).toBe("M22 22 L22 3 A19 19 0 0 1 41 22 Z");
-    expect(wedgePath(22, 19, 0, 0.75)).toContain(" 0 1 1 ");
+  it("a pause is carried on from, at the same speed, then whole turns", () => {
+    expect(restOfTurn(0)).toEqual({ from: 0, ms: 3600 });
+    expect(restOfTurn(0.75)).toEqual({ from: 0.75, ms: 900 });
+    expect(restOfTurn(1)).toEqual({ from: 0, ms: 3600 });
+    expect(DISC).toMatch(/duration: rest\.ms/);
+    expect(DISC).not.toMatch(/useNativeDriver: false/);
+  });
+  it("the art shows everywhere on the sleeve but the notch, with no overlap", () => {
+    const s = notchSlices(44);
+    const over = (x: number, y: number) =>
+      s.filter((r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height).length;
+    for (let x = 0.5; x < 44; x++)
+      for (let y = 0.5; y < 44; y++) expect(over(x, y), `${x},${y}`).toBe(y > 34 && x > 12 && x < 32 ? 0 : 1);
+    for (const x of NOTCH_DOTS) expect(over(x, 39.5)).toBe(0);
+    expect(notchSlices(88)[0]).toEqual({ left: 0, top: 0, width: 88, height: 68 });
   });
   it("the notch is core's, the web's own outline", () => {
     expect(DISC).toMatch(/import \{ notchPath, NOTCH_DOTS \} from "@hypefy\/core\/sound-disc";/);
-    expect(DISC).toMatch(/\{notched \? <Path d=\{notchPath\(44\)\} \/> :/);
-    expect(DISC).toMatch(/<AnimatedG rotation=\{rotation\} originX=\{c\} originY=\{c\}>/);
+    expect(DISC).toMatch(/\{notched \? <Path d=\{notchPath\(size\)\} \/> :/);
   });
   it("turns with the Shot, and not when motion is reduced", () => {
     expect(DISC).toMatch(/if \(!spinning \|\| still\) return;/);
@@ -64,7 +88,8 @@ describe("the disc's measures are the web's", () => {
 
 describe("the rail and the card", () => {
   it("the rail ends in the disc, which opens the card; there is no ⋯ left", () => {
-    expect(REEL).toMatch(/<SoundDisc track=\{sound\} spinning=\{active && !paused\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
+    // 25 Dec 2026: inside SoundRoll now, which unrolls the song's name beside it (web ShotSound).
+    expect(REEL).toMatch(/<SoundRoll track=\{sound\} playing=\{running\} active=\{active\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
     expect(REEL).not.toMatch(/MoreHorizontal/);
     expect(REEL).toMatch(/const sound = parseTrack\(shot\.track\) \?\? originalTrackFor\(shot\);/);
   });

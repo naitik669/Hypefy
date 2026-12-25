@@ -136,7 +136,9 @@ describe("only the Shot on screen plays", () => {
     expect(src).toMatch(/useFocusEffect\(/);
     expect(src).toMatch(/return \(\) => setFocused\(false\)/);
     // 14 Dec 2026: a tap pauses the Shot on screen, as on the web.
-    expect(src).toMatch(/if \(active && !paused\) player\.play\(\);\s*else player\.pause\(\)/);
+    // 25 Dec 2026: so do the share sheet and a finger on the line.
+    expect(src).toMatch(/const running = active && !paused && !shareOpen && !scrubbing;/);
+    expect(src).toMatch(/if \(running\) player\.play\(\);\s*else player\.pause\(\)/);
   });
 
   it("the window is small enough that decoders do not stack up", () => {
@@ -366,7 +368,9 @@ describe("the screen can be reached, and what it does not do", () => {
   it("hyping works, and goes through the same shared rules as a post", () => {
     const src = body(SCREEN);
     expect(src).toMatch(/useHype\(shot\.id, shot\.user_id/);
-    expect(src).toMatch(/onPress=\{hype\.toggle\}/);
+    // 25 Dec 2026: through pressHype, which adds the web's burst and buzz.
+    expect(src).toMatch(/onPress=\{pressHype\}/);
+    expect(src.slice(src.indexOf("function pressHype"), src.indexOf("taps.answer("))).toMatch(/if \(hype\.pending\) return;[\s\S]*hype\.toggle\(\);\s*\}/);
   });
 
   it("comments open the comments screen", () => {
@@ -392,7 +396,7 @@ describe("the screen can be reached, and what it does not do", () => {
     expect([...rail.matchAll(/<RailButton/g)].length).toBe(5);
     expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
     expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>\s*<ShareIcon/);
-    expect(rail).toMatch(/<SoundDisc track=\{sound\} spinning=\{active && !paused\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
+    expect(rail).toMatch(/<SoundRoll track=\{sound\} playing=\{running\} active=\{active\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
   });
 
   it("the author opens their profile, and nothing happens without a username", () => {
