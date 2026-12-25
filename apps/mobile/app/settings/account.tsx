@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { supabase } from "@/supabase";
 import { SettingsHeader } from "@/settings/Header";
 import { AccountForms } from "@/settings/AccountForms";
+import { PhoneCard } from "@/settings/PhoneCard";
 import { DataExport } from "@/settings/DataExport";
 import { DeleteAccount } from "@/settings/DeleteAccount";
 import { NoticeStrip } from "@/settings/controls";
@@ -14,7 +15,7 @@ import { base, palette } from "@/theme";
 
 /**
  * Settings → Account — the website's /settings/account, in the order the
- * website stacks it: email, password, the data download, sign-out, then the
+ * website stacks it: phone number, email, password, the data download, sign-out, then the
  * Danger zone at the bottom.
  *
  * What the web page has and this does not is Spotify, which the website only
@@ -84,6 +85,7 @@ export default function AccountSettings() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
         >
+          <PhoneCard />
           <AccountForms currentEmail={state.email} />
           <DataExport onFailed={(text) => say(text, "error")} />
           <SignOutRow />

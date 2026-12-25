@@ -12,7 +12,7 @@ import { EXPORT_PAGE, exportFileName, gatherExport, type ExportDb } from "@hypef
 
 type Table = Record<string, unknown>[];
 
-function fakeDb(tables: Record<string, Table>, fail: { table?: string; fromRow?: number; rpc?: boolean } = {}) {
+function fakeDb(tables: Record<string, Table>, fail: { table?: string; fromRow?: number; rpc?: string } = {}) {
   const asked: string[] = [];
   const db = {
     from(table: string) {
@@ -45,8 +45,8 @@ function fakeDb(tables: Record<string, Table>, fail: { table?: string; fromRow?:
       };
     },
     async rpc(fn: string) {
-      if (fail.rpc) return { data: null, error: { message: "timeout" } };
-      return { data: fn === "my_private_profile" ? { date_of_birth: "2004-02-01" } : null, error: null };
+      if (fail.rpc === fn) return { data: null, error: { message: "timeout" } };
+      return { data: fn === "my_private_profile" ? { date_of_birth: "2004-02-01" } : fn === "my_phone" ? "+919876543210" : null, error: null };
     },
   };
   return { db: db as unknown as ExportDb, asked };
@@ -69,7 +69,7 @@ describe("what the download holds", () => {
     expect(out.following).toEqual([{ follower_id: "me", following_id: "a" }]);
     expect(out.followers).toEqual([{ follower_id: "b", following_id: "me" }]);
     expect(out.notes).toHaveLength(1);
-    expect(out.account).toEqual(me);
+    expect(out.account).toEqual({ ...me, phone: "+919876543210" });
   });
 
   it("goes past the server's thousand-row cap", async () => {
@@ -97,8 +97,8 @@ describe("it is never quietly short", () => {
     await expect(gatherExport(db, me, now)).rejects.toThrow();
   });
 
-  it("a failed read of the private fields fails the download", async () => {
-    await expect(gatherExport(fakeDb(TABLES, { rpc: true }).db, me, now)).rejects.toThrow();
+  it.each(["my_private_profile", "my_phone"])("a failed read from %s fails the download", async (rpc) => {
+    await expect(gatherExport(fakeDb(TABLES, { rpc }).db, me, now)).rejects.toThrow();
   });
 
   it("every paged table has an order, or pages can repeat and skip rows", async () => {
