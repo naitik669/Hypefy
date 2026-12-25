@@ -57,6 +57,7 @@ import {
   previewLine,
 } from "@/create/compose";
 import { loadTopics } from "@/create/topics";
+import { LeaveSheet } from "@/create/LeaveSheet";
 import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 
@@ -127,7 +128,6 @@ export default function NewPost() {
   const [describing, setDescribing] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const describe = useSheet(describing !== null, () => setDescribing(null));
-  const leave = useSheet(leaving, () => setLeaving(false));
   const [fileError, setFileError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -685,24 +685,14 @@ export default function NewPost() {
       </SheetModal>
 
       {/* Asked before photos are left behind, as the web's PostLeaveSheet. */}
-      <SheetModal sheet={leave} dim={0.7}>
-        <View {...leave.panel} accessibilityViewIsModal accessibilityLabel="Leave this post?" style={[styles.sheet, styles.leaveSheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
-          <Text style={styles.leaveTitle}>Leave this post?</Text>
-          <Text style={styles.leaveBody}>{leaveCopy(pics.length)}</Text>
-          <View style={styles.leaveButtons}>
-            <Pressable accessibilityRole="button" onPress={() => setLeaving(false)} style={styles.stayButton}>
-              <Text style={styles.stayText}>Keep editing</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
-              style={styles.leaveButton}
-            >
-              <Text style={styles.leaveText}>Leave</Text>
-            </Pressable>
-          </View>
-        </View>
-      </SheetModal>
+      <LeaveSheet
+        open={leaving}
+        title="Leave this post?"
+        body={leaveCopy(pics.length)}
+        bottomInset={insets.bottom}
+        onStay={() => setLeaving(false)}
+        onLeave={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -958,13 +948,4 @@ const styles = StyleSheet.create({
   altFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   save: { borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 20, paddingVertical: 8 },
   saveText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  // The web's PostLeaveSheet: rounded-t-3xl, elevated, px-5 pt-5, no border.
-  leaveSheet: { borderTopWidth: 0, paddingTop: 20 },
-  leaveTitle: { textAlign: "center", color: palette.foreground, fontFamily: family.extrabold, fontSize: type.base },
-  leaveBody: { marginTop: 4, alignSelf: "center", maxWidth: 260, textAlign: "center", color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  leaveButtons: { marginTop: 16, gap: 8 },
-  stayButton: { height: 48, borderRadius: 16, backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" },
-  stayText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: type.sm },
-  leaveButton: { height: 48, borderRadius: 16, backgroundColor: "rgba(255, 69, 69, 0.15)", alignItems: "center", justifyContent: "center" },
-  leaveText: { color: palette.danger, fontFamily: family.bold, fontSize: type.sm },
 });
