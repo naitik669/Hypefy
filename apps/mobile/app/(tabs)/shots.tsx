@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -47,6 +47,19 @@ import { HypePop, HypeStar, useHypeFx } from "@/feed/HypeFx";
 import { firstPreviewable, hostLabel } from "@hypefy/core/link-preview";
 import * as Haptics from "expo-haptics";
 import { SoundCard } from "@/shots/SoundCard";
+import { EmptyReel, EndCard, WatchedPill, type NewCheck } from "@/shots/EndCard";
+import { counted, marked, newerShots, olderShots, orderSlides, reelSlides, slideKey, type Slide } from "@/shots/reel";
+import {
+  cardBefore,
+  chapterBreak,
+  forgetSeenAtOpen,
+  markShotSeen,
+  reelEnds,
+  seenAtOpen,
+  SEEN_AFTER_MS,
+  THIN_REEL,
+  type SeenAtOpen,
+} from "@hypefy/core/shots-seen";
 import { NoticeStrip } from "@/settings/controls";
 import { Sheet } from "@/library/Sheet";
 import { setArchived, setCommentsOff } from "@hypefy/core/post-controls";
@@ -100,6 +113,17 @@ export default function Shots() {
   const [focused, setFocused] = useState(true);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<ShotViewer>(NO_SHOT_VIEWER);
+  /** What you had watched when the reel was loaded: new Shots first, then these. Held still while you watch. */
+  const [seen, setSeen] = useState<SeenAtOpen | null>(null);
+  /** "Watch again" was pressed this many times: each is a new shuffle. */
+  const [round, setRound] = useState(0);
+  /** A new number starts the list again from its top. */
+  const [top, setTop] = useState(0);
+  const [check, setCheck] = useState<NewCheck>("idle");
+  /** A short page came back: there is nothing older. */
+  const [noMore, setNoMore] = useState(false);
+  const fetchingMore = useRef(false);
+  const list = useRef<FlatList<Slide<Shot>>>(null);
   /** Sound on by default, one switch for the reel: the web's muted state. */
   const [muted, setMuted] = useState(false);
   /** The Shot a tap paused. Swiping to another clears it, so the next plays. */
@@ -243,6 +267,8 @@ export default function Shots() {
     setViewerId(result.viewerId);
     setViewer(result.viewer);
     setShots(result.shots);
+    forgetSeenAtOpen();
+    setSeen(seenAtOpen(result.shots.filter((s) => s._watched).map((s) => s.id)));
   }, []);
 
   useEffect(() => {
@@ -255,6 +281,44 @@ export default function Shots() {
       cancelled = true;
     };
   }, [fetchAll, apply]);
+
+  const addMarks = useCallback(
+    (mine: ShotViewer) =>
+      setViewer((v) => ({
+        hyped: new Set([...v.hyped, ...mine.hyped]),
+        saved: new Set([...v.saved, ...mine.saved]),
+        rehyped: new Set([...v.rehyped, ...mine.rehyped]),
+      })),
+    [],
+  );
+
+  /*
+   * What you do to a Shot is kept here, not only on its card: the list lets
+   * go of a card two swipes away, and one drawn again from what was loaded
+   * would show your hype as not given, and the next tap would take it back.
+   */
+  const keepHype = useCallback((id: string, on: boolean, count: number) => {
+    setViewer((v) => {
+      const hyped = marked(v.hyped, id, on);
+      return hyped === v.hyped ? v : { ...v, hyped };
+    });
+    setShots((s) => s && counted(s, id, { hype_count: count }));
+  }, []);
+  const keepRehype = useCallback((id: string, on: boolean, count: number) => {
+    setViewer((v) => {
+      const rehyped = marked(v.rehyped, id, on);
+      return rehyped === v.rehyped ? v : { ...v, rehyped };
+    });
+    setShots((s) => s && counted(s, id, { repost_count: count }));
+  }, []);
+  const keepSave = useCallback(
+    (id: string, on: boolean) =>
+      setViewer((v) => {
+        const saved = marked(v.saved, id, on);
+        return saved === v.saved ? v : { ...v, saved };
+      }),
+    [],
+  );
 
   /*
    * The Shot that was tapped may not be in the reel: posted since this tab
@@ -275,11 +339,7 @@ export default function Shots() {
         say("Couldn't open that Shot.", "error");
         return;
       }
-      setViewer((v) => ({
-        hyped: new Set([...v.hyped, ...mine.hyped]),
-        saved: new Set([...v.saved, ...mine.saved]),
-        rehyped: new Set([...v.rehyped, ...mine.rehyped]),
-      }));
+      addMarks(mine);
       setAsked(start);
       setShots((s) => (s && !s.some((x) => x.id === found.id) ? [found, ...s] : s));
     })();
@@ -345,6 +405,92 @@ export default function Shots() {
    */
   const [viewabilityConfig] = useState(() => ({ itemVisiblePercentThreshold: 80 }));
 
+  /*
+   * A Shot opened from a link opens on that Shot, in the order it came, with
+   * no cards; the tab puts what is new first and ends with one.
+   */
+  const remember = !start;
+  const order = useMemo(() => {
+    if (!shots) return { items: [] as Shot[], caughtUpBefore: null };
+    if (!remember || !seen) return { items: startAt(shots, start), caughtUpBefore: null };
+    return orderSlides(shots, seen, round);
+  }, [shots, remember, seen, round, start]);
+  const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
+  const caughtUpBefore = useMemo(() => cardBefore(order.items, shown, order.caughtUpBefore), [order, shown]);
+  const slides = useMemo(() => reelSlides(shown, { caughtUpBefore, ends: remember && noMore }), [shown, caughtUpBefore, remember, noMore]);
+  const chapter = useMemo(() => chapterBreak(shown, caughtUpBefore), [shown, caughtUpBefore]);
+  const ends = useMemo(() => reelEnds(shown), [shown]);
+
+  /** Shots with what you have done to them, or nothing: without the marks a tap could take your hype away. */
+  const withMarks = useCallback(
+    async (more: Shot[]) => {
+      if (viewerId && more.length > 0) addMarks(await loadShotViewer(supabase as never, viewerId, more.map((s) => s.id)));
+      return more;
+    },
+    [viewerId, addMarks],
+  );
+
+  // The next page, as you near the end. A refused one is asked for again at
+  // the next swipe; it never ends the reel.
+  useEffect(() => {
+    if (!shots || shots.length === 0 || !viewerId || noMore || fetchingMore.current || current < slides.length - 2) return;
+    fetchingMore.current = true;
+    void (async () => {
+      try {
+        const page = await olderShots(supabase as never, shots);
+        const more = await withMarks(page.shots);
+        if (more.length > 0) setShots((s) => s && [...s, ...more.filter((m) => !s.some((x) => x.id === m.id))]);
+        if (page.last) setNoMore(true);
+      } catch (e) {
+        console.warn("[shots] older Shots did not load", e);
+      } finally {
+        fetchingMore.current = false;
+      }
+    })();
+  }, [current, slides.length, shots, viewerId, noMore, withMarks]);
+
+  const on = slides[current];
+  const watchingId = focused && on?.kind === "shot" ? on.shot.id : null;
+  useEffect(() => {
+    if (!remember || !watchingId) return;
+    const t = setTimeout(() => markShotSeen(watchingId), SEEN_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [remember, watchingId]);
+
+  const fromTheTop = () => {
+    setCurrent(0);
+    setPausedId(null);
+    setTop((n) => n + 1);
+  };
+  /** From the top again, in a different order. */
+  const watchAgain = () => {
+    void Haptics.selectionAsync();
+    setCheck("idle");
+    setRound((r) => r + 1);
+    fromTheTop();
+  };
+  /** Anything posted since this reel was loaded? */
+  const checkForNew = async () => {
+    if (check === "checking" || !shots) return;
+    setCheck("checking");
+    try {
+      const fresh = await withMarks(await newerShots(supabase as never, shots));
+      if (fresh.length === 0) {
+        setCheck("none");
+        return;
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setCheck("idle");
+      // New ones are unwatched, so they sort to the top: start there.
+      setShots((s) => s && [...fresh.filter((f) => !s.some((x) => x.id === f.id)), ...s]);
+      fromTheTop();
+    } catch {
+      // Not "Nothing new yet": nobody knows.
+      setCheck("idle");
+      say("Couldn't check for new Shots. Try again.", "error");
+    }
+  };
+
   if (error) {
     return (
       <View style={[base.screen, base.centre, { paddingTop: insets.top }]}>
@@ -373,10 +519,7 @@ export default function Shots() {
   if (shots.length === 0) {
     return (
       <View style={[base.screen, base.centre, { paddingTop: insets.top }]}>
-        <Text style={base.title}>No Shots yet</Text>
-        <Text style={[base.body, styles.gap]}>
-          When people post Shots they turn up here. Swipe down to check again.
-        </Text>
+        <EmptyReel />
       </View>
     );
   }
@@ -385,12 +528,39 @@ export default function Shots() {
     <View style={base.screen}>
       <FlatList
         // A new start remounts the list at its top, where that Shot now is.
-        key={start ?? "reel"}
-        data={withoutDismissed(startAt(shots, start), dismissed)}
-        keyExtractor={(s) => s.id}
-        renderItem={({ item, index }) => (
+        key={`${start ?? "reel"}-${top}`}
+        ref={list}
+        data={slides}
+        keyExtractor={slideKey}
+        renderItem={({ item: slide, index }) => {
+          if (slide.kind !== "shot") {
+            const last = slide.kind === "end";
+            return (
+              <EndCard
+                variant={slide.kind}
+                thin={shots.length < THIN_REEL}
+                total={shots.length}
+                check={check}
+                height={pageHeight}
+                topInset={insets.top}
+                newCount={chapter.newCount}
+                watchedCount={chapter.watchedCount}
+                abovePoster={last ? ends.lastPoster : chapter.abovePoster}
+                belowPoster={last ? ends.firstPoster : chapter.belowPoster}
+                onAgain={watchAgain}
+                onCheck={() => void checkForNew()}
+                onContinue={() => list.current?.scrollToIndex({ index: index + 1, animated: true })}
+              />
+            );
+          }
+          const item = slide.shot;
+          return (
           <Reel
             shot={item}
+            watchedBefore={item.id === caughtUpBefore}
+            onHyped={keepHype}
+            onRehyped={keepRehype}
+            onSaved={keepSave}
             height={pageHeight}
             topInset={insets.top}
             active={index === current && focused}
@@ -413,7 +583,8 @@ export default function Shots() {
             onGone={gone}
             say={say}
           />
-        )}
+          );
+        }}
         pagingEnabled
         showsVerticalScrollIndicator={false}
         snapToInterval={pageHeight}
@@ -461,6 +632,10 @@ function Reel({
   hyped,
   savedAtFirst,
   rehypedAtFirst,
+  watchedBefore,
+  onHyped,
+  onRehyped,
+  onSaved,
   onTogglePause,
   onToggleMute,
   onBlocked,
@@ -482,6 +657,12 @@ function Reel({
   hyped: boolean;
   savedAtFirst: boolean;
   rehypedAtFirst: boolean;
+  /** The first Shot past the caught-up card says you have seen it. */
+  watchedBefore: boolean;
+  /** Kept by the screen, which outlives this card. */
+  onHyped: (id: string, on: boolean, count: number) => void;
+  onRehyped: (id: string, on: boolean, count: number) => void;
+  onSaved: (id: string, on: boolean) => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
   onBlocked: (userId: string) => void;
@@ -522,6 +703,15 @@ function Reel({
   /** The web's Send to sheet covers the clip, so it stops the clip. */
   const [shareOpen, setShareOpen] = useState(false);
   const running = active && !paused && !shareOpen && !scrubbing;
+  useEffect(() => {
+    if (!hype.pending) onHyped(shot.id, hype.state.hyped, hype.state.count);
+  }, [hype.pending, hype.state.hyped, hype.state.count, onHyped, shot.id]);
+  useEffect(() => {
+    if (!rehypePending) onRehyped(shot.id, rehyped, rehypeCount);
+  }, [rehypePending, rehyped, rehypeCount, onRehyped, shot.id]);
+  useEffect(() => {
+    if (!savePending) onSaved(shot.id, saved);
+  }, [savePending, saved, onSaved, shot.id]);
   const [captionLong, setCaptionLong] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [icon] = useState(() => new Animated.Value(0));
@@ -882,6 +1072,8 @@ function Reel({
       >
         <ChevronLeft size={22} color="#ffffff" />
       </Pressable>
+
+      {watchedBefore && active && <WatchedPill top={topInset + 16} />}
 
       {/* Mute, top right. */}
       <Pressable

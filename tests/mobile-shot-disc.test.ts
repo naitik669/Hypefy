@@ -154,7 +154,10 @@ describe("the rail and the card", () => {
 
 describe("Not interested (core shot-dismiss)", () => {
   it("off the reel now, the hide held for Undo's window and flushed when the screen goes", () => {
-    expect(REEL).toMatch(/data=\{withoutDismissed\(startAt\(shots, start\), dismissed\)\}/);
+    // 25 Dec 2026: through the reel's slides, which add the two cards (tests/mobile-shot-ends).
+    expect(REEL).toMatch(/items: startAt\(shots, start\)/);
+    expect(REEL).toMatch(/withoutDismissed\(order\.items, dismissed\)/);
+    expect(REEL).toMatch(/reelSlides\(shown, [\s\S]*data=\{slides\}/);
     expect(REEL).toMatch(/hide: \(\) => hideContent\(supabase as never, "shot", id\)/);
     expect(REEL).toMatch(/unhide: \(\) => unhideContent\(supabase as never, viewerId, "shot", id\)/);
     expect(REEL).toMatch(/const h = undoable\(async \(\) => \{\s*held\.delete\(h\);\s*setUndo\(null\);\s*await commit\(\);/);
