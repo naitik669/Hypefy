@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -27,6 +27,8 @@ import { refreshSeed } from "@hypefy/core/feed-rank";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { failedLoad, stillTheirs } from "@/ui/refresh-failure";
+import { toast } from "@/ui/toast";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -63,6 +65,8 @@ export default function Home() {
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
   const [focused, setFocused] = useState(true);
+  /** Whose feed is on screen, or null when none is: what a failed refresh may keep. */
+  const shownFor = useRef<string | null>(null);
   /** Your own that you just deleted or archived, wherever you did it. */
   const isGone = useGone();
 
@@ -134,11 +138,13 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
   > => {
+    let askedFor: string | null = null;
     try {
       const user = signedIn(await supabase.auth.getUser());
       if (!user) return { kind: "signed-out" };
+      askedFor = user.id;
       const context: FeedContext = {};
       const posts = await loadFeed(supabase as never, user.id, context);
       const hyped = await loadHyped(
@@ -170,6 +176,7 @@ export default function Home() {
       return {
         kind: "failed",
         message: e instanceof Error ? e.message : "Could not load your feed.",
+        askedFor,
       };
     }
   }, []);
@@ -185,10 +192,22 @@ export default function Home() {
         return;
       }
       if (result.kind === "failed") {
-        setError(result.message);
+        const mine = stillTheirs(shownFor.current, result.askedFor);
+        const failure = failedLoad({ hasData: shownFor.current !== null && mine, message: result.message });
+        if (failure.show === "toast") {
+          toast(failure.text, "error");
+          return;
+        }
+        if (!mine) {
+          // Another account's feed: gone, not left behind the message.
+          shownFor.current = null;
+          setPosts(null);
+        }
+        setError(failure.message);
         return;
       }
       setError(null);
+      shownFor.current = result.viewerId;
       setViewerId(result.viewerId);
       setPosts(result.posts);
       /*
