@@ -334,10 +334,11 @@ describe("how the faces float", () => {
   it("the wave between the seats is a lean, not a staircase", () => {
     // At 0.7 the middle face sat most of its own height above its
     // neighbours. Over video that read as three faces falling downstairs.
-    const raise = deck.match(/const RAISE = \[([^\]]+)\]/)?.[1].split(",").map(Number);
+    const motion = read("packages/core/src/deck-motion.ts");
+    const raise = motion.match(/const RAISE = \[([^\]]+)\]/)?.[1].split(",").map(Number);
     expect(raise, "RAISE not found").toBeTruthy();
     expect(Math.max(...raise!), "the highest seat").toBeLessThanOrEqual(0.5);
-    const tilt = deck.match(/const TILT = \[([^\]]+)\]/)?.[1].split(",").map(Number);
+    const tilt = motion.match(/const TILT = \[([^\]]+)\]/)?.[1].split(",").map(Number);
     expect(Math.max(...tilt!.map(Math.abs)), "the steepest tilt").toBeLessThanOrEqual(5);
   });
 

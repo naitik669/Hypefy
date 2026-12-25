@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { palette, family } from "@/theme";
+import { palette, family } from "./theme";
 import { avatarStops, STOP_MID } from "./avatar-color";
 import { photoUri } from "./avatar-photo";
 
