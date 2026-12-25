@@ -77,7 +77,7 @@ describe("the action rail", () => {
 describe("the writes behind the new buttons", () => {
   it("rehype writes a Shot rehype, with the web's rollback", () => {
     expect(WEB).toMatch(/setRehype\(supabase as never, currentUserId, "shot", reel\.id, !prev,/);
-    const body = REEL.slice(REEL.indexOf("async function toggleRehype"), REEL.indexOf("async function toggleSave"));
+    const body = REEL.slice(REEL.indexOf("async function toggleRehype"), REEL.indexOf("async function persistSave"));
     // The person whose rehype brought it into the reel is credited, as on the web.
     expect(WEB).toMatch(/!prev, prev \? null : \(reel\._rehypedById \?\? null\)\)/);
     expect(body).toMatch(
@@ -87,7 +87,7 @@ describe("the writes behind the new buttons", () => {
   });
 
   it("save writes saved_shots through setShotSaved and puts the mark back when refused", () => {
-    const body = REEL.slice(REEL.indexOf("async function toggleSave"), REEL.indexOf("const profile = shot.profiles"));
+    const body = REEL.slice(REEL.indexOf("async function persistSave"), REEL.indexOf("const profile = shot.profiles"));
     expect(body).toMatch(/const ok = await setShotSaved\(supabase as never, viewerId, shot\.id, next\);/);
     expect(body).toMatch(/if \(!ok\) \{\s*setSavedState\(!next\);\s*say\(/);
   });
@@ -95,7 +95,9 @@ describe("the writes behind the new buttons", () => {
   // 15 Dec 2026: Share opens the web's Send to sheet now, not the system
   // sheet straight away; the system sheet is its "More" (mobile-share-sheet).
   it("share opens the Send to sheet for this Shot", () => {
-    expect(REEL).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>/);
+    // 25 Dec 2026: from a tap; a hold raises the row of faces (mobile-shot-holds).
+    expect(REEL).toMatch(/<HoldButton label="Share"[^>]*\{\.\.\.quickShare\.press\}/);
+    expect(REEL).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
     expect(REEL).toMatch(/\{shareOpen && <ShareSheet open=\{shareOpen\} onClose=\{\(\) => setShareOpen\(false\)\} kind="shot" id=\{shot\.id\} \/>\}/);
   });
 

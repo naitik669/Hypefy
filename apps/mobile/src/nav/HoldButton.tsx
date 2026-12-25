@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PanResponder, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native";
+import { holdPress, type PressAnswers } from "@/nav/press";
+
+/** Where a button stands on the screen, as the web's getBoundingClientRect gives it. */
+export type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+
+/**
+ * A button that also answers a hold (nav/press). `open` is told where the
+ * button stands, which is measured as the finger lands so that it is known
+ * by the time the hold does.
+ */
+export function HoldButton({
+  ms,
+  slop,
+  label,
+  hint,
+  selected,
+  style,
+  children,
+  open,
+  ...rest
+}: Omit<PressAnswers, "open" | "tap"> & {
+  ms: number;
+  slop: number;
+  label: string;
+  hint: string;
+  selected?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+  open: (at: Box) => boolean;
+  /** Where it stands is null only if the tap beat the measuring. */
+  tap: (at: Box | null) => void;
+}) {
+  const view = useRef<ViewInstance>(null);
+  const [pressed, setPressed] = useState(false);
+  const [finger] = useState(() => createFinger(ms, slop, setPressed));
+  useEffect(() => finger.answer({ ...rest, open }));
+  useEffect(() => () => finger.away(), [finger]);
+  const measure = () =>
+    view.current?.measureInWindow((left, top, width, height) => finger.stands({ left, top, width, height, right: left + width, bottom: top + height }));
+  return (
+    <View
+      ref={view}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ selected: !!selected }}
+      onTouchStart={measure}
+      {...finger.handlers}
+      style={[style, pressed && { transform: [{ scale: 0.9 }] }]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** Outside the component: the finger reads what it holds, never a render. */
+function createFinger(ms: number, slop: number, press: (on: boolean) => void) {
+  let box: Box | null = null;
+  const nothing = () => {};
+  const p = holdPress(ms, slop, { arm: nothing, tap: nothing, open: () => false, slide: nothing, drop: nothing, cancel: nothing });
+  const pan = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    // Until the hold lands a swipe that starts here is the page's, as on the web.
+    onPanResponderTerminationRequest: () => !p.holding(),
+    onShouldBlockNativeResponder: () => false,
+    onPanResponderGrant: (e) => {
+      press(true);
+      p.down(e.nativeEvent.pageX, e.nativeEvent.pageY);
+    },
+    onPanResponderMove: (e) => p.move(e.nativeEvent.pageX, e.nativeEvent.pageY),
+    onPanResponderRelease: (e) => {
+      press(false);
+      p.up(e.nativeEvent.pageX, e.nativeEvent.pageY);
+    },
+    onPanResponderTerminate: () => {
+      press(false);
+      p.gone();
+    },
+  });
+  return {
+    handlers: pan.panHandlers,
+    stands(at: Box) {
+      box = at;
+    },
+    answer(next: Omit<PressAnswers, "open" | "tap"> & { open: (at: Box) => boolean; tap: (at: Box | null) => void }) {
+      p.answer({ ...next, tap: () => next.tap(box), open: () => (box ? next.open(box) : false) });
+    },
+    away: () => p.gone(),
+  };
+}

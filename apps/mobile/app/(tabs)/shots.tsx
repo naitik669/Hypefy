@@ -46,6 +46,9 @@ import { SoundRoll } from "@/shots/SoundRoll";
 import { CommentsSheet } from "@/shots/CommentsSheet";
 import { aboveComments, pinch, TALK } from "@/shots/stage";
 import { useSheet } from "@/motion/SheetModal";
+import { HoldButton } from "@/nav/HoldButton";
+import { useQuickShare } from "@/share/useQuickShare";
+import { useSaveMenus } from "@/library/useSaveMenus";
 import { ReelLine } from "@/shots/ReelLine";
 import { FaceDeck } from "@/shots/FaceDeck";
 import { HypedBySheet, ReplySheet } from "@/shots/FaceSheets";
@@ -690,7 +693,7 @@ function Reel({
   /** Your own: deleted with Undo, or gone from the reel (archived). The screen runs both. */
   onDelete: (shot: Shot) => void;
   onGone: (id: string) => void;
-  /** Two fingers are on the picture, so the reel must not turn. */
+  /** Two fingers are on the picture, or a hold menu is up, so the reel must not turn. */
   onPinch: (on: boolean) => void;
   /** A line in the screen's notice strip, for the web's toasts. */
   say: (text: string, kind?: "success" | "error") => void;
@@ -921,9 +924,8 @@ function Reel({
   }
 
   /** The web's persistSave: fill now, put it back if the write is refused. */
-  async function toggleSave() {
-    if (!viewerId || savePending) return;
-    const next = !saved;
+  async function persistSave(next: boolean): Promise<boolean> {
+    if (!viewerId || savePending) return false;
     setSavePending(true);
     setSavedState(next);
     void Haptics.selectionAsync();
@@ -933,7 +935,10 @@ function Reel({
       setSavedState(!next);
       say(next ? "Couldn't save that Shot." : "Couldn't unsave that Shot.", "error");
     }
+    return ok;
   }
+  const saveMenus = useSaveMenus({ target: { shot: shot.id }, userId: viewerId, saved, setSaved: setSavedState, persist: persistSave, onHold: onPinch, say, iconSize: 28 });
+  const quickShare = useQuickShare({ viewerId, kind: "shot", id: shot.id, near: active, onOpenSheet: () => setShareOpen(true), onHold: onPinch, say });
 
   const profile = shot.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
@@ -1172,9 +1177,9 @@ function Reel({
           <CommentIcon size={28} color="#ffffff" />
         </RailButton>
 
-        <RailButton label="Share" onPress={() => setShareOpen(true)}>
+        <HoldButton label="Share" hint="Hold to send to a friend" {...quickShare.press} style={styles.railItem}>
           <ShareIcon size={27} color="#ffffff" strokeWidth={2.5} />
-        </RailButton>
+        </HoldButton>
 
         <RailButton
           label={rehyped ? "Rehyped" : "Rehype"}
@@ -1186,9 +1191,9 @@ function Reel({
           <RehypeIcon size={28} active={rehyped} color="#ffffff" />
         </RailButton>
 
-        <RailButton label={saved ? "Saved" : "Save"} selected={saved} busy={savePending} onPress={() => void toggleSave()}>
+        <HoldButton label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"} hint="Hold for your playlists" selected={saved} {...saveMenus.press} style={styles.railItem}>
           <Bookmark size={28} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
-        </RailButton>
+        </HoldButton>
 
         {/* The sound and the menu in one button: the web's ShotSound disc,
             which opens the sound card (report and block are inside it). */}
@@ -1298,6 +1303,8 @@ function Reel({
       </Animated.View>
       <CommentsSheet sheet={talk} shotId={shot.id} ownerId={shot.user_id} onCount={setComments} />
 
+      {quickShare.overlay}
+      {saveMenus.overlay}
       <ReplySheet person={replyTo} shotId={shot.id} onClose={() => setReplyTo(null)} />
       <HypedBySheet open={hypedBy} shotId={shot.id} total={hype.state.count} friendCount={people.friendCount} onClose={() => setHypedBy(false)} />
       {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}

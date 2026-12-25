@@ -393,9 +393,12 @@ describe("the screen can be reached, and what it does not do", () => {
     const src = body(SCREEN);
     const rail = src.slice(src.indexOf("<View style={[styles.rail, "), src.indexOf("<SoundCard"));
     expect(rail.length, "the rail block could not be found").toBeGreaterThan(0);
-    expect([...rail.matchAll(/<RailButton/g)].length).toBe(5);
-    expect([...rail.matchAll(/onPress=/g)].length).toBe(6);
-    expect(rail).toMatch(/<RailButton label="Share" onPress=\{\(\) => setShareOpen\(true\)\}>\s*<ShareIcon/);
+    // 25 Dec 2026: Share and Save answer a hold too (mobile-shot-holds).
+    expect([...rail.matchAll(/<RailButton/g)].length).toBe(3);
+    expect([...rail.matchAll(/<HoldButton/g)].length).toBe(2);
+    expect([...rail.matchAll(/onPress=/g)].length).toBe(4);
+    expect(rail).toMatch(/<HoldButton label="Share"[^>]*\{\.\.\.quickShare\.press\}[^>]*>\s*<ShareIcon/);
+    expect(src).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
     expect(rail).toMatch(/<SoundRoll track=\{sound\} playing=\{running\} active=\{active\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
   });
 
