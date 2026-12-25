@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Clapperboard, Image as ImageIcon, LibraryBig, Plus, Radio, Search, Settings, Zap } from "lucide-react-native";
 import { Avatar } from "@/avatar";
+import { Appear } from "@/motion/Appear";
+import { RISE_LAG_MS, fanDelay } from "@/motion/figures";
 import { family, palette } from "@/theme";
 import { TILE, holdMenu, type HoldItem } from "@/nav/hold";
 
@@ -28,15 +30,22 @@ const GLYPH = {
 export function HoldMenuHost() {
   const open = useSyncExternalStore(holdMenu.subscribe, holdMenu.get, holdMenu.get);
   if (!open) return null;
-  const { items, points, layout, at, label } = open;
+  const { items, points, from, layout, at, label } = open;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityLabel={label}>
-      <View style={styles.dim} />
+      <Appear as="veil" style={styles.dim} />
       {items.map((item, i) => {
         const p = points[i];
         const on = at === i;
         return (
-          <View key={item.key} style={[styles.place, { left: p.x - TILE / 2, top: p.y - TILE / 2 }]}>
+          <Appear
+            key={item.key}
+            // Create's options fly out of the button; a stack rises, the one nearest the thumb first.
+            as={layout === "arc" ? "fan" : "rise"}
+            from={layout === "arc" ? { x: from.x - p.x, y: from.y - p.y } : undefined}
+            delay={layout === "arc" ? fanDelay(i, items.length) : i * RISE_LAG_MS}
+            style={[styles.place, { left: p.x - TILE / 2, top: p.y - TILE / 2 }]}
+          >
             {layout === "stack" && (
               <View style={[styles.label, styles.labelLeft, on && styles.labelOn]}>
                 <Text style={[styles.labelText, on && styles.labelTextOn]} numberOfLines={1}>
@@ -50,7 +59,7 @@ export function HoldMenuHost() {
                 {item.label}
               </Text>
             )}
-          </View>
+          </Appear>
         );
       })}
     </View>

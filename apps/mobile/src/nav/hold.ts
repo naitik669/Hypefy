@@ -67,6 +67,8 @@ export function tileAt(points: Point[], x: number, y: number, reach = REACH): nu
 export type HoldState = {
   items: HoldItem[];
   points: Point[];
+  /** The middle of the slot that was held, which Create's options fly out of. */
+  from: Point;
   layout: Layout;
   at: number | null;
   label: string;

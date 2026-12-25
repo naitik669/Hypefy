@@ -112,6 +112,8 @@ import type { Session } from "@supabase/supabase-js";
 import { GiphyStickerPicture, MediaPicture, StickerPicture } from "@/messages/MessageMedia";
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
+import { Appear } from "@/motion/Appear";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { base, palette, family, type } from "@/theme";
 import { findChatTheme, resolveBubble, type BubbleStyle, type ChatTheme } from "@hypefy/core/chat-looks";
 import { readBorder, readHardShadow } from "@hypefy/core/css-paint";
@@ -176,6 +178,8 @@ export default function Thread() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
+  /** The newest message when the chat was read: later ones arrived while it was open, and move in. */
+  const [newestAtLoad, setNewestAtLoad] = useState("");
   const [header, setHeader] = useState<ThreadHeader | null>(null);
   /** The chat's theme (conversations.theme), drawn behind the list and on text bubbles. */
   const theme = findChatTheme(header?.themeId);
@@ -293,6 +297,7 @@ export default function Thread() {
     }
     setShut(false);
     setMessages(result.messages);
+    setNewestAtLoad(result.messages.reduce((at, m) => (m.created_at > at ? m.created_at : at), ""));
     setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
@@ -822,6 +827,7 @@ export default function Thread() {
               <Row
                 message={item}
                 mine={mine}
+                arriving={item.created_at > newestAtLoad}
                 newDay={newDay}
                 showTime={showTime}
                 // The sender's own bubble style, else this side of the chat theme (web resolveBubble).
@@ -1086,6 +1092,7 @@ type Face = { name: string; hue: number; src: string | null; username: string | 
 function Row({
   message,
   mine,
+  arriving,
   newDay,
   showTime,
   face,
@@ -1104,6 +1111,8 @@ function Row({
 }: {
   message: ChatMessage;
   mine: boolean;
+  /** It came in while the chat was open (the web's animate-msg-in). */
+  arriving: boolean;
   newDay: boolean;
   /** For a poll or sticker card; null before the header and your id are known. */
   cards: CardsView | null;
@@ -1129,8 +1138,10 @@ function Row({
   readBy: { name: string; hue: number; src: string | null }[];
 }) {
   const kind = message.kind ?? "text";
+  /** The reactions it already had when drawn: only a later one pops. */
+  const [had] = useState(() => new Set(reacts.map((r) => r.emoji)));
   return (
-    <View>
+    <Appear as="message" play={arriving}>
       {newDay && (
         <View style={styles.dayRow}>
           <Text style={styles.dayPill}>{dayLabel(message.created_at)}</Text>
@@ -1202,8 +1213,8 @@ function Row({
             {reacts.length > 0 && (
               <View style={[styles.chips, mine ? styles.chipsMine : styles.chipsTheirs]}>
                 {reacts.map((r) => (
+                  <Appear key={r.emoji} as="pop" play={!had.has(r.emoji)}>
                   <Pressable
-                    key={r.emoji}
                     accessibilityRole="button"
                     accessibilityLabel={`${r.emoji} ${r.count}`}
                     onPress={onReactions}
@@ -1212,6 +1223,7 @@ function Row({
                     <Text style={styles.chipEmoji}>{frameIdOf(r.emoji) ? "✨" : r.emoji}</Text>
                     {r.count > 1 && <Text style={styles.chipCount}>{r.count}</Text>}
                   </Pressable>
+                  </Appear>
                 ))}
               </View>
             )}
@@ -1224,20 +1236,22 @@ function Row({
       {readBy.length > 0 && (
         <View style={styles.readFaces} accessibilityLabel={`Seen by ${readBy.map((r) => r.name).join(", ")}`}>
           {readBy.slice(0, FACES_SHOWN).map((r) => (
-            <Avatar key={r.name} name={r.name} hue={r.hue} size={16} src={r.src} />
+            <Appear key={r.name} as="receipt">
+              <Avatar name={r.name} hue={r.hue} size={16} src={r.src} />
+            </Appear>
           ))}
           {readBy.length > FACES_SHOWN && <Text style={styles.readMore}>+{readBy.length - FACES_SHOWN}</Text>}
         </View>
       )}
       {receipt && (
-        <View style={styles.receipt}>
+        <Appear key={receipt.kind} as="receipt" style={styles.receipt}>
           {receipt.kind === "sent" && <View style={styles.receiptDot} />}
           <Text style={[styles.receiptText, receipt.kind === "seen" && styles.receiptSeen]}>
             {receipt.kind === "sending" ? "Sending…" : receipt.kind === "sent" ? "Sent" : receipt.label}
           </Text>
-        </View>
+        </Appear>
       )}
-    </View>
+    </Appear>
   );
 }
 
@@ -1559,7 +1573,7 @@ function HeldMenu({
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
-      <View style={[styles.heldDock, { bottom }, side]}>
+      <Appear as="menu" style={[styles.heldDock, { bottom, transformOrigin: mine ? "bottom right" : "bottom left" }, side]}>
         <View style={styles.quick}>
           {QUICK.map((e) => (
             <Pressable
@@ -1591,7 +1605,7 @@ function HeldMenu({
             );
           })}
         </View>
-      </View>
+      </Appear>
     </Modal>
   );
 }
@@ -1627,7 +1641,7 @@ function OptionsMenu({
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View style={[styles.menu, { top }]}>
+      <Appear as="menu" style={[styles.menu, { top, transformOrigin: "top right" }]}>
         {username && <MenuRow icon={UserCircle} label="View profile" onPress={() => onProfile(username)} />}
         <MenuRow icon={BellOff} active={muted} label={muted ? "Unmute notifications" : "Mute notifications"} onPress={onMute} />
         <MenuRow icon={LogOut} label={isGroup ? "Leave group" : "Delete chat"} onPress={onLeave} />
@@ -1637,7 +1651,7 @@ function OptionsMenu({
             <MenuRow icon={Ban} danger label="Block user" onPress={onBlock} />
           </>
         )}
-      </View>
+      </Appear>
     </Modal>
   );
 }
@@ -1685,12 +1699,14 @@ function ReactionsSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const sheet = useSheet(true, onClose);
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.grabber} />
-        <Text style={styles.sheetTitle}>Reactions</Text>
+    <SheetModal sheet={sheet} dim={0.4}>
+      <View {...sheet.panel} style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View {...sheet.handle}>
+          <View style={styles.grabber} />
+          <Text style={styles.sheetTitle}>Reactions</Text>
+        </View>
         {rows.map((r) => {
           const mineRow = r.user_id === me;
           const name = nameOf(r.user_id);
@@ -1715,7 +1731,7 @@ function ReactionsSheet({
           );
         })}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

@@ -26,6 +26,7 @@ import { Avatar } from "@/avatar";
 import { CommentIcon } from "@/glyphs";
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { palette, family, type } from "@/theme";
 import {
   addToShow,
@@ -139,6 +140,8 @@ export function ShareSheet({
     setChoosingPhoto(false);
     onClose();
   }
+
+  const sheet = useSheet(open, close);
 
   async function copyLink() {
     await Clipboard.setStringAsync(shareLink(kind, id));
@@ -306,17 +309,13 @@ export function ShareSheet({
   );
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <Pressable accessibilityLabel="Close" style={styles.veil} onPress={close} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={[styles.sheet, { height: height * 0.8 }]}
-      >
-        <View style={styles.head}>
+    <SheetModal sheet={sheet} dim={0.6}>
+      <View {...sheet.panel} style={[styles.sheet, { height: height * 0.8 }]}>
+        <View {...sheet.handle} style={styles.head}>
           <View style={styles.grip} />
           <View style={styles.titleRow}>
             <Text style={styles.title}>Send to</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={sheet.dismiss} style={styles.closeButton}>
               <X size={18} color={palette.muted} />
             </Pressable>
           </View>
@@ -447,8 +446,8 @@ export function ShareSheet({
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>{footer}</View>
         <NoticeStrip text={notice} bottom={insets.bottom + 100} />
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 }
 
@@ -490,7 +489,6 @@ function SendGlyph({ size, color }: { size: number; color: string }) {
 const FACE = 76;
 
 const styles = StyleSheet.create({
-  veil: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   // rounded-t-3xl border-t border-border bg-elevated
   sheet: {
     position: "absolute",
