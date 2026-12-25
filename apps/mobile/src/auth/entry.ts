@@ -10,7 +10,7 @@
  *
  * The web's (app) layout sends a signed-in account with no date of birth to
  * /age-check, then one whose profile is not completed to /setup-profile,
- * and only then lets it in. The phone does the same, in the same order,
+ * and only then lets it in, unless it is suspended. The phone does the same, in the same order,
  * from the profile row the launch reads (`profile` below). Until 14 Dec 2026
  * the phone skipped both, so a phone sign-up never chose a username and its
  * Profile tab said to finish on the website.
@@ -18,12 +18,14 @@
 import { askWhetherIn, type ProofDb } from "@hypefy/core/session-proofs";
 import { emailStepOn, needsSecondFactor, type FactorLike } from "@hypefy/core/mfa-gate";
 import { parsePrivateProfile } from "@hypefy/core/profile";
+import { suspendedNow } from "@hypefy/core/suspension";
 
 export type Entry =
   | { kind: "home" }
   | { kind: "verify-2fa" }
   | { kind: "age-check" }
   | { kind: "setup-profile" }
+  | { kind: "suspended" }
   | { kind: "onboarding" }
   | { kind: "failed"; message: string };
 
@@ -31,6 +33,7 @@ export type Entry =
 export type ProfileGate = {
   date_of_birth: string | null;
   profile_completed: boolean | null;
+  suspended: boolean;
 };
 
 export function entryFor(result: {
@@ -58,6 +61,7 @@ export function entryFor(result: {
   const p = result.profile;
   if (p && !p.date_of_birth) return { kind: "age-check" };
   if (p && !p.profile_completed) return { kind: "setup-profile" };
+  if (p?.suspended) return { kind: "suspended" };
   return { kind: "home" };
 }
 
@@ -82,14 +86,16 @@ export async function loadProfileGate(
 ): Promise<ProfileGate | null> {
   try {
     const [row, mine] = await Promise.all([
-      supabase.from("profiles").select("profile_completed").eq("id", userId).maybeSingle(),
+      supabase.from("profiles").select("profile_completed, suspended_at, suspended_until").eq("id", userId).maybeSingle(),
       supabase.rpc("my_private_profile"),
     ]);
     const own = mine.error ? null : parsePrivateProfile(mine.data);
     if (row.error || !row.data || !own) return null;
+    const got = row.data as { profile_completed: boolean | null; suspended_at?: string | null; suspended_until?: string | null };
     return {
       date_of_birth: own.dateOfBirth,
-      profile_completed: (row.data as { profile_completed: boolean | null }).profile_completed,
+      profile_completed: got.profile_completed,
+      suspended: suspendedNow(got.suspended_at, got.suspended_until),
     };
   } catch {
     return null;
@@ -148,7 +154,7 @@ export async function stillOwes(session: unknown, db: ProofDb): Promise<boolean>
 /** The route each outcome goes to. */
 export function routeFor(
   entry: Entry,
-): "/home" | "/onboarding" | "/verify-2fa" | "/age-check" | "/setup-profile" | null {
+): "/home" | "/onboarding" | "/verify-2fa" | "/age-check" | "/setup-profile" | "/suspended" | null {
   switch (entry.kind) {
     case "failed":
       return null;
@@ -158,6 +164,8 @@ export function routeFor(
       return "/age-check";
     case "setup-profile":
       return "/setup-profile";
+    case "suspended":
+      return "/suspended";
     case "home":
       return "/home";
     default:

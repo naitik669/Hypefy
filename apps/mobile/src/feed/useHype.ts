@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { optimistic, settle, type HypeState } from "@hypefy/core/hype";
 import { supabase } from "@/supabase";
+import { toast } from "@/ui/toast";
 
 /**
  * Hyping one post, with the optimistic update and the rollback.
@@ -22,9 +23,9 @@ import { supabase } from "@/supabase";
  * which is why `settle` exists: the client's guess is for the 200ms before
  * the answer arrives, not the thing of record.
  *
- * No toast, because the app has no toast yet. A failure puts the star and
- * the count back, which says "that did not happen" — quieter than the
- * web's message and the honest version of what this screen can do today.
+ * A failure puts the star and the count back and says so, in the web's words.
+ * Until 25 Dec 2026 it only put them back, which read as a button that does
+ * nothing, above all to someone who had just been suspended.
  */
 export function useHype(
   postId: string,
@@ -62,6 +63,7 @@ export function useHype(
       } catch {
         setState(before);
         setFailed(true);
+        toast("Couldn't hype. Try again.", "error");
       } finally {
         setPending(false);
       }

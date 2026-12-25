@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
+import { SUSPENDED_WORDS as W, suspendedLine } from "@hypefy/core/suspension";
 
 /**
  * What a suspended account sees instead of the app.
@@ -8,10 +9,11 @@ import { ShieldAlert } from "lucide-react";
  * explanation. Without it a suspension reads as the app being broken: every
  * post, follow and message fails with an error and nothing says why.
  *
- * Deliberately not a dead end. Account settings, the guidelines and help stay
- * reachable, because someone who wants to appeal, export or delete their
- * account must be able to, and a suspension that holds a person's data hostage
- * is a support problem before it is anything else.
+ * Deliberately not a dead end. Account settings, the guidelines and how to
+ * appeal (/grievance, where the address to write to is) stay reachable,
+ * because someone who wants to appeal, export or delete their account must be
+ * able to, and a suspension that holds a person's data hostage is a support
+ * problem before it is anything else.
  */
 export function SuspendedScreen({
   reason,
@@ -35,44 +37,41 @@ export function SuspendedScreen({
       </div>
 
       <div>
-        <h1 className="text-xl font-bold tracking-tight">Your account is suspended</h1>
+        <h1 className="text-xl font-bold tracking-tight">{W.title}</h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          {ends
-            ? `You can't post, comment, message or follow until ${ends}.`
-            : "You can't post, comment, message or follow while this is in place."}
+          {suspendedLine(ends)}
         </p>
       </div>
 
       {reason && (
         <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="text-xs font-bold uppercase tracking-widest text-faint">Reason</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-faint">{W.reason}</p>
           <p className="mt-1.5 text-sm leading-relaxed">{reason}</p>
         </div>
       )}
 
       <p className="text-sm leading-relaxed text-muted">
-        You can still read, and your account and its content are untouched. If you think
-        this is a mistake, reply to us and a person will look at it.
+        {W.kept}
       </p>
 
       <div className="flex flex-col gap-2">
         <Link
-          href="/help"
+          href="/grievance"
           className="flex h-11 items-center justify-center rounded-xl bg-accent text-sm font-bold text-accent-ink transition-transform active:scale-[0.99]"
         >
-          Contact support
+          {W.appeal}
         </Link>
         <Link
           href="/guidelines"
           className="flex h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold text-muted transition-colors hover:text-foreground"
         >
-          Community Guidelines
+          {W.guidelines}
         </Link>
         <Link
           href="/settings/account"
           className="flex h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold text-muted transition-colors hover:text-foreground"
         >
-          Account settings
+          {W.account}
         </Link>
       </div>
     </div>

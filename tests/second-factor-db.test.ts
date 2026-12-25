@@ -184,6 +184,17 @@ describe("the phone, when it did not know a code was owed", () => {
     expect(await res.json()).toMatchObject({ details: "mfa_required" });
   });
 
+  // 25 Dec 2026: a suspension that landed while the app was open showed as
+  // writes failing with nothing to say why.
+  it("reports a suspension the same way, so the launch router can show it", async () => {
+    sent = new Response(JSON.stringify({ code: "42501", message: "Your account is suspended." }), { status: 403 });
+    const w = make();
+    w.listen(async () => void heard.push(clock));
+    await w.fetch("https://db/a");
+    await settle();
+    expect(heard).toEqual([1000]);
+  });
+
   it("ignores every other answer", async () => {
     const w = make();
     w.listen(async () => void heard.push(clock));
