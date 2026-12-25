@@ -1,4 +1,4 @@
-import { NOTIF_TARGET_KINDS, type NotifTarget } from "@hypefy/core/notif-target";
+import { NOTIF_TARGET_KINDS, webHref, type NotifTarget } from "@hypefy/core/notif-target";
 
 /**
  * Which places a notification can name that this app can actually open.
@@ -77,9 +77,19 @@ export function mobileRoute(t: NotifTarget): MobileRoute | null {
     case "calls": // web-only by decision, not by omission
     case "subscription": // Premium is not sold in the app (see phoneBody)
     case "moderation": // the reports queue is web-first by decision (1 Dec 2026)
+    case "appeal": // a page of the website, opened from the row (webPage)
     case "none": // some notifications are just news
       return null;
   }
+}
+
+/**
+ * The path of the website page a row opens in the browser, for the one place that is a
+ * page to read rather than a screen: how to appeal. Settings opens the same
+ * page the same way.
+ */
+export function webPage(t: NotifTarget): string | null {
+  return t.kind === "appeal" ? webHref(t) : null;
 }
 
 /**
@@ -91,7 +101,7 @@ export function mobileRoute(t: NotifTarget): MobileRoute | null {
  * Play does not let an app send people elsewhere to pay.
  */
 export function elsewhere(t: NotifTarget): boolean {
-  return t.kind !== "none" && t.kind !== "subscription" && mobileRoute(t) === null;
+  return t.kind !== "none" && t.kind !== "subscription" && webPage(t) === null && mobileRoute(t) === null;
 }
 
 /**
