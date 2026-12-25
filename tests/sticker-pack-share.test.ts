@@ -142,7 +142,7 @@ describe("a reported pack reaches the queue", async () => {
     const q = read("src/components/admin/ReportsQueue.tsx");
     expect(q).toMatch(/case "sticker_pack": return r\.packCode \? `\/stickers\/p\/\$\{r\.packCode\}` : null;/);
     expect(q).toMatch(/r\.targetType === "sticker_pack"\s*\? await supabase\.rpc\("admin_remove_sticker_pack"/);
-    expect(q).toMatch(/"message", "sticker_pack"\]/);
+    expect(q).toMatch(/REMOVABLE = new Set\(\[[^\]]*"sticker_pack"/);
     const page = read("src/app/(app)/admin/reports/page.tsx");
     expect(page).toMatch(/tolerate\(await supabase\.rpc\("admin_sticker_packs", \{ p_ids: packIds \}\)/);
     expect(page).toMatch(/authorById\.set\(p\.id, p\.owner_id\)/);

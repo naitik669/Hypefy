@@ -1,16 +1,20 @@
 import { useState } from "react";
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { MoreHorizontal, Bookmark, Play } from "lucide-react-native";
 import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
-import { HypeIcon, CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
+import { CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
 import { setRehype } from "@hypefy/core/rehype";
 import { followAction, followLabel, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { useHype } from "@/feed/useHype";
+import { buzz, useHypePress } from "@/feed/useHypePress";
+import { HypeStar } from "@/feed/HypeFx";
+import { pairOfTaps } from "@/feed/hype-press";
+import { TapStar } from "@/feed/TapStar";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
@@ -50,12 +54,11 @@ import * as Haptics from "expo-haptics";
  * ported yet.
  *
  * Hype goes through `useHype`, whose three rules live in
- * @hypefy/core/hype and are shared with the web's own card. What is NOT
- * here is the web's celebration: the particle burst, the break animation
- * when a hype is taken back, and the haptic tap. Those are the reason
- * hyping feels like something on the site, and they are deliberately a
- * separate piece of work rather than approximated badly — the star fills,
- * the count turns, and a failure puts both back.
+ * @hypefy/core/hype and are shared with the web's own card. The web's
+ * celebration is in feed/HypeFx: stars fly out of the one you press, it
+ * snaps in two when you take the hype back, and two taps on the picture
+ * hype it with the big star. They answer the press (useHypePress), so a
+ * hype put back because the write failed plays nothing.
  *
  * `formatCount` and `timeAgoShort` come from @hypefy/core, so "1.2k" and
  * "5m" are formatted by the same code on both clients rather than by two
@@ -103,6 +106,17 @@ export function FeedCard({
     hyped,
     count: post.hype_count ?? 0,
   });
+  const { fx, play, press: pressHype } = useHypePress(hype.state, hype.pending, hype.toggle);
+  /** The big star over a double-tapped picture; a new number plays it again. */
+  const [pop, setPop] = useState(0);
+  const [isPair] = useState(pairOfTaps);
+  /** Two taps on the picture only ever add a hype: on one you hyped they play the star again. */
+  function tapped(e: GestureResponderEvent) {
+    if (!viewerId || !isPair(e.nativeEvent.pageX, e.nativeEvent.pageY, Date.now())) return;
+    setPop((n) => n + 1);
+    if (!hype.state.hyped && !hype.pending) pressHype();
+    else play("up");
+  }
   const profile = post.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
   const slots = slotsOf(post);
@@ -123,6 +137,7 @@ export function FeedCard({
     setRehypePending(true);
     setRehypedState(!prev);
     setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
+    buzz(prev ? "down" : "up");
     const res = await setRehype(supabase as never, viewerId, "post", post.id, !prev, null);
     setRehypePending(false);
     if (res.ok) {
@@ -139,6 +154,7 @@ export function FeedCard({
     const next = !saved;
     setSavePending(true);
     setSavedState(next);
+    void Haptics.selectionAsync();
     const ok = await setSaved(supabase as never, viewerId, post.id, next);
     setSavePending(false);
     if (!ok) setSavedState(!next);
@@ -273,6 +289,7 @@ export function FeedCard({
                 return (
                   <Pressable
                     accessible={false}
+                    onPress={tapped}
                     delayLongPress={PEEK_HOLD_MS}
                     onLongPress={() => {
                       if (!still) return;
@@ -299,6 +316,7 @@ export function FeedCard({
               }}
             />
           )}
+          <TapStar n={pop} />
           {slots.length > 1 && (
             <View style={styles.dots} pointerEvents="none">
               {slots.map((_, i) => (
@@ -317,14 +335,10 @@ export function FeedCard({
             accessibilityLabel={hype.state.hyped ? "Remove your hype" : "Hype this post"}
             accessibilityState={{ selected: hype.state.hyped, busy: hype.pending }}
             hitSlop={8}
-            onPress={hype.toggle}
+            onPress={pressHype}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
-            <HypeIcon
-              size={HYPE}
-              color={hype.state.hyped ? palette.hype : palette.foreground}
-              fill={hype.state.hyped ? palette.hype : "none"}
-            />
+            <HypeStar size={HYPE} hyped={hype.state.hyped} color={palette.foreground} fx={fx} spray={9} />
             <Text style={[styles.count, hype.state.hyped && styles.countOn]}>
               {formatCount(hype.state.count)}
             </Text>
@@ -399,6 +413,7 @@ export function FeedCard({
           caption={words.caption}
           hype={hype.state}
           onHype={hype.toggle}
+          hypeBusy={hype.pending}
           commentCount={post.comment_count ?? 0}
           onComment={() => {
             setPeeked(null);

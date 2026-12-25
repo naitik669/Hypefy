@@ -260,7 +260,8 @@ describe("a row this app cannot open is not made tappable", () => {
     // flashes under a finger. Both say "this does something".
     // 14 Dec: the row is now wrapped (Approve/Deny sit under it), so the
     // choice is a ternary rather than an early return; same rule.
-    expect(src).toMatch(/const main = !route \? \([\s\S]*?<View style=\{\[styles\.row/);
+    // 25 Dec: how to appeal is a page of the website, which the row opens.
+    expect(src).toMatch(/const main = !route && !page \? \([\s\S]*?<View style=\{\[styles\.row/);
     expect(src).not.toMatch(/disabled=\{!route\}/);
   });
 
@@ -813,7 +814,7 @@ describe("tapping a push reaches a screen", () => {
   it("the destination comes from data.url, parsed back into a place", () => {
     const src = body(TAPS);
     expect(src).toMatch(/\.url/);
-    expect(src).toMatch(/mobileRoute\(parseWebHref\(url\)\)/);
+    expect(src).toMatch(/const place = parseWebHref\(url\);[\s\S]*?mobileRoute\(place\)/);
     // The sender's half.
     expect(read(FCM)).toMatch(/notification\.url \? \{ url: notification\.url \}/);
   });

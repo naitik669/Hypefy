@@ -1,7 +1,7 @@
 import { Animated, StyleSheet } from "react-native";
 import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from "react-native-svg";
-import { useRehypeTurn } from "@/motion/rehype-turn";
-import { palette } from "@/theme";
+import { useRehypeTurn } from "./motion/rehype-turn";
+import { palette } from "./theme";
 
 /**
  * Hypefy's own icons, the ones that are not Lucide or Phosphor.

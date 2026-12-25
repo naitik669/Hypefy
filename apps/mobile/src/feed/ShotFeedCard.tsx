@@ -6,10 +6,12 @@ import { Play, Volume2, VolumeX } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
-import { HypeIcon, VerifiedStar } from "@/glyphs";
+import { VerifiedStar } from "@/glyphs";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { useHype } from "@/feed/useHype";
+import { useHypePress } from "@/feed/useHypePress";
+import { HypeStar } from "@/feed/HypeFx";
 import { trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { preview } from "@/music/preview";
@@ -67,6 +69,7 @@ export function ShotFeedCard({
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
   const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
+  const { fx, press: pressHype } = useHypePress(hype.state, hype.pending, hype.toggle);
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
     p.muted = true;
@@ -167,10 +170,10 @@ export function ShotFeedCard({
           accessibilityLabel={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
           accessibilityState={{ selected: hype.state.hyped, busy: hype.pending }}
           hitSlop={8}
-          onPress={hype.toggle}
+          onPress={pressHype}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}
         >
-          <HypeIcon size={23} color={hype.state.hyped ? palette.hype : palette.foreground} fill={hype.state.hyped ? palette.hype : "none"} />
+          <HypeStar size={23} hyped={hype.state.hyped} color={palette.foreground} fx={fx} spray={9} />
           <Text style={[styles.count, hype.state.hyped && styles.countOn]}>{formatCount(hype.state.count)}</Text>
         </Pressable>
       </View>

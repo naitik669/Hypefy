@@ -45,10 +45,10 @@ export function ReportEvidence({ evidence, by }: { evidence: Evidence; by: strin
           <summary className="cursor-pointer text-xs font-semibold">Show {count}</summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {v.photos.map((url) => (
-              <ChatImg key={url} url={url} alt="Reported photo" className="min-h-24 w-full rounded-lg object-contain" />
+              <ChatImg key={url} url={url} alt="Reported photo" className="max-h-80 min-h-24 w-full rounded-lg object-contain" />
             ))}
             {v.videos.map((url) => (
-              <ChatVideo key={url} url={url} controls playsInline className="min-h-24 w-full rounded-lg" />
+              <ChatVideo key={url} url={url} controls playsInline className="max-h-80 min-h-24 w-full rounded-lg" />
             ))}
           </div>
         </details>

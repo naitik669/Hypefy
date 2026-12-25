@@ -212,6 +212,9 @@ describe("the screens", () => {
     expect(CARD).toMatch(/"shot"\);/);
     expect(CARD).toMatch(/params: \{ start: shot\.id \}/);
     // 18 Dec 2026: Not interested takes a Shot off the reel (tests/mobile-shot-disc), around the same startAt.
-    expect(TAB).toMatch(/data=\{withoutDismissed\(startAt\(shots, start\), dismissed\)\}/);
+    // 25 Dec 2026: through the reel's slides, which add the two cards (tests/mobile-shot-ends).
+    expect(TAB).toMatch(/items: startAt\(shots, start\)/);
+    expect(TAB).toMatch(/withoutDismissed\(order\.items, dismissed\)/);
+    expect(TAB).toMatch(/reelSlides\(shown, [\s\S]*data=\{slides\}/);
   });
 });

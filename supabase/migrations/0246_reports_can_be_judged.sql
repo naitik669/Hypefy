@@ -152,6 +152,54 @@ begin
   end if;
 end $$;
 
+-- /api/readiness counts every scheduled job, so this one joins its list. The
+-- rest of the function is as it was.
+create or replace function public.ops_readiness()
+ RETURNS TABLE(cron_expected integer, cron_active integer, cron_missing text[], moderation_secret_set boolean, fingerprints_unverified integer, fingerprints_oldest_unverified_hours integer, blocked_media_count integer)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  expected text[] := array[
+    'publish-scheduled-posts',
+    'publish-scheduled-shots',
+    'capture-creator-daily-stats',
+    'reap-oneshots',
+    'purge-expired-messages',
+    'expire-lapsed-subscriptions',
+    'remind-trials-ending',
+    'send-hype-summaries',
+    'prune-rate-events',
+    'prune-retention',
+    'verify-media-hashes',
+    'deliver-scheduled-messages',
+    'reap-expired-shows',
+    'deliver-countdown-reminders',
+    'prune-report-evidence'
+  ];
+begin
+  if not public.is_admin() then
+    raise exception 'Not authorised' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    array_length(expected, 1),
+    (select count(*)::int from cron.job j where j.jobname = any(expected) and j.active),
+    (select coalesce(array_agg(e order by e), '{}')
+       from unnest(expected) e
+      where not exists (
+        select 1 from cron.job j where j.jobname = e and j.active
+      )),
+    exists (select 1 from vault.decrypted_secrets where name = 'moderation_verify_secret'),
+    (select count(*)::int from public.media_fingerprints where not verified),
+    (select coalesce(max(extract(epoch from (now() - created_at)) / 3600), 0)::int
+       from public.media_fingerprints where not verified),
+    (select count(*)::int from public.blocked_media);
+end;
+$function$;
+
 -- ── 2. Spotlight pages ───────────────────────────────────────────────
 alter table public.reports drop constraint if exists reports_target_type_check;
 alter table public.reports add constraint reports_target_type_check
