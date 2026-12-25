@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
 const WEB = fileURLToPath(new URL("./src", import.meta.url));
-const PHONE = fileURLToPath(new URL("./apps/mobile/", import.meta.url));
+const PHONE = fileURLToPath(new URL("./apps/mobile/src", import.meta.url));
 
 export default defineConfig({
   resolve: {
@@ -27,10 +27,13 @@ export default defineConfig({
       {
         find: "@",
         replacement: WEB,
-        // "@/" is each app's own src, as each tsconfig says: a phone file's
-        // "@/theme" is the phone's, so a test can mount its cards and screens.
-        customResolver(id, importer, options) {
-          const own = importer?.startsWith(PHONE) ? id.replace(WEB, `${PHONE}src`) : id;
+        /*
+         * The phone's files write "@/" too, and mean their own src, as
+         * apps/mobile/tsconfig.json says. So who is asking decides; without
+         * this no screen in apps/mobile/app could be run by a test.
+         */
+        customResolver(path, importer, options) {
+          const own = importer?.includes("/apps/mobile/") ? path.replace(WEB, PHONE) : path;
           return this.resolve(own, importer, { ...options, skipSelf: true });
         },
       },
