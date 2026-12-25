@@ -174,7 +174,7 @@ describe("the copy is the website's copy, word for word", () => {
     // comes back to auth/callback.tsx, which has its own words.
     expect(diff.web).toEqual([
       "Add your birthday and agree to the terms, then continue with Google.",
-      "That didn't finish. Try signing in with Google again.",
+      "That didn't finish. Try again.",
     ]);
     expect(diff.phone).toEqual([
       // The web writes the same words as {`At least …`} split around the number.

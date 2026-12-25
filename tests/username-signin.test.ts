@@ -365,11 +365,20 @@ vi.mock("@/lib/supabase/client", () => {
         signInWithPassword: say("password"),
         setSession: say("session"),
         signInWithOtp: say("otp"),
-        resetPasswordForEmail: say("reset"),
       },
     }),
   };
 });
+vi.mock("@/lib/supabase/side", () => ({
+  createSideClient: () => ({
+    auth: {
+      resetPasswordForEmail: async (address: string) => {
+        live.web.push(["reset", address]);
+        return { data: {}, error: null };
+      },
+    },
+  }),
+}));
 
 describe("the website's sign-in card", () => {
   let root: Root;
@@ -427,6 +436,16 @@ describe("the website's sign-in card", () => {
       ["session", TOKENS],
       ["push", "/home"],
     ]);
+  });
+
+  it("says the password is wrong, in the words an email gets", async () => {
+    vi.stubGlobal("fetch", async () => ({ ok: false, json: async () => ({ error: WRONG_LOGIN }) }));
+    await type(field(), "maya");
+    await press("Next");
+    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "wrong");
+    await press("Sign in");
+    expect(host.textContent).toContain(WRONG_LOGIN);
+    expect(host.textContent).not.toContain("Something went wrong");
   });
 
   it("shows who a username belongs to, and only the address for an email", async () => {

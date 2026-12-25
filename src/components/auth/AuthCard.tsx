@@ -1,6 +1,7 @@
 "use client";
 
-import { askAgainWords, justSentWait } from "@hypefy/core/step-up";
+import { sendResetLink } from "@hypefy/core/password-reset";
+import { justSentWait } from "@hypefy/core/step-up";
 import { tolerate } from "@hypefy/core/query";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { takeReturnPath } from "@/lib/return-path";
 import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { createSideClient } from "@/lib/supabase/side";
 import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
@@ -120,7 +122,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     // failed Google sign-in was a silent round trip back to a blank
     // card. That is what "the Google button does nothing" was.
     if (params.get("error") === "auth_failed") {
-      setError("That didn't finish. Try signing in with Google again.");
+      setError("That didn't finish. Try again.");
     }
     // Arrived from the intro's "Continue with Google": the age and consent
     // answers are still required before Google can create the account, so
@@ -329,7 +331,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      // Read, not tested for being an Error: signing in with a username
+      // answers with a plain { message }, and its words were lost here.
+      const words = (err as { message?: unknown } | null)?.message;
+      setError(typeof words === "string" && words ? words : "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -376,16 +381,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       return;
     }
     setOtpLoading(true);
-    // The callback exchanges the recovery code and then forwards to `next`.
-    // Without it the link lands on "/" — signed in, password unchanged,
-    // which is the whole reason reset appeared to do nothing.
-    const { error } = await supabase.auth.resetPasswordForEmail(address, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-    });
+    const problem = await sendResetLink(createSideClient().auth, window.location.origin, address);
     setOtpLoading(false);
-    if (error) {
-      const wait = justSentWait(error);
-      setError(wait === null ? error.message : askAgainWords(wait));
+    if (problem) {
+      setError(problem);
       return;
     }
     setSheet(null);
