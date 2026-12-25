@@ -57,7 +57,7 @@ export async function gatherExport(
       db.from(table).select(columns).eq(owner, user.id).order("created_at").range(from, to),
     );
 
-  const [profile, posts, shots, shows, comments, following, followers, savedPosts, notes, followedHashtags] =
+  const [profile, posts, shots, shows, comments, following, followers, savedPosts, notes, followedHashtags, phone] =
     await Promise.all([
       // The table gives the public columns; the private ones (date of
       // birth, notification preferences) come the only way they can.
@@ -83,12 +83,16 @@ export async function gatherExport(
       own("saved_posts", "post_id, created_at"),
       own("notes"),
       own("hashtag_follows", "tag, created_at"),
+      db.rpc("my_phone").then(({ data, error }) => {
+        if (error) throw error;
+        return data ?? null;
+      }),
     ]);
 
   return {
     exportedAt: now.toISOString(),
     app: "Hypefy",
-    account: { id: user.id, email: user.email },
+    account: { id: user.id, email: user.email, phone },
     profile,
     posts,
     shots,

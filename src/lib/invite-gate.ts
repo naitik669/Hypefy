@@ -134,6 +134,13 @@ const OPEN_PATHS = [
    */
   "/api/auth/username",
 
+  /*
+   * The number on your account, from the phone, which never has the gate
+   * cookie. Opening it opens nothing: it 401s anyone without a session cookie
+   * or access token, and only ever touches the caller's own number.
+   */
+  "/api/account/phone",
+
   // The front door.
   //
   // The wall used to stand here, and standing here it made the whole site
