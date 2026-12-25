@@ -7,6 +7,17 @@
  * are private to the voter (0027); the counts come from get_poll_counts.
  */
 
+export type Poll = { options: string[] };
+
+/** Parse a posts.poll jsonb defensively — bad shapes become null. */
+export function parsePoll(raw: unknown): Poll | null {
+  if (!raw || typeof raw !== "object") return null;
+  const opts = (raw as Record<string, unknown>).options;
+  if (!Array.isArray(opts)) return null;
+  const options = opts.map((o) => String(o)).filter((o) => o.trim().length > 0).slice(0, 4);
+  return options.length >= 2 ? { options } : null;
+}
+
 /**
  * Whether the counts are on screen.
  *
