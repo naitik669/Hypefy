@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
+const WEB = fileURLToPath(new URL("./src", import.meta.url));
+const PHONE = fileURLToPath(new URL("./apps/mobile/", import.meta.url));
+
 export default defineConfig({
   resolve: {
     /*
@@ -21,7 +24,16 @@ export default defineConfig({
         find: "@hypefy/core",
         replacement: fileURLToPath(new URL("./packages/core/src", import.meta.url)),
       },
-      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      {
+        find: "@",
+        replacement: WEB,
+        // "@/" is each app's own src, as each tsconfig says: a phone file's
+        // "@/theme" is the phone's, so a test can mount its cards and screens.
+        customResolver(id, importer, options) {
+          const own = importer?.startsWith(PHONE) ? id.replace(WEB, `${PHONE}src`) : id;
+          return this.resolve(own, importer, { ...options, skipSelf: true });
+        },
+      },
     ],
   },
   test: {
