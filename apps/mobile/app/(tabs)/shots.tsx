@@ -42,6 +42,10 @@ import { dismissShot, withoutDismissed } from "@hypefy/core/shot-dismiss";
 import { undoable } from "@/comments/actions";
 import { SoundRoll } from "@/shots/SoundRoll";
 import { ReelLine } from "@/shots/ReelLine";
+import { FaceDeck } from "@/shots/FaceDeck";
+import { HypedBySheet, ReplySheet } from "@/shots/FaceSheets";
+import { loadFaces, NO_FACES, type ShotFaces } from "@/shots/faces";
+import { fetchMe, mergeDecks, seatDeck, type DeckPerson } from "@hypefy/core/rehype";
 import { ShotWords } from "@/shots/ShotWords";
 import { reelTaps } from "@/shots/reel-play";
 import { HypePop, HypeStar, useHypeFx } from "@/feed/HypeFx";
@@ -565,6 +569,7 @@ export default function Shots() {
             height={pageHeight}
             topInset={insets.top}
             active={index === current && focused}
+            near={index === current || index === current + 1}
             paused={pausedId === item.id}
             muted={muted}
             viewerId={viewerId}
@@ -627,6 +632,7 @@ function Reel({
   height,
   topInset,
   active,
+  near,
   paused,
   muted,
   viewerId,
@@ -649,6 +655,8 @@ function Reel({
   height: number;
   topInset: number;
   active: boolean;
+  /** On screen, or the next one: worth loading its faces. */
+  near: boolean;
   /** Paused by a tap on this Shot. Swiping on clears it, as the web's reel does. */
   paused: boolean;
   /** One switch for the whole reel, as the web's (ReelsFeed's own muted state). */
@@ -713,6 +721,25 @@ function Reel({
   useEffect(() => {
     if (!savePending) onSaved(shot.id, saved);
   }, [savePending, saved, onSaved, shot.id]);
+  const [people, setPeople] = useState<ShotFaces>(NO_FACES);
+  /** Your own face, so a rehype seats you on the frame of the tap. */
+  const [self, setSelf] = useState<DeckPerson | null>(null);
+  useEffect(() => {
+    if (!near || !viewerId) return;
+    let live = true;
+    void Promise.all([loadFaces(supabase as never, shot.id, viewerId), fetchMe(supabase as never, viewerId)]).then(([got, me]) => {
+      if (!live) return;
+      setPeople(got);
+      setSelf(me);
+    });
+    return () => {
+      live = false;
+    };
+  }, [near, viewerId, shot.id]);
+  const faces = useMemo(() => mergeDecks(seatDeck(people.others, people.me ?? self, rehyped), people.hypers), [people, self, rehyped]);
+  /** Whose rehype you tapped, and are about to reply to. */
+  const [replyTo, setReplyTo] = useState<DeckPerson | null>(null);
+  const [hypedBy, setHypedBy] = useState(false);
   const [captionLong, setCaptionLong] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [icon] = useState(() => new Animated.Value(0));
@@ -1177,6 +1204,8 @@ function Reel({
 
       {/* Author and caption: the web's p-4 pr-16 gap-2 block. */}
       <View style={styles.words} pointerEvents="box-none">
+        {/* Who passed this on, and who you follow that hyped it. */}
+        <FaceDeck seated={faces} here={active} onPick={(p) => (p.mark === "hype" ? setHypedBy(true) : setReplyTo(p))} />
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={`${name}'s profile`}
@@ -1234,6 +1263,8 @@ function Reel({
 
       <ReelLine player={player} active={active} running={running} start={trim.start} end={trim.end} width={width} onHold={setScrubbing} />
 
+      <ReplySheet person={replyTo} shotId={shot.id} onClose={() => setReplyTo(null)} />
+      <HypedBySheet open={hypedBy} shotId={shot.id} total={hype.state.count} friendCount={people.friendCount} onClose={() => setHypedBy(false)} />
       {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}
 
       {/* The web's Edit caption sheet: the box, its count, Save caption. */}
