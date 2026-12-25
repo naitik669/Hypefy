@@ -39,10 +39,12 @@ export async function chatDoor(client: VaultClient, id: string): Promise<{ level
   return { level, shut: level !== "normal" && !open };
 }
 
-/** What the inbox may know while locked. A failed call is "nothing to show", as on the web. */
+/**
+ * What the inbox may know while locked. A failed call throws: taken as "no
+ * locked chats" it would remove the only way to them without a word.
+ */
 export async function loadOverview(client: VaultClient): Promise<VaultOverview> {
-  const got = await client.rpc("vault_overview");
-  return toVaultOverview(got.error ? null : got.data);
+  return toVaultOverview(must(await client.rpc("vault_overview"), "vault_overview"));
 }
 
 /** How many digits the PIN has; null when nobody knows, and then the pad takes any PIN. */

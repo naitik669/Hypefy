@@ -83,14 +83,14 @@ describe("asking the server", () => {
     expect(h.calls[0].args).toEqual({ p_scope: "chat" });
   });
 
-  it("a failed overview is nothing to show", async () => {
+  it("a failed overview is thrown, never taken as no locked chats", async () => {
     expect(await loadOverview(client(() => ({ data: [{ locked: 2, hidden: 1, unread: true, has_pin: true }] })))).toEqual({
       locked: 2,
       hidden: 1,
       unread: true,
       hasPin: true,
     });
-    expect((await loadOverview(client(() => ({ data: [{ locked: 2 }], ...refuse("x") })))).locked).toBe(0);
+    await expect(loadOverview(client(() => refuse("x")))).rejects.toThrow();
   });
 
   it("a first lock with no PIN asks for one", async () => {
@@ -415,6 +415,14 @@ describe("the screens", () => {
     expect(load.indexOf("askVault()")).toBeLessThan(load.indexOf("read(level)"));
     expect(INBOX.indexOf("if (shut) {")).toBeLessThan(INBOX.indexOf("<FlatList"));
     expect(INBOX).toMatch(/vaultLock\.subscribe\(\(\) => apply\(\{ kind: "shut" \}\)\)/);
+  });
+  it("a failed overview leaves the Locked chats row as it was", () => {
+    expect(INBOX).toMatch(/loadOverview\(supabase as never\)\.catch\(\(\) => null\)/);
+    expect(INBOX).toMatch(/if \(result\.vault\) setVault\(result\.vault\);/);
+  });
+  it("the row starts its own seconds, and locking another chat shows it again", () => {
+    expect(INBOX).toMatch(/<LockedRow [^>]*onAppear=\{showLockedRow\}/);
+    expect(INBOX).toMatch(/await reload\(\);\s*if \(next === "locked"\) showLockedRow\(\);/);
   });
   it("each route draws its own level", () => {
     expect(code("apps/mobile/app/messages/locked.tsx")).toMatch(/<Inbox level="locked" \/>/);
