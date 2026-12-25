@@ -39,6 +39,7 @@ import { MAX_ALT } from "@hypefy/core/post-media";
 import { availableTopics } from "@hypefy/core/topic-suggest";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { giveBackUploads } from "@/media/give-back";
 import { MAX_PHOTOS, publishPost } from "@/create/post";
 import { mergePicks, preparePhoto, type Picked } from "@/create/photo-prep";
@@ -263,8 +264,8 @@ export default function NewPost() {
     setError(null);
     setSubmitted(true);
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) {
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) {
         router.replace("/");
         return;
       }
@@ -272,7 +273,7 @@ export default function NewPost() {
       for (const p of pics) prepared.push(await preparePhoto(p.shown, renderWithManipulator));
       const result = await publishPost(supabase as never, {
         release: giveBackUploads,
-        userId: data.user.id,
+        userId: user.id,
         caption,
         body,
         photos: prepared,

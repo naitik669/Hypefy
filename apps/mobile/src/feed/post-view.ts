@@ -91,3 +91,12 @@ export function noteShare(client: FeedClient, postId: string): Promise<void> {
     () => undefined,
   );
 }
+
+/**
+ * Whether there is anything of a post to draw, so the list can skip a row
+ * with nothing in it. Its words count wherever they are: the composer lets a
+ * post be a body alone, and those were left out of the feed.
+ */
+export function isRenderable(post: WithMedia & { caption: string | null; body?: string | null }): boolean {
+  return slotsOf(post).length > 0 || Boolean(post.caption?.trim()) || Boolean(post.body?.trim());
+}

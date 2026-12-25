@@ -150,7 +150,8 @@ describe("Follow back, as the web's inline FollowButton", () => {
 describe("a Show row opens the Show", () => {
   it("in the phone's Show viewer", () => {
     expect(mobileRoute({ kind: "show", id: "w1" })).toEqual({ pathname: "/shows/[showId]", params: { showId: "w1" } });
-    expect(mobileRoute({ kind: "show-answers", id: "w1" })).toBeNull();
+    // 25 Dec: its answers open too, on the page PR 290 brought.
+    expect(mobileRoute({ kind: "show-answers", id: "w1" })).toEqual({ pathname: "/show-answers/[showId]", params: { showId: "w1" } });
   });
 });
 

@@ -13,9 +13,11 @@ import { navSpace } from "@hypefy/tokens";
 import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
+import { onGone, useGone } from "@/own/held";
 import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
-import { loadRehyped, loadSaved } from "@/feed/post-view";
-import { FeedCard, isRenderable } from "@/feed/FeedCard";
+import { isRenderable, loadRehyped, loadSaved } from "@/feed/post-view";
+import { FeedCard } from "@/feed/FeedCard";
 import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
 import type { FeedContext } from "@/feed/load";
@@ -61,6 +63,8 @@ export default function Home() {
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
   const [focused, setFocused] = useState(true);
+  /** Your own that you just deleted or archived, wherever you did it. */
+  const isGone = useGone();
 
   /*
    * A Shot plays only while Home is the screen in front: a tab keeps its
@@ -98,7 +102,7 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       let dropped = false;
-      void (async () => {
+      const read = async () => {
         try {
           const me = tolerate<{ user: User | null }>(await supabase.auth.getUser(), "who is signed in")?.user;
           if (!me) return;
@@ -107,9 +111,13 @@ export default function Home() {
         } catch {
           /* the row stays as it was */
         }
-      })();
+      };
+      void read();
+      // Your own Show deleted, or taken back, while Home is in front (own/held).
+      const stop = onGone(() => void read());
       return () => {
         dropped = true;
+        stop();
       };
     }, []),
   );
@@ -129,13 +137,13 @@ export default function Home() {
     { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) return { kind: "signed-out" };
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" };
       const context: FeedContext = {};
-      const posts = await loadFeed(supabase as never, data.user.id, context);
+      const posts = await loadFeed(supabase as never, user.id, context);
       const hyped = await loadHyped(
         supabase as never,
-        data.user.id,
+        user.id,
         posts.map((p) => p.id),
       );
       /*
@@ -143,21 +151,21 @@ export default function Home() {
        * shows every bookmark empty and says so in the log rather than
        * failing the whole feed: a tap still saves, and the server answers.
        */
-      const saved = await loadSaved(supabase as never, data.user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+      const saved = await loadSaved(supabase as never, user.id, posts.map((p) => p.id)).catch((e: unknown) => {
         console.warn("[feed] which posts are saved did not load", e);
         return new Set<string>();
       });
       // Which you rehyped, so the mark arrives lit; a refused read leaves them
       // unlit rather than failing the feed, as saved does.
-      const rehyped = await loadRehyped(supabase as never, data.user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+      const rehyped = await loadRehyped(supabase as never, user.id, posts.map((p) => p.id)).catch((e: unknown) => {
         console.warn("[feed] which posts are rehyped did not load", e);
         return new Set<string>();
       });
       // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
-      const shots = await feedShots(supabase as never, data.user.id, context, Date.now(), refreshSeed());
+      const shots = await feedShots(supabase as never, user.id, context, Date.now(), refreshSeed());
       // Which of those Shots you hyped, as loadHyped is for posts.
-      const shotsHyped = (await loadShotViewer(supabase as never, data.user.id, shots.map((s) => s.id))).hyped;
-      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, shotsHyped, viewerId: data.user.id };
+      const shotsHyped = (await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id))).hyped;
+      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, shotsHyped, viewerId: user.id };
     } catch (e) {
       return {
         kind: "failed",
@@ -244,8 +252,7 @@ export default function Home() {
     );
   }
 
-  const rows = posts.filter(isRenderable);
-
+  const rows = posts.filter((p) => isRenderable(p) && !isGone("post", p.id));
 
   /*
    * A block takes every post of theirs off the screen at once, as the web's

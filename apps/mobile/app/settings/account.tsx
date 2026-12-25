@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleShe
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { SettingsHeader } from "@/settings/Header";
 import { AccountForms } from "@/settings/AccountForms";
 import { DataExport } from "@/settings/DataExport";
@@ -34,19 +35,19 @@ export default function AccountSettings() {
     let cancelled = false;
     void (async () => {
       try {
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user) {
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
           if (!cancelled) router.replace("/");
           return;
         }
         const { data: row, error: readError } = await supabase
           .from("profiles")
           .select("username")
-          .eq("id", data.user.id)
+          .eq("id", user.id)
           .maybeSingle();
         if (readError) throw readError;
         const username = (row as { username?: string | null } | null)?.username ?? null;
-        if (!cancelled) setState({ kind: "ready", username, email: data.user.email ?? "" });
+        if (!cancelled) setState({ kind: "ready", username, email: user.email ?? "" });
       } catch (e) {
         if (!cancelled) {
           setState({

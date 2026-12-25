@@ -4,7 +4,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { postThumbUrl } from "@hypefy/core/post-thumbs";
 import { supabase } from "@/supabase";
-import { FeedCard, isRenderable } from "@/feed/FeedCard";
+import { signedIn } from "@/auth/who";
+import { useGone } from "@/own/held";
+import { FeedCard } from "@/feed/FeedCard";
+import { isRenderable } from "@/feed/post-view";
 import type { FeedPost } from "@/feed/load";
 import { AUTHOR_RUN, loadPostPage, pingView, thumbCover, type PostPage, type Thumb } from "@/post/page";
 import { SettingsHeader } from "@/settings/Header";
@@ -36,9 +39,7 @@ export default function PostScreen() {
 
   const read = useCallback(async (): Promise<Loaded> => {
     try {
-      const res = await supabase.auth.getUser();
-      if (res.error) throw new Error(`auth: ${res.error.message}`);
-      const user = res.data.user;
+      const user = signedIn(await supabase.auth.getUser());
       if (!user) return { kind: "failed", message: "You are signed out." };
       const page = await loadPostPage(supabase as never, user.id, id, fromProfile);
       return page ? { kind: "page", page, viewerId: user.id } : { kind: "gone" };
@@ -109,7 +110,10 @@ function Page({
   onBlocked: (userId: string) => void;
   bottom: number;
 }) {
-  const cards: FeedPost[] = [page.post, ...page.authorFeed].filter((p) => isRenderable(p) && !dropped.has(p.user_id));
+  const isGone = useGone();
+  const cards: FeedPost[] = [page.post, ...page.authorFeed].filter(
+    (p) => isRenderable(p) && !dropped.has(p.user_id) && !isGone("post", p.id),
+  );
   const username = page.post.profiles?.username ?? null;
   return (
     <FlatList

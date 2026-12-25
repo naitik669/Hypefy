@@ -54,13 +54,16 @@ import { readPoll, type Poll } from "@hypefy/core/chat-poll";
 import { readChatSticker, type ChatSticker } from "@hypefy/core/chat-stickers";
 import { PollCard, StickerCard } from "@/messages/StickerCards";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import {
   blockChat,
   editMessage,
   leaveChat,
   loadChatTheme,
   loadReactions,
+  THREAD_PAGE,
   loadThread,
+  withOlder,
   loadThreadHeader,
   markRead,
   sendMessage,
@@ -169,8 +172,8 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  * Forward, Pin and the pin board, Find a message, sticker favourites from a
  * message, swipe to reply, double-tap, typing indicators, the unread
  * divider, sending a poll, an album or a document, OneShots,
- * scheduled messages, nicknames, older history past the newest fifty, and
- * E2EE, which is off and parked on both clients. A message of a kind this
+ * scheduled messages, nicknames, and E2EE, which is off and parked on both
+ * clients. A message of a kind this
  * cannot draw says what kind it is rather than rendering blank.
  */
 export default function Thread() {
@@ -255,21 +258,21 @@ export default function Thread() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) return { kind: "signed-out" as const };
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" as const };
       // Whether the chat is locked is asked beside the rest, as the web's
       // page does, so opening a chat waits no longer for it. Shut, what was
       // read goes no further than this function.
       const [door, thread, head] = await Promise.all([
         askDoor(id),
         loadThread(supabase as never, id),
-        loadThreadHeader(supabase as never, id, data.user.id),
+        loadThreadHeader(supabase as never, id, user.id),
       ]);
       if (door.shut) return { kind: "shut" as const };
       // Reactions on what is shown. Missing reactions are not a reason to
       // refuse the chat, so a failed read draws none.
       const reacts = await loadReactions(supabase as never, thread.map((m) => m.id)).catch(() => []);
-      return { kind: "ok" as const, level: door.level, messages: thread, reactions: reacts, header: head, me: data.user.id };
+      return { kind: "ok" as const, level: door.level, messages: thread, reactions: reacts, header: head, me: user.id };
     } catch (e) {
       return {
         kind: "failed" as const,
@@ -278,7 +281,15 @@ export default function Thread() {
     }
   }, [id]);
 
+  /** Whether there is more above, and the read in flight for it. */
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderBusy = useRef(false);
+  /** Bumped whenever the chat is read afresh or shut, so a page asked for before then is dropped. */
+  const visit = useRef(0);
+
   const apply = useCallback((result: Awaited<ReturnType<typeof fetchAll>>) => {
+    visit.current += 1;
     if (result.kind === "signed-out") {
       router.replace("/");
       return;
@@ -297,11 +308,37 @@ export default function Thread() {
     }
     setShut(false);
     setMessages(result.messages);
+    setHasOlder(result.messages.length === THREAD_PAGE);
     setNewestAtLoad(result.messages.reduce((at, m) => (m.created_at > at ? m.created_at : at), ""));
     setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
   }, []);
+
+  /**
+   * The page above, as you near the top (the web's loadOlder). `messages` is
+   * null while the chat is shut, so nothing is asked for behind the PIN.
+   */
+  const loadOlder = useCallback(async () => {
+    const oldest = messages?.[0];
+    if (!oldest || !hasOlder || olderBusy.current) return;
+    olderBusy.current = true;
+    setLoadingOlder(true);
+    const asked = visit.current;
+    try {
+      const older = await loadThread(supabase as never, id, oldest.created_at);
+      const reacts = await loadReactions(supabase as never, older.map((m) => m.id)).catch(() => []);
+      if (visit.current !== asked) return;
+      setMessages((prev) => (prev ? withOlder(prev, older) : prev));
+      setReactions((prev) => [...prev, ...reacts]);
+      setHasOlder(older.length === THREAD_PAGE);
+    } catch {
+      if (visit.current === asked) say("Couldn't load older messages.", "error");
+    } finally {
+      olderBusy.current = false;
+      setLoadingOlder(false);
+    }
+  }, [messages, hasOlder, id, say]);
 
   /*
    * Locked while this screen is still here (away too long, or under another
@@ -792,6 +829,17 @@ export default function Thread() {
         <View style={base.centre}>
           <Text style={base.title}>Could not open this chat</Text>
           <Text style={[base.body, styles.gap]}>{error}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
+            onPress={() => {
+              setError(null);
+              setOpened((n) => n + 1);
+            }}
+            style={styles.retry}
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
         </View>
       ) : !messages ? (
         <View style={base.centre}>
@@ -888,6 +936,12 @@ export default function Thread() {
           inverted
           contentContainerStyle={[styles.list, rows.length === 0 && styles.listEmpty]}
           keyboardShouldPersistTaps="handled"
+          // Upside down, so its end is the top and its footer sits above the oldest.
+          onEndReached={() => void loadOlder()}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            loadingOlder ? <ActivityIndicator size="small" color={palette.faint} style={styles.older} /> : undefined
+          }
           ListEmptyComponent={
             header ? (
               <EmptyThread header={header} onHey={() => void sayHey()} />
@@ -1736,6 +1790,18 @@ function ReactionsSheet({
 }
 
 const styles = StyleSheet.create({
+  older: { paddingVertical: 12 },
+  retry: {
+    marginTop: 24,
+    minHeight: 44,
+    minWidth: 120,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: palette.accent,
+    paddingHorizontal: 22,
+  },
+  retryText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
   // Header: flex h-14 items-center gap-2 border-b border-border/60 chrome-bar px-2.
   bar: {
     flexDirection: "row",

@@ -142,6 +142,6 @@ describe("the cards start from what you have done", () => {
 
   it("the Shots tab and Home read the viewer state for the Shots they show", () => {
     expect(code("apps/mobile/app/(tabs)/shots.tsx")).toMatch(/loadShotViewer\(\s*supabase as never,\s*data\.user\.id,/);
-    expect(code("apps/mobile/app/(tabs)/home.tsx")).toMatch(/loadShotViewer\(\s*supabase as never,\s*data\.user\.id,\s*shots\.map/);
+    expect(code("apps/mobile/app/(tabs)/home.tsx")).toMatch(/loadShotViewer\(\s*supabase as never,\s*user\.id,\s*shots\.map/);
   });
 });

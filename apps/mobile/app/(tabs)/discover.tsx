@@ -21,6 +21,7 @@ import { navSpace } from "@hypefy/tokens";
 import { formatCount } from "@hypefy/core/format";
 import { reshuffle, type Mixed } from "@hypefy/core/discover-mix";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { peekHold } from "@/feed/peek-hold";
 import { loadDiscover, type DiscoverData, type DiscoverProfile, type DiscoverShot, type RankedPost } from "@/discover/load";
 import { BROWSE, STEP, TOPIC_ICONS, imageOf, pinColumns, pinTiles, textOf, textPinColours, tileRatio } from "@/discover/pins";
@@ -63,9 +64,9 @@ export default function Discover() {
     { kind: "ok"; data: DiscoverData; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
   > => {
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError || !auth.user) return { kind: "signed-out" };
-      return { kind: "ok", data: await loadDiscover(supabase as never, auth.user.id), viewerId: auth.user.id };
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) return { kind: "signed-out" };
+      return { kind: "ok", data: await loadDiscover(supabase as never, user.id), viewerId: user.id };
     } catch (e) {
       return { kind: "failed", message: e instanceof Error ? e.message : "Could not load Discover." };
     }

@@ -52,6 +52,7 @@ import type { ShowAudience } from "@hypefy/core/show-audience";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, supabaseAnonKey } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import type { Render } from "@/create/photo-prep";
 import { loadTopics } from "@/create/topics";
 import {
@@ -288,15 +289,15 @@ export default function CreateShot() {
     setError(null);
     setStage({ kind: "posting", video });
     try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError || !data.user) {
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) {
         router.replace("/");
         return;
       }
       const poster = await preparePoster(video, coverTime, grab, render);
       const result = await publishShot(supabase as never, {
         release: giveBackUploads,
-        userId: data.user.id,
+        userId: user.id,
         video,
         poster,
         caption,

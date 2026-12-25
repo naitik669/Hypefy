@@ -26,6 +26,7 @@ import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { loadEntryShow } from "@/profile/card";
 import { peekHold } from "@/feed/peek-hold";
 import { firstMedia, loadUserPosts, type GridPost } from "@/profile/posts";
+import { useGone } from "@/own/held";
 import { startChat } from "@/messages/new-chat";
 import {
   PROFILE_TABS,
@@ -88,6 +89,7 @@ export function ProfileBody({
   const { width: windowWidth } = useWindowDimensions();
   const [view, setView] = useState<ProfileView | null>(null);
   const [posts, setPosts] = useState<GridPost[]>([]);
+  const isGone = useGone();
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -288,7 +290,7 @@ export function ProfileBody({
   const tags = p.profile_tags ?? [];
   const tiles: TileData[] =
     tab === "Posts"
-      ? posts.map((post) => ({ key: post.id, kind: "post", post }))
+      ? posts.filter((p) => !isGone("post", p.id)).map((post) => ({ key: post.id, kind: "post", post }))
       : tab === "Shots"
         ? (shots ?? []).map((shot) => ({ key: shot.id, kind: "shot", shot }))
         : (rehypes ?? []).map((item) => ({ key: `${item.kind}-${item.id}`, kind: "rehype", item }));

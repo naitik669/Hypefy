@@ -52,6 +52,7 @@ import {
   flipHype,
   hypeComment,
   loadComments,
+  ownerOf,
   pinComment,
   thread,
   withPin,
@@ -97,9 +98,12 @@ type Held = { node: Comment; threadId: string };
 
 export default function Comments() {
   const insets = useSafeAreaInsets();
-  const { id, owner, kind } = useLocalSearchParams<{ id: string; owner?: string; kind?: string }>();
+  const { id, owner: named, kind } = useLocalSearchParams<{ id: string; owner?: string; kind?: string }>();
   /** A Shot's comments, or a post's: the Shots tab says which. */
   const target = kind === "shot" ? "shot" : "post";
+  /** Whose post it is: from the card that opened this, or read when a notification did. */
+  const [found, setFound] = useState<string | null>(null);
+  const owner = named ?? found;
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -121,23 +125,24 @@ export default function Comments() {
   const pendingDelete = useRef<{ flush: () => void } | null>(null);
 
   type Loaded =
-    | { kind: "ok"; comments: Comment[]; more: boolean; viewerId: string | null; total: number | null; off: boolean }
+    | { kind: "ok"; comments: Comment[]; more: boolean; viewerId: string | null; total: number | null; off: boolean; owner: string | null }
     | { kind: "failed"; message: string };
 
   const fetchAll = useCallback(async (): Promise<Loaded> => {
     try {
       const auth = await supabase.auth.getUser();
       const me = auth.data.user?.id ?? null;
-      const [page, count, isOff] = await Promise.all([
+      const [page, count, isOff, whose] = await Promise.all([
         loadComments(supabase as never, id, target, { viewerId: me }),
         countComments(supabase as never, id, target),
         readCommentsOff(supabase as never, id, target),
+        named ? Promise.resolve(named) : ownerOf(supabase as never, id, target),
       ]);
-      return { kind: "ok", comments: page.comments, more: page.more, viewerId: me, total: count, off: isOff };
+      return { kind: "ok", comments: page.comments, more: page.more, viewerId: me, total: count, off: isOff, owner: whose };
     } catch (e) {
       return { kind: "failed", message: e instanceof Error ? e.message : "Could not load the comments." };
     }
-  }, [id, target]);
+  }, [id, target, named]);
 
   /** Applies a result. Never called synchronously from an effect body. */
   const apply = useCallback((result: Loaded) => {
@@ -151,6 +156,7 @@ export default function Comments() {
     setMore(result.more);
     setTotal(result.total);
     setOff(result.off);
+    setFound(result.owner);
     cursor.current = result.comments[result.comments.length - 1]?.created_at ?? null;
   }, []);
 
@@ -263,13 +269,6 @@ export default function Comments() {
   /** Posts one comment, a reply when there is a reply target; true when it went. */
   const submit = useCallback(
     async (body: string, imageUrl: string | null = null): Promise<boolean> => {
-      if (!owner) {
-        // Without the post's author there is nobody to notify, and
-        // create_comment writes that notification. Guessing would send it to
-        // the wrong person, which is worse than refusing.
-        say("Could not tell who to notify. Go back and try again.", "error");
-        return false;
-      }
       const parentId = replyTo?.id ?? null;
       const result = await createComment(supabase as never, { postId: id, ownerId: owner, body, kind: target, parentId, imageUrl });
       if ("error" in result) {
@@ -412,7 +411,7 @@ export default function Comments() {
       {held ? (
         <HeldMenu
           node={held.node}
-          actions={heldActions(held.node, viewerId, owner ?? null)}
+          actions={heldActions(held.node, viewerId, owner)}
           onPick={runHeld}
           onClose={() => setHeld(null)}
         />

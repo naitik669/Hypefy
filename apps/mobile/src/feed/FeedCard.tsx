@@ -14,6 +14,9 @@ import { useHype } from "@/feed/useHype";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
+import { PostMenu } from "@/own/PostMenu";
+import { useWords } from "@/own/words";
+import type { Words } from "@/own/rows";
 import { supabase } from "@/supabase";
 import { galleryHeight, setSaved, slotsOf, stillOf } from "@/feed/post-view";
 import { ShareSheet } from "@/share/ShareSheet";
@@ -151,7 +154,10 @@ export function FeedCard({
     authorId: post.user_id,
     username: profile?.username,
   };
-  const hasMenu = safetyRows(target, viewerId).length > 0;
+  const own = !!viewerId && viewerId === post.user_id;
+  const hasMenu = own || safetyRows(target, viewerId).length > 0;
+  /** The words, as you last rewrote them here (web liveCaption, liveBody). */
+  const words = useWords(post.id, post);
 
   // Inside the peek while that is open: a sheet beside a Modal opens under it on iOS.
   const share = shareOpen && (
@@ -215,9 +221,8 @@ export function FeedCard({
         {viewerId && viewerId !== post.user_id && <FollowChip targetId={post.user_id} following={followingAtFirst} />}
         {/*
          * Report and block, which Play's user-generated-content policy
-         * requires on every post. Your own post has no menu: the web gives
-         * its owner an owner's menu, and that is not ported, so the seat
-         * stays empty rather than opening onto nothing.
+         * requires on every post. On your own it opens the owner's menu
+         * (own/PostMenu): share, edit, pin, comments, archive, delete.
          */}
         {hasMenu ? (
           <Pressable
@@ -233,7 +238,16 @@ export function FeedCard({
           <View style={styles.menu} />
         )}
       </View>
-      {hasMenu && (
+      {own ? (
+        <PostMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          postId={post.id}
+          loaded={post}
+          words={words}
+          onShare={() => setShareOpen(true)}
+        />
+      ) : hasMenu && (
         <SafetyMenu
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
@@ -375,14 +389,14 @@ export function FeedCard({
       </View>
 
       {/* Caption */}
-      {post.caption || post.body ? <Caption post={post} name={name} /> : null}
+      {words.caption || words.body ? <Caption words={words} username={profile?.username} name={name} /> : null}
 
       {peeked && (
         <PostPeek
           kind="post"
           image={peeked}
           ratio={post.aspect_ratio}
-          caption={post.caption}
+          caption={words.caption}
           hype={hype.state}
           onHype={hype.toggle}
           commentCount={post.comment_count ?? 0}
@@ -404,16 +418,6 @@ export function FeedCard({
       {!peeked && share}
     </View>
   );
-}
-
-/**
- * A post whose author or media has not arrived, so the row is skipped.
- *
- * Exported so the list can use it rather than rendering a half card. A
- * post with no media and no caption is a row with nothing in it.
- */
-export function isRenderable(post: FeedPost): boolean {
-  return slotsOf(post).length > 0 || Boolean(post.caption?.trim());
 }
 
 const styles = StyleSheet.create({
@@ -527,14 +531,13 @@ const styles = StyleSheet.create({
  * The caption, as the web's: "@username" in semibold, then the words, two
  * lines then "more"; the body under it a shade lighter (text-foreground/85).
  */
-function Caption({ post, name }: { post: FeedPost; name: string }) {
+function Caption({ words, username, name }: { words: Words; username: string | null | undefined; name: string }) {
   const [open, setOpen] = useState(false);
   const [clamped, setClamped] = useState(false);
-  const username = post.profiles?.username;
-  const hasBoth = Boolean(post.caption) && Boolean(post.body);
+  const hasBoth = Boolean(words.caption) && Boolean(words.body);
   return (
     <View style={styles.captionBox}>
-      {post.caption ? (
+      {words.caption ? (
         <Text
           style={styles.caption}
           numberOfLines={open ? undefined : 2}
@@ -545,12 +548,12 @@ function Caption({ post, name }: { post: FeedPost; name: string }) {
           <Text style={styles.captionName} onPress={() => openProfile(username)}>
             {username ? `@${username}` : name}
           </Text>{" "}
-          {post.caption}
+          {words.caption}
         </Text>
       ) : null}
-      {post.body && (open || !post.caption) ? (
+      {words.body && (open || !words.caption) ? (
         <Text style={[styles.caption, styles.body]} numberOfLines={open ? undefined : 2}>
-          {post.body}
+          {words.body}
         </Text>
       ) : null}
       {(clamped || open || hasBoth) && (

@@ -9,6 +9,7 @@ import { SettingsHeader } from "@/settings/Header";
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { Paint } from "@/ui/Paint";
 import { base, family, palette } from "@/theme";
 import { Deck, answeringFor } from "@/spotlight/Deck";
@@ -53,19 +54,19 @@ export default function SpotlightScreen() {
   const [storyAt, setStoryAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError || !auth.user) {
-      router.replace("/");
-      return;
-    }
     try {
-      const got = await loadSpotlight(supabase as never, auth.user.id);
+      const user = signedIn(await supabase.auth.getUser());
+      if (!user) {
+        router.replace("/");
+        return;
+      }
+      const got = await loadSpotlight(supabase as never, user.id);
       // What was new when you arrived, captured once so the dots stay put
       // while you read; then everything is marked seen for next time.
       const seen = await readSeen(deviceFiles);
       setFresh(new Set(unseen(got.entries, seen).map((e) => e.userId)));
       void markSeen(deviceFiles, got.entries);
-      setUserId(auth.user.id);
+      setUserId(user.id);
       setReacted(got.myReactions);
       setHyped(new Set(got.myHypes));
       setData(got);

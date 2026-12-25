@@ -7,6 +7,7 @@ import { Eye, MessageCircle, Play, Repeat2, Trash2, X, type LucideIcon } from "l
 import { isActivityTab, type ActivityItem, type ActivityTab } from "@hypefy/core/your-activity";
 import { timeAgoShort } from "@hypefy/core/time";
 import { supabase } from "@/supabase";
+import { OFFLINE, signedIn } from "@/auth/who";
 import { HypeIcon } from "@/glyphs";
 import { SettingsHeader } from "@/settings/Header";
 import { EmptyNote, NoticeStrip } from "@/settings/controls";
@@ -63,25 +64,33 @@ export default function YourInteractions() {
   const data = loaded && loaded.tab === tab ? loaded.data : null;
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  /** Why the tab did not load, and a count that reads it again. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   const [notice, say] = useNotice();
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await supabase.auth.getUser();
-      if (res.error || !res.data.user) {
-        if (!cancelled) router.replace("/");
-        return;
+      try {
+        const user = signedIn(await supabase.auth.getUser());
+        if (!user) {
+          if (!cancelled) router.replace("/");
+          return;
+        }
+        const got = await loadTab(db, user.id, tab);
+        if (cancelled) return;
+        setFailed(null);
+        setViewerId(user.id);
+        setLoaded({ tab, data: got });
+      } catch (e) {
+        if (!cancelled) setFailed(e instanceof Error ? e.message : OFFLINE);
       }
-      const got = await loadTab(db, res.data.user.id, tab);
-      if (cancelled) return;
-      setViewerId(res.data.user.id);
-      setLoaded({ tab, data: got });
     })();
     return () => {
       cancelled = true;
     };
-  }, [tab]);
+  }, [tab, tries]);
 
   // Per tab: the same post can be both hyped and watched.
   const drop = (id: string) => setGone((prev) => new Set(prev).add(`${tab}:${id}`));
@@ -196,7 +205,23 @@ export default function YourInteractions() {
         <>
           {tabs}
           <View style={base.centre}>
-            <ActivityIndicator color={palette.muted} />
+            {failed ? (
+              <>
+                <Text style={[base.body, styles.failed]}>{failed}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setFailed(null);
+                    setTries((n) => n + 1);
+                  }}
+                  style={styles.clear}
+                >
+                  <Text style={styles.clearText}>Try again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <ActivityIndicator color={palette.muted} />
+            )}
           </View>
         </>
       ) : tab === "comments" ? (
@@ -288,6 +313,7 @@ export default function YourInteractions() {
 }
 
 const styles = StyleSheet.create({
+  failed: { marginBottom: 16, textAlign: "center" },
   // chrome-bar border-b border/60 px-4 pb-2.5 pt-2
   bar: {
     paddingHorizontal: 16,
