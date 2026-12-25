@@ -47,7 +47,8 @@ describe("the web's measurements", () => {
     expect(web).toMatch(/size=\{26\}\s*weight=\{active \? "fill" : "regular"\}/);
     expect(bar).toMatch(/weight=\{active \? "fill" : "regular"\} color=\{active \? palette\.foreground : palette\.faint\} size=\{26\}/);
     expect(web).toMatch(/active \? "-translate-y-0\.5 scale-105" : ""/);
-    expect(bar).toMatch(/lift: \{ transform: \[\{ translateY: -2 \}, \{ scale: 1\.05 \}\] \}/);
+    expect(bar).toMatch(/const LIFT = \{ y: -2, scale: 1\.05 \};/);
+    expect(bar).toMatch(/<Lift active=\{active\}>\s*<Glyph name=\{ICON\[slot\]\}/);
   });
 
   it("the pill under the active tab is h-1, w-4 lime; w-1 clear at rest", () => {
@@ -55,7 +56,10 @@ describe("the web's measurements", () => {
     expect(web).toMatch(/active \? "w-4 bg-accent" : "w-1 bg-transparent"/);
     expect(bar).toMatch(/dot: \{ height: 4, borderRadius: 2 \}/);
     expect(bar).toMatch(/dotOn: \{ width: 16, backgroundColor: palette\.accent \}/);
-    expect(bar).toMatch(/dotOff: \{ width: 4, backgroundColor: "transparent" \}/);
+    // At rest it is the same pill shrunk to 4 wide and clear, so it can grow on the native side.
+    expect(bar).toMatch(/const DOT = \{ off: 4, on: 16 \};/);
+    expect(bar).toMatch(/outputRange: \[DOT\.off \/ DOT\.on, 1\]/);
+    expect(bar).toMatch(/opacity: on, transform: \[\{ scaleX \}\]/);
   });
 
   it("create is h-11 w-[68px], lifted 6, corner 20, a bold Plus of 26", () => {

@@ -1,4 +1,6 @@
+import { Animated, StyleSheet } from "react-native";
 import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from "react-native-svg";
+import { useRehypeTurn } from "@/motion/rehype-turn";
 import { palette } from "@/theme";
 
 /**
@@ -152,17 +154,32 @@ export function VerifiedStar({ size = 16 }: { size?: number }) {
 /**
  * The web's RehypeIcon (src/components/ui/RehypeIcon.tsx), path for path:
  * two arrows passing on. Stroke 2.2, 0.4 heavier when it is yours, and the
- * accent then. The web's tap animation is not drawn.
+ * accent then.
+ *
+ * When it changes the arrows swap places, as on the web: each turns half way
+ * round the loop, the second 40ms behind, and the whole mark swells; undone,
+ * they turn a little back, dim and shrink. Each arrow is its own drawing so
+ * it can turn on the native side, which a group inside one Svg cannot.
  */
 export function RehypeIcon({ size = 22, active = false, color }: { size?: number; active?: boolean; color: string }) {
   const stroke = active ? palette.accent : color;
   const w = active ? 2.6 : 2.2;
+  const { all, a, b } = useRehypeTurn(active);
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      {["M13 18H7a2 2 0 0 1-2-2V6", "m2 9 3-3 3 3", "M11 6h6a2 2 0 0 1 2 2v10", "m22 15-3 3-3-3"].map((d) => (
-        <Path key={d} d={d} stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+    <Animated.View style={[{ width: size, height: size }, all]}>
+      {[
+        { turn: a, paths: ["M13 18H7a2 2 0 0 1-2-2V6", "m2 9 3-3 3 3"] },
+        { turn: b, paths: ["M11 6h6a2 2 0 0 1 2 2v10", "m22 15-3 3-3-3"] },
+      ].map(({ turn, paths }) => (
+        <Animated.View key={paths[0]} style={[StyleSheet.absoluteFill, turn]}>
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+            {paths.map((d) => (
+              <Path key={d} d={d} stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+          </Svg>
+        </Animated.View>
       ))}
-    </Svg>
+    </Animated.View>
   );
 }
 

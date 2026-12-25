@@ -1,5 +1,5 @@
-import { useEffect, useState, type ComponentProps } from "react";
-import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, type Tabs } from "expo-router";
 import Svg, { Path } from "react-native-svg";
@@ -7,6 +7,8 @@ import { layout } from "@hypefy/tokens";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
 import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX, type PhosphorIconName, type PhosphorWeight } from "@/phosphor-paths";
+import { NAV_MS } from "@/motion/figures";
+import { useGlide } from "@/motion/Slide";
 import { family, palette } from "@/theme";
 import { SAVED_PROFILE_COLUMNS } from "@hypefy/core/account-list";
 import { tolerate } from "@hypefy/core/query";
@@ -39,6 +41,10 @@ import { BAR_ORDER, loadBarProfile, loadUnread, routeOf, unreadLabel, type BarPr
 const ITEM = { width: 48, height: 48 };
 const CREATE = { width: 68, height: 44 };
 
+/** -translate-y-0.5 scale-105, and the pill's w-1 and w-4. */
+const LIFT = { y: -2, scale: 1.05 };
+const DOT = { off: 4, on: 16 };
+
 type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
 const ICON: Record<"/home" | "/messages" | "/shots", PhosphorIconName> = {
@@ -59,7 +65,19 @@ function Glyph({ name, weight, color, size }: { name: PhosphorIconName; weight: 
 
 /** Active indicator: a tiny dot that grows into a short accent pill (h-1, w-1 / w-4). */
 function NavDot({ active }: { active: boolean }) {
-  return <View style={[styles.dot, active ? styles.dotOn : styles.dotOff]} />;
+  // Grown by scale, not width: width cannot run on the native side, and a
+  // tab change is when the JS thread is busiest.
+  const on = useGlide(active ? 1 : 0, NAV_MS);
+  const scaleX = on.interpolate({ inputRange: [0, 1], outputRange: [DOT.off / DOT.on, 1] });
+  return <Animated.View style={[styles.dot, styles.dotOn, { opacity: on, transform: [{ scaleX }] }]} />;
+}
+
+/** The icon rises 2 and grows to 1.05 as its tab opens (the web's duration-300). */
+function Lift({ active, style, children }: { active: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const on = useGlide(active ? 1 : 0, NAV_MS);
+  const translateY = on.interpolate({ inputRange: [0, 1], outputRange: [0, LIFT.y] });
+  const scale = on.interpolate({ inputRange: [0, 1], outputRange: [1, LIFT.scale] });
+  return <Animated.View style={[style, { transform: [{ translateY }, { scale }] }]}>{children}</Animated.View>;
 }
 
 export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
@@ -144,7 +162,8 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
     const { pageX, pageY, locationX, locationY } = e.nativeEvent;
     const anchor = { x: pageX - locationX, y: pageY - locationY, ...size };
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    holdMenu.set({ items: choices, points: tilePoints(layout, anchor, choices.length, width), layout, at: null, label });
+    const from = { x: anchor.x + size.width / 2, y: anchor.y + size.height / 2 };
+    holdMenu.set({ items: choices, points: tilePoints(layout, anchor, choices.length, width), from, layout, at: null, label });
   }
 
   async function raiseAccounts(e: GestureResponderEvent) {
@@ -236,10 +255,10 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
               {...holds((e) => void raiseAccounts(e))}
               style={({ pressed }) => [styles.item, pressed && styles.pressed]}
             >
-              <View style={[styles.photo, active ? styles.photoOn : styles.photoOff]}>
+              <Lift active={active} style={[styles.photo, active ? styles.photoOn : styles.photoOff]}>
                 <Avatar name={me?.name ?? ""} hue={me?.hue ?? 200} src={me?.avatarUrl} size={28} radius={9} />
                 {!active && <View style={styles.dim} />}
-              </View>
+              </Lift>
               <NavDot active={active} />
             </Pressable>
           );
@@ -258,14 +277,14 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
                 : {})}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}
           >
-            <View style={active && styles.lift}>
+            <Lift active={active}>
               <Glyph name={ICON[slot]} weight={active ? "fill" : "regular"} color={active ? palette.foreground : palette.faint} size={26} />
               {slot === "/messages" && badge && (
                 <View style={styles.badge} accessibilityLabel={`${unread} unread ${unread === 1 ? "conversation" : "conversations"}`}>
                   <Text style={styles.badgeText}>{badge}</Text>
                 </View>
               )}
-            </View>
+            </Lift>
             <NavDot active={active} />
           </Pressable>
         );
@@ -288,11 +307,8 @@ const styles = StyleSheet.create({
   // flex h-12 w-12 flex-col items-center justify-center gap-1
   item: { width: 48, height: 48, alignItems: "center", justifyContent: "center", gap: 4 },
   pressed: { transform: [{ scale: 0.9 }] },
-  // -translate-y-0.5 scale-105
-  lift: { transform: [{ translateY: -2 }, { scale: 1.05 }] },
   dot: { height: 4, borderRadius: 2 },
   dotOn: { width: 16, backgroundColor: palette.accent },
-  dotOff: { width: 4, backgroundColor: "transparent" },
   // h-11 w-[68px] -translate-y-1.5 rounded-[20px] bg-accent shadow-md
   create: {
     height: 44,
@@ -310,7 +326,7 @@ const styles = StyleSheet.create({
   },
   photo: { borderRadius: 9, overflow: "hidden" },
   // ring-2 ring-accent/70, lifted as the icons are
-  photoOn: { borderWidth: 2, borderColor: "rgba(163, 230, 53, 0.7)", transform: [{ translateY: -2 }, { scale: 1.05 }], borderRadius: 11 },
+  photoOn: { borderWidth: 2, borderColor: "rgba(163, 230, 53, 0.7)", borderRadius: 11 },
   // opacity-80 (brightness-90 is the layer below)
   photoOff: { opacity: 0.8 },
   dim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0, 0, 0, 0.1)" },

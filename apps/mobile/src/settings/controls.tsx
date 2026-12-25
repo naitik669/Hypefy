@@ -2,6 +2,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import type { Level } from "@hypefy/core/activity-prefs";
 import { palette, type, family } from "@/theme";
+import { Appear } from "@/motion/Appear";
+import { Fade, Slide } from "@/motion/Slide";
 
 /**
  * The web's settings controls, drawn natively: SettingToggle, the Privacy
@@ -54,9 +56,10 @@ export function Toggle({
 /** The drawn part of a switch, for a row that carries the switch role itself: the web's SwitchTrack. */
 export function SwitchTrack({ on }: { on: boolean }) {
   return (
-    <View style={[styles.track, on ? styles.trackOn : styles.trackOff]}>
-      {on ? null : <View pointerEvents="none" style={styles.ring} />}
-      <View style={[styles.knob, { left: on ? 22 : 2 }]} />
+    <View style={[styles.track, styles.trackOff]}>
+      <Fade on={!on} style={styles.ring} />
+      <Fade on={on} style={[StyleSheet.absoluteFill, styles.trackOn]} />
+      <Slide x={on ? 22 : 2} style={styles.knob} />
     </View>
   );
 }
@@ -115,7 +118,7 @@ export function LevelControl({ label, level, onChange }: { label: string; level:
   const third = 50;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.levels}>
-      <View pointerEvents="none" style={[styles.slab, { width: third, left: 3 + index * third }]} />
+      <Slide x={3 + index * third} style={[styles.slab, { width: third }]} />
       {LEVEL_ORDER.map((l) => (
         <Pressable
           key={l}
@@ -163,7 +166,7 @@ const styles = StyleSheet.create({
   rowLabel: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm },
   rowSub: { color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
   track: { width: 44, height: 24, borderRadius: 12 },
-  trackOn: { backgroundColor: palette.accent },
+  trackOn: { borderRadius: 12, backgroundColor: palette.accent },
   trackOff: { backgroundColor: palette.surface },
   ring: { position: "absolute", left: -1, top: -1, right: -1, bottom: -1, borderRadius: 13, borderWidth: 1, borderColor: palette.border },
   knob: {
@@ -214,9 +217,9 @@ const styles = StyleSheet.create({
 export function NoticeStrip({ text, bottom }: { text: string | null; bottom: number }) {
   if (!text) return null;
   return (
-    <View pointerEvents="none" style={[noticeStyles.notice, { bottom }]}>
+    <Appear key={text} as="notice" pointerEvents="none" style={[noticeStyles.notice, { bottom }]}>
       <Text style={noticeStyles.text}>{text}</Text>
-    </View>
+    </Appear>
   );
 }
 

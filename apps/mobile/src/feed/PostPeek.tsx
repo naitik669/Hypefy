@@ -7,6 +7,7 @@ import { Bookmark, Volume2, VolumeX } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import type { HypeState } from "@hypefy/core/hype";
 import { CommentIcon, HypeIcon, RehypeIcon, ShareIcon } from "@/glyphs";
+import { Pulse } from "@/motion/Pulse";
 import { family, palette, type } from "@/theme";
 import { ARM_MS, peekBox, type PeekKind } from "./peek";
 
@@ -141,7 +142,9 @@ export function PostPeek({
               <RehypeIcon size={24} active={rehyped} color="#ffffff" />
             </Action>
             <Action label={saved ? "Remove from Library" : "Save"} onPress={onSave}>
-              <Bookmark size={22} strokeWidth={2.2} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
+              <Pulse on={saved} as="fill">
+                <Bookmark size={22} strokeWidth={2.2} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
+              </Pulse>
             </Action>
           </View>
         </Animated.View>
