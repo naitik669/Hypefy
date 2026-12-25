@@ -60,6 +60,7 @@ import {
   without,
   type Comment,
 } from "@/comments/load";
+import { beginRead, moveComments, noteRead } from "@/feed/marks";
 import { heldActions, undoable, uploadCommentPhoto, type HeldKey } from "@/comments/actions";
 import { renderWithManipulator } from "@/create/render";
 import type { Picked } from "@/create/photo-prep";
@@ -151,12 +152,14 @@ export function CommentsView({
     try {
       const auth = await supabase.auth.getUser();
       const me = auth.data.user?.id ?? null;
+      const read = me ? beginRead(me) : null;
       const [page, count, isOff, whose] = await Promise.all([
         loadComments(supabase as never, id, target, { viewerId: me }),
         countComments(supabase as never, id, target),
         readCommentsOff(supabase as never, id, target),
         named ? Promise.resolve(named) : ownerOf(supabase as never, id, target),
       ]);
+      if (read && count !== null) noteRead(read, target, [[id, { comments: count }]]);
       return { kind: "ok", comments: page.comments, more: page.more, viewerId: me, total: count, off: isOff, owner: whose };
     } catch (e) {
       return { kind: "failed", message: e instanceof Error ? e.message : "Could not load the comments." };
@@ -224,25 +227,34 @@ export function CommentsView({
     [viewerId, patch, say],
   );
 
+  /** The count up here and the one on the card behind (feed/marks), which outlives this screen. */
+  const move = useCallback(
+    (by: number) => {
+      setTotal((t) => (t === null ? t : Math.max(0, t + by)));
+      moveComments(target, id, by);
+    },
+    [target, id],
+  );
+
   const remove = useCallback(
     (cid: string) => {
       const restore = comments ?? [];
       setComments(without(restore, cid));
-      setTotal((t) => (t === null ? t : Math.max(0, t - 1)));
+      move(-1);
       const job = undoable(async () => {
         pendingDelete.current = null;
         setUndo(null);
         if (!(await deleteComment(supabase as never, cid))) {
           say("Couldn't delete that comment.", "error");
           setComments(restore);
-          setTotal((t) => (t === null ? t : t + 1));
+          move(1);
         }
       });
       pendingDelete.current?.flush();
       pendingDelete.current = job;
       setUndo({ ...job, restore });
     },
-    [comments, say],
+    [comments, say, move],
   );
 
   const takeBack = useCallback(() => {
@@ -250,9 +262,9 @@ export function CommentsView({
     undo.cancel();
     pendingDelete.current = null;
     setComments(undo.restore);
-    setTotal((t) => (t === null ? t : t + 1));
+    move(1);
     setUndo(null);
-  }, [undo]);
+  }, [undo, move]);
 
   const pin = useCallback(
     async (node: Comment) => {
@@ -295,16 +307,17 @@ export function CommentsView({
         say(result.error, "error");
         return false;
       }
+      // It was sent, whether or not it can be read back.
+      move(1);
       const row = await fetchComment(supabase as never, result.id);
       if (row) {
         setComments((prev) => [...(prev ?? []), row]);
-        setTotal((t) => (t === null ? t : t + 1));
         if (parentId) setExpanded((prev) => new Set(prev).add(parentId));
       }
       setReplyTo(null);
       return true;
     },
-    [owner, replyTo, id, target, say],
+    [owner, replyTo, id, target, say, move],
   );
 
   const toggleReplies = useCallback((rid: string) => {
