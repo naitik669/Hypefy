@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { NO_VAULT, looksLikePin, markVaultOpen, type ChatLevel, type VaultOverview } from "@/lib/chat-vault";
 import { LockedChatsRow } from "@/components/vault/LockedChatsRow";
+import { useVaultHint } from "@/components/vault/VaultHint";
 import { useChatDrafts } from "@/lib/chat-drafts";
 import {
   useMembershipUpdate,
@@ -268,6 +269,7 @@ export function MessagesInbox({
   const removedIds = useMemo(() => new Set([...declinedIds, ...deletedIds]), [declinedIds, deletedIds]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const showToast = useToast();
+  const { hint: vaultHint, hidden: tellWayIn } = useVaultHint();
   /** Conversation awaiting a block confirmation. */
   const [confirmBlockId, setConfirmBlockId] = useState<string | null>(null);
   /** Conversation awaiting a delete/leave confirmation. */
@@ -360,6 +362,7 @@ export function MessagesInbox({
           : "Chat unlocked",
     );
     router.refresh();
+    if (next === "hidden") void tellWayIn();
   }
 
   /**
@@ -1140,6 +1143,7 @@ export function MessagesInbox({
         </BottomSheet>
       )}
 
+      {vaultHint}
       {pinFor && (
         <ChatPinSetup
           reason="first"
