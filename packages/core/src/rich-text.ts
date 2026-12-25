@@ -9,13 +9,13 @@ export type RichPart =
 /** The #tags and @names in a caption or a body, and the words between them, in order. */
 export function richParts(text: string): RichPart[] {
   if (!text) return [];
-  // Split by hashtags and mentions, keep separators in the array.
+  // Split by hashtags and mentions, keeping them: every second piece is one.
   return text
     .split(/(#[a-zA-Z0-9_]+|@[a-zA-Z0-9_.]+)/g)
-    .filter((part) => part !== "")
-    .map((part): RichPart => {
-      if (part.startsWith("#")) return { kind: "tag", text: part, tag: part.slice(1).toLowerCase() };
-      if (part.startsWith("@")) return { kind: "name", text: part, username: part.slice(1).toLowerCase() };
-      return { kind: "text", text: part };
-    });
+    .map((part, i): RichPart => {
+      if (i % 2 === 0) return { kind: "text", text: part };
+      const word = part.slice(1).toLowerCase();
+      return part.startsWith("#") ? { kind: "tag", text: part, tag: word } : { kind: "name", text: part, username: word };
+    })
+    .filter((part) => part.text !== "");
 }
