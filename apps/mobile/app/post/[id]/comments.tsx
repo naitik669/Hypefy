@@ -70,6 +70,7 @@ import { siteOrigin } from "@/site";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { VerifiedStar, HypeIcon } from "@/glyphs";
+import { Appear } from "@/motion/Appear";
 import { base, palette, type, family } from "@/theme";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 
@@ -663,7 +664,7 @@ function HeldMenu({
       <View style={styles.heldWrap}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.heldScrim} />
         <View style={styles.heldColumn}>
-          <View style={styles.heldCard}>
+          <Appear as="held" style={styles.heldCard}>
             <View style={styles.heldHead}>
               <Avatar name={name} hue={node.profiles?.avatar_hue ?? 200} src={node.profiles?.avatar_url} size={30} />
               <Text style={styles.heldName} numberOfLines={1}>
@@ -681,15 +682,16 @@ function HeldMenu({
                 <Text style={styles.heldPictureText}>A picture</Text>
               </View>
             ) : null}
-          </View>
+          </Appear>
           <View>
-            {actions.map((key) => {
+            {actions.map((key, i) => {
               const a = HELD[key];
               const Icon = a.icon;
               const colour = a.danger ? palette.danger : "rgba(255, 255, 255, 0.9)";
               return (
+                // The web's 40 + 22 per row: the comment is read first, its actions second.
+                <Appear key={key} as="tile" delay={40 + i * 22}>
                 <Pressable
-                  key={key}
                   accessibilityRole="button"
                   onPress={() => onPick(key)}
                   style={({ pressed }) => [styles.heldTile, pressed && styles.heldPressed]}
@@ -697,6 +699,7 @@ function HeldMenu({
                   <Icon size={21} strokeWidth={2.1} color={colour} />
                   <Text style={[styles.heldLabel, { color: colour }]}>{a.label}</Text>
                 </Pressable>
+                </Appear>
               );
             })}
           </View>

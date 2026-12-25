@@ -23,6 +23,8 @@ import { ShareSheet } from "@/share/ShareSheet";
 import { PostPeek } from "@/feed/PostPeek";
 import { openComments } from "@/feed/PeekFor";
 import { PEEK_HOLD_MS } from "@/feed/peek";
+import { Pulse } from "@/motion/Pulse";
+import { RollingCount } from "@/motion/RollingCount";
 import * as Haptics from "expo-haptics";
 
 /**
@@ -368,7 +370,7 @@ export function FeedCard({
             style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
           >
             <RehypeIcon size={REHYPE} active={rehyped} color={palette.foreground} />
-            {rehypeCount > 0 && <Text style={[styles.count, rehyped && styles.countRehyped]}>{formatCount(rehypeCount)}</Text>}
+            {rehypeCount > 0 && <RollingCount value={rehypeCount} style={[styles.count, rehyped && styles.countRehyped]} />}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -379,7 +381,9 @@ export function FeedCard({
             onPress={() => void toggleSave()}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
-            <Bookmark size={SAVE} strokeWidth={2.2} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
+            <Pulse on={saved} as="fill">
+              <Bookmark size={SAVE} strokeWidth={2.2} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
+            </Pulse>
           </Pressable>
         </View>
       </View>

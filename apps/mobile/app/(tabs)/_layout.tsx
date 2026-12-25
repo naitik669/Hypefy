@@ -1,9 +1,12 @@
+import type { ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { HoldMenuHost } from "@/nav/HoldMenu";
 import { Tabs } from "expo-router";
 import { bottomBarDestinations, DESTINATIONS } from "@hypefy/core/navigation";
 import { TopBar } from "@/TopBar";
 import { BottomBar } from "@/nav/BottomBar";
+import { ENTRANCES } from "@/motion/figures";
+import { ease } from "@/motion/play";
 import { palette } from "@/theme";
 
 /**
@@ -42,6 +45,16 @@ function routeName(href: string): string {
  */
 const OFF_BAR = DESTINATIONS.filter((d) => !d.bottomBar && d.href === "/discover");
 
+type SceneStyle = NonNullable<NonNullable<Exclude<ComponentProps<typeof Tabs>["screenOptions"], (...args: never[]) => unknown>>["sceneStyleInterpolator"]>;
+
+/** `progress` is 0 for the open tab and -1 or 1 for one to its left or right. */
+const pageEnter: SceneStyle = ({ current }) => ({
+  sceneStyle: {
+    opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
+    transform: [{ translateY: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [ENTRANCES.page.from.y, 0, ENTRANCES.page.from.y] }) }],
+  },
+});
+
 export default function TabsLayout() {
   const bar = bottomBarDestinations();
 
@@ -67,6 +80,12 @@ export default function TabsLayout() {
         headerShown: true,
         header: () => <TopBar />,
         sceneStyle: { backgroundColor: palette.background },
+        /*
+         * The web's page-enter (app/(app)/template.tsx): a page fades up 8px
+         * as its tab opens. The one being left is simply gone, as there.
+         */
+        transitionSpec: { animation: "timing", config: { duration: ENTRANCES.page.ms, easing: ease(ENTRANCES.page.curve) } },
+        sceneStyleInterpolator: pageEnter,
       }}
     >
       {bar.map((d) => (
@@ -87,6 +106,12 @@ export default function TabsLayout() {
              * no bar on the web at all: its banner is the top of the page.
              */
             headerShown: d.href !== "/shots" && d.href !== "/messages" && d.href !== "/profile",
+            /*
+             * Not on Shots. Android draws a playing video on a surface of its
+             * own that ignores opacity, so the words would fade over a clip
+             * that did not.
+             */
+            ...(d.href === "/shots" ? { animation: "none" as const, sceneStyleInterpolator: undefined } : {}),
           }}
         />
       ))}

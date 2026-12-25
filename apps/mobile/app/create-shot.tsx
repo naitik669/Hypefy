@@ -64,6 +64,8 @@ import {
   type PickedVideo,
   type UploadVideo,
 } from "@/create/shot";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
+import { Fade, Slide } from "@/motion/Slide";
 import { base, palette, type, family, radius } from "@/theme";
 import { Editor, seek, type Tool } from "@/create/ShotEditor";
 
@@ -204,6 +206,7 @@ export default function CreateShot() {
   /** More settings, shown only once the database has the columns (0231). */
   const [settingsReady, setSettingsReady] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const more = useSheet(moreOpen, () => setMoreOpen(false));
   const [previewing, setPreviewing] = useState(false);
   const [topics, setTopics] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(handedProblem);
@@ -565,11 +568,12 @@ export default function CreateShot() {
         </View>
       </ScrollView>
 
-      <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
-        <Pressable accessibilityLabel="Close" style={styles.veil} onPress={() => setMoreOpen(false)} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom) }]} accessibilityLabel="More settings">
-          <View style={styles.grabber} />
-          <Text style={styles.sheetTitle}>More settings</Text>
+      <SheetModal sheet={more}>
+        <View {...more.panel} style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom) }]} accessibilityLabel="More settings">
+          <View {...more.handle}>
+            <View style={styles.grabber} />
+            <Text style={styles.sheetTitle}>More settings</Text>
+          </View>
           <Text style={styles.sheetSub}>You still see your own counts.</Text>
           <SettingRow
             label="Hide hype count"
@@ -591,7 +595,7 @@ export default function CreateShot() {
             <Text style={styles.sheetDoneText}>Done</Text>
           </Pressable>
         </View>
-      </Modal>
+      </SheetModal>
 
       {previewing && (
         <PreviewPlayer
@@ -610,8 +614,9 @@ export default function CreateShot() {
 /** The web's SwitchTrack: lime with the knob right when on. */
 function SwitchTrack({ on }: { on: boolean }) {
   return (
-    <View style={[styles.switchTrack, on && styles.trackOn]}>
-      <View style={[styles.knob, { left: on ? 22 : 2 }]} />
+    <View style={styles.switchTrack}>
+      <Fade on={on} style={styles.trackOn} />
+      <Slide x={on ? 22 : 2} style={styles.knob} />
     </View>
   );
 }
@@ -853,7 +858,8 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   knob: { position: "absolute", top: 1, width: 20, height: 20, borderRadius: 10, backgroundColor: "#fff" },
-  trackOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+  // Over the track and its one-pixel border.
+  trackOn: { position: "absolute", top: -1, right: -1, bottom: -1, left: -1, borderRadius: 12, backgroundColor: palette.accent },
   postError: {
     marginHorizontal: 16,
     marginTop: 12,

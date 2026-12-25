@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
@@ -52,6 +52,7 @@ import {
   type Watch,
 } from "@/creator/load";
 import { destinationOf } from "@/profile/activity";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { base, palette, family } from "@/theme";
 
 /**
@@ -417,7 +418,7 @@ function ContentTab({ items }: { items: ItemRow[] }) {
           </Pressable>
         ))}
       </View>
-      <ItemSheet item={open} onClose={() => setOpen(null)} />
+      {open && <ItemSheet item={open} onClose={() => setOpen(null)} />}
     </View>
   );
 }
@@ -465,13 +466,13 @@ function AudienceTab({ audience }: { audience: AudienceData }) {
 
 /* ── One item's numbers (ItemDetailSheet) ──────────────────────────────── */
 
-function ItemSheet({ item, onClose }: { item: ItemRow | null; onClose: () => void }) {
+function ItemSheet({ item, onClose }: { item: ItemRow; onClose: () => void }) {
   const { bottom } = useSafeAreaInsets();
+  const sheet = useSheet(true, onClose);
   const [loaded, setLoaded] = useState<{ id: string; shares: Record<string, number>; watch: Watch | null } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!item) return;
     let active = true;
     void loadItemDetail(db, item.kind, item.id).then(
       (got) => {
@@ -486,7 +487,6 @@ function ItemSheet({ item, onClose }: { item: ItemRow | null; onClose: () => voi
     };
   }, [item]);
 
-  if (!item) return null;
   const ready = loaded && loaded.id === item.id ? loaded : null;
   const broke = failed === item.id;
   const views = num(item.views);
@@ -505,16 +505,16 @@ function ItemSheet({ item, onClose }: { item: ItemRow | null; onClose: () => voi
   );
 
   return (
-    <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.sheetRoot}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.panel, { paddingBottom: bottom + 12 }]}>
+    <SheetModal sheet={sheet}>
+        <View {...sheet.panel} style={[styles.panel, { paddingBottom: bottom + 12 }]}>
+          <View {...sheet.handle}>
           <View style={styles.grip} />
           <View style={styles.sheetHead}>
             <Text style={styles.sheetTitle}>How it did</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={styles.x}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={sheet.dismiss} style={styles.x}>
               <X size={20} color={palette.muted} />
             </Pressable>
+          </View>
           </View>
           <ScrollView contentContainerStyle={styles.sheetBody}>
             <Pressable
@@ -583,8 +583,7 @@ function ItemSheet({ item, onClose }: { item: ItemRow | null; onClose: () => voi
             </Group>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -718,7 +717,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
     padding: 10,
   },
-  sheetRoot: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0, 0, 0, 0.6)" },
   panel: {
     maxHeight: "88%",
     borderTopLeftRadius: 24,

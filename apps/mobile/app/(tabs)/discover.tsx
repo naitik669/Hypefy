@@ -30,6 +30,7 @@ import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX, type PhosphorIconName, type Phosphor
 import { Avatar } from "@/avatar";
 import { CommentIcon, HypeIcon, VerifiedStar } from "@/glyphs";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { Appear } from "@/motion/Appear";
 import { base, family, palette, radius, type } from "@/theme";
 
 /**
@@ -530,7 +531,8 @@ function FilterMenu({
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close the filter" style={StyleSheet.absoluteFill} onPress={onClose} />
-      <View accessibilityRole="menu" style={[styles.menu, { top }]}>
+      <Appear as="menu" style={[styles.menu, { top, transformOrigin: "top right" }]}>
+        <View accessibilityRole="menu">
         <ScrollView style={styles.menuScroll} contentContainerStyle={styles.menuInner}>
           <Text style={styles.groupTitle}>Browse</Text>
           {BROWSE.map((b) => (
@@ -546,7 +548,8 @@ function FilterMenu({
             </>
           )}
         </ScrollView>
-      </View>
+        </View>
+      </Appear>
     </Modal>
   );
 }

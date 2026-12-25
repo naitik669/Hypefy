@@ -23,6 +23,7 @@ import {
 } from "@hypefy/core/safety";
 import { supabase } from "@/supabase";
 import { safetyRows, sendSafetyReport, type SafetyRow, type SafetyTarget } from "@/safety/menu";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { palette, type, family, radius } from "@/theme";
 
 /**
@@ -94,6 +95,8 @@ export function SafetyMenu({
     setProblem(null);
   };
 
+  const sheet = useSheet(open, close, busy);
+
   const rows = safetyRows(target, viewerId, blocked);
   const label = REPORT_LABELS[target.type];
 
@@ -154,36 +157,22 @@ export function SafetyMenu({
           : "Options";
 
   return (
-    <Modal
-      visible={open}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={close}
-    >
-      <KeyboardAvoidingView
-        style={styles.root}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          style={StyleSheet.absoluteFill}
-          onPress={close}
-        />
-        <View style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.grip} />
-          <View style={styles.head}>
-            <Text style={styles.title}>{title}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              hitSlop={8}
-              onPress={close}
-              style={styles.x}
-            >
-              <X size={18} color={palette.muted} />
-            </Pressable>
+    <SheetModal sheet={sheet}>
+        <View {...sheet.panel} style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
+          <View {...sheet.handle}>
+            <View style={styles.grip} />
+            <View style={styles.head}>
+              <Text style={styles.title}>{title}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={8}
+                onPress={sheet.dismiss}
+                style={styles.x}
+              >
+                <X size={18} color={palette.muted} />
+              </Pressable>
+            </View>
           </View>
 
           {step === "menu" &&
@@ -313,13 +302,11 @@ export function SafetyMenu({
 
           {problem && <Text style={styles.problem}>{problem}</Text>}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0, 0, 0, 0.6)" },
   // rounded-t-3xl border-t border-border bg-elevated px-5
   panel: {
     borderTopLeftRadius: 24,

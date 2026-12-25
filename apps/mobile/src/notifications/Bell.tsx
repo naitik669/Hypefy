@@ -5,6 +5,7 @@ import { formatCount } from "@hypefy/core/format";
 import { supabase } from "@/supabase";
 import { unreadCount } from "@/notifications/load";
 import { HypeIcon } from "@/glyphs";
+import { Pulse } from "@/motion/Pulse";
 import { palette, type, family } from "@/theme";
 
 /**
@@ -112,7 +113,9 @@ export function NotificationBell() {
       style={styles.action}
       onPress={() => router.push("/notifications")}
     >
-      <HypeIcon size={22} color={palette.foreground} strokeWidth={2.2} />
+      <Pulse on={unread} as="bulge">
+        <HypeIcon size={22} color={palette.foreground} strokeWidth={2.2} />
+      </Pulse>
       {unread > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{unread > 9 ? "9+" : formatCount(unread)}</Text>

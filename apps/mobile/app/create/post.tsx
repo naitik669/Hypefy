@@ -57,6 +57,7 @@ import {
   previewLine,
 } from "@/create/compose";
 import { loadTopics } from "@/create/topics";
+import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 
 /**
@@ -125,6 +126,8 @@ export default function NewPost() {
   const [closeComments, setCloseComments] = useState(false);
   const [describing, setDescribing] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const describe = useSheet(describing !== null, () => setDescribing(null));
+  const leave = useSheet(leaving, () => setLeaving(false));
   const [fileError, setFileError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -664,14 +667,14 @@ export default function NewPost() {
       </ScrollView>
 
       {/* Describing a picture: the web's "Describe this" sheet. */}
-      <Modal visible={describingPic !== null} transparent animationType="slide" onRequestClose={() => setDescribing(null)}>
-        <Pressable style={styles.veil} onPress={() => setDescribing(null)} />
+      {/* Without statusBarTranslucent, as it was: the box is typed in, and the keyboard has to push it up. */}
+      <SheetModal sheet={describe} dim={0.7} statusBarTranslucent={false}>
         {describingPic && (
           <AltSheet
             key={describingPic.id}
             initial={describingPic.alt ?? ""}
             bottom={insets.bottom}
-            onClose={() => setDescribing(null)}
+            sheet={describe}
             onSave={(text) => {
               const clean = text.trim();
               setPics((prev) => prev.map((x) => (x.id === describingPic.id ? { ...x, alt: clean || null } : x)));
@@ -679,12 +682,11 @@ export default function NewPost() {
             }}
           />
         )}
-      </Modal>
+      </SheetModal>
 
       {/* Asked before photos are left behind, as the web's PostLeaveSheet. */}
-      <Modal visible={leaving} transparent animationType="fade" onRequestClose={() => setLeaving(false)}>
-        <Pressable style={styles.veil} onPress={() => setLeaving(false)} />
-        <View accessibilityViewIsModal accessibilityLabel="Leave this post?" style={[styles.sheet, styles.leaveSheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
+      <SheetModal sheet={leave} dim={0.7}>
+        <View {...leave.panel} accessibilityViewIsModal accessibilityLabel="Leave this post?" style={[styles.sheet, styles.leaveSheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
           <Text style={styles.leaveTitle}>Leave this post?</Text>
           <Text style={styles.leaveBody}>{leaveCopy(pics.length)}</Text>
           <View style={styles.leaveButtons}>
@@ -700,7 +702,7 @@ export default function NewPost() {
             </Pressable>
           </View>
         </View>
-      </Modal>
+      </SheetModal>
     </KeyboardAvoidingView>
   );
 }
@@ -719,24 +721,26 @@ function SendIcon({ size, color }: { size: number; color: string }) {
 function AltSheet({
   initial,
   bottom,
-  onClose,
+  sheet,
   onSave,
 }: {
   initial: string;
   bottom: number;
-  onClose: () => void;
+  sheet: ReturnType<typeof useSheet>;
   onSave: (text: string) => void;
 }) {
   const [text, setText] = useState(initial);
   const left = MAX_ALT - text.length;
   return (
-    <View style={[styles.sheet, { paddingBottom: 20 + bottom }]}>
+    <View {...sheet.panel} style={[styles.sheet, { paddingBottom: 20 + bottom }]}>
+      <View {...sheet.handle}>
       <View style={styles.grip} />
       <View style={styles.sheetHead}>
         <Text style={styles.sheetTitle}>Describe this</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.sheetClose}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={sheet.dismiss} style={styles.sheetClose}>
           <X size={18} color={palette.muted} />
         </Pressable>
+      </View>
       </View>
       <View style={styles.altBody}>
         <Text style={styles.altExplain}>
