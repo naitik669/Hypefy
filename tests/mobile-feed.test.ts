@@ -331,12 +331,10 @@ describe("the card's measurements are the website's", () => {
      * `toFixed(` — so a hand-rolled divide-by-a-thousand that happened not
      * to use toFixed slipped past it. Mutation F25 found that.
      */
-    // The two counts still read straight off the post.
-    for (const field of ["comment_count", "share_count"]) {
-      expect(src, `${field} is not formatted by the shared function`).toContain(
-        `formatCount(post.${field} ?? 0)`,
-      );
-    }
+    // The share count still reads straight off the post; the comment count
+    // comes through feed/marks, because writing a comment moves it.
+    expect(src, "the share count is not formatted by the shared function").toContain("formatCount(post.share_count ?? 0)");
+    expect(src, "the comment count is not formatted by the shared function").toContain("formatCount(commentCount)");
     // The hype count comes from the hook now, because the card writes it —
     // but it is still formatted by the same shared function.
     expect(src, "the hype count is not formatted by the shared function").toContain(
@@ -376,12 +374,12 @@ describe("what the card's actions do", () => {
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
     expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(5);
     expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(5);
-    expect(actions, "rehype is no longer wired").toMatch(/onPress=\{\(\) => void toggleRehype\(\)\}/);
+    expect(actions, "rehype is no longer wired").toMatch(/onPress=\{toggleRehype\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{pressHype\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
     // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
     expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
-    expect(actions, "save is no longer wired").toMatch(/onPress=\{\(\) => void toggleSave\(\)\}/);
+    expect(actions, "save is no longer wired").toMatch(/onPress=\{toggleSave\}/);
   });
 
   it("and the counts shown are the post's own, not invented", () => {

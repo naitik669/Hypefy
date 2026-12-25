@@ -6,11 +6,10 @@ import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
 import { CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
-import { setRehype } from "@hypefy/core/rehype";
-import { followAction, followLabel, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
+import { followLabel } from "@hypefy/core/follow";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
-import { useHype } from "@/feed/useHype";
+import { useFollowMark, useHypeMark, useMark, useRehypeMark, useSaveMark } from "@/feed/useMarks";
 import { buzz, useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { pairOfTaps } from "@/feed/hype-press";
@@ -21,8 +20,7 @@ import { safetyRows } from "@/safety/menu";
 import { PostMenu } from "@/own/PostMenu";
 import { useWords } from "@/own/words";
 import type { Words } from "@/own/rows";
-import { supabase } from "@/supabase";
-import { galleryHeight, setSaved, slotsOf, stillOf } from "@/feed/post-view";
+import { galleryHeight, slotsOf, stillOf } from "@/feed/post-view";
 import { ShareSheet } from "@/share/ShareSheet";
 import { PostPeek } from "@/feed/PostPeek";
 import { openComments } from "@/feed/PeekFor";
@@ -43,7 +41,7 @@ import * as Haptics from "expo-haptics";
  * px-4 pt-3 with gap-5 between groups and gap-1.5 inside one, and the
  * icons at 23/22/21 as the web draws them.
  *
- * **All four actions work.** Hype (useHype), comments (their screen),
+ * **All four actions work.** Hype, comments (their screen),
  * save (saved_posts, as the web's persistSave) and share. Share opens the
  * web's Send to sheet (src/share/ShareSheet), with every still of the post
  * and the one on screen, as the web's FeedCard passes them (15 Dec 2026).
@@ -53,8 +51,9 @@ import * as Haptics from "expo-haptics";
  * its poster with a play mark: playing clips inside the feed is not
  * ported yet.
  *
- * Hype goes through `useHype`, whose three rules live in
- * @hypefy/core/hype and are shared with the web's own card. The web's
+ * Hype, save, rehype, follow and the comment count are read from
+ * feed/marks, not held here: the list throws this card away when it scrolls
+ * off, and what you did to the post has to be there when it comes back. The web's
  * celebration is in feed/HypeFx: stars fly out of the one you press, it
  * snaps in two when you take the hype back, and two taps on the picture
  * hype it with the big star. They answer the press (useHypePress), so a
@@ -102,7 +101,7 @@ export function FeedCard({
   onBlocked?: (userId: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const hype = useHype(post.id, post.user_id, {
+  const hype = useHypeMark("post", post.id, post.user_id, {
     hyped,
     count: post.hype_count ?? 0,
   });
@@ -122,42 +121,20 @@ export function FeedCard({
   const slots = slotsOf(post);
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState(0);
-  const [saved, setSavedState] = useState(savedAtFirst);
-  const [savePending, setSavePending] = useState(false);
+  const { on: saved, pending: savePending, toggle: toggleSaved } = useSaveMark(post.id, viewerId, savedAtFirst);
+  const { on: rehyped, count: rehypeCount, pending: rehypePending, toggle: toggleRehyped } = useRehypeMark(post.id, viewerId, {
+    on: rehypedAtFirst,
+    count: post.repost_count ?? 0,
+  });
+  const commentCount = useMark("post", post.id, "comments", post.comment_count ?? 0);
 
-  const [rehyped, setRehypedState] = useState(rehypedAtFirst);
-  const [rehypeCount, setRehypeCount] = useState(post.repost_count ?? 0);
-  const [rehypePending, setRehypePending] = useState(false);
-
-  /** The web's toggleRehype: optimistic, then put back if refused. */
-  async function toggleRehype() {
-    if (!viewerId || rehypePending) return;
-    const prev = rehyped;
-    const prevCount = rehypeCount;
-    setRehypePending(true);
-    setRehypedState(!prev);
-    setRehypeCount((c) => Math.max(0, c + (prev ? -1 : 1)));
-    buzz(prev ? "down" : "up");
-    const res = await setRehype(supabase as never, viewerId, "post", post.id, !prev, null);
-    setRehypePending(false);
-    if (res.ok) {
-      setRehypedState(res.rehyped);
-      return;
-    }
-    setRehypedState(prev);
-    setRehypeCount(prevCount);
+  function toggleRehype() {
+    const went = toggleRehyped();
+    if (went) buzz(went);
   }
 
-  /** The web's persistSave: fill now, put it back if the write is refused. */
-  async function toggleSave() {
-    if (!viewerId || savePending) return;
-    const next = !saved;
-    setSavePending(true);
-    setSavedState(next);
-    void Haptics.selectionAsync();
-    const ok = await setSaved(supabase as never, viewerId, post.id, next);
-    setSavePending(false);
-    if (!ok) setSavedState(!next);
+  function toggleSave() {
+    if (toggleSaved()) void Haptics.selectionAsync();
   }
 
   const [shareOpen, setShareOpen] = useState(false);
@@ -345,7 +322,7 @@ export function FeedCard({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Comments, ${formatCount(post.comment_count ?? 0)}`}
+            accessibilityLabel={`Comments, ${formatCount(commentCount)}`}
             hitSlop={8}
             onPress={() =>
               router.push({
@@ -359,7 +336,7 @@ export function FeedCard({
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <CommentIcon size={COMMENT} color={palette.foreground} strokeWidth={2.2} />
-            <Text style={styles.count}>{formatCount(post.comment_count ?? 0)}</Text>
+            <Text style={styles.count}>{formatCount(commentCount)}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -380,7 +357,7 @@ export function FeedCard({
             accessibilityState={{ selected: rehyped, busy: rehypePending }}
             disabled={!viewerId}
             hitSlop={8}
-            onPress={() => void toggleRehype()}
+            onPress={toggleRehype}
             style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
           >
             <RehypeIcon size={REHYPE} active={rehyped} color={palette.foreground} />
@@ -392,7 +369,7 @@ export function FeedCard({
             accessibilityState={{ selected: saved, busy: savePending }}
             disabled={!viewerId}
             hitSlop={8}
-            onPress={() => void toggleSave()}
+            onPress={toggleSave}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <Pulse on={saved} as="fill">
@@ -414,7 +391,7 @@ export function FeedCard({
           hype={hype.state}
           onHype={hype.toggle}
           hypeBusy={hype.pending}
-          commentCount={post.comment_count ?? 0}
+          commentCount={commentCount}
           onComment={() => {
             setPeeked(null);
             openComments("post", post.id, post.user_id);
@@ -422,9 +399,9 @@ export function FeedCard({
           onShare={() => setShareOpen(true)}
           rehyped={rehyped}
           rehypeCount={rehypeCount}
-          onRehype={() => void toggleRehype()}
+          onRehype={toggleRehype}
           saved={saved}
-          onSave={() => void toggleSave()}
+          onSave={toggleSave}
           onClose={() => setPeeked(null)}
         >
           {share}
@@ -586,28 +563,15 @@ function Caption({ words, username, name }: { words: Words; username: string | n
  * three words are laid in the chip so it is one width whatever it says.
  */
 function FollowChip({ targetId, following }: { targetId: string; following: boolean }) {
-  const [state, setState] = useState<FollowState>(following ? "following" : "none");
-  const [pending, setPending] = useState(false);
+  const { state, pending, toggle } = useFollowMark(targetId, following ? "following" : "none");
   const label = followLabel(state);
-
-  async function toggle() {
-    if (pending) return;
-    const prev = state;
-    setPending(true);
-    setState(optimisticFollow(prev));
-    const action = followAction(prev);
-    const { data, error } = await supabase.rpc(action, { p_target: targetId });
-    setPending(false);
-    if (error) setState(prev);
-    else if (action === "follow_user") setState(settleFollow(data));
-  }
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={pending}
-      onPress={() => void toggle()}
+      onPress={toggle}
       style={({ pressed }) => [
         styles.chip,
         state === "none" ? styles.chipHollow : styles.chipQuiet,

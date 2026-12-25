@@ -98,6 +98,22 @@ function useSecondFactorOwed() {
   }, []);
 }
 
+/** What you hyped, saved, rehyped and followed is one account's (feed/marks): signing out or switching empties it. */
+function useMarksOwner() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above.
+    void Promise.all([import("@/supabase"), import("@/feed/marks")]).then(([{ supabase }, marks]) => {
+      if (!gone) stop = marks.followOwner(supabase.auth);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
 /** Tells the database which device this is. See auth/device-seen.ts. */
 function useDeviceSeen() {
   useEffect(() => {
@@ -140,6 +156,7 @@ export default function RootLayout() {
   useLiveUpdates();
   useSecondFactorOwed();
   useDeviceSeen();
+  useMarksOwner();
 
   useEffect(() => {
     let cancelled = false;

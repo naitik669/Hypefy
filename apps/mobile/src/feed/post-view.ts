@@ -1,6 +1,7 @@
 import { feedRatio } from "@hypefy/core/aspect";
 import { postSlots, type PostSlot } from "@hypefy/core/post-media";
 import { APP_ORIGIN } from "@hypefy/core/profile-card";
+import { beginRead, noteSet } from "./marks";
 
 /**
  * What a feed card draws and does, outside React: the gallery's pictures,
@@ -53,17 +54,23 @@ export type FeedClient = {
 /** Which of these posts the viewer has saved, so the bookmark arrives filled. */
 export async function loadSaved(client: FeedClient, userId: string, postIds: string[]): Promise<Set<string>> {
   if (postIds.length === 0) return new Set();
+  const read = beginRead(userId);
   const { data, error } = await client.from("saved_posts").select("post_id").eq("user_id", userId).in("post_id", postIds);
   if (error) throw new Error(`saved_posts: ${error.message}`);
-  return new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+  const saved = new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+  noteSet(read, "post", "saved", postIds, saved);
+  return saved;
 }
 
 /** Which of these you have rehyped, so the mark arrives lit (the web's initialRehyped). */
 export async function loadRehyped(client: FeedClient, userId: string, postIds: string[]): Promise<Set<string>> {
   if (postIds.length === 0) return new Set();
+  const read = beginRead(userId);
   const { data, error } = await client.from("reposts").select("post_id").eq("user_id", userId).in("post_id", postIds);
   if (error) throw new Error(`reposts: ${error.message}`);
-  return new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+  const rehyped = new Set(((data ?? []) as { post_id: string }[]).map((r) => r.post_id));
+  noteSet(read, "post", "rehyped", postIds, rehyped);
+  return rehyped;
 }
 
 /**

@@ -9,7 +9,7 @@ import { palette, type, family } from "@/theme";
 import { VerifiedStar } from "@/glyphs";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
-import { useHype } from "@/feed/useHype";
+import { useHypeMark } from "@/feed/useMarks";
 import { useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { trimOf, type Shot } from "@/shots/load";
@@ -68,7 +68,7 @@ export function ShotFeedCard({
   const active = inView && !peek;
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const hype = useHype(shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 }, "shot");
+  const hype = useHypeMark("shot", shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 });
   const { fx, press: pressHype } = useHypePress(hype.state, hype.pending, hype.toggle);
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
