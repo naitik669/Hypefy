@@ -30,7 +30,7 @@ export function PeekFor({
   onClose,
 }: {
   target: PeekTarget;
-  hype?: { state: HypeState; toggle: () => void };
+  hype?: { state: HypeState; pending: boolean; toggle: () => void };
   onClose: () => void;
 }) {
   const [me, setMe] = useState<string | null>(null);
@@ -73,7 +73,6 @@ export function PeekFor({
     once("hype", async (now) => {
       const guess = optimistic(now.hype);
       patch({ hype: guess });
-      void Haptics.selectionAsync();
       try {
         const done = await supabase.rpc("toggle_hype", { p_target_type: target.kind, p_target_id: target.id, p_owner_id: now.ownerId });
         if (done.error) throw done.error;
@@ -116,6 +115,7 @@ export function PeekFor({
       caption={target.caption}
       hype={held?.state ?? read?.hype ?? { hyped: false, count: target.hypeCount ?? 0 }}
       onHype={held?.toggle ?? (() => void toggleHype())}
+      hypeBusy={held ? held.pending : !read || busy.has("hype")}
       commentCount={read?.commentCount ?? target.commentCount ?? 0}
       onComment={() => {
         const owner = read?.ownerId ?? target.ownerId;

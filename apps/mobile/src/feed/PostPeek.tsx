@@ -6,9 +6,13 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Bookmark, Volume2, VolumeX } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import type { HypeState } from "@hypefy/core/hype";
-import { CommentIcon, HypeIcon, RehypeIcon, ShareIcon } from "@/glyphs";
+import { CommentIcon, RehypeIcon, ShareIcon } from "@/glyphs";
 import { Pulse } from "@/motion/Pulse";
 import { family, palette, type } from "@/theme";
+import { HypeStar } from "./HypeFx";
+import { pairOfTaps } from "./hype-press";
+import { TapStar } from "./TapStar";
+import { useHypePress } from "./useHypePress";
 import { ARM_MS, peekBox, type PeekKind } from "./peek";
 
 /**
@@ -19,8 +23,7 @@ import { ARM_MS, peekBox, type PeekKind } from "./peek";
  * Different from the web, and why:
  * - Comments are a screen of their own here, which a Modal would cover, so
  *   the peek closes as they open.
- * - No particles or cracking star, as on the feed card (feed/FeedCard.tsx),
- *   and holding Share does not fan out people, which the phone has nowhere yet.
+ * - Holding Share does not fan out people, which the phone has nowhere yet.
  */
 export function PostPeek({
   kind,
@@ -30,6 +33,7 @@ export function PostPeek({
   caption,
   hype,
   onHype,
+  hypeBusy,
   commentCount,
   onComment,
   onShare,
@@ -48,6 +52,8 @@ export function PostPeek({
   caption?: string | null;
   hype: HypeState;
   onHype: () => void;
+  /** A hype is being written, or not known yet: a press would do nothing, so it shows nothing. */
+  hypeBusy: boolean;
   commentCount: number;
   onComment: () => void;
   onShare: () => void;
@@ -62,9 +68,11 @@ export function PostPeek({
 }) {
   const box = peekBox(ratio, useWindowDimensions());
   const [entrance] = useState(() => new Animated.Value(0));
-  const [star] = useState(() => new Animated.Value(0));
+  /** The big star over the picture; a new number plays it again. */
+  const [pop, setPop] = useState(0);
+  const { fx, press } = useHypePress(hype, hypeBusy, onHype);
   const armedAt = useRef<number | null>(null);
-  const lastTap = useRef({ at: 0, x: 0, y: 0 });
+  const [isPair] = useState(pairOfTaps);
 
   useEffect(() => {
     armedAt.current = Date.now() + ARM_MS;
@@ -75,20 +83,9 @@ export function PostPeek({
 
   /** Double-tap hypes and never takes a hype back, as on the web. */
   function tapped(e: GestureResponderEvent) {
-    const { pageX: x, pageY: y } = e.nativeEvent;
-    const now = Date.now();
-    const last = lastTap.current;
-    if (now - last.at >= 300 || Math.hypot(x - last.x, y - last.y) >= 40) {
-      lastTap.current = { at: now, x, y };
-      return;
-    }
-    lastTap.current = { at: 0, x: 0, y: 0 };
+    if (!isPair(e.nativeEvent.pageX, e.nativeEvent.pageY, Date.now())) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    star.setValue(0);
-    Animated.sequence([
-      Animated.spring(star, { toValue: 1, useNativeDriver: true, speed: 24, bounciness: 14 }),
-      Animated.timing(star, { toValue: 0, delay: 250, duration: 200, useNativeDriver: true }),
-    ]).start();
+    setPop((n) => n + 1);
     if (!hype.hyped) onHype();
   }
 
@@ -123,14 +120,12 @@ export function PostPeek({
           <Pressable accessible={false} onPress={tapped} style={[styles.media, { height: box.height }]}>
             {image && <Image source={{ uri: image }} alt={caption ?? (kind === "shot" ? "Shot" : "Post")} contentFit="cover" style={StyleSheet.absoluteFill} />}
             {video && <Clip url={video} />}
-            <Animated.View pointerEvents="none" style={[styles.star, { opacity: star, transform: [{ scale: star }] }]}>
-              <HypeIcon size={96} color={palette.hype} fill={palette.hype} />
-            </Animated.View>
+            <TapStar n={pop} size={96} />
           </Pressable>
 
           <View style={styles.row}>
-            <Action label={hype.hyped ? "Remove hype" : "Hype"} count={hype.count} tint={hype.hyped ? palette.hype : null} onPress={onHype}>
-              <HypeIcon size={24} color={hype.hyped ? palette.hype : "#ffffff"} fill={hype.hyped ? palette.hype : "none"} />
+            <Action label={hype.hyped ? "Remove hype" : "Hype"} count={hype.count} tint={hype.hyped ? palette.hype : null} onPress={press}>
+              <HypeStar size={24} hyped={hype.hyped} color="#ffffff" fx={fx} spray={9} />
             </Action>
             <Action label="Comments" count={commentCount} onPress={onComment}>
               <CommentIcon size={23} color="#ffffff" strokeWidth={2.2} />
@@ -205,7 +200,6 @@ const styles = StyleSheet.create({
   dim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.72)" },
   centre: { flex: 1, alignItems: "center", justifyContent: "center", padding: 12 },
   media: { width: "100%", borderRadius: 20, overflow: "hidden", backgroundColor: "#000" },
-  star: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   // right-2.5 top-2.5 h-9 w-9 rounded-full bg-black/55
   mute: { position: "absolute", right: 10, top: 10, width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 },

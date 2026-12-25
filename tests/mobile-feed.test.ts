@@ -377,7 +377,7 @@ describe("what the card's actions do", () => {
     expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(5);
     expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(5);
     expect(actions, "rehype is no longer wired").toMatch(/onPress=\{\(\) => void toggleRehype\(\)\}/);
-    expect(actions, "hyping is no longer wired").toMatch(/onPress=\{hype\.toggle\}/);
+    expect(actions, "hyping is no longer wired").toMatch(/onPress=\{pressHype\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
     // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
     expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
@@ -393,22 +393,17 @@ describe("what the card's actions do", () => {
     expect(src).toContain("count: post.hype_count ?? 0");
   });
 
-  it("the web's celebration is absent, and recorded as absent", () => {
-    /*
-     * The particle burst, the break animation when a hype is taken back,
-     * and the haptic tap are the reason hyping feels like something on the
-     * site. Approximating them badly would be worse than their absence, so
-     * they are a separate piece of work — and this fails if a stand-in
-     * appears without one.
-     */
-    expect(code(WEB_CARD)).toMatch(/HypeParticles|animate-hype-pop/);
+  it("hyping celebrates as the web's does: on the star pressed, and over a picture tapped twice", () => {
+    expect(code(WEB_CARD)).toMatch(/HypeParticles size=\{9\}/);
+    expect(code(WEB_CARD)).toMatch(/<HypeParticles size=\{16\} \/>/);
     const src = body(CARD);
-    expect(src, "something is standing in for the particle burst").not.toMatch(
-      /particle|burst|confetti/i,
-    );
-    expect(read(CARD), "the missing celebration is no longer explained").toMatch(
-      /particle burst/,
-    );
+    expect(src).toMatch(/useHypePress\(hype\.state, hype\.pending, hype\.toggle\)/);
+    expect(src).toMatch(/<HypeStar [^>]*fx=\{fx\} spray=\{9\} \/>/);
+    expect(src).toMatch(/onPress=\{tapped\}/);
+    expect(src).toMatch(/<TapStar n=\{pop\} \/>/);
+    // Two taps never take a hype back, and do nothing signed out.
+    expect(src).toMatch(/if \(!viewerId \|\| !isPair\(/);
+    expect(src).toMatch(/if \(!hype\.state\.hyped && !hype\.pending\) pressHype\(\);\s*else play\("up"\);/);
   });
 
   it("a row with neither media nor caption is skipped, not rendered empty", () => {
@@ -688,7 +683,7 @@ describe("hyping is one rule for both clients", () => {
     expect(src).toMatch(/selected: hype\.state\.hyped/);
     expect(src).toMatch(/busy: hype\.pending/);
     // Filled and in the hype colour once it is yours, as the web's is.
-    expect(src).toMatch(/fill=\{hype\.state\.hyped \? palette\.hype : "none"\}/);
+    expect(src).toMatch(/<HypeStar size=\{HYPE\} hyped=\{hype\.state\.hyped\}/);
     expect(code(WEB_CARD)).toMatch(/text-hype/);
   });
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
-import { HypeIcon } from "@/glyphs";
-import { sampled } from "@/ui/keyframes";
-import { FX, SPRAY } from "@/feed/hype-fx";
-import { palette } from "@/theme";
+import { HypeIcon } from "../glyphs";
+import { sampled } from "../ui/keyframes";
+import { FX, SPRAY } from "./hype-fx";
+import { palette } from "../theme";
 
 /**
  * The web's hype effects (globals.css hype-pop, hype-burst, hype-particle,
@@ -48,14 +48,28 @@ export function useHypeFx(): { fx: HypeMoment | null; play: (kind: HypeMoment["k
 }
 
 /** The hype button's star, at any size, with the tap's effect round it. */
-export function HypeStar({ size, hyped, color, fx }: { size: number; hyped: boolean; color: string; fx: HypeMoment | null }) {
+export function HypeStar({
+  size,
+  hyped,
+  color,
+  fx,
+  spray,
+}: {
+  size: number;
+  hyped: boolean;
+  color: string;
+  fx: HypeMoment | null;
+  /** How big the flying stars are, where the web says other than 10. */
+  spray?: number;
+}) {
   return (
+    // Each its own key: two siblings sharing one are both kept, and stars pile up.
     <View>
-      <HypeFlinch key={fx?.n ?? 0} kind={fx ? (fx.kind === "up" ? "burst" : "crack") : null}>
+      <HypeFlinch key={`star${fx?.n ?? 0}`} kind={fx ? (fx.kind === "up" ? "burst" : "crack") : null}>
         <HypeIcon size={size} color={hyped ? palette.hype : color} fill={hyped ? palette.hype : "none"} />
       </HypeFlinch>
-      {fx?.kind === "up" && <HypeParticles key={fx.n} />}
-      {fx?.kind === "down" && <HypeBreak key={fx.n} size={size} />}
+      {fx?.kind === "up" && <HypeParticles key={`up${fx.n}`} size={spray} />}
+      {fx?.kind === "down" && <HypeBreak key={`down${fx.n}`} size={size} />}
     </View>
   );
 }
@@ -93,7 +107,7 @@ export function HypePop({ size = 88 }: { size?: number }) {
 }
 
 /** Five small stars flying out of the star you pressed. */
-function HypeParticles({ size = 10 }: { size?: number }) {
+export function HypeParticles({ size = 10 }: { size?: number }) {
   const at = useRun(FX.particle.ms);
   const opacity = at.interpolate(sampled(FX.particle.opacity, OUT));
   const scale = at.interpolate(sampled(FX.particle.scale, OUT));
