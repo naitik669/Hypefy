@@ -249,7 +249,7 @@ describe("the screen can be reached, and what it does not do", () => {
     const src = body(SCREEN);
     const back = src.slice(src.indexOf("const back = useCallback"), src.indexOf("const post = useCallback"));
     expect(back).toMatch(/if \(step !== 0\) return setStep\(0\)/);
-    expect(back).toMatch(/if \(canPostOf\(pics\.length, caption, body\)\) return setLeaving\(true\)/);
+    expect(back).toMatch(/if \(hasWork\(pics\.length, caption, body, pollOptions\)\) return setLeaving\(true\)/);
     expect(back).toMatch(/router\.back\(\)/);
   });
 

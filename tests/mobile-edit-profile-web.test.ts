@@ -148,7 +148,7 @@ describe("files replaced during an edit", () => {
     const src = code(SCREEN);
     expect(src).toMatch(/set\("avatarUrl", result\.url\);\s*if \(previous\) replaced\.current\.push\(previous\);/);
     expect(src).toMatch(/set\("bannerUrl", result\.url\);\s*if \(previous\) replaced\.current\.push\(previous\);/);
-    expect(src).toMatch(/await supabase\.storage\.from\(stale\.bucket\)\.remove\(stale\.paths\);/);
+    expect(src).toMatch(/await supabase\.storage\.from\(stale\.bucket\)\.remove\(stale\.paths\)/);
   });
 });
 

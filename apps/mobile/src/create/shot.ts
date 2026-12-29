@@ -2,6 +2,7 @@ import type { StoredFile } from "@hypefy/core/media-release";
 import { extractHashtags, extractMentions } from "@hypefy/core/content-utils";
 import { tagsToStore } from "@hypefy/core/caption-tags";
 import { tolerate } from "@hypefy/core/query";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 import { uploadContentType } from "@hypefy/core/video-mime";
 import { pickProblem } from "@hypefy/core/pick-check";
 import { POSTER_WIDTH, isBlankFrame, posterTimes } from "@hypefy/core/poster-frames";
@@ -177,13 +178,6 @@ export type ShotClient = {
   };
 };
 
-function messageOf(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    return String((error as { message: unknown }).message);
-  }
-  return fallback;
-}
-
 /**
  * A Shot, start to finish:
  *
@@ -191,7 +185,8 @@ function messageOf(error: unknown, fallback: string): string {
  * 2. the poster's hash is checked against pictures taken down, before
  *    anything uploads (a null hash is "we do not know" and passes);
  * 3. the clip goes up, then the poster, best effort;
- * 4. the row is written only after the clip landed;
+ * 4. the row is written only after the clip landed; a refusal of either is
+ *    said in the web's words (core upload-error), never the server's;
  * 5. comments are closed, when asked, through set_comments_off; a refusal
  *    is a notice on a Shot that is already live, not a failure;
  * 6. the poster's hash is claimed against the new Shot, never failing it.
@@ -236,9 +231,9 @@ export async function publishShot(
   const contentType = uploadContentType({ type: args.video.mime ?? "", name: args.video.uri }, "video/mp4");
   const path = `${args.userId}/${now()}.${extensionOf(contentType)}`;
   const signed = await bucket.createSignedUploadUrl(path);
-  if (signed.error || !signed.data) return { error: messageOf(signed.error, "Could not upload that clip.") };
+  if (signed.error || !signed.data) return { error: uploadFailureMessage(signed.error, "Shot") };
   const sent = await args.upload(signed.data.signedUrl, args.video.uri, contentType);
-  if (!sent.ok) return { error: sent.error || "Could not upload that clip." };
+  if (!sent.ok) return { error: uploadFailureMessage(sent.error, "Shot") };
   const mediaUrl = bucket.getPublicUrl(path).data.publicUrl;
   const stored: StoredFile[] = [{ bucket: SHOT_BUCKET, path }];
 
@@ -276,7 +271,7 @@ export async function publishShot(
     .single();
   if (error || !data) {
     args.release?.(stored);
-    return { error: messageOf(error, "Could not post that Shot.") };
+    return { error: uploadFailureMessage(error, "Shot") };
   }
 
   let notice: string | undefined;

@@ -38,6 +38,7 @@ import {
   MAX_EDIT_TAGS,
   PRONOUNS,
   loadEditable,
+  profileChanged,
   replacedFiles,
   saveProfileEdit,
   staleFiles,
@@ -50,6 +51,9 @@ import {
 } from "@/profile/edit";
 import { uploadPhoneAvatar, uploadPhoneBanner } from "@/profile/avatar-upload";
 import { render, renderWide } from "@/profile/render-image";
+import { LeaveSheet } from "@/create/LeaveSheet";
+import { useBack } from "@/nav/use-back";
+import { toast } from "@/ui/toast";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -71,6 +75,9 @@ import { base, palette, type, family, radius } from "@/theme";
  *  - No hover: the web darkens the photo with a camera on hover; a phone has
  *    no hover, so the camera shows only while a photo uploads.
  *
+ *  - Leaving with unsaved edits asks first. The web's form does not ask yet;
+ *    here Android's Back is one stray swipe away from losing them.
+ *
  * Files replaced during the edit are removed only once Save has worked, as
  * on the web, so leaving without saving never blanks the profile.
  */
@@ -79,6 +86,9 @@ export default function EditProfile() {
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
+  /** The profile as it was read, to tell whether leaving would lose anything. */
+  const [saved, setSaved] = useState<EditForm | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [isPremium, setIsPremium] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [uStatus, setUStatus] = useState<UsernameStatus>("idle");
@@ -121,6 +131,7 @@ export default function EditProfile() {
     }
     setUserId(result.userId);
     setForm(result.form);
+    setSaved(result.form);
     setIsPremium(result.isPremium);
     setOriginal(result.form.username);
     latest.current = result.form.username;
@@ -226,18 +237,37 @@ export default function EditProfile() {
     setPending(true);
     setError(null);
     const result = await saveProfileEdit(supabase as never, userId, form);
-    setPending(false);
+    // Still busy until it leaves: Back pressed while the old files go would
+    // ask about edits that are saved, or go back twice.
     if (!result.ok) {
+      setPending(false);
       setError(result.error);
       return;
     }
     // Saved, so the replaced files are no longer anyone's.
     for (const stale of staleFiles(replaced.current, form, userId)) {
-      await supabase.storage.from(stale.bucket).remove(stale.paths);
+      // A leftover file is no reason to hold somebody on a form that saved.
+      await supabase.storage.from(stale.bucket).remove(stale.paths).catch(() => null);
     }
     replaced.current = [];
     router.back();
   }
+
+  /** The header's arrow and Android's own Back, which used to drop unsaved edits without a word. */
+  function back() {
+    if (pending) return void toast("Saving. One moment.");
+    // A picture still going up is an edit too, though the form has not got it yet.
+    if (form && saved && (uploading || bannerUploading || profileChanged(saved, form))) return setLeaving(true);
+    leave();
+  }
+  function leave() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/home");
+  }
+  useBack(() => {
+    back();
+    return true;
+  });
 
   if (loadError) {
     return (
@@ -276,7 +306,7 @@ export default function EditProfile() {
 
   return (
     <View style={base.screen}>
-      <SettingsHeader title="Edit profile" />
+      <SettingsHeader title="Edit profile" onBack={back} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 128 }}
@@ -533,6 +563,14 @@ export default function EditProfile() {
           )}
         </Pressable>
       </View>
+      <LeaveSheet
+        open={leaving}
+        title="Leave without saving?"
+        body="What you changed is not saved."
+        bottomInset={insets.bottom}
+        onStay={() => setLeaving(false)}
+        onLeave={leave}
+      />
     </View>
   );
 }

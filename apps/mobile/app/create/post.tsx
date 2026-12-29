@@ -49,14 +49,20 @@ import {
   MAX_CAPTION,
   MAX_POLL_OPTION,
   STEPS,
+  STILL_SHARING,
   canPost as canPostOf,
   fitPhoto,
+  hasWork,
   heroSize,
   leaveCopy,
   postAspect,
   previewLine,
 } from "@/create/compose";
 import { loadTopics } from "@/create/topics";
+import { LeaveSheet } from "@/create/LeaveSheet";
+import { useBack } from "@/nav/use-back";
+import { toast } from "@/ui/toast";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 
@@ -72,8 +78,9 @@ import { family, palette, type } from "@/theme";
  *     counter and topic chips, "Add more" for the body, the parsed tags, the
  *     poll and the comments switch; the back square and Post.
  *
- * The header arrow steps back a page before it leaves, as the web's does,
- * and asks before photos are left behind.
+ * The header arrow and Android's own Back step back a page before leaving,
+ * as the web's does, and ask before work is left behind. While the post is
+ * going up neither leaves: nothing would be left to say if it failed.
  *
  * It used to be a camera that took a photo. The web's composer has no camera
  * (the Create screen holds it), so this one does not either; photos come
@@ -127,7 +134,6 @@ export default function NewPost() {
   const [describing, setDescribing] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const describe = useSheet(describing !== null, () => setDescribing(null));
-  const leave = useSheet(leaving, () => setLeaving(false));
   const [fileError, setFileError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -246,13 +252,18 @@ export default function NewPost() {
 
   const back = useCallback(() => {
     if (leaving) return setLeaving(false);
+    if (submitted) return void toast(STILL_SHARING);
     if (step !== 0) return setStep(0);
     // The web asks only with photos, because it drafts the words. The phone
     // keeps no draft, so words are worth asking about too.
-    if (canPostOf(pics.length, caption, body)) return setLeaving(true);
+    if (hasWork(pics.length, caption, body, pollOptions)) return setLeaving(true);
     if (router.canGoBack()) router.back();
     else router.replace("/home");
-  }, [leaving, step, pics.length, caption, body]);
+  }, [leaving, submitted, step, pics.length, caption, body, pollOptions]);
+  useBack(() => {
+    back();
+    return true;
+  });
 
   const post = useCallback(async () => {
     if (submitted || !canPost) return;
@@ -293,8 +304,10 @@ export default function NewPost() {
       // `replace`, not `push`: going back to a composer holding photos that
       // have been posted is a way to post them twice.
       router.replace("/home");
+      // The web's words. View is the phone's: Home opens on somebody else's post.
+      toast("Post shared", "success", { label: "View", run: () => router.push(`/post/${result.id}`) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not post that.");
+      setError(uploadFailureMessage(e, "post"));
       setSubmitted(false);
     }
   }, [submitted, canPost, caption, body, pics, pollOptions, aspect, closeComments]);
@@ -647,7 +660,7 @@ export default function NewPost() {
             {error && <Text style={styles.postError}>{error}</Text>}
 
             <View style={styles.postRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back to photos" onPress={() => setStep(0)} style={styles.backSquare}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back to photos" onPress={back} style={styles.backSquare}>
                 <ChevronLeft size={18} color={palette.muted} />
               </Pressable>
               <Pressable
@@ -685,24 +698,14 @@ export default function NewPost() {
       </SheetModal>
 
       {/* Asked before photos are left behind, as the web's PostLeaveSheet. */}
-      <SheetModal sheet={leave} dim={0.7}>
-        <View {...leave.panel} accessibilityViewIsModal accessibilityLabel="Leave this post?" style={[styles.sheet, styles.leaveSheet, { paddingBottom: Math.max(20, insets.bottom) }]}>
-          <Text style={styles.leaveTitle}>Leave this post?</Text>
-          <Text style={styles.leaveBody}>{leaveCopy(pics.length)}</Text>
-          <View style={styles.leaveButtons}>
-            <Pressable accessibilityRole="button" onPress={() => setLeaving(false)} style={styles.stayButton}>
-              <Text style={styles.stayText}>Keep editing</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
-              style={styles.leaveButton}
-            >
-              <Text style={styles.leaveText}>Leave</Text>
-            </Pressable>
-          </View>
-        </View>
-      </SheetModal>
+      <LeaveSheet
+        open={leaving}
+        title="Leave this post?"
+        body={leaveCopy(pics.length)}
+        bottomInset={insets.bottom}
+        onStay={() => setLeaving(false)}
+        onLeave={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -958,13 +961,4 @@ const styles = StyleSheet.create({
   altFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   save: { borderRadius: 999, backgroundColor: palette.accent, paddingHorizontal: 20, paddingVertical: 8 },
   saveText: { color: palette.accentInk, fontFamily: family.bold, fontSize: type.sm },
-  // The web's PostLeaveSheet: rounded-t-3xl, elevated, px-5 pt-5, no border.
-  leaveSheet: { borderTopWidth: 0, paddingTop: 20 },
-  leaveTitle: { textAlign: "center", color: palette.foreground, fontFamily: family.extrabold, fontSize: type.base },
-  leaveBody: { marginTop: 4, alignSelf: "center", maxWidth: 260, textAlign: "center", color: palette.muted, fontFamily: family.normal, fontSize: type.xs },
-  leaveButtons: { marginTop: 16, gap: 8 },
-  stayButton: { height: 48, borderRadius: 16, backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" },
-  stayText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: type.sm },
-  leaveButton: { height: 48, borderRadius: 16, backgroundColor: "rgba(255, 69, 69, 0.15)", alignItems: "center", justifyContent: "center" },
-  leaveText: { color: palette.danger, fontFamily: family.bold, fontSize: type.sm },
 });

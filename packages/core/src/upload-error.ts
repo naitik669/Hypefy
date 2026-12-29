@@ -93,7 +93,10 @@ export function uploadFailureMessage(err: unknown, kind: UploadKind = "post"): s
   }
 
   // The connection, not the content. "Failed to fetch" is what a browser
-  // says when the request never arrived at all.
+  // says when the request never arrived at all; "Network request failed" is
+  // React Native's word for it, and the last four are Android's own, which a
+  // clip streamed from disk fails with. "Couldn't reach Hypefy" is already
+  // this answer, thrown by the app's sign-in check.
   if (
     t.includes("failed to fetch") ||
     t.includes("networkerror") ||
@@ -101,7 +104,13 @@ export function uploadFailureMessage(err: unknown, kind: UploadKind = "post"): s
     t.includes("load failed") ||
     t.includes("err_internet_disconnected") ||
     t.includes("timeout") ||
-    t.includes("timed out")
+    t.includes("timed out") ||
+    t.includes("network request failed") ||
+    t.includes("unable to resolve host") ||
+    t.includes("failed to connect") ||
+    t.includes("connection reset") ||
+    t.includes("connection abort") ||
+    t.includes("couldn't reach hypefy")
   ) {
     return "Couldn't reach Hypefy. Check your connection and try again.";
   }
@@ -116,7 +125,7 @@ export function uploadFailureMessage(err: unknown, kind: UploadKind = "post"): s
     t.includes("not authorized") ||
     t.includes("unauthorized")
   ) {
-    return `Couldn't share ${thing} — that wasn't allowed. Try signing out and back in.`;
+    return `Couldn't share ${thing}. That wasn't allowed. Try signing out and back in.`;
   }
 
   // The file itself was refused by the bucket's mime list.

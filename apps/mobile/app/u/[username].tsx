@@ -22,6 +22,7 @@ import {
   type FollowState,
 } from "@hypefy/core/follow";
 import { supabase } from "@/supabase";
+import { signedIn } from "@/auth/who";
 import { loadProfile, setFollow, type ProfileView } from "@/profile/load";
 import { loadEntryShow } from "@/profile/card";
 import { peekHold } from "@/feed/peek-hold";
@@ -46,6 +47,8 @@ import { VerifiedStar } from "@/glyphs";
 import { Gradient } from "@/onboarding/motion";
 import { ShowcaseRail } from "@/showcase/ShowcaseRail";
 import { SafetyMenu } from "@/safety/SafetyMenu";
+import { failedLoad, stillTheirs } from "@/ui/refresh-failure";
+import { toast } from "@/ui/toast";
 import { base, palette, type, family, radius } from "@/theme";
 import { postThumbUrl } from "@hypefy/core/post-thumbs";
 
@@ -67,7 +70,9 @@ import { postThumbUrl } from "@hypefy/core/post-thumbs";
  */
 export default function ProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
-  return <ProfileBody username={username} />;
+  // Keyed, so opening someone else starts from nothing: a failed load can
+  // only ever keep the same person's profile.
+  return <ProfileBody key={username} username={username} />;
 }
 
 /**
@@ -97,6 +102,8 @@ export function ProfileBody({
   const [pending, setPending] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
+  /** The profile on screen and who it was read for (your follow, what is locked), or null. */
+  const shown = useRef<{ viewerId: string | null } | null>(null);
   /** The live Show a tap on the photo opens (the web's entryShowId), or null. */
   const [entryShow, setEntryShow] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -108,9 +115,12 @@ export function ProfileBody({
   const [tabError, setTabError] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
+    let askedFor: string | null = null;
     try {
-      const { data } = await supabase.auth.getUser();
-      const viewerId = data.user?.id ?? null;
+      // Throws when it could not be asked. Taken for "nobody", it drew your own
+      // profile as a stranger's.
+      const viewerId = signedIn(await supabase.auth.getUser())?.id ?? null;
+      askedFor = viewerId;
       const found = await loadProfile(supabase as never, username, viewerId);
       if (!found) return { kind: "missing" as const };
       /*
@@ -130,6 +140,7 @@ export function ProfileBody({
       return {
         kind: "failed" as const,
         message: e instanceof Error ? e.message : "Could not load this profile.",
+        askedFor,
       };
     }
   }, [username]);
@@ -140,10 +151,22 @@ export function ProfileBody({
       return;
     }
     if (result.kind === "failed") {
-      setError(result.message);
+      const mine = stillTheirs(shown.current?.viewerId ?? null, result.askedFor);
+      const failure = failedLoad({ hasData: shown.current !== null && mine, message: result.message });
+      if (failure.show === "toast") {
+        toast(failure.text, "error");
+        return;
+      }
+      if (!mine) {
+        // Read for another account: gone, not left behind the message.
+        shown.current = null;
+        setView(null);
+      }
+      setError(failure.message);
       return;
     }
     setError(null);
+    shown.current = { viewerId: result.viewerId };
     setMissing(false);
     setView(result.view);
     setPosts(result.posts);
@@ -525,6 +548,15 @@ export function ProfileBody({
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>{emptyCopy.title}</Text>
               <Text style={styles.emptyText}>{emptyCopy.text}</Text>
+              {view.isOwn && tab === "Posts" && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/create/post")}
+                  style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
+                >
+                  <Text style={styles.emptyCtaText}>Create a post</Text>
+                </Pressable>
+              )}
             </View>
           )
         }
@@ -930,6 +962,10 @@ const styles = StyleSheet.create({
     fontSize: type.sm,
     textAlign: "center",
   },
+  // The web's ctaClass: rounded-[14px] px-5 py-2.5 text-sm, active:scale-95; 44 tall to be easy to hit.
+  emptyCta: { marginTop: 16, minHeight: 44, justifyContent: "center", borderRadius: 14, backgroundColor: palette.accent, paddingHorizontal: 20 },
+  emptyCtaPressed: { transform: [{ scale: 0.95 }] },
+  emptyCtaText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: type.sm },
   tabBar: {
     marginTop: 8,
     flexDirection: "row",

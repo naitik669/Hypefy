@@ -68,6 +68,11 @@ import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { Fade, Slide } from "@/motion/Slide";
 import { base, palette, type, family, radius } from "@/theme";
 import { Editor, seek, type Tool } from "@/create/ShotEditor";
+import { CLIP_LEAVE_COPY, STILL_SHARING } from "@/create/compose";
+import { LeaveSheet } from "@/create/LeaveSheet";
+import { useBack } from "@/nav/use-back";
+import { toast } from "@/ui/toast";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 
 /**
  * A Shot from the phone: edit the clip, then its details page, then post.
@@ -102,7 +107,10 @@ import { Editor, seek, type Tool } from "@/create/ShotEditor";
  *   nothing left to report its failure to.
  * - the back arrow on the edit stage goes back a screen, which is the
  *   Create screen when it handed the clip over, as the web's goes back to
- *   its camera.
+ *   its camera. It asks first, as the web's does: a clip recorded in the
+ *   app is not in the gallery to choose again. The web's question also
+ *   offers a draft, which the phone has nowhere to keep.
+ * - Android's own Back does what the arrow on each stage does.
  */
 
 /** A picture rendered at a size, as bytes (expo-image-manipulator). */
@@ -208,6 +216,7 @@ export default function CreateShot() {
   const [moreOpen, setMoreOpen] = useState(false);
   const more = useSheet(moreOpen, () => setMoreOpen(false));
   const [previewing, setPreviewing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [topics, setTopics] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(handedProblem);
 
@@ -320,11 +329,26 @@ export default function CreateShot() {
       // The Shots tab, where it will be. `replace`: going back to a
       // composer holding a posted clip is a way to post it twice.
       router.replace("/shots");
+      toast("Shot posted", "success", { label: "View", run: () => router.push({ pathname: "/shots", params: { start: result.id } }) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not post that Shot.");
+      setError(uploadFailureMessage(e, "Shot"));
       setStage({ kind: "caption", video });
     }
   }, [stage, coverTime, caption, trim, audience, closeComments, settingsReady, settings, track, clipVolume]);
+
+  const backToEdit = () => {
+    if (stage.kind === "caption") setStage({ kind: "edit", video: stage.video });
+  };
+  useBack(() => {
+    // Nothing chosen yet, so nothing to ask about.
+    if (stage.kind === "picking") return false;
+    if (stage.kind === "posting") toast(STILL_SHARING);
+    else if (stage.kind === "caption") backToEdit();
+    else if (songsOpen) setSongsOpen(false);
+    else if (tool) setTool(null);
+    else setLeaving(true);
+    return true;
+  });
 
   if (stage.kind === "picking") {
     return (
@@ -360,7 +384,7 @@ export default function CreateShot() {
         }}
         tool={tool}
         onTool={setTool}
-        onBack={() => router.back()}
+        onBack={() => setLeaving(true)}
         onNext={async () => {
           const problem = trimProblem(trim);
           if (problem) {
@@ -396,13 +420,20 @@ export default function CreateShot() {
           }}
         />
       )}
+      <LeaveSheet
+        open={leaving}
+        title="Leave this Shot?"
+        body={CLIP_LEAVE_COPY}
+        bottomInset={insets.bottom}
+        onStay={() => setLeaving(false)}
+        onLeave={() => router.back()}
+      />
       </>
     );
   }
 
   const busy = stage.kind === "posting";
   const video = stage.video;
-  const backToEdit = () => setStage({ kind: "edit", video });
   return (
     <KeyboardAvoidingView style={base.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView

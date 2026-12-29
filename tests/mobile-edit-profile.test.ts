@@ -229,7 +229,7 @@ describe("the screen", () => {
   it("saves through saveProfileEdit and goes back only when it worked", () => {
     // 15 Dec 2026: between saving and leaving, the replaced files are removed
     // (the web's order) — still only after a save that worked.
-    expect(screen).toMatch(/const result = await saveProfileEdit\(supabase as never, userId, form\);[\s\S]*?if \(!result\.ok\) \{\s*setError\(result\.error\);\s*return;\s*\}\s*for \(const stale of staleFiles\(replaced\.current, form, userId\)\) \{[\s\S]*?\}\s*replaced\.current = \[\];\s*router\.back\(\);/);
+    expect(screen).toMatch(/const result = await saveProfileEdit\(supabase as never, userId, form\);[\s\S]*?if \(!result\.ok\) \{\s*setPending\(false\);\s*setError\(result\.error\);\s*return;\s*\}\s*for \(const stale of staleFiles\(replaced\.current, form, userId\)\) \{[\s\S]*?\}\s*replaced\.current = \[\];\s*router\.back\(\);/);
   });
 
   it("a refused load shows the reason and a retry, never the form", () => {

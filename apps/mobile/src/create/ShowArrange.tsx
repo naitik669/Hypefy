@@ -74,6 +74,7 @@ import { supabase } from "@/supabase";
 import { CountdownWhen } from "@/create/CountdownWhen";
 import { isCard } from "@hypefy/core/show-cards";
 import { ShowTagWriter } from "@/create/ShowTagWriter";
+import { useBack } from "@/nav/use-back";
 import { palette, family } from "@/theme";
 
 /**
@@ -403,6 +404,46 @@ export function ShowArrange({
   const tuned = layers.find((l) => l.id === tuning?.id) ?? null;
   const editingAny = !!tagging || writing !== null || !!carding || !!clocking || !!styling || embedding || !!tuning || songs || drawing;
 
+  const finishTag = () => {
+    if (tagging) setLayers((l) => finishTagIn(l, tagging));
+    setTagging(null);
+  };
+  const cancelStyling = () => {
+    if (styling) setLayers((l) => restoreIn(l, styling.before));
+    setStyling(null);
+  };
+  const cancelTuning = () => {
+    if (tuning) setLayers((l) => restoreIn(l, tuning.before));
+    setTuning(null);
+  };
+
+  /*
+   * Android's own Back puts away whatever is on top, the last opened first,
+   * the way its own button does; with nothing open it is the X. None of
+   * these is a Modal, so none hears Back by itself. A card being written
+   * answers for itself (ShowCardEditor).
+   */
+  useBack(() => {
+    if (busy) return true;
+    if (picking) setPicking(false);
+    else if (tray) setTray(false);
+    else if (embedding) setEmbedding(false);
+    else if (songs) setSongs(false);
+    else if (drawing) setDrawing(false);
+    else if (tuning) cancelTuning();
+    else if (styling) cancelStyling();
+    else if (clocking) setClocking(null);
+    else if (tagging) finishTag();
+    else if (writing !== null) {
+      writeText(writingLayer ? typedValue(writingLayer) : "", true);
+      setWriting(null);
+    } else if (selected) {
+      setSelected(null);
+      setHolding(null);
+    } else onCancel();
+    return true;
+  });
+
   return (
     <View
       style={styles.screen}
@@ -571,10 +612,7 @@ export function ShowArrange({
             setLayers((l) => finishTagIn(l, tag.id, payload));
             setTagging(null);
           }}
-          onDone={() => {
-            setLayers((l) => finishTagIn(l, tag.id));
-            setTagging(null);
-          }}
+          onDone={finishTag}
           topInset={topInset}
         />
       )}
@@ -612,10 +650,7 @@ export function ShowArrange({
           bottomInset={bottomInset}
           onStyle={(style) => setLayers((l) => restyleIn(l, styled.id, style))}
           onSwap={() => setEmbedding(true)}
-          onCancel={() => {
-            setLayers((l) => restoreIn(l, styling.before));
-            setStyling(null);
-          }}
+          onCancel={cancelStyling}
           onDone={() => setStyling(null)}
         />
       )}
@@ -628,10 +663,7 @@ export function ShowArrange({
           bottomInset={bottomInset}
           onChange={(payload) => setLayers((l) => l.map((x) => (x.id === tuned.id ? ({ ...x, payload } as ShowLayer) : x)))}
           onColour={nextColour}
-          onCancel={() => {
-            setLayers((l) => restoreIn(l, tuning.before));
-            setTuning(null);
-          }}
+          onCancel={cancelTuning}
           onDone={() => setTuning(null)}
         />
       )}

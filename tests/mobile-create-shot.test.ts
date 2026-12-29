@@ -300,13 +300,14 @@ describe("a Shot, start to finish", () => {
   it("a refused signed URL or upload writes no Shot", async () => {
     const a = fakeClient({ signedError: "new row violates row-level security policy" });
     expect(await publishShot(a.client, { ...base(), upload: uploader().upload })).toEqual({
-      error: "new row violates row-level security policy",
+      // 29 Dec 2026: in the web's words, not the server's.
+      error: "Couldn't share your Shot. That wasn't allowed. Try signing out and back in.",
     });
     expect(a.rows).toHaveLength(0);
 
     const b = fakeClient();
     const out = await publishShot(b.client, { ...base(), upload: uploader({ ok: false, error: "Payload too large" }).upload });
-    expect(out).toEqual({ error: "Payload too large" });
+    expect(out).toEqual({ error: "That file is too large to upload. Try a smaller one." });
     expect(b.rows).toHaveLength(0);
     expect(b.order.some((s) => s.startsWith("upload"))).toBe(false);
   });
@@ -413,7 +414,7 @@ describe("a Shot, start to finish", () => {
   it("a refused insert is reported, not swallowed", async () => {
     const f = fakeClient({ insertError: { message: "permission denied for table shots" } });
     const out = await publishShot(f.client, { ...base(), upload: uploader().upload });
-    expect(out).toEqual({ error: "permission denied for table shots" });
+    expect(out).toEqual({ error: "Couldn't share your Shot. That wasn't allowed. Try signing out and back in." });
     expect(f.rpcs.filter((r) => r.fn === "claim_media")).toHaveLength(0);
   });
 });
