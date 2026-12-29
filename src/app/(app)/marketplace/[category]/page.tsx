@@ -1,23 +1,13 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { MarketBrowse } from "@/components/billing/MarketBrowse";
-import { buildItems, categoryPage } from "@/lib/marketplace";
-import { loadMarketplace } from "../load";
+import { marketTab } from "@/lib/marketplace";
+import { MarketScreen } from "../screen";
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }) {
-  const page = categoryPage((await params).category);
-  return { title: page ? page.label : "Marketplace" };
+  return { title: marketTab((await params).category)?.label ?? "Marketplace" };
 }
 
 export default async function MarketCategoryPage({ params }: { params: Promise<{ category: string }> }) {
-  const page = categoryPage((await params).category);
-  if (!page) notFound();
-  const data = await loadMarketplace();
-  const items = buildItems(data.prices, data.uploadedFrames).filter((i) => i.category === page.category);
-  return (
-    <>
-      <PageHeader title={page.label} showBack />
-      <MarketBrowse items={items} {...data} />
-    </>
-  );
+  const tab = marketTab((await params).category);
+  if (!tab) notFound();
+  return <MarketScreen slug={tab.slug} />;
 }

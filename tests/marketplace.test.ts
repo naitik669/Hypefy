@@ -4,26 +4,26 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync, existsSync } from "node:fs";
 import {
-  CATEGORY_PAGES,
+  MARKET_TABS,
   buildItems,
-  categoryPage,
-  filterAndSort,
+  firstPick,
+  inTab,
+  marketTab,
   NOTHING_WORN,
   blockedReason,
   isOwned,
   isWorn,
   itemAction,
-  neighbours,
-  placesFor,
-  showcaseOf,
+  searchItems,
+  standing,
   wornColumn,
   type Worn,
 } from "@/lib/marketplace";
 
 /**
- * The Marketplace: every category filters to exactly its items, sorting by
- * price puts priced items in order and Premium after them, what you own is
- * marked, and the Android app shows nothing to buy.
+ * The Marketplace, "Try it on": every tab holds exactly its things, tapping
+ * one puts it on the picture of you and saves nothing, the one button does
+ * what the item's own rule says, and the Android app sells nothing.
  */
 
 /**
@@ -54,38 +54,23 @@ const PRICES = {
   "bubble-kawaii": 5900, "bubble-pixel": 5900, "bubble-gold": 5900,
 };
 
-describe("filter and sort", () => {
+describe("what the Marketplace lists", () => {
   const items = buildItems(PRICES, UPLOADED);
-
-  it("filters to one category", () => {
-    const bubbles = filterAndSort(items, "bubble", "featured");
-    expect(bubbles.length).toBe(17);
-    expect(bubbles.every((i) => i.category === "bubble")).toBe(true);
-  });
 
   it("doesn't list free chat themes", () => {
     expect(items.some((i) => i.id === "theme-lime")).toBe(false);
   });
 
-  it("sorts priced items low to high, then Premium", () => {
-    const sorted = filterAndSort(items, "all", "price-low");
-    const prices = sorted.map((i) => i.pricePaise ?? Infinity);
-    const firstPremium = prices.indexOf(Infinity);
-    expect(prices.slice(0, firstPremium)).toEqual([...prices.slice(0, firstPremium)].sort((a, b) => a - b));
-    expect(prices.slice(firstPremium).every((p) => p === Infinity)).toBe(true);
+  it("puts every item in exactly one tab", () => {
+    for (const i of items) {
+      expect(MARKET_TABS.filter((t) => inTab(items, t).includes(i)), i.id).toHaveLength(1);
+    }
+    expect(inTab(items, marketTab("bubbles")!)).toHaveLength(17);
   });
 
-  it("sorts high to low", () => {
-    const sorted = filterAndSort(items, "all", "price-high").filter((i) => i.pricePaise);
-    const prices = sorted.map((i) => i.pricePaise!);
-    expect(prices).toEqual([...prices].sort((a, b) => b - a));
-    expect(prices.at(-1)).toBe(4900);
-  });
-
-  it("puts Premium first when asked", () => {
-    const sorted = filterAndSort(items, "all", "premium");
-    const firstShop = sorted.findIndex((i) => i.tier === "shop");
-    expect(sorted.slice(0, firstShop).every((i) => i.tier === "premium")).toBe(true);
+  it("finds a thing by its name, whatever kind it is", () => {
+    expect(searchItems(items, " CROWN ").map((i) => i.id)).toEqual(["deco-crown"]);
+    expect(searchItems(items, "zzzz")).toEqual([]);
   });
 
   it("knows what's yours", () => {
@@ -112,6 +97,15 @@ vi.mock("@/lib/use-feature", async () => {
   const { verdictHere } = await import("./helpers/feature-seam");
   return { useFeature: (id: Parameters<typeof verdictHere>[0]) => verdictHere(id, native.value) };
 });
+const wide = vi.hoisted(() => ({ value: false }));
+vi.mock("@/lib/wide-shots", () => ({ useWideShots: () => wide.value }));
+const bought = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("@/lib/billing/checkout", () => ({
+  buyItem: async (id: string) => {
+    bought.ids.push(id);
+    return { ok: true };
+  },
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, refresh() {} }) }));
 vi.mock("@/components/ui/ToastProvider", () => ({ useToast: () => () => {} }));
 /** Every change to what you wear, as [patch, your id]. */
@@ -129,32 +123,38 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-const ME = { name: "Naitik Kushwaha", username: "naitik", avatarUrl: null, hue: 150 };
+const ME = { name: "Naitik Kushwaha", username: "naitik", avatarUrl: null, hue: 150, bannerUrl: null, isPremium: false };
 
-describe("the Marketplace as places", () => {
-  it("has a page for every category, and none for anything else", () => {
+describe("the Marketplace's tabs", () => {
+  const items = buildItems(PRICES, UPLOADED);
+
+  it("has an address for every tab, the old ones included, and none for anything else", () => {
     // Chat themes are not among them: one belongs to a conversation, and is
     // picked inside it. See ChatThemePicker.
-    expect(CATEGORY_PAGES.map((c) => c.slug)).toEqual(["frames", "bubbles", "names", "nameplates"]);
-    expect(categoryPage("themes")).toBeUndefined();
-    expect(categoryPage("frames")?.category).toBe("frame");
-    expect(categoryPage("hats")).toBeUndefined();
+    expect(MARKET_TABS.map((t) => t.slug)).toEqual(["nameplates", "bubbles", "names", "glows", "frames"]);
+    expect(marketTab("themes")).toBeUndefined();
   });
 
-  it("shows a real item from each category on the home", () => {
-    const items = buildItems(PRICES, UPLOADED);
-    for (const page of CATEGORY_PAGES) {
-      const show = showcaseOf(page, items);
-      expect(show?.category, page.slug).toBe(page.category);
-      // The one it names, not just whichever came first.
-      expect(show?.id, page.slug).toBe(page.showcase);
-    }
+  it("opens on what you wear, then the showcase, then the first thing there is", () => {
+    const plates = marketTab("nameplates")!;
+    expect(firstPick(items, plates, { ...NOTHING_WORN, nameplate: "plate-aurora" })?.id).toBe("plate-aurora");
+    expect(firstPick(items, plates, NOTHING_WORN)?.id).toBe("plate-city");
+    expect(firstPick(items, { ...plates, showcase: "plate-retired" }, NOTHING_WORN)?.id).toBe(inTab(items, plates)[0].id);
   });
 
-  it("falls back to the first item if a showcase has left the catalogue", () => {
-    const items = buildItems(PRICES, UPLOADED);
-    const gone = { ...categoryPage("frames")!, showcase: "deco-retired" };
-    expect(showcaseOf(gone, items)?.category).toBe("frame");
+  it("says how a thing stands with you, on its tile and beside the button", () => {
+    const crown = items.find((i) => i.id === "deco-crown")!;
+    const halo = items.find((i) => i.id === "deco-halo")!;
+    const price = (p: number) => `Rs ${p / 100}`;
+    const say = (i: typeof crown, ctx: Partial<Parameters<typeof itemAction>[1]>) =>
+      standing(i, itemAction(i, { owned: false, native: false, ...ctx }), price);
+    expect(say(crown, {})).toEqual({ word: "Rs 49", line: "Frame, yours to keep" });
+    expect(say(crown, { owned: true })).toEqual({ word: "Owned", line: "Frame, already yours" });
+    expect(say(crown, { owned: true, worn: true })).toEqual({ word: "Equipped", line: "Frame, on you now" });
+    expect(say({ ...crown, tier: "free" }, { owned: true }).word).toBe("Free");
+    expect(say(halo, {})).toEqual({ word: "Premium", line: "Comes with Premium" });
+    expect(say(crown, { native: true })).toEqual({ word: "Rs 49", line: "Not available in the app" });
+    expect(say({ ...crown, pricePaise: undefined }, {})).toEqual({ word: "Soon", line: "Coming soon" });
   });
 });
 
@@ -204,7 +204,7 @@ describe("what the button on an item does", () => {
     expect(blockedReason("app")).toBe("Not available in the app");
     expect(blockedReason("soon")).toBe("Coming soon");
     // Both stores refuse an app that sends people to buy outside their billing.
-    for (const f of ["MarketBrowse.tsx", "MarketPreviewSheet.tsx", "PremiumPlans.tsx"]) {
+    for (const f of ["MarketBrowse.tsx", "LookStage.tsx", "PremiumPlans.tsx"]) {
       const src = readFileSync(`src/components/billing/${f}`, "utf8");
       expect(src, f).not.toMatch(/on the website/i);
       expect(src, f).not.toContain("Payments are coming soon");
@@ -256,7 +256,7 @@ describe("what the button on an item does", () => {
      * rendering them.
      */
     const SITE = /https?:\/\/(?:[\w-]+\.)*hypefy\.chat/i;
-    for (const f of ["MarketBrowse.tsx", "MarketPreviewSheet.tsx", "PremiumPlans.tsx"]) {
+    for (const f of ["MarketBrowse.tsx", "LookStage.tsx", "PremiumPlans.tsx"]) {
       const src = readFileSync(`src/components/billing/${f}`, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "");
@@ -273,36 +273,16 @@ describe("what the button on an item does", () => {
   });
 });
 
-describe("the preview's places and its row", () => {
-  it("offers only places the item really appears", () => {
-    expect(placesFor("frame")).toEqual(["profile", "chat"]);
-    expect(placesFor("name")).toEqual(["profile", "feed"]);
-    // A nameplate lives in the messages list and nowhere else.
-    expect(placesFor("nameplate")).toEqual(["inbox"]);
-    expect(placesFor("bubble")).toEqual(["chat"]);
-  });
-
-  it("puts the item in the middle of the row, two either side, wrapping round", () => {
-    const list = ["a", "b", "c", "d", "e", "f", "g"];
-    expect(neighbours(list, 3)).toEqual(["b", "c", "d", "e", "f"]);
-    expect(neighbours(list, 0)).toEqual(["f", "g", "a", "b", "c"]);
-    expect(neighbours(list, 6)).toEqual(["e", "f", "g", "a", "b"]);
-  });
-
-  it("shows a short category once each rather than repeating it", () => {
-    expect(neighbours(["a", "b", "c"], 1)).toEqual(["a", "b", "c"]);
-    expect(neighbours([], 0)).toEqual([]);
-  });
-});
-
-describe("the Marketplace pages", () => {
+describe("the Marketplace page", () => {
   let root: Root;
   let host: HTMLDivElement;
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     native.value = false;
+    wide.value = false;
     updates.calls.length = 0;
     updates.fail = false;
+    bought.ids.length = 0;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -312,221 +292,203 @@ describe("the Marketplace pages", () => {
     host.remove();
   });
 
-  async function category(slug: string, owned: string[] = [], worn: Partial<Worn> = {}) {
+  async function open(start: string, owned: string[] = [], worn: Partial<Worn> = {}, isPremium = false) {
     const { MarketBrowse } = await import("@/components/billing/MarketBrowse");
-    const page = categoryPage(slug)!;
-    const { buildItems } = await import("@/lib/marketplace");
     await act(async () =>
       root.render(
         createElement(MarketBrowse, {
-          items: buildItems(PRICES, UPLOADED).filter((i) => i.category === page.category),
-          configured: true, isPremium: false, owned, prices: PRICES, me: ME,
-          userId: "me", worn: { ...NOTHING_WORN, ...worn },
+          items: buildItems(PRICES, UPLOADED), start, configured: true, isPremium, owned,
+          me: ME, verified: false, userId: "me", worn: { ...NOTHING_WORN, ...worn },
         }),
       ),
     );
-    return host;
   }
   const click = (el: Element) => act(async () => void (el as HTMLElement).click());
-  const tile = (name: string) => [...host.querySelectorAll("li")].find((li) => li.textContent?.includes(name))!;
-  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label^="Preview of"]');
+  const tiles = () => [...host.querySelectorAll("li button")];
+  const tile = (name: string) => tiles().find((b) => b.textContent?.includes(name))!;
+  const tabButton = (slug: string) => host.querySelector(`[data-tab="${slug}"]`)!;
+  const bar = () => host.querySelector("[data-market-buy]")!;
+  const main = () => bar().querySelector("button, a")!;
+  const name = () => host.querySelector<HTMLElement>("[data-wall-name]")!;
+  const bubble = () => host.querySelector<HTMLElement>("[data-wall-bubble]")!;
+  const picture = () => host.querySelector('section[aria-label="You, trying it on"]')!;
 
-  /** The front page: everything at once, with the search and the shelves. */
-  async function home(owned: string[] = []) {
-    const { MarketBrowse } = await import("@/components/billing/MarketBrowse");
-    const { buildItems } = await import("@/lib/marketplace");
-    await act(async () =>
-      root.render(
-        createElement(MarketBrowse, {
-          items: buildItems(PRICES, UPLOADED), browse: true, configured: true, isPremium: false,
-          owned, prices: PRICES, me: ME, userId: "me", worn: NOTHING_WORN,
-        }),
-      ),
-    );
-  }
-
-  it("opens on the things themselves, not on a card per kind", async () => {
-    await home();
-    // Every item, of every kind, in one grid.
-    const { buildItems } = await import("@/lib/marketplace");
-    expect(host.querySelectorAll("li")).toHaveLength(buildItems(PRICES, UPLOADED).length);
-    expect(host.querySelector('input[aria-label="Search the marketplace"]')).toBeTruthy();
-    for (const shelf of ["all", "free", "premium", "yours"]) {
-      expect(host.querySelector(`[data-shelf="${shelf}"]`)).toBeTruthy();
-    }
+  it("opens with one tab chosen, showing only its things", async () => {
+    await open("frames");
+    expect(tabButton("frames").getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelectorAll('[data-tab][aria-pressed="true"]')).toHaveLength(1);
+    expect(tiles()).toHaveLength(11);
+    await click(tabButton("bubbles"));
+    expect(tiles()).toHaveLength(17);
+    expect(host.textContent).not.toContain("Crown");
   });
 
-  it("still offers the kinds, at the foot, and not chat themes", async () => {
-    await home();
-    const links = [...host.querySelectorAll("a")].map((a) => a.getAttribute("href")).filter((h) => h?.startsWith("/marketplace/"));
-    expect(links).toEqual(["/marketplace/frames", "/marketplace/bubbles", "/marketplace/names", "/marketplace/nameplates"]);
+  it("puts a thing on the picture when it is tapped, and saves nothing", async () => {
+    await open("names");
+    await click(tile("Block"));
+    expect(name().style.fontFamily).toContain("--font-name-block");
+    expect(tile("Block").getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelectorAll('li [aria-pressed="true"]')).toHaveLength(1);
+    expect(bar().textContent).toContain("Block");
+    expect(updates.calls).toEqual([]);
+    expect(bought.ids).toEqual([]);
   });
 
-  /** Type into a controlled input the way React will notice. */
-  async function type(box: HTMLInputElement, text: string) {
-    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      set.call(box, text);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }
-
-  it("the search narrows it, and says so when nothing is left", async () => {
-    await home();
-    const box = host.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement;
-    await type(box, "crown");
-    const { buildItems: all } = await import("@/lib/marketplace");
-    const shown = host.querySelectorAll("li").length;
-    expect(shown).toBeGreaterThan(0);
-    expect(shown).toBeLessThan(all(PRICES).length);
-    expect(host.textContent).toContain("Crown");
-    await type(box, "zzzz");
-    expect(host.querySelectorAll("li")).toHaveLength(0);
-    expect(host.textContent).toContain("Nothing matches");
+  it("keeps what you tried on as you move between tabs", async () => {
+    await open("names");
+    await click(tile("Block"));
+    const plain = name().style.textShadow;
+    await click(tabButton("glows"));
+    await click(tile("Ice"));
+    expect(name().style.textShadow).not.toBe(plain);
+    expect(name().style.fontFamily).toContain("--font-name-block");
+    await click(tabButton("bubbles"));
+    const before = bubble().className + bubble().getAttribute("style");
+    await click(tile("Gold"));
+    expect(bubble().className + bubble().getAttribute("style")).not.toBe(before);
+    const html = picture().innerHTML;
+    await click(tabButton("nameplates"));
+    await click(tile("Aurora"));
+    expect(picture().innerHTML).not.toBe(html);
   });
 
-  it("Yours shows what you may use, and says so when that is nothing", async () => {
-    await home();
-    await act(async () => (host.querySelector('[data-shelf="yours"]') as HTMLElement).click());
-    // Free things are everyone's, so they count as yours.
-    const { buildItems } = await import("@/lib/marketplace");
-    const free = buildItems(PRICES, UPLOADED).filter((i) => i.tier === "free").length;
-    expect(host.querySelectorAll("li")).toHaveLength(free);
+  it("frames your photo, and wears the star only if you have it", async () => {
+    await open("nameplates");
+    const photo = () => picture().innerHTML;
+    const bare = photo();
+    expect(picture().querySelectorAll("svg.h-5.w-5")).toHaveLength(0);
+    // With no style chosen, the plain bubble every chat starts with.
+    expect(bubble().className).toContain("bg-accent ");
+    await click(tabButton("frames"));
+    await click(tile("Bolt"));
+    expect(photo()).not.toBe(bare);
 
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await home(["deco-crown"]);
-    await act(async () => (host.querySelector('[data-shelf="yours"]') as HTMLElement).click());
-    expect(host.textContent).toContain("Crown");
+    const { LookStage } = await import("@/components/billing/LookStage");
+    const look = { frame: null, font: null, glow: null, plate: null, bubble: null };
+    await act(async () => root.render(createElement(LookStage, { me: ME, look, wide: false, label: "x", verified: true })));
+    expect(host.querySelectorAll("svg.h-5.w-5")).toHaveLength(1);
   });
 
-  it("lists only that category, two across so a name and its button share a line", async () => {
-    await category("frames");
-    expect(host.querySelectorAll("li")).toHaveLength(11);
-    expect(host.textContent).toContain("Crown");
-    expect(host.textContent).not.toContain("Pond");
-    expect(host.querySelector("ul")!.className).toContain("grid-cols-2");
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await category("bubbles");
-    expect(host.querySelector("ul")!.className).toContain("grid-cols-2");
+  it("shows what you wear to begin with", async () => {
+    await open("frames", [], { name_font: "font-block" });
+    expect(name().style.fontFamily).toContain("--font-name-block");
   });
 
-  it("puts one button on every tile, and the picture opens the preview", async () => {
-    await category("frames", ["deco-crown"]);
-    // Owned already: equip it. Priced: its price. With Premium: Get.
-    expect(tile("Crown").querySelector('button[aria-label="Equip Crown"] span span:not([aria-hidden])')!.textContent).toBe("Equip");
+  it("has one button, about the last thing tapped", async () => {
+    await open("frames", ["deco-crown"]);
+    await click(tile("Flames"));
+    expect(main().textContent).toBe("Buy ₹49");
+    await click(tile("Halo"));
+    expect(main().textContent).toBe("See Premium");
+    expect(main().getAttribute("href")).toBe("/premium");
+    await click(tile("Crown"));
     expect(tile("Crown").textContent).toContain("Owned");
-    expect(tile("Flames").querySelector('button[aria-label^="Buy Flames"]')!.textContent).toBe("₹49");
-    expect(tile("Halo").querySelector("a")!.textContent).toBe("Get");
-    expect(tile("Halo").querySelector("a")!.getAttribute("href")).toBe("/premium");
-    expect(tile("Halo").textContent).toContain("With Premium");
-    for (const li of host.querySelectorAll("li")) {
-      // The preview is the picture itself; one other control beside the name.
-      expect(li.querySelector('[aria-label^="Preview "]')!.childElementCount).toBeGreaterThan(0);
-      expect(li.querySelectorAll("button, a")).toHaveLength(2);
-    }
+    expect(main().getAttribute("aria-label")).toBe("Equip Crown");
+    expect(bar().querySelectorAll("button, a")).toHaveLength(1);
   });
 
-  it("draws a thing to do lighter than a thing already done, and neither in lime", async () => {
-    await category("frames", ["deco-crown", "deco-flames"], { avatar_decoration: "deco-crown" });
-    const equipped = tile("Crown").querySelector('[aria-label="Crown is equipped. Take it off"]')!;
-    const equip = tile("Flames").querySelector('[aria-label="Equip Flames"]')!;
+  it("buys the thing it names, and then offers to equip it", async () => {
+    await open("frames");
+    await click(tile("Flames"));
+    await click(main());
+    expect(bought.ids).toEqual(["deco-flames"]);
+    expect(tile("Flames").textContent).toContain("Owned");
+    expect(main().getAttribute("aria-label")).toBe("Equip Flames");
+  });
+
+  it("equips and takes off right there", async () => {
+    await open("names", [], { name_font: "font-script" }, true);
+    await click(tile("Block"));
+    await click(main());
+    expect(updates.calls).toEqual([[{ name_font: "font-block" }, "me"]]);
+    expect(main().getAttribute("aria-label")).toBe("Block is equipped. Take it off");
+    expect(tile("Block").textContent).toContain("Equipped");
+    await click(main());
+    expect(updates.calls[1]).toEqual([{ name_font: null }, "me"]);
+    expect(main().getAttribute("aria-label")).toBe("Equip Block");
+    // Off you, so off the picture.
+    expect(name().style.fontFamily).not.toContain("--font-name-block");
+  });
+
+  it("goes back to how it was if it could not be saved", async () => {
+    updates.fail = true;
+    await open("frames", ["deco-crown"]);
+    await click(tile("Crown"));
+    await click(main());
+    expect(updates.calls).toHaveLength(1);
+    expect(main().getAttribute("aria-label")).toBe("Equip Crown");
+    expect(tile("Crown").textContent).toContain("Owned");
+  });
+
+  it("draws a thing to do lighter than a thing already done, squircle, and neither in lime", async () => {
+    await open("frames", ["deco-crown", "deco-flames"], { avatar_decoration: "deco-crown" });
+    const equipped = main().className;
+    await click(tile("Flames"));
+    const equip = main().className;
     // Follow and Following's rule: filled to act, hollow and grey once it is so.
-    expect(equip.className).toMatch(/(^| )bg-white\/\[/);
-    expect(equipped.className).toContain("bg-transparent");
-    expect(equipped.className).toContain("text-muted");
+    expect(equip).toMatch(/(^| )bg-white\/\[/);
+    expect(equipped).toContain("bg-transparent");
+    expect(equipped).toContain("text-muted");
+    for (const c of [equip, equipped]) expect(c).toMatch(/(^| )rounded-2xl( |$)/);
     for (const el of host.querySelectorAll("button, a")) expect(el.className).not.toMatch(/(bg|text)-accent/);
   });
 
-  it("puts an item on right there, without leaving the page", async () => {
-    await category("frames", ["deco-crown"]);
-    await click(tile("Crown").querySelector('button[aria-label="Equip Crown"]')!);
-    expect(updates.calls).toEqual([[{ avatar_decoration: "deco-crown" }, "me"]]);
-    // And the button now says it is on.
-    expect(tile("Crown").querySelector('[aria-label="Crown is equipped. Take it off"]')).toBeTruthy();
-  });
-
-  it("takes off what is on", async () => {
-    await category("frames", ["deco-crown"], { avatar_decoration: "deco-crown" });
-    await click(tile("Crown").querySelector('[aria-label="Crown is equipped. Take it off"]')!);
-    expect(updates.calls).toEqual([[{ avatar_decoration: null }, "me"]]);
-    expect(tile("Crown").querySelector('button[aria-label="Equip Crown"]')).toBeTruthy();
-  });
-
-  it("puts the button back if it could not be saved", async () => {
-    updates.fail = true;
-    await category("frames", ["deco-crown"]);
-    await click(tile("Crown").querySelector('button[aria-label="Equip Crown"]')!);
-    expect(tile("Crown").querySelector('button[aria-label="Equip Crown"]')).toBeTruthy();
-    expect(tile("Crown").querySelector('[aria-label^="Crown is equipped"]')).toBeNull();
-  });
-
-  it("wears from the preview too, and says so", async () => {
-    await category("frames", ["deco-crown"]);
-    await click(tile("Crown").querySelector('[aria-label="Preview Crown"]')!);
-    const wearIt = [...sheet()!.querySelectorAll("button")].find((b) => b.textContent === "Equip")!;
-    await click(wearIt);
-    expect(updates.calls).toEqual([[{ avatar_decoration: "deco-crown" }, "me"]]);
-    expect(sheet()!.textContent).toContain("Equipped");
-  });
-
-  it("opens the preview from the picture, on you, with the one big button", async () => {
-    await category("frames");
-    expect(sheet()).toBeNull();
-    await click(tile("Flames").querySelector('[aria-label="Preview Flames"]')!);
-    expect(sheet()).toBeTruthy();
-    expect(sheet()!.textContent).toContain("Buy for ₹49");
-    // Its own width: the app column opens to the whole window on the desktop front.
-    const panel = sheet()!.querySelector("[data-preview-sheet]")!;
-    expect(panel.className).toMatch(/max-w-\[\d+px\]/);
-    expect(panel.className).not.toContain("app-column");
-    for (const el of sheet()!.querySelectorAll("button, a")) expect(el.className).not.toMatch(/(bg|text)-accent/);
-    expect(sheet()!.textContent).toContain("@naitik");
-  });
-
-  it("switches between the places a frame shows, and has no switch for a nameplate", async () => {
-    await category("frames");
-    await click(tile("Flames").querySelector('[aria-label="Preview Flames"]')!);
-    const places = [...sheet()!.querySelectorAll('[aria-label="Where it shows"] button')];
-    expect(places.map((b) => b.textContent)).toEqual(["Profile", "In chat"]);
-    expect(sheet()!.textContent).toContain("Follow");
-    await click(places[1]);
-    expect(sheet()!.textContent).not.toContain("Follow");
-    expect(sheet()!.textContent).toContain("save me a seat");
-
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await category("nameplates");
-    await click(host.querySelector('[aria-label^="Preview "]')!);
-    expect(sheet()!.querySelector('[aria-label="Where it shows"]')).toBeNull();
-  });
-
-  it("moves to another item from the row underneath, without closing", async () => {
-    await category("frames");
-    await click(tile("Flames").querySelector('[aria-label="Preview Flames"]')!);
-    const row = sheet()!.querySelector('[aria-label="More like this"]')!;
-    expect(row.querySelector('[aria-current="true"]')!.getAttribute("aria-label")).toBe("Flames");
-    await click(row.querySelector('[aria-label="Crown"]')!);
-    expect(sheet()!.getAttribute("aria-label")).toBe("Preview of Crown");
-  });
-
-  it("sells nothing where the stores forbid it, but still previews everything", async () => {
-    // `native.value` now drives which environment the registry is resolved
+  it("sells nothing where the stores forbid it, but still tries everything on", async () => {
+    // `native.value` drives which environment the registry is resolved
     // against, rather than what isNative() returns.
     native.value = true;
-    await category("frames");
-    expect(tile("Flames").querySelector('button[aria-label^="Buy Flames"]')).toBeNull();
-    await click(tile("Flames").querySelector('[aria-label="Preview Flames"]')!);
-    expect(sheet()!.textContent).not.toContain("claim it · ₹49");
-    expect(sheet()!.textContent).toContain("Not available in the app");
-    expect(sheet()!.textContent).not.toMatch(/website/i);
+    await open("names");
+    await click(tabButton("frames"));
+    await click(tile("Flames"));
+    expect(bar().textContent).toContain("Not available in the app");
+    expect(bar().querySelector("button, a")).toBeNull();
+    expect(host.textContent).not.toMatch(/website/i);
+    expect(tile("Flames").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("closes from the close button", async () => {
-    await category("frames");
-    await click(tile("Flames").querySelector('[aria-label="Preview Flames"]')!);
-    await click(sheet()!.querySelector('[aria-label="Close"]')!);
-    expect(sheet()).toBeNull();
+  it("on a phone, scrolls the things and holds you and the button still", async () => {
+    await open("frames");
+    expect(host.querySelector("[data-desktop-wide]")).toBeNull();
+    // The page's own bar has the title here; two would be one too many.
+    expect(host.querySelector("h1")).toBeNull();
+    const scroller = host.querySelector("ul")!.parentElement!;
+    expect(scroller.className).toContain("overflow-y-auto");
+    expect(scroller.contains(bar())).toBe(false);
+    expect(scroller.contains(picture())).toBe(false);
+    expect(host.querySelector("ul")!.className).toContain("grid-cols-2");
+  });
+
+  it("on a desktop, stands you beside the things, with a search over every kind", async () => {
+    wide.value = true;
+    await open("nameplates");
+    expect(host.querySelector("[data-desktop-wide]")).not.toBeNull();
+    expect(host.querySelector("h1")?.textContent).toBe("Marketplace");
+    expect(host.querySelector("ul")!.className).toContain("grid-cols-3");
+    const box = host.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement;
+    const type = (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await type("crown");
+    expect(tiles()).toEqual([tile("Crown")]);
+    expect(host.querySelector('[data-tab][aria-pressed="true"]')).toBeNull();
+    await type("zzzz");
+    expect(host.textContent).toContain("Nothing matches");
+    // A tab is the way out of a search.
+    await click(tabButton("frames"));
+    expect(tiles()).toHaveLength(11);
+    expect(box.value).toBe("");
+  });
+
+  it("puts the page's own bar away while the desktop draws its heading", () => {
+    // A stylesheet and a server page: neither runs here, so both are read,
+    // comments stripped, and the rule and its hook are checked as a pair.
+    const bare = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /:root:has\(\[data-desktop-wide\]\) \[data-market-bar\] \{\s*display: none;\s*\}/g;
+    expect(bare("src/app/globals.css").match(rule)).toHaveLength(1);
+    expect(bare("src/app/(app)/marketplace/screen.tsx")).toMatch(
+      /<div data-market-bar className="contents">\s*<PageHeader title="Marketplace" showBack \/>\s*<\/div>/,
+    );
   });
 });

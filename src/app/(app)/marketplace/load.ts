@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { razorpayEnv } from "@/lib/billing/razorpay";
-import type { Me } from "@/components/billing/MarketItemPreview";
+import type { LookMe } from "@/components/billing/LookStage";
 import type { Worn } from "@/lib/marketplace";
 import { loadFrames } from "@/lib/frames-load";
 import type { Tier } from "@/lib/cosmetics";
@@ -16,7 +16,9 @@ export async function loadMarketplace(): Promise<{
   isPremium: boolean;
   owned: string[];
   prices: Record<string, number>;
-  me: Me;
+  me: LookMe;
+  /** You have the star, so your preview has it too. */
+  verified: boolean;
   /** Your id, and what you have on, so an item can be worn from here. */
   userId: string;
   worn: Worn;
@@ -28,7 +30,7 @@ export async function loadMarketplace(): Promise<{
   if (!user) redirect("/");
 
   const [{ data: me }, { data: owned }, { data: products }, frames] = await Promise.all([
-    supabase.from("profiles").select("display_name, username, avatar_url, avatar_hue, is_premium, avatar_decoration, name_font, name_glow, bubble_style, nameplate").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("display_name, username, avatar_url, avatar_hue, banner_url, is_premium, is_verified, avatar_decoration, name_font, name_glow, bubble_style, nameplate").eq("id", user.id).maybeSingle(),
     supabase.from("purchases").select("product_id").eq("user_id", user.id),
     supabase.from("products").select("id, price_paise").eq("tier", "shop").eq("active", true),
     loadFrames(),
@@ -40,6 +42,7 @@ export async function loadMarketplace(): Promise<{
     owned: (owned ?? []).map((o) => o.product_id),
     prices: Object.fromEntries((products ?? []).map((p) => [p.id, p.price_paise ?? 0])),
     userId: user.id,
+    verified: !!me?.is_verified,
     // Only the uploaded ones: the code-drawn frames are already in
     // DECORATIONS, and listing a frame twice is worse than not at all.
     uploadedFrames: Object.values(frames)
@@ -57,6 +60,8 @@ export async function loadMarketplace(): Promise<{
       username: me?.username ?? null,
       avatarUrl: me?.avatar_url ?? null,
       hue: me?.avatar_hue ?? 200,
+      bannerUrl: me?.banner_url ?? null,
+      isPremium: !!me?.is_premium,
     },
   };
 }

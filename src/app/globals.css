@@ -333,7 +333,7 @@
 /*
   Pages across the width on the desktop: Discover (his pick DX3, 15 Dec:
   topics down the left, a four-column grid beside them, search on top) and
-  the Marketplace front (MZ2: a featured banner, then a shelf per kind), from
+  the Marketplace ("Try it on", 29 Dec: you beside the things to try), from
   the rail towards the window's edge rather than in the 520 reading box.
   Only while a page has drawn [data-desktop-wide], which they do only with
   a mouse and room. The fixed surfaces that draw themselves as the column
@@ -352,7 +352,7 @@
   :root:has([data-desktop-wide]) [data-desktop-aside] {
     display: none;
   }
-  /* The Marketplace front draws its own heading here, chips and search beside it. */
+  /* The Marketplace draws its own heading here. */
   :root:has([data-desktop-wide]) [data-market-bar] {
     display: none;
   }

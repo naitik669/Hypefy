@@ -2,13 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Avatar } from "@/components/ui/Avatar";
-import { AvatarFrame } from "@/components/ui/AvatarFrame";
-import { withGlowRoom } from "@/components/ui/DisplayName";
-import { Nameplate, NameplateRow } from "@/components/ui/Nameplate";
-import { VerifiedStar } from "@/components/ui/VerifiedStar";
-import { ChatThemeDecor } from "@/components/messages/ChatThemeDecor";
-import { ProfileBanner } from "@/components/profile/ProfileBanner";
+import { Nameplate } from "@/components/ui/Nameplate";
+import { LookStage, type LookMe } from "@/components/billing/LookStage";
 import { usePlanPurchase } from "@/components/billing/usePlanPurchase";
 import { WALL_LINK, WallBuy, WallClose, WallLinks, WallManage, WallNote } from "@/components/billing/WallParts";
 import { findFont, findGlow, nameStyle } from "@/lib/cosmetics";
@@ -30,14 +25,7 @@ import {
   type WallTab,
 } from "@hypefy/core/billing/wall";
 
-export type WallMe = {
-  name: string;
-  username: string | null;
-  avatarUrl: string | null;
-  hue: number;
-  bannerUrl: string | null;
-  isPremium: boolean;
-};
+export type WallMe = LookMe;
 
 /**
  * The Premium payment wall, "Try it on" (Naitik's pick, 29 Dec 2026): your
@@ -74,7 +62,15 @@ export function PremiumPlans({
   const trialDays = trialEligible ? TRIAL_DAYS : null;
   const canBuy = !hasPremium && !native && configured;
 
-  const stage = <Stage me={me} look={look} wide={wide} />;
+  const stage = (
+    <LookStage
+      me={me}
+      look={{ frame: WALL_FRAME, ...look }}
+      wide={wide}
+      label="Your profile with Premium"
+      verified
+    />
+  );
   const choices = (
     <>
       <div className="flex gap-1.5 rounded-[14px] bg-surface p-1">
@@ -175,51 +171,6 @@ export function PremiumPlans({
       <div className="sticky bottom-[var(--nav-edge)] z-10 -mx-5 bg-background px-5 pb-1 pt-3">{buy}</div>
       {links}
     </div>
-  );
-}
-
-/** Your profile, your row in someone's Messages, and one message from you. */
-function Stage({ me, look, wide }: { me: WallMe; look: WallLook; wide: boolean }) {
-  const bubble = findBubbleStyle(look.bubble);
-  const css = bubble ? bubbleCss(bubble.bubble) : null;
-  return (
-    <section aria-label="Your profile with Premium" className="overflow-hidden rounded-[20px] bg-surface">
-      {/* A slice of the banner on a phone, so the choices under this card are
-          on screen when the wall opens: tapping them is the whole idea. */}
-      <div className={wide ? "" : "flex h-[72px] flex-col justify-center overflow-hidden"}>
-        <ProfileBanner bannerUrl={me.bannerUrl} isPremium={me.isPremium} className="shrink-0" />
-      </div>
-      <div className={`flex flex-col px-4 ${wide ? "gap-3.5 pb-4" : "gap-2.5 pb-3"}`}>
-        {/* Positioned, or the banner (which is) paints over the name's glow. */}
-        <div className="relative -mt-6 flex items-end gap-5">
-          <AvatarFrame id={WALL_FRAME} size={78}>
-            <Avatar name={me.name} hue={me.hue} size={78} src={me.avatarUrl ?? undefined} className="rounded-[24px]" />
-          </AvatarFrame>
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-[25px] font-bold leading-tight">
-              <span
-                data-wall-name
-                className="min-w-0 truncate"
-                style={withGlowRoom(nameStyle({ name_font: look.font, name_glow: look.glow, is_premium: true }))}
-              >
-                {me.name}
-              </span>
-              <VerifiedStar className="relative h-5 w-5 shrink-0" />
-            </p>
-            {me.username && <p className="truncate text-sm text-[#a0a0a0]">@{me.username}</p>}
-          </div>
-        </div>
-        <NameplateRow id={look.plate} name={me.name} avatarUrl={me.avatarUrl} hue={me.hue} />
-        <span
-          data-wall-bubble
-          className={`relative mt-1 self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[15px] font-semibold ${css?.className ?? ""}`}
-          style={css?.style}
-        >
-          {bubble?.decor && <ChatThemeDecor decor={bubble.decor} mine />}
-          see you at eight
-        </span>
-      </div>
-    </section>
   );
 }
 
