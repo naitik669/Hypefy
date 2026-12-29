@@ -16,6 +16,7 @@ import { trimOf, type Shot } from "@/shots/load";
 import { shotMix } from "@/shots/song";
 import { preview } from "@/music/preview";
 import * as Haptics from "expo-haptics";
+import { RichWords } from "@/feed/RichWords";
 import { PeekFor } from "@/feed/PeekFor";
 import { PEEK_HOLD_MS, type PeekTarget } from "@/feed/peek";
 
@@ -180,7 +181,7 @@ export function ShotFeedCard({
 
       {shot.caption ? (
         <Text style={styles.caption} numberOfLines={3}>
-          {shot.caption}
+          <RichWords text={shot.caption} />
         </Text>
       ) : null}
       {peek && <PeekFor target={peek} hype={hype} onClose={() => setPeek(null)} />}

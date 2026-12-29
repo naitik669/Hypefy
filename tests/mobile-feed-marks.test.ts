@@ -515,3 +515,40 @@ describe("a poll under a post", () => {
     expect(live.calls).toHaveLength(0);
   });
 });
+
+describe("the words under a card", () => {
+  const links = () => [...box.querySelectorAll<HTMLElement>("[data-link]")];
+  const tapOn = (words: string) => act(async () => links().find((l) => l.textContent === words)!.click());
+  const TAG = (tag: string) => ({ pathname: "/tag/[tag]", params: { tag } });
+  const NAME = (username: string) => ({ pathname: "/u/[username]", params: { username } });
+
+  it("#tags and @names open, in the caption and the body; the plain words do nothing", async () => {
+    await draw(card({ caption: "Off to #Goa with @Bob.k today", body: null }), card({ id: "p2", caption: null, body: "see #sun and @cy" }));
+    expect(links().map((l) => l.textContent)).toEqual(["@ann", "#Goa", "@Bob.k", "#sun", "@cy"]);
+    expect(box.textContent).toContain("@ann Off to #Goa with @Bob.k today");
+    for (const l of ["#Goa", "@Bob.k", "#sun", "@cy"]) await tapOn(l);
+    expect(live.went).toEqual([TAG("goa"), NAME("bob.k"), TAG("sun"), NAME("cy")]);
+    live.went.length = 0;
+    await act(async () => links()[1].parentElement!.click());
+    expect(live.went).toEqual([]);
+  });
+
+  it("a Shot's caption too, and a tap on one does not open the Shot", async () => {
+    const shot = { id: "s1", user_id: "ann", hype_count: 1, media_url: "v", poster_url: null, caption: "at #Goa", created_at: new Date().toISOString(), profiles: null };
+    await draw(createElement(ShotFeedCard, { shot, active: false, hyped: false }));
+    await tapOn("#Goa");
+    expect(live.went).toEqual([TAG("goa")]);
+  });
+
+  it("still fold to two lines, and more opens them all", async () => {
+    await draw(card({ caption: "one #two", body: "three @four" }));
+    const caption = () => links().find((l) => l.textContent === "#two")!.parentElement!;
+    expect(caption().dataset.lines).toBe("2");
+    expect(box.textContent).not.toContain("@four");
+    await tapOn("more");
+    expect(caption().dataset.lines).toBeUndefined();
+    expect(box.textContent).toContain("three @four");
+    await tapOn("less");
+    expect(caption().dataset.lines).toBe("2");
+  });
+});

@@ -15,6 +15,7 @@ import { buzz, useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { pairOfTaps } from "@/feed/hype-press";
 import { PollBlock } from "@/feed/PollBlock";
+import { RichWords } from "@/feed/RichWords";
 import { TapStar } from "@/feed/TapStar";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
@@ -545,12 +546,12 @@ function Caption({ words, username, name }: { words: Words; username: string | n
           <Text style={styles.captionName} onPress={() => openProfile(username)}>
             {username ? `@${username}` : name}
           </Text>{" "}
-          {words.caption}
+          <RichWords text={words.caption} />
         </Text>
       ) : null}
       {words.body && (open || !words.caption) ? (
         <Text style={[styles.caption, styles.body]} numberOfLines={open ? undefined : 2}>
-          {words.body}
+          <RichWords text={words.body} />
         </Text>
       ) : null}
       {(clamped || open || hasBoth) && (
