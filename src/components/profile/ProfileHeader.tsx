@@ -166,7 +166,7 @@ export function ProfileHeader({
             {!verified && currentUserId === userId && (
               <FeatureOnly id="purchase">
                 <Link
-                  href="/premium"
+                  href="/premium/badge"
                   className="ml-1 rounded-full border border-verified/30 px-2 py-0.5 text-[11px] font-bold text-verified transition-colors hover:bg-verified/10"
                 >
                   Get verified

@@ -5,6 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { formatInr, isLive, mapRazorpayStatus, PLANS } from "@/lib/billing/plans";
 import { hmacValid, orderSignatureValid, periodEnd, subscriptionSignatureValid } from "@/lib/billing/razorpay";
 import { planStatusLine, type SubRow } from "@/components/billing/SubscriptionList";
+import { WALL_START, WALL_STYLES } from "@hypefy/core/billing/wall";
+import { NAME_FONTS, NAME_GLOWS } from "@/lib/cosmetics";
+import { NAMEPLATES } from "@/lib/nameplates";
+import { BUBBLE_STYLES } from "@/lib/bubble-styles";
 
 /**
  * Paid plans: prices shown are prices charged, Razorpay's states read the
@@ -101,13 +105,21 @@ vi.mock("@/lib/use-feature", async () => {
   return { useFeature: (id: Parameters<typeof verdictHere>[0]) => verdictHere(id, native.value) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, refresh() {} }) }));
+const subscribed = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/billing/checkout", () => ({
+  subscribe: async (plan: string) => {
+    subscribed.push(plan);
+    return { ok: false, reason: "dismissed" };
+  },
+}));
 vi.mock("@/components/ui/ToastProvider", () => ({ useToast: () => () => {} }));
 
-describe("the Premium page", () => {
+describe("the payment walls", () => {
   let root: Root;
   let host: HTMLDivElement;
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    native.value = false;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -117,50 +129,146 @@ describe("the Premium page", () => {
     host.remove();
   });
 
-  async function render(props: Partial<{ configured: boolean; trialEligible: boolean }>) {
+  const me = { name: "Maya Rao", username: "maya", avatarUrl: null, hue: 200, bannerUrl: null, isPremium: false };
+  type P = { configured: boolean; trialEligible: boolean; hasPremium: boolean; hasVerified: boolean };
+
+  async function premium(props: Partial<P> = {}) {
     const { PremiumPlans } = await import("@/components/billing/PremiumPlans");
     await act(async () =>
       root.render(
         createElement(PremiumPlans, {
-          configured: true, trialEligible: true, hasPremium: false, hasVerified: false, ...props,
+          configured: true, trialEligible: true, hasPremium: false, hasVerified: false, me, ...props,
         }),
       ),
     );
     return host.textContent ?? "";
   }
+  async function badge(props: Partial<{ configured: boolean; hasBadge: boolean }> = {}) {
+    const { BadgeWall } = await import("@/components/billing/BadgeWall");
+    await act(async () => root.render(createElement(BadgeWall, { configured: true, hasBadge: false, ...props })));
+    return host.textContent ?? "";
+  }
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find(
+      (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label,
+    ) as HTMLButtonElement;
+  const tap = (label: string) => act(async () => button(label).click());
+  const wallName = () => host.querySelector<HTMLElement>("[data-wall-name]")!;
+  const wallBubble = () => host.querySelector<HTMLElement>("[data-wall-bubble]")!;
 
-  it("leads with the free trial on the web", async () => {
-    native.value = false;
-    const text = await render({});
-    expect(text).toContain("Go Premium");
-    expect(text).toContain("Start 7-day free trial");
-    expect(text).toContain("then ₹125/month");
-    expect(text).toContain("Just the badge · ₹99/month");
+  it("offers the free trial, and says what it becomes", async () => {
+    const text = await premium();
+    expect(button("Start 7-day free trial")).toBeTruthy();
+    expect(text).toContain("7 days free, then ₹125 a month.");
+    expect(text).toContain("Renews on its own until you cancel.");
+    expect(text).toContain("Cancel before the 7 days end in Settings, under Subscription, and you won’t be charged.");
+  });
+
+  it("drops the trial wording once the free trial is used", async () => {
+    const text = await premium({ trialEligible: false });
+    expect(button("Get Premium")).toBeTruthy();
+    expect(text).toContain("₹125 a month. Renews on its own until you cancel, any time in Settings, under Subscription.");
+    expect(text).not.toMatch(/free trial|days free/);
+  });
+
+  it("puts the price and the renewal before the button, on both walls", async () => {
+    // Google Play requires it in the app, and the walls are one design.
+    for (const draw of [premium, badge]) {
+      await draw();
+      const buy = host.querySelector("[data-wall-buy]")!;
+      expect(buy.firstElementChild!.textContent).toMatch(/₹\d+ a month\..*Renews/);
+      expect(buy.lastElementChild!.tagName).toBe("BUTTON");
+    }
+  });
+
+  it("shows it on you, and each pick changes what you see", async () => {
+    await premium();
+    expect(wallName().textContent).toBe("Maya Rao");
+    const before = wallName().style.fontFamily;
+    await tap("Block");
+    expect(wallName().style.fontFamily).not.toBe(before);
+    expect(wallName().style.fontFamily).toContain("--font-name-block");
+    expect(button("Block").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Script").getAttribute("aria-pressed")).toBe("false");
+
+    const glow = wallName().style.textShadow;
+    await tap("Glow");
+    await tap("Ice");
+    expect(wallName().style.textShadow).not.toBe(glow);
+    expect(wallName().style.fontFamily, "the font was lost when the glow changed").toContain("--font-name-block");
+
+    await tap("Bubble");
+    await tap("Paper");
+    expect(wallBubble().style.background).toMatch(/250, 250, 249|#fafaf9/);
+
+    const plate = host.querySelector("section")!.innerHTML;
+    await tap("Nameplate");
+    await tap("Aurora");
+    expect(host.querySelector("section")!.innerHTML).not.toBe(plate);
+  });
+
+  it("lets you try only what Premium really gives you", () => {
+    const catalogue = { font: NAME_FONTS, glow: NAME_GLOWS, plate: NAMEPLATES, bubble: BUBBLE_STYLES };
+    for (const [tab, ids] of Object.entries(WALL_STYLES)) {
+      const list = catalogue[tab as keyof typeof catalogue];
+      for (const id of ids) {
+        expect(list.find((x) => x.id === id)?.tier, `${id} is not a Premium style`).toBe("premium");
+      }
+      expect(ids as readonly string[]).toContain(WALL_START[tab as keyof typeof WALL_START]);
+    }
+  });
+
+  it("sells the badge at its own price, and does not call it an identity check", async () => {
+    const text = await badge();
+    expect(button("Get the badge")).toBeTruthy();
+    expect(text).toContain("₹99 a month. Renews on its own until you cancel");
+    expect(text).toContain("It shows you have a paid plan. It is not an identity check.");
+    expect(text, "the badge plan has no trial").not.toMatch(/free trial|days free/);
+    expect(host.querySelector('a[href="/premium"]')!.textContent).toBe("Premium has the badge too, for ₹125 a month");
+  });
+
+  it("each wall buys its own plan", async () => {
+    subscribed.length = 0;
+    await premium();
+    await tap("Start 7-day free trial");
+    await badge();
+    await tap("Get the badge");
+    expect(subscribed).toEqual(["premium", "verified"]);
+  });
+
+  it("links the Premium wall to the badge, unless you have it", async () => {
+    await premium();
+    expect(host.querySelector('a[href="/premium/badge"]')!.textContent).toBe("Just the badge");
+    await premium({ hasVerified: true });
+    expect(host.querySelector('a[href="/premium/badge"]')).toBeNull();
+  });
+
+  it("offers no way to pay twice", async () => {
+    expect(await premium({ hasPremium: true })).toContain("You’re Premium");
+    expect(host.querySelector("[data-wall-buy]")).toBeNull();
+    expect(host.querySelector('a[href="/settings/subscription"]')).toBeTruthy();
+    expect(await badge({ hasBadge: true })).toContain("You have the badge");
+    expect(host.querySelector("[data-wall-buy]")).toBeNull();
   });
 
   it("offers nothing to buy inside the app", async () => {
     native.value = true;
-    const text = await render({});
-    expect(text).not.toContain("Start 7-day free trial");
-    expect(text).not.toContain("Just the badge");
-    expect(text).toContain("available in the app yet");
+    for (const draw of [premium, badge]) {
+      const text = await draw();
+      expect(text).toContain("available in the app yet");
+      expect(host.querySelector("[data-wall-buy]")).toBeNull();
+      expect(text, "the app may not name the website's price").not.toContain("₹");
+      expect(text).not.toContain("Just the badge");
+    }
   });
 
   it("offers nothing to tap when this deployment cannot take a payment", async () => {
-    native.value = false;
-    const text = await render({ configured: false });
     // It used to show the full offer, and answer "coming soon" once tapped.
-    expect(text).not.toContain("Start 7-day free trial");
-    expect(text).not.toContain("Just the badge");
-    expect(text).toContain("Premium opens soon");
-    expect(text).not.toContain("Get Premium");
-  });
-
-  it("drops the trial wording once the free trial is used", async () => {
-    native.value = false;
-    const text = await render({ trialEligible: false });
-    expect(text).toContain("Get Premium");
-    expect(text).not.toContain("free trial");
-    expect(text).not.toContain("days free");
+    for (const draw of [premium, badge]) {
+      const text = await draw({ configured: false });
+      expect(text).toContain("opens soon");
+      expect(host.querySelector("[data-wall-buy]")).toBeNull();
+      expect(text).not.toContain("Just the badge");
+    }
   });
 });

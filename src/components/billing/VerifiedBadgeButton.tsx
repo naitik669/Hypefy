@@ -31,7 +31,7 @@ export function VerifiedBadgeButton({ name, isOwn }: { name: string; isOwn: bool
               : `${name} is a Hypefy Verified member. The Verified Spark badge comes with Verified and with Premium.`}
           </p>
           <Link
-            href={isOwn ? "/settings/subscription" : "/premium"}
+            href={isOwn ? "/settings/subscription" : "/premium/badge"}
             onClick={() => setOpen(false)}
             className="mt-5 w-full rounded-2xl bg-accent py-3.5 text-sm font-extrabold text-accent-ink"
           >

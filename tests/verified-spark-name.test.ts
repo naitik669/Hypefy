@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { PREMIUM_PERKS } from "../packages/core/src/billing/plans";
+import { PREMIUM_ALSO } from "../packages/core/src/billing/wall";
 
 /**
  * The badge is called the "Verified Spark badge" in the app (Naitik,
@@ -33,7 +34,9 @@ describe("the badge is called the Verified Spark badge", () => {
   });
 
   it("on the plans page and in Premium's list of perks", () => {
-    expect(code("src/components/billing/PremiumPlans.tsx")).toContain(`name: "${NAME}", sub: "The blue spark"`);
+    // Run rather than read: the wall's words are built from this.
+    expect(PREMIUM_ALSO).toContain(NAME);
+    expect(code("src/components/billing/PremiumPlans.tsx")).toMatch(/Also yours: \{PREMIUM_ALSO\}/);
     expect(PREMIUM_PERKS[0].title).toBe(NAME);
     expect(PREMIUM_PERKS[0].sub).toBe("The blue spark next to your name, everywhere");
   });
@@ -48,6 +51,8 @@ describe("the badge is called the Verified Spark badge", () => {
       "src/components/ui/VerifiedBadge.tsx",
       "src/components/billing/VerifiedBadgeButton.tsx",
       "src/components/billing/PremiumPlans.tsx",
+      "src/components/billing/BadgeWall.tsx",
+      "packages/core/src/billing/wall.ts",
       "packages/core/src/billing/plans.ts",
     ]) {
       expect(code(f), f).not.toMatch(/blue star|"Verified Badge"|"Verified badge"/);
