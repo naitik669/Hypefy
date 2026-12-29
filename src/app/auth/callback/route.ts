@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { NATIVE_AUTH_REDIRECT } from "@/lib/native-auth-link";
 
+const RESET_PAGE = "/reset-password";
+
 /**
  * Only same-site, absolute paths may be forwarded to.
  *
@@ -112,6 +114,15 @@ export async function GET(request: Request) {
     // blank bounce. The reason is worth having in the server log even
     // though the user is only told that it did not finish.
     console.error("[auth/callback] code exchange failed:", error.message);
+  }
+
+  // A reset link (@hypefy/core/password-reset): its session sits after the
+  // #, which never reaches here but which the browser carries on to the page.
+  // A refused one is said there too, and must be: that page sets a password
+  // for whoever is signed in, so a dead link may not look like a good one.
+  if (next === RESET_PAGE) {
+    const refused = !!code || !!searchParams.get("error");
+    return NextResponse.redirect(`${siteOrigin(request, origin)}${RESET_PAGE}${refused ? "?link=refused" : ""}`);
   }
 
   return NextResponse.redirect(`${siteOrigin(request, origin)}/signin?error=auth_failed`);
