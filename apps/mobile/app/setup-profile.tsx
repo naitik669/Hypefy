@@ -17,6 +17,7 @@ import { hueFromId, INTERESTS, PROFILE_TAGS, pronounLabel, PRONOUNS } from "@hyp
 import { isUsernameAllowed } from "@hypefy/core/username";
 import { usernameFromName } from "@hypefy/core/username-seed";
 import { supabase } from "@/supabase";
+import { Gate } from "@/auth/Gate";
 import { Field, LongField } from "@/auth/flow/Field";
 import { Big, FlowScreen, Message, Title } from "@/auth/flow/FlowScreen";
 import { PickField } from "@/auth/flow/PickField";
@@ -44,7 +45,20 @@ type Form = Omit<SetupForm, "username">;
 const COLUMNS =
   "display_name, username, bio, profile_tags, pronouns, interests, avatar_hue, avatar_url, banner_url";
 
-export default function SetupProfile() {
+/**
+ * Behind the invite wall, like /signup: Google on the sign-in screen can start
+ * a new account, and finishing one is joining. Whoever signed up on this phone
+ * has already passed it.
+ */
+export default function SetupProfileScreen() {
+  return (
+    <Gate>
+      <SetupProfile />
+    </Gate>
+  );
+}
+
+function SetupProfile() {
   const [userId, setUserId] = useState<string | null>(null);
   const [step, setStep] = useState<"profile" | "about">("profile");
   const [form, setForm] = useState<Form>({

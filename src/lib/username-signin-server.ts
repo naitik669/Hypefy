@@ -1,5 +1,5 @@
 import { USERNAME_SHAPE } from "@hypefy/core/username";
-import { WRONG_LOGIN } from "@hypefy/core/username-signin";
+import { UNCONFIRMED, WRONG_LOGIN } from "@hypefy/core/username-signin";
 
 /**
  * POST /api/auth/username, without the server around it so a test can drive
@@ -72,7 +72,7 @@ export async function usernameSignIn(input: unknown, deps: UsernameSignInDeps): 
   const { session, error } = await deps.checkPassword(email, sent.password);
   if (error?.status === 429) return TOO_MANY;
   // Only said after the right password, so it tells a stranger nothing.
-  if (error?.code === "email_not_confirmed") return { status: 401, body: { error: error.message } };
+  if (error?.code === "email_not_confirmed") return { status: 401, body: { error: UNCONFIRMED } };
   // No status, or a 5xx: Supabase did not answer, which is not a wrong password.
   if (error && (!error.status || error.status >= 500)) return BROKEN;
   if (error || !session) return WRONG;

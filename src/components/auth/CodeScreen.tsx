@@ -27,7 +27,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
   // One was sent on the way here.
   const [wait, setWait] = useState(RESEND_SECONDS);
   const [name, setName] = useState("");
-  const back = kind === "signup" ? `/signup${email ? `?email=${encodeURIComponent(email)}` : ""}` : "/signin";
+  const back = kind === "signup" ? `/signup${email ? `?fix=1&email=${encodeURIComponent(email)}` : ""}` : "/signin";
 
   useEffect(() => {
     if (wait <= 0) return;

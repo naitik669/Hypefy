@@ -47,7 +47,8 @@ export async function POST(request: Request) {
   }
 
   const answer = await gateAnswer(submitted, {
-    isShared: (typed) => safeEqual(typed, configured),
+    // Phones capitalise the first letter, so capitals never decide it.
+    isShared: (typed) => safeEqual(typed.toLowerCase(), configured.trim().toLowerCase()),
     isOpen: async (code) => {
       const supabase = await createClient();
       const { data, error } = await supabase.rpc("invite_is_open" as never, { p_code: code } as never);

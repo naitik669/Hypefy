@@ -8,10 +8,11 @@ import {
   MIN_AGE,
   MIN_PASSWORD,
   ageFromDob,
+  googleMissing,
   signupMissing,
 } from "@hypefy/core/signup-check";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
-import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
+import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
@@ -92,6 +93,14 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           password,
         });
         if (err) {
+          // A sign-up left before its code was typed. The password was right,
+          // so send a new code and carry on from there.
+          const address = typedEmail(email);
+          if (address && owesConfirming(err)) {
+            await supabase.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: `${siteOrigin()}/auth/callback` } });
+            router.push({ pathname: "/check-email", params: { email: address, kind: "signup" } });
+            return;
+          }
           setError(err.message);
           return;
         }
@@ -244,12 +253,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
      * "Google signup is broken".
      */
     if (mode === "signup") {
-      if (age === null || age < MIN_AGE) {
-        setError(`You must be at least ${MIN_AGE} years old to use Hypefy.`);
-        return;
-      }
-      if (!consent) {
-        setError("Please accept the Terms, Privacy Policy, and Community Guidelines.");
+      const waiting = googleMissing({ age, consent });
+      if (waiting) {
+        setError(waiting);
         return;
       }
     }
@@ -425,7 +431,13 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         <View>
           <Text style={styles.asked}>Your birthday</Text>
           <Text style={styles.why}>Only you can see it. It can{"'"}t be changed later.</Text>
-          <DobField value={dob} onChange={setDob} editable={!loading} />
+          <DobField
+            value={dob}
+            onChange={(v) => {
+              setDob(v);
+              setError(null);
+            }}
+            editable={!loading} />
           {age !== null && age < MIN_AGE && (
             <Text style={styles.tooYoung}>You must be at least {MIN_AGE} years old to use Hypefy.</Text>
           )}
@@ -434,7 +446,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           accessibilityRole="checkbox"
           accessibilityState={{ checked: consent }}
           accessibilityLabel="I agree to the Terms, Privacy Policy and Community Guidelines"
-          onPress={() => setConsent((v) => !v)}
+          onPress={() => {
+            setConsent((v) => !v);
+            setError(null);
+          }}
           style={styles.consentRow}
         >
           <View style={[styles.box, consent && styles.boxOn]}>

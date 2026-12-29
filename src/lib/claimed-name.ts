@@ -34,7 +34,31 @@ export function readClaimedName(): string {
 export function dropClaimedName() {
   try {
     localStorage.removeItem(KEY);
+    sessionStorage.removeItem(FORM_KEY);
   } catch {
     /* nothing to do */
+  }
+}
+
+/**
+ * The email and birthday typed at sign-up, for coming back to fix the address.
+ * This tab only, and never the password.
+ */
+const FORM_KEY = "hypefy_signup_form";
+
+export function keepSignupForm(form: { email: string; dob: string }) {
+  try {
+    sessionStorage.setItem(FORM_KEY, JSON.stringify(form));
+  } catch {
+    /* private mode: they type it again */
+  }
+}
+
+export function readSignupForm(): { email: string; dob: string } | null {
+  try {
+    const form = JSON.parse(sessionStorage.getItem(FORM_KEY) ?? "null") as { email?: unknown; dob?: unknown } | null;
+    return typeof form?.email === "string" && typeof form.dob === "string" ? { email: form.email, dob: form.dob } : null;
+  } catch {
+    return null;
   }
 }

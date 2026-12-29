@@ -16,10 +16,19 @@ import { USERNAME_SHAPE } from "./username";
 export const USERNAME_SIGNIN_PATH = "/api/auth/username";
 
 /**
- * Supabase's own words for a wrong email or password, used for a wrong
- * username too, so neither way in says which half was wrong.
+ * For a wrong username, email or password alike, so nothing says which half
+ * was wrong. Supabase's own words for it ("Invalid login credentials") are
+ * replaced below.
  */
-export const WRONG_LOGIN = "Invalid login credentials";
+export const WRONG_LOGIN = "That didn't match. Check your details and try again.";
+
+/** Right password, but the code from the email was never typed. */
+export const UNCONFIRMED = "Your email isn't confirmed yet. Sign in with your email address and we'll send you a new code.";
+
+/** Whether a sign-in was refused only because the email is not confirmed. Said after the right password, never before. */
+export function owesConfirming(error: { message: string; code?: string } | null): boolean {
+  return !!error && (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message));
+}
 
 const UNREACHABLE = "Couldn't reach Hypefy. Check your connection and try again.";
 
@@ -49,7 +58,7 @@ export function typedEmail(typed: string): string {
 
 type Answer<S> = {
   data: { session: S | null; user: { id: string } | null };
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 };
 
 /** The slice of `supabase.auth` this needs. */
@@ -89,7 +98,11 @@ export async function signInWithName<S>({
 
   const who = readSignInName(name);
   if (who.kind === "empty") return refused("Enter your username or email.");
-  if (who.kind === "email") return auth.signInWithPassword({ email: who.email, password });
+  if (who.kind === "email") {
+    const answer = await auth.signInWithPassword({ email: who.email, password });
+    const wrong = answer.error?.code === "invalid_credentials" || /invalid login credentials/i.test(answer.error?.message ?? "");
+    return wrong ? refused(WRONG_LOGIN) : answer;
+  }
   // Nobody can have this name, so there is nothing to ask the site.
   if (!USERNAME_SHAPE.test(who.username)) return refused(WRONG_LOGIN);
 

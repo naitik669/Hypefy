@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import {
   USERNAME_SIGNIN_PATH,
+  UNCONFIRMED,
   WRONG_LOGIN,
   readSignInName,
   signInWithName,
@@ -44,6 +45,7 @@ const live = vi.hoisted(() => ({
   // What the browser's own client was asked to do.
   web: [] as [string, unknown][],
   person: null as Record<string, unknown> | null,
+  refuse: null as { code: string; message: string } | null,
   looked: [] as unknown[],
 }));
 
@@ -232,7 +234,7 @@ describe("the server's half", () => {
     expect((await say({ status: 429, code: "over_request_rate_limit", message: "x" })).status).toBe(429);
     expect(await say({ status: 400, code: "email_not_confirmed", message: "Email not confirmed" })).toEqual({
       status: 401,
-      body: { error: "Email not confirmed" },
+      body: { error: UNCONFIRMED },
     });
   });
 
@@ -362,7 +364,12 @@ vi.mock("@/lib/supabase/client", () => {
         }),
       }),
       auth: {
-        signInWithPassword: say("password"),
+        signInWithPassword: async (args: unknown) =>
+          live.refuse ? { data: { session: null, user: null }, error: live.refuse } : say("password")(args),
+        resend: async (a: { type: string; email: string }) => {
+          live.web.push(["resend", { type: a.type, email: a.email }]);
+          return { error: null };
+        },
         setSession: say("session"),
         signInWithOtp: say("otp"),
       },
@@ -387,6 +394,7 @@ describe("the website's sign-in card", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     live.web.length = 0;
     live.person = null;
+    live.refuse = null;
     live.looked.length = 0;
     window.history.replaceState(null, "", "/signin");
     vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
@@ -436,6 +444,42 @@ describe("the website's sign-in card", () => {
       ["session", TOKENS],
       ["push", "/home"],
     ]);
+  });
+
+  it("takes a member past the invite wall before going home", async () => {
+    const order: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      order.push(url);
+      return { ok: true, json: async () => TOKENS };
+    });
+    await type(field(), "maya");
+    await press("Next");
+    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "secret1");
+    await press("Sign in");
+    expect(order).toEqual(["/api/auth/username", "/api/gate/member"]);
+    expect(live.web.at(-1)).toEqual(["push", "/home"]);
+  });
+
+  it("picks up a sign-up that stopped before its code: a new one is sent", async () => {
+    live.refuse = { code: "email_not_confirmed", message: "Email not confirmed" };
+    await type(field(), "maya@example.test");
+    await press("Next");
+    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "secret1");
+    await press("Sign in");
+    expect(live.web.slice(-2)).toEqual([
+      ["resend", { type: "signup", email: "maya@example.test" }],
+      ["push", "/check-email?email=maya%40example.test"],
+    ]);
+  });
+
+  it("says a wrong email password in our words, not the provider's", async () => {
+    live.refuse = { code: "invalid_credentials", message: "Invalid login credentials" };
+    await type(field(), "maya@example.test");
+    await press("Next");
+    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "wrong");
+    await press("Sign in");
+    expect(host.textContent).toContain(WRONG_LOGIN);
+    expect(host.textContent).not.toContain("Invalid login credentials");
   });
 
   it("says the password is wrong, in the words an email gets", async () => {

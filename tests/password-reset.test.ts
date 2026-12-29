@@ -22,12 +22,16 @@ const live = vi.hoisted(() => ({
   codeError: null as { message: string } | null,
   factors: [] as { id: string; factor_type: string; status: string }[],
   member: { data: { user: null as { id: string } | null }, error: null as unknown },
+  completed: true,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => live.calls.push(["push", to]), refresh() {} }) }));
 vi.mock("@/lib/e2ee/vault", () => ({ afterPasswordReset: async () => "none" }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { profile_completed: live.completed }, error: null }) }) }),
+    }),
     auth: {
       getUser: async () => live.member,
       exchangeCodeForSession: async (code: string) => ({ error: code === "good" ? null : { message: "no verifier" } }),
@@ -160,6 +164,17 @@ describe("a member on a browser without the invite code", () => {
     const { hasValidGateCookie } = await import("@/lib/invite-gate");
     expect(await hasValidGateCookie(cookie)).toBe(true);
     expect(yes.headers.get("set-cookie")).toMatch(/HttpOnly/i);
+  });
+
+  it("does not let in a Google account that has not finished joining", async () => {
+    const google = { id: "u2", app_metadata: { provider: "google" } };
+    live.member = { data: { user: google as never }, error: null };
+    live.completed = false;
+    const no = await ask();
+    expect(no.status).toBe(403);
+    expect(no.headers.get("set-cookie")).toBeNull();
+    live.completed = true;
+    expect((await ask()).headers.get("set-cookie")).toContain("hypefy_invite=");
   });
 });
 

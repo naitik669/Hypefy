@@ -158,6 +158,11 @@ describe("the first people to follow", () => {
     expect(asked).toContainEqual({ table: "profiles", op: "not", args: ["id", "in", "(z)"] });
   });
 
+  it("a few people like them are topped up with recent ones, once each and after them", async () => {
+    const { client } = db({ profiles: [who("b"), who("c"), who("d")] }, [who("a"), who("b")]);
+    expect((await loadFirstPeople(client, "me")).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
   it("stops at a dozen", async () => {
     const { client } = db({}, Array.from({ length: 20 }, (_, i) => who(`p${i}`)));
     expect(await loadFirstPeople(client, "me")).toHaveLength(12);
