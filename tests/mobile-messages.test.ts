@@ -369,11 +369,14 @@ describe("what is absent, and said to be", () => {
   // was not invisible: see tests/mobile-chat-lock-leak.test.ts (24 Dec 2026).
 
   it("the empty inbox tells someone what to do", () => {
+    // In the web's words (EmptyInbox), with a way to people to write to. Its
+    // button is pressed in tests/mobile-inbox-live.test.ts.
     const src = body(INBOX);
-    expect(src).toMatch(/No messages yet/);
-    // 14 Dec 2026: the phone can start a chat now (the + in the header), so
-    // the empty inbox points there instead of at the web.
-    expect(src).toMatch(/Tap \+ to start a chat/);
+    const web = read("src/components/messages/EmptyInbox.tsx");
+    for (const words of ["No DMs yet", "Slide into someone"]) {
+      expect(web).toContain(words);
+      expect(src).toContain(words);
+    }
     expect(src).toMatch(/router\.push\("\/messages\/new"\)/);
   });
 

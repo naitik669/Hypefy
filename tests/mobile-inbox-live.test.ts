@@ -190,6 +190,14 @@ describe("the inbox", () => {
     expect(server.reads).toHaveLength(2);
   });
 
+  it("with no chats, offers people to write to", async () => {
+    server.chats = [];
+    await inbox();
+    expect(host.textContent).toContain("No DMs yet");
+    await press("Find people");
+    expect(pushed).toEqual(["/people"]);
+  });
+
   it("keeps its chats when a refresh fails, and says so in plain words", async () => {
     await inbox();
     server.fails = true;

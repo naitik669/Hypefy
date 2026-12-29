@@ -94,6 +94,8 @@ import { base, palette, type, family, radius } from "@/theme";
  * not be read shows the error page, not names nobody checked the PIN for.
  *
  * Where the phone differs, and why:
+ * - With no chats the web lists people to message or follow under its words.
+ *   Here a button opens that list's own screen, /people.
  * - No arrow beside the title. On the web it switches between accounts
  *   saved in this browser; the phone keeps one signed-in account, so the
  *   arrow would open nothing.
@@ -560,8 +562,11 @@ export function Inbox({ level }: { level: ChatLevel }) {
       </Text>
     ) : level === "normal" && threads.length === 0 ? (
       <View style={styles.empty}>
-        <Text style={base.title}>No messages yet</Text>
-        <Text style={[base.body, styles.gap]}>Tap + to start a chat with someone you follow.</Text>
+        <Text style={base.title}>No DMs yet</Text>
+        <Text style={[base.body, styles.gap]}>Slide into someone&apos;s.</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/people")} style={({ pressed }) => [styles.retry, pressed && styles.pressed]}>
+          <Text style={styles.retryText}>Find people</Text>
+        </Pressable>
       </View>
     ) : !q.trim() && tab === "unread" ? (
       <View style={styles.empty}>
