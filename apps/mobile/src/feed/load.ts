@@ -45,7 +45,7 @@ import { beginRead, noteRead, noteSet, type Read } from "./marks";
 
 /** What the feed needs from a post, and nothing more. */
 export const POST_COLUMNS =
-  "id, user_id, caption, body, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, repost_count, hashtags, " +
+  "id, user_id, caption, body, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, repost_count, hashtags, poll, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 /** The web's two windows: guaranteed follows, then a wider firehose. */
@@ -86,6 +86,8 @@ export type FeedPost = {
   /** How many have rehyped it: the count beside the rehype mark. */
   repost_count?: number | null;
   hashtags: string[] | null;
+  /** The poll as stored ({ options }), read through core parsePoll. */
+  poll?: unknown;
   profiles: FeedProfile | null;
 };
 

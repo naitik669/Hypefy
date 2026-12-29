@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { BULGE, BURST, ENTRANCES, NAV_MS, REACT_POP, REHYPE, RISE_LAG_MS, SHEET, closes, dismissAt, dragTo, fanDelay, type Curve } from "../apps/mobile/src/motion/figures";
+import { BULGE, BURST, ENTRANCES, NAV_MS, POLL, REACT_POP, REHYPE, RISE_LAG_MS, SHEET, closes, dismissAt, dragTo, fanDelay, type Curve } from "../apps/mobile/src/motion/figures";
 
 /**
  * The phone's movements against the web's. The figures are compared with
@@ -98,6 +98,18 @@ describe("what arrives, arrives as on the web", () => {
     expect(BURST.steps).toEqual(scales("hype-burst"));
     for (const [ours, name] of [[REACT_POP, "react-pop"], [BULGE, "notif-bulge"], [BURST, "hype-burst"]] as const)
       expect({ ms: ours.ms, curve: ours.curve }).toEqual(timing(CSS, name));
+  });
+
+  it("a poll's bars, numbers and Top tag move on the web's figures", () => {
+    const web = code("src/components/feed/PollBlock.tsx");
+    expect(web).toContain(`GROW_MS = ${POLL.growMs}`);
+    expect(web).toContain(`STAGGER_MS = ${POLL.lagMs}`);
+    expect(web).toContain(`/ ${POLL.countMs})`);
+    const nums = (s: string) => s.split(",").map(Number);
+    expect(nums(web.match(/ease-\[cubic-bezier\(([^)]*)\)\]/)![1])).toEqual(POLL.curve);
+    const tag = web.match(/poll-tag_(\d+)ms_cubic-bezier\(([^)]*)\)_(\d+)ms/)!;
+    expect([Number(tag[1]), nums(tag[2]), Number(tag[3])]).toEqual([POLL.tag.ms, POLL.tag.curve, POLL.tag.lagMs]);
+    expect(startOf("poll-tag").scale).toBe(POLL.tag.from);
   });
 
   it("the rehype arrows turn, and turn back, on the web's clock", () => {

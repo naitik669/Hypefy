@@ -3,6 +3,7 @@ import { FlatList, Image, Pressable, StyleSheet, Text, View, type GestureRespond
 import { MoreHorizontal, Bookmark, Play } from "lucide-react-native";
 import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
+import { parsePoll } from "@hypefy/core/post-poll";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
 import { CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
@@ -13,6 +14,7 @@ import { useFollowMark, useHypeMark, useMark, useRehypeMark, useSaveMark } from 
 import { buzz, useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { pairOfTaps } from "@/feed/hype-press";
+import { PollBlock } from "@/feed/PollBlock";
 import { TapStar } from "@/feed/TapStar";
 import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
@@ -151,6 +153,7 @@ export function FeedCard({
   const hasMenu = own || safetyRows(target, viewerId).length > 0;
   /** The words, as you last rewrote them here (web liveCaption, liveBody). */
   const words = useWords(post.id, post);
+  const poll = parsePoll(post.poll);
 
   // Inside the peek while that is open: a sheet beside a Modal opens under it on iOS.
   const share = shareOpen && (
@@ -381,6 +384,8 @@ export function FeedCard({
 
       {/* Caption */}
       {words.caption || words.body ? <Caption words={words} username={profile?.username} name={name} /> : null}
+
+      {poll && <PollBlock postId={post.id} poll={poll} viewerId={viewerId} isOwn={own} />}
 
       {peeked && (
         <PostPeek

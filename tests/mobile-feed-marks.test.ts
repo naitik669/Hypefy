@@ -1,5 +1,6 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -37,6 +38,7 @@ vi.mock("react-native", () => {
         "aria-selected": (accessibilityState as { selected?: boolean } | undefined)?.selected,
         "data-w": s.width as string,
         "data-h": s.height as string,
+        "data-off": disabled ? "true" : undefined,
       },
       children,
     );
@@ -117,7 +119,7 @@ const at = (path: string) => import(/* @vite-ignore */ `${M}/${path}`);
 const marks = (await at("feed/marks.ts")) as typeof import("../apps/mobile/src/feed/marks");
 const { FeedCard } = await at("feed/FeedCard.tsx");
 const { ShotFeedCard } = await at("feed/ShotFeedCard.tsx");
-const { loadFeed, loadHyped } = await at("feed/load.ts");
+const { loadFeed, loadHyped, POST_COLUMNS } = await at("feed/load.ts");
 const { loadSaved } = await at("feed/post-view.ts");
 const { loadShotViewer } = await at("shots/viewer.ts");
 const { currentToast, clearToast } = await at("ui/toast.ts");
@@ -382,5 +384,134 @@ describe("another account", () => {
     await act(async () => marks.belongTo("somebody"));
     await answer({ error: { message: "no" } });
     expect(currentToast()).toBeNull();
+  });
+});
+
+describe("a poll under a post", () => {
+  it("comes with the feed and the post page, which read the same columns", () => {
+    expect(POST_COLUMNS.split(", ")).toContain("poll");
+    expect(readFileSync("apps/mobile/src/post/page.ts", "utf8")).toContain("select(POST_COLUMNS)");
+  });
+
+  const POLL = { poll: { options: ["Tea", "Coffee", "Water"] } };
+  const seen = () => box.textContent!;
+  const called = (fn: string) => live.calls.filter((c) => c.fn === fn);
+  /** Answers the poll's two reads. */
+  const tell = async (votes: [number, number][], mine: number | null) => {
+    await act(async () => {
+      called("get_poll_counts").at(-1)!.answer({ data: votes.map(([option_idx, n]) => ({ option_idx, votes: String(n) })) });
+      called("select poll_votes").at(-1)!.answer({ data: mine === null ? null : { option_idx: mine } });
+    });
+    await act(async () => void (await new Promise((ok) => setTimeout(ok, 40))));
+  };
+
+  it("asks for the counts, shows none until you vote, folds to two rows, and cannot be voted on before they arrive", async () => {
+    await draw(card(POLL));
+    expect(called("get_poll_counts")[0].args).toEqual({ p_post_id: "p1" });
+    expect(by("Tea")!.dataset.off).toBe("true");
+    await tell([[0, 3], [1, 1]], null);
+    expect(by("Tea")!.dataset.off).toBeUndefined();
+    expect(seen()).toContain("3 OPTIONS");
+    expect(seen()).toContain("Tap to vote");
+    expect(seen()).not.toMatch(/%|VOTE|TOP/);
+    expect(by("Water")).toBeNull();
+    await act(async () => [...box.querySelectorAll<HTMLElement>("[role=button]")].find((b) => b.textContent === "Show 1 more")!.click());
+    expect(by("Water")).toBeTruthy();
+    expect(seen()).toContain("Show less");
+  });
+
+  it("a vote shows at once, is written as yours, and can be moved", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3], [1, 1]], null);
+    await press("Coffee");
+    expect(called("upsert poll_votes")[0].args).toEqual({ post_id: "p1", voter_id: "me", option_idx: 1 });
+    expect(by("Coffee, 40%")!.getAttribute("aria-selected")).toBe("true");
+    expect(by("Tea, 60%, top")).toBeTruthy();
+    expect(seen()).toContain("5 VOTES");
+    // Not again while that one is on its way.
+    await press("Tea, 60%, top");
+    expect(called("upsert poll_votes")).toHaveLength(1);
+    await answer({});
+    await press("Tea, 60%, top");
+    expect(by("Tea, 80%, top")).toBeTruthy();
+    expect(seen()).toContain("Tap another to change");
+  });
+
+  it("a refused vote goes back and says so", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3]], null);
+    await press("Coffee");
+    await answer({ error: { message: "row level" } });
+    expect(seen()).toContain("Couldn't save your vote. Try again.");
+    expect(by("Coffee")).toBeTruthy();
+    expect(seen()).toContain("3 OPTIONS");
+  });
+
+  it("one that did not load says so, never a false 0, and is asked for again when it comes back", async () => {
+    await draw(card(POLL, { viewerId: "ann" }));
+    await act(async () => {
+      called("get_poll_counts")[0].answer({ error: { message: "down" } });
+      called("select poll_votes")[0].answer({});
+    });
+    expect(seen()).toContain("Couldn't load this poll");
+    expect(seen()).not.toMatch(/0%|0 VOTES/);
+    await away(card(POLL, { viewerId: "ann" }));
+    expect(called("get_poll_counts")).toHaveLength(2);
+    // Your own: the counts at once, and no voting.
+    await tell([[0, 1]], null);
+    expect(seen()).toContain("1 VOTE");
+    expect(seen()).toContain("Your poll");
+    expect(by("Tea, 100%, top")!.dataset.off).toBe("true");
+  });
+
+  it("scrolled away and back it is not read again, and stands as it was", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3]], 0);
+    await away(card(POLL));
+    expect(called("get_poll_counts")).toHaveLength(1);
+    expect(by("Tea, 100%, top")!.textContent).toContain("100%");
+  });
+
+  it("after a minute it is asked for again with the old counts up, and a vote made meanwhile is not undone by the answer", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3]], 0);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    await away(card(POLL));
+    vi.restoreAllMocks();
+    expect(called("get_poll_counts")).toHaveLength(2);
+    expect(by("Tea, 100%, top")).toBeTruthy();
+    await press("Coffee, 0%");
+    await answer({});
+    await tell([[0, 3]], 0);
+    expect(by("Coffee, 33%")!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("one asked for again that does not answer keeps the counts it had", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3]], 0);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    await away(card(POLL));
+    vi.restoreAllMocks();
+    await act(async () => {
+      called("get_poll_counts")[1].answer({ error: { message: "down" } });
+      called("select poll_votes")[1].answer({});
+    });
+    expect(by("Tea, 100%, top")).toBeTruthy();
+    expect(seen()).not.toContain("Couldn't load");
+  });
+
+  it("another account starts with none of it", async () => {
+    await draw(card(POLL));
+    await tell([[0, 3]], 0);
+    await act(async () => marks.belongTo("bob"));
+    expect(seen()).not.toMatch(/%/);
+    await away(card(POLL, { viewerId: "bob" }));
+    expect(called("get_poll_counts")).toHaveLength(2);
+  });
+
+  it("a post without one, or with a broken one, draws none", async () => {
+    await draw(card(), card({ id: "p2", poll: { options: ["only"] } }));
+    expect(seen()).not.toContain("POLL");
+    expect(live.calls).toHaveLength(0);
   });
 });

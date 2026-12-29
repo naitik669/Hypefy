@@ -1,7 +1,7 @@
 /**
  * The arithmetic behind a poll under a post, kept apart from the component so
- * it can be driven directly and so the Expo app can use the same rules when
- * it starts showing post polls (today it does not show them at all).
+ * it can be driven directly and so the Expo app uses the same rules
+ * (apps/mobile/src/feed/PollBlock.tsx).
  *
  * A post poll is one changeable vote per person (poll_votes, 0016). Ballots
  * are private to the voter (0027); the counts come from get_poll_counts.

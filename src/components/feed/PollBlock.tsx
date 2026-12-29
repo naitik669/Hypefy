@@ -33,8 +33,8 @@ const STAGGER_MS = 70;
  * first two before you vote, your pick and the leader after. Opening it is
  * not remembered; every card starts folded. Two-option polls never fold.
  *
- * Web only for now. The Expo app does not render post polls at all; when it
- * does, the counting rules are in @hypefy/core/post-poll for it to share.
+ * The Expo app's copy is apps/mobile/src/feed/PollBlock.tsx; the counting
+ * rules both use are in @hypefy/core/post-poll.
  */
 export function PollBlock({
   postId,
