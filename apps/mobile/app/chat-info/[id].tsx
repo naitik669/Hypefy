@@ -67,9 +67,9 @@ import { ThemePicker } from "@/messages/ThemePicker";
  * The face and name (a DM's open their profile), ⋯ for mute, block,
  * report and leave or delete; for a group's admin, rename and Add people;
  * then one section at a time: a group's Members (nicknames for everyone,
- * an admin's Make admin and Remove) and Privacy (disappearing messages,
- * vanish mode, screenshot alerts). src/messages/info.ts does the reads
- * and writes.
+ * an admin's Make admin and Remove) and Privacy (disappearing messages;
+ * vanish mode and screenshot alerts only while on, to be turned off, since
+ * nothing acts on either). src/messages/info.ts does the reads and writes.
  *
  * At /chat-info/[id] rather than the web's /messages/[id]/info: the
  * thread is the file messages/[id].tsx, and expo-router can't nest a
@@ -772,22 +772,26 @@ export default function ChatInfoScreen() {
                 value={AUTO_DELETE_OPTIONS.find((o) => o.value === chat.autoDelete)?.label ?? "Off"}
                 onPress={() => setTimer(true)}
               />
-              <PrivacyRow
-                icon={<Ghost size={18} color={chat.vanishMode ? palette.accentInk : palette.muted} />}
-                label="Vanish mode"
-                sub="New messages disappear once seen"
-                on={chat.vanishMode}
-                busy={busy === "vanish"}
-                onPress={() => void flip("vanish")}
-              />
-              <PrivacyRow
-                icon={<ShieldCheck size={18} color={chat.screenshotAlert ? palette.accentInk : palette.muted} />}
-                label="Screenshot alerts"
-                sub="Everyone is told when one is taken"
-                on={chat.screenshotAlert}
-                busy={busy === "shot"}
-                onPress={() => void flip("shot")}
-              />
+              {chat.vanishMode && (
+                <PrivacyRow
+                  icon={<Ghost size={18} color={chat.vanishMode ? palette.accentInk : palette.muted} />}
+                  label="Vanish mode"
+                  sub="Not working yet. Tap to turn off"
+                  on={chat.vanishMode}
+                  busy={busy === "vanish"}
+                  onPress={() => void flip("vanish")}
+                />
+              )}
+              {chat.screenshotAlert && (
+                <PrivacyRow
+                  icon={<ShieldCheck size={18} color={chat.screenshotAlert ? palette.accentInk : palette.muted} />}
+                  label="Screenshot alerts"
+                  sub="Not working yet. Tap to turn off"
+                  on={chat.screenshotAlert}
+                  busy={busy === "shot"}
+                  onPress={() => void flip("shot")}
+                />
+              )}
             </View>
             <Text style={styles.note}>{INFO_WORDS.privacyNote}</Text>
           </View>
