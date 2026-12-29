@@ -47,6 +47,27 @@ export const FEATURES = {
   },
 
   /**
+   * Buying Premium or the badge inside the Android app, through Google Play.
+   *
+   * Decided on 29 Dec 2026, and separate from `purchase` above: that one is
+   * Razorpay and stays off in both apps, along with the Shop. This one is
+   * Google's own billing, which is the only kind Play allows for digital
+   * goods, so the two can never be swapped for each other by a flag.
+   *
+   * The flag is passed only when our server says it is selling AND the
+   * installed app has Google Play in it (apps/mobile/src/billing). iOS needs
+   * Apple's billing, which is not built.
+   */
+  "purchase.play": {
+    id: "purchase.play",
+    platforms: { iosNative: "unavailable", mobileWeb: "unavailable", tabletWeb: "unavailable", desktopWeb: "unavailable" },
+    flag: "playBilling",
+    reason: { default: "Not available in the app" },
+    // The server asks Google about every purchase before anything is granted.
+    enforce: "server",
+  },
+
+  /**
    * Ads.
    *
    * AdSense's terms bar it from an app WebView — that is AdMob's territory,
