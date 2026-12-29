@@ -552,3 +552,20 @@ describe("the words under a card", () => {
     expect(caption().dataset.lines).toBe("2");
   });
 });
+
+describe("a card's picture", () => {
+  const photo = { image_url: "https://x/a.jpg", aspect_ratio: 0.8 };
+  const tile = () => box.querySelector<HTMLElement>("section [role=button]");
+
+  it("holds its space on the first draw, before anything is measured, at the post's own shape", async () => {
+    await draw(card(photo));
+    // 400 across, less the 16 on each side.
+    expect([tile()?.dataset.w, tile()?.dataset.h]).toEqual(["368", "460"]);
+  });
+
+  it("takes the measured width when it differs", async () => {
+    await draw(card(photo));
+    await act(async () => live.layouts[0]({ nativeEvent: { layout: { width: 300 } } }));
+    expect([tile()?.dataset.w, tile()?.dataset.h]).toEqual(["300", "375"]);
+  });
+});

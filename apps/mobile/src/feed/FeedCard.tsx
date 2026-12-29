@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, Image, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { MoreHorizontal, Bookmark, Play } from "lucide-react-native";
 import { router } from "expo-router";
 import { formatCount } from "@hypefy/core/format";
@@ -122,7 +122,9 @@ export function FeedCard({
   const profile = post.profiles;
   const name = profile?.display_name || profile?.username || "Someone";
   const slots = slotsOf(post);
-  const [width, setWidth] = useState(0);
+  // A guess until the picture is measured, so the card is its full height from its first draw.
+  const screen = useWindowDimensions();
+  const [width, setWidth] = useState(screen.width - styles.media.marginHorizontal * 2);
   const [page, setPage] = useState(0);
   const { on: saved, pending: savePending, toggle: toggleSaved } = useSaveMark(post.id, viewerId, savedAtFirst);
   const { on: rehyped, count: rehypeCount, pending: rehypePending, toggle: toggleRehyped } = useRehypeMark(post.id, viewerId, {
