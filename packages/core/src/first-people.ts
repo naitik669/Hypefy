@@ -13,7 +13,15 @@ export type FirstPerson = {
   profile_tags: string[] | null;
   /** Up to three of their pictures, newest first. */
   photos: string[];
+  /** What they have in common with the new account, from what both show on their profiles. */
+  why: string | null;
 };
+
+/** "A creator, like you", for the first thing both say they do. Interests aren't on a profile, so they are never the reason given. */
+export function likeYou(mine: string[], theirs: string[] | null): string | null {
+  const both = theirs?.find((tag) => mine.includes(tag));
+  return both ? `${/^[AEIOU]/.test(both) ? "An" : "A"} ${both.toLowerCase()}, like you` : null;
+}
 
 /** They are shown one screen each, so a dozen is plenty. */
 const SHOWN = 12;
@@ -24,7 +32,7 @@ const SHOWN = 12;
  * to come only when nobody matched, so picking interests could leave one face.
  */
 export async function loadFirstPeople(supabase: SupabaseClient, me: string): Promise<FirstPerson[]> {
-  type Row = Omit<FirstPerson, "photos">;
+  type Row = Omit<FirstPerson, "photos" | "why">;
   let people = tolerate(await suggestedPeople<Row>(supabase as never, 20), "people like a new account") ?? [];
 
   if (people.length < SHOWN) {
@@ -47,8 +55,12 @@ export async function loadFirstPeople(supabase: SupabaseClient, me: string): Pro
 
   people = people.slice(0, SHOWN);
   if (people.length === 0) return [];
-  const photos = await photosOf(supabase, people.map((p) => p.id));
-  return people.map((p) => ({ ...p, photos: photos.get(p.id) ?? [] }));
+  const [photos, own] = await Promise.all([
+    photosOf(supabase, people.map((p) => p.id)),
+    supabase.from("profiles").select("profile_tags").eq("id", me).maybeSingle(),
+  ]);
+  const mine = (tolerate(own, "what a new account says it does") as { profile_tags: string[] | null } | null)?.profile_tags ?? [];
+  return people.map((p) => ({ ...p, photos: photos.get(p.id) ?? [], why: likeYou(mine, p.profile_tags) }));
 }
 
 /** Each person's three newest pictures. RLS leaves out anyone whose posts are private. */

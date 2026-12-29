@@ -138,7 +138,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, me
 }
 
 /** A few lines of text, with how many characters are left. */
-export function LongField({ label, value, onChange, placeholder, max }: Common & { max: number }) {
+export function LongField({ label, value, onChange, placeholder, max, autoFocus }: Common & { max: number; autoFocus?: boolean }) {
   const [using, setUsing] = useState(false);
   return (
     <View style={[styles.box, styles.long, !!value && styles.filled, using && styles.using]}>
@@ -148,6 +148,7 @@ export function LongField({ label, value, onChange, placeholder, max }: Common &
         <TextInput
           accessibilityLabel={label}
           multiline
+          autoFocus={autoFocus}
           maxLength={max}
           placeholder={using ? placeholder : undefined}
           placeholderTextColor="#a0a0a0"
