@@ -227,6 +227,20 @@ describe("claiming a name", () => {
     expect(host.querySelector("[data-ideas]")).toBeNull();
   });
 
+  it("says what a name can be when something typed was left out", async () => {
+    await open();
+    await type(name(), "@Maya");
+    await vi.waitFor(() => expect(text()).toContain("It's yours if you want it."));
+    await type(name(), "Maya Rao!");
+    expect(name().value).toBe("@mayarao");
+    expect(text()).toContain("Letters, numbers, dots and underscores.");
+    // The next letter does not take the words away.
+    await type(name(), "mayaraoo");
+    expect(text()).toContain("Letters, numbers, dots and underscores.");
+    await type(name(), "");
+    expect(text()).not.toContain("Letters, numbers, dots and underscores.");
+  });
+
   it("does not go on with a taken name, and offers free ones that work", async () => {
     live.taken.add("maya");
     live.taken.add("maya.x");
@@ -282,6 +296,24 @@ describe("the code page", () => {
   }
   const field = () => host.querySelector("input") as HTMLInputElement;
   const submit = () => act(async () => field().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+  it("signs a member in, when the email had an account all along", async () => {
+    vi.resetModules();
+    const { mailMember, isMember } = await import("@hypefy/core/member-code");
+    await mailMember({ signInWithOtp: async () => Promise.reject(new Error("offline")) }, " Maya@example.test ");
+    expect(isMember("maya@example.test")).toBe(true);
+    expect(isMember("else@example.test")).toBe(false);
+    vi.useFakeTimers();
+    await open();
+    for (let i = 0; i <= 30; i++) await act(async () => vi.advanceTimersByTime(1000));
+    await press("Send again");
+    // The sign-up kind sends a member nothing.
+    expect(live.calls).toEqual([["otp", { email: "maya@example.test", options: { shouldCreateUser: false } }]]);
+    await type(field(), "123456");
+    // Never offered a new profile over the one they have.
+    expect(text()).not.toContain("Make your profile");
+    vi.resetModules();
+  });
 
   it("sends the digits, and says so when they are wrong", async () => {
     live.codeError = { code: "otp_expired", message: "Token has expired or is invalid" };
@@ -418,6 +450,20 @@ describe("making the profile on its card", () => {
     [...host.querySelectorAll("input, textarea")].find(
       (el) => el.getAttribute("aria-label") === label || host.querySelector(`label[for="${el.id}"]`)?.textContent === label,
     ) as HTMLInputElement;
+
+  it("keeps what was typed through a reload, for the same account, until it is saved", async () => {
+    await open({ displayName: "" });
+    await type(field("Name"), "Maya Rao");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open({ displayName: "" });
+    expect(field("Name").value).toBe("Maya Rao");
+    localStorage.setItem("hypefy_profile_draft", localStorage.getItem("hypefy_profile_draft")!.replace('"me"', '"else"'));
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open({ displayName: "" });
+    expect(field("Name").value).toBe("");
+  });
 
   it("changes the username in place, or keeps the one they had", async () => {
     await open();

@@ -153,7 +153,7 @@ describe("the shared sign-in, as both clients call it", () => {
     const out = await run("maya");
     // A half-made account can only use its email, so the way out is said.
     expect(out.error).toEqual({ message: WRONG_NAME_LOGIN });
-    expect(WRONG_NAME_LOGIN).toContain("use your email");
+    expect(WRONG_NAME_LOGIN).toContain("get a code by email");
     expect(calls.map(([k]) => k)).toEqual(["post"]);
   });
 

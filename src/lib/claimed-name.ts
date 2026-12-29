@@ -72,3 +72,27 @@ export function readSignupForm(): { email: string; dob: string } | null {
     return null;
   }
 }
+
+/** "Make your profile" while it is not saved yet: see @hypefy/core/profile-draft. */
+const DRAFT_KEY = "hypefy_profile_draft";
+export function keepProfileDraft(draft: string) {
+  try {
+    localStorage.setItem(DRAFT_KEY, draft);
+  } catch {
+    /* private mode: they type it again */
+  }
+}
+export function readProfileDraft(): string | null {
+  try {
+    return localStorage.getItem(DRAFT_KEY);
+  } catch {
+    return null;
+  }
+}
+export function dropProfileDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* nothing to do */
+  }
+}

@@ -23,7 +23,10 @@ export function Welcome() {
         <p className="text-[15px] leading-normal text-[#b4b4b4]">
           Posts, short videos and a profile that looks like nobody else&apos;s.
         </p>
-        <p className="mb-2.5 text-[15px] font-semibold text-foreground">Invite only for now. You&apos;ll need a friend&apos;s code.</p>
+        <p className="mb-1 flex min-h-11 flex-wrap items-center gap-x-1.5 text-[15px] font-semibold text-foreground">
+          Invite only for now. No code?
+          <a href="https://hypefy.chat" className="flex h-11 items-center underline underline-offset-4">Join the waitlist</a>
+        </p>
         <Link href="/signup" className={PRIMARY}>Create your account</Link>
         {/* Google needs the birthday and the terms first, and those are asked
             in sign-up, so this goes there rather than straight to Google. */}

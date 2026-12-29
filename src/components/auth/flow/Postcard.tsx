@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { fitName } from "@hypefy/core/name-width";
 import { CODE_LENGTH } from "@hypefy/core/signup-flow";
 import { Photo } from "@/components/onboarding/LandingMocks";
 import "./postcard.css";
@@ -49,7 +50,7 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
   );
 }
 
-/** 35px for a name of up to nine letters, smaller for a longer one so all of it shows. */
+/** 35px, or smaller for a wide name so all of it shows. */
 function fit(name: string): number {
-  return Math.min(35, Math.floor(232 / ((name.length + 1) * 0.62)));
+  return fitName(`@${name}`, 232, 35);
 }

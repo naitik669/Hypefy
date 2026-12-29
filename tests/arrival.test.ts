@@ -58,8 +58,8 @@ const still = () => host.querySelector("main")!.classList.contains("arrival-stil
 describe("the arrival", () => {
   it("claims only what they did", () => {
     expect(arrivalTiles(0)).toEqual(["Name claimed", "Profile made"]);
-    expect(arrivalTiles(1)).toEqual(["Name claimed", "Profile made", "1 person followed"]);
-    expect(arrivalTiles(3)[2]).toBe("3 people followed");
+    expect(arrivalTiles(1)).toEqual(["Name claimed", "Profile made", "1 followed"]);
+    expect(arrivalTiles(3)[2]).toBe("3 followed");
   });
 
   it("a tap while it plays goes to the end, and never presses a button nobody can see yet", async () => {

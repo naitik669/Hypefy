@@ -45,6 +45,9 @@ export function looksLikeEmail(typed: string): boolean {
 /** Under an email field, once it has been left with something that is not one. */
 export const EMAIL_PROBLEM = "Check your email address. Something is missing.";
 
+/** Over the button, while the field says what is wrong with it. */
+export const FIX_EMAIL = "Fix your email to continue.";
+
 /** What stops a code or a reset link being sent there, in words, or null. */
 export function addressProblem(address: string): string | null {
   if (!address) return "Type the email on your account.";
@@ -78,7 +81,7 @@ export function signupMissing(form: {
   consent: boolean;
 }): string | null {
   if (!form.email.trim()) return "Add your email to continue.";
-  if (!looksLikeEmail(form.email)) return EMAIL_PROBLEM;
+  if (!looksLikeEmail(form.email)) return FIX_EMAIL;
   if (form.password.length < MIN_PASSWORD) return `Choose a password of at least ${MIN_PASSWORD} characters.`;
   if (!form.dob || form.age === null) return "Add your date of birth to continue.";
   if (form.age < MIN_AGE) return null;

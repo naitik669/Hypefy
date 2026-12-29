@@ -22,6 +22,7 @@ export function FlowScreen({
   side,
   children,
   footer,
+  pinned,
 }: {
   /** Which of the six sign-up steps this is. Sign-in has no bar. */
   step?: SignupStep;
@@ -33,6 +34,8 @@ export function FlowScreen({
   side?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Keep the footer on the screen when the page above it is long. Not for a page with a keyboard. */
+  pinned?: boolean;
 }) {
   return (
     <div className="flex min-h-dvh w-full bg-background text-foreground">
@@ -53,7 +56,7 @@ export function FlowScreen({
           {step && <StepBar step={step} />}
         </div>
         <div className="relative flex flex-1 flex-col gap-4 px-6 pt-5 lg:flex-none">{children}</div>
-        {footer && <div className="relative flex flex-col gap-1.5 px-6 pb-[calc(1.25rem+var(--sab))] pt-5">{footer}</div>}
+        {footer && <div className={`flex flex-col gap-1.5 px-6 pb-[calc(1.25rem+var(--sab))] pt-5 ${pinned ? "sticky bottom-0 z-10 bg-background" : "relative"}`}>{footer}</div>}
       </div>
     </div>
   );

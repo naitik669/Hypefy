@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { Check, Mail } from "lucide-react-native";
 import { sendResetLink } from "@hypefy/core/password-reset";
@@ -14,6 +14,9 @@ import {
   looksLikeEmail,
   signupMissing,
 } from "@hypefy/core/signup-check";
+import { mailMember } from "@hypefy/core/member-code";
+import { fitName } from "@hypefy/core/name-width";
+import { NAME_RULES } from "@hypefy/core/signup-flow";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
@@ -59,6 +62,7 @@ type Mode = "signin" | "signup";
 export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const [step, setStep] = useState<"first" | "second">("first");
   const claim = useUsernameCheck();
+  const { width } = useWindowDimensions();
   const [person, setPerson] = useState<SignInPerson | null>(null);
   const [looking, setLooking] = useState(false);
   /** Asking for the email a code or a reset link goes to. */
@@ -162,6 +166,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         router.replace(routeAfterSignIn(data.session));
         return;
       }
+      // Six digits really are sent, to the only person who can read them: a
+      // code that signs the member in. The screen says the same to everyone.
+      if (data.user && (data.user.identities?.length ?? 0) === 0) await mailMember(supabase.auth, email.trim());
       router.push({ pathname: "/check-email", params: { email: email.trim(), kind: "signup" } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -245,6 +252,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         setError(problem);
         return;
       }
+      // The one that did not work.
+      setPassword("");
       setSheet(null);
       setNotice(`Password reset link sent to ${address}. Nothing there? Look in spam.`);
     } finally {
@@ -322,6 +331,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   if (mode === "signup" && step === "first") {
     const offline = claim.status === "offline";
+    const shown = `@${claim.username || "yourname"}`;
     const taken = claim.status === "taken" || claim.status === "invalid";
     return (
       <FlowScreen
@@ -343,12 +353,11 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         {/* Lime is for a name they can have. */}
         <Text
           numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          allowFontScaling={false}
           importantForAccessibility="no"
-          style={[styles.claimed, !claim.username ? styles.unclaimed : taken && styles.taken]}
+          style={[styles.claimed, !claim.username ? styles.unclaimed : taken && styles.taken, { fontSize: fitName(shown, width - 54, 52, -0.05) }]}
         >
-          @{claim.username || "yourname"}
+          {shown}
         </Text>
         <Field
           label="Username"
@@ -357,7 +366,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           onChange={(v) => claim.change(v)}
           placeholder="@yourname"
           error={claim.problem}
-          note={claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
+          note={claim.lost ? NAME_RULES : claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
           ok={claim.ready}
           autoComplete="username-new"
           autoCapitalize="none"
@@ -378,7 +387,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         onBack={toFirst}
         footer={
           <>
-            {missing && !emailBad && !loading && <Text style={styles.missing}>{missing}</Text>}
+            {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
             <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Create account"}
             </Big>

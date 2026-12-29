@@ -8,7 +8,7 @@
  * The phone app has no room for that: a platform-forced difference.
  */
 .arrival {
-  --s: 1; --cx: 50vw; --cy: 226px; --type: min(78px, calc((min(100vw, 460px) - 24px) / var(--letters) / .6)); --shrink: .52;
+  --s: 1; --cx: 50vw; --cy: 226px; --type: min(78px, calc((min(100vw, 460px) - 48px) / var(--wide))); --shrink: .52;
   position: relative; display: flex; flex-direction: column; height: 100dvh; min-height: 560px; overflow: hidden;
   background: var(--color-background, #0a0a0a); color: #fff;
 }
@@ -34,7 +34,7 @@
 }
 .arrival-name span { display: inline-block; animation: arrival-drop .38s cubic-bezier(.3, .7, .4, 1) both; }
 .arrival-name i {
-  position: absolute; left: 50%; top: 1.23em; width: min(80vw, calc(var(--letters) * .54em)); height: 10px; margin-left: calc(min(80vw, var(--letters) * .54em) / -2);
+  position: absolute; left: 50%; top: 1.23em; width: min(80vw, calc(var(--wide) * .9em)); height: 10px; margin-left: calc(min(80vw, var(--wide) * .9em) / -2);
   border-radius: 5px; background: #0a0a0a; opacity: 0; animation: arrival-line .4s .95s ease-out both, arrival-seen 1.42s linear both;
 }
 .arrival-up { animation: arrival-up .45s cubic-bezier(.2, .9, .3, 1.1) both; }
@@ -44,7 +44,7 @@
 @media (max-height: 640px) { .arrival { --s: .62; --cy: 140px; --shrink: .32; } }
 @media (min-width: 700px) and (min-height: 1000px) { .arrival { --s: 1.5; --cy: 339px; --shrink: .78; } }
 @media (min-width: 1024px) {
-  .arrival { --s: 1.7; --cx: calc((100vw - 460px) / 2); --cy: 50dvh; --type: min(124px, calc(620px / var(--letters) / .6)); --shrink: .52; flex-direction: row; min-height: 600px; }
+  .arrival { --s: 1.7; --cx: calc((100vw - 460px) / 2); --cy: 50dvh; --type: min(124px, calc(620px / var(--wide))); --shrink: .52; flex-direction: row; min-height: 600px; }
   .arrival-scene { top: calc(50dvh - 226px * var(--s)); }
   .arrival-fade { display: none; }
   .arrival-low { width: 460px; margin: 0; padding: 0 28px; align-self: center; }

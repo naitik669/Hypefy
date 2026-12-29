@@ -108,7 +108,7 @@ describe("check your email", () => {
     expect(verify).toContain('verifyOtp({ email, token: code, type: "email" })');
     expect(page).toMatch(/function onward\(to: [^)]*\) \{\s*router\.dismissAll\(\);\s*router\.replace\(to\);/);
     expect(page).toContain("onPress={() => onward(next)}>Make your profile<");
-    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*const to = routeAfterSignIn\(data\.session\);\s*if \(kind === "signin"\) onward\(to\);\s*else setNext\(to\);/);
+    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*const to = routeAfterSignIn\(data\.session\);\s*if \(kind === "signin" \|\| isMember\(email\)\) onward\(to\);\s*else setNext\(to\);/);
   });
 
   it("a sign-in code never makes an account, and a second one waits its turn", () => {

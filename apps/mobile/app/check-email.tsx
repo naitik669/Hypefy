@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Mail } from "lucide-react-native";
+import { isMember } from "@hypefy/core/member-code";
 import { justSentWait } from "@hypefy/core/step-up";
 import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { supabase } from "@/supabase";
@@ -71,7 +72,8 @@ export default function CheckEmail() {
       }
       const to = routeAfterSignIn(data.session);
       // A sign-up gets to see its card stamped. Signing in just goes in.
-      if (kind === "signin") onward(to);
+      // Nor does someone whose email had an account all along.
+      if (kind === "signin" || isMember(email)) onward(to);
       else setNext(to);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -85,7 +87,7 @@ export default function CheckEmail() {
     setError(null);
     setNotice(null);
     const { error: err } =
-      kind === "signup"
+      kind === "signup" && !isMember(email)
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${siteOrigin()}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     // One went out moments ago: it is in the inbox, so nothing failed.

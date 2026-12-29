@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { EMAIL_PROBLEM, googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
+import { EMAIL_PROBLEM, FIX_EMAIL, googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
 
 /**
  * The sign-up form: a button that says why it is not ready, one password
@@ -12,6 +12,7 @@ import { EMAIL_PROBLEM, googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissi
 
 const nav = vi.hoisted(() => ({ pushed: [] as string[] }));
 const auth = vi.hoisted(() => ({
+  codes: [] as unknown[],
   signUps: [] as { email: string; password: string; options?: { data?: Record<string, unknown> } }[],
   result: { data: { user: { id: "u1", identities: [] as unknown[] }, session: null }, error: null } as unknown,
 }));
@@ -28,6 +29,10 @@ vi.mock("@/lib/supabase/client", () => ({
     from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
     auth: {
       getSession: async () => ({ data: { session: null } }),
+      signInWithOtp: async (a: unknown) => {
+        auth.codes.push(a);
+        return { error: null };
+      },
       signUp: async (a: (typeof auth.signUps)[number]) => {
         auth.signUps.push(a);
         return auth.result;
@@ -52,7 +57,7 @@ describe("why Create account is not ready", () => {
       expect(looksLikeEmail(bad), bad).toBe(false);
     }
     for (const good of ["maya@gmail.com", " maya.r+x@mail.co.uk "]) expect(looksLikeEmail(good), good).toBe(true);
-    expect(signupMissing({ ...FILLED, email: "maya@gmail" })).toMatch(/Check your email address/);
+    expect(signupMissing({ ...FILLED, email: "maya@gmail" })).toBe(FIX_EMAIL);
   });
 
   it("tells Google sign-up a birthday is missing, not that it is too young", () => {
@@ -81,6 +86,7 @@ describe("the sign-up form", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     nav.pushed.length = 0;
     auth.signUps.length = 0;
+    auth.codes.length = 0;
     window.history.replaceState(null, "", "/signup");
     window.scrollTo = () => {};
     localStorage.clear();
@@ -152,7 +158,7 @@ describe("the sign-up form", () => {
     expect(host.textContent).not.toContain("Add your birthday first");
   });
 
-  it("coming back to fix the address keeps what was typed, the password in memory only", async () => {
+  it.each(["/signup?fix=1&email=mya%40example.test", "/signup"])("coming back to %s keeps what was typed, the password in memory only", async (back) => {
     await claim();
     await fill('input[type="email"]', "mya@example.test");
     await fill('input[type="password"]', "longenough");
@@ -164,7 +170,7 @@ describe("the sign-up form", () => {
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("longenough");
     await act(async () => root.unmount());
     root = createRoot(host);
-    window.history.replaceState(null, "", "/signup?fix=1&email=mya%40example.test");
+    window.history.replaceState(null, "", back);
     await open();
     expect((host.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("mya@example.test");
     expect((host.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("longenough");
@@ -179,11 +185,11 @@ describe("the sign-up form", () => {
     await claim();
     await fill('input[type="email"]', "mya@");
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(hint()).toBe(EMAIL_PROBLEM);
+    expect(hint()).toBe(FIX_EMAIL);
     await act(async () => host.querySelector('input[type="email"]')!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
     expect(host.querySelector('[role="alert"]')!.textContent).toBe(EMAIL_PROBLEM);
-    // Said once, not at the foot as well.
-    expect(hint()).toBeFalsy();
+    // And why the button is off, still.
+    expect(hint()).toBe(FIX_EMAIL);
   });
 
   it("shows the password rule from the start, and when it is met", async () => {
@@ -218,5 +224,7 @@ describe("the sign-up form", () => {
     expect(nav.pushed).toEqual(["/check-email?email=taken%40example.test"]);
     expect(nav.pushed.join("")).not.toContain("exists=1");
     expect(host.textContent).not.toMatch(/already registered/i);
+    // "We sent six digits" is true for them too: a code that signs them in.
+    expect(auth.codes).toEqual([{ email: "taken@example.test", options: { shouldCreateUser: false } }]);
   });
 });

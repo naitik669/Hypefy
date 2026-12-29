@@ -75,7 +75,7 @@ export async function checkInviteCode(
   site: string,
   code: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!code.trim()) return { ok: false, error: "We don't know that code. Check the spelling." };
+  if (!code.trim()) return { ok: false, error: "We don't know that code. Ask your friend, or join the waitlist." };
   try {
     const res = await fetchFn(`${site}/api/gate`, {
       method: "POST",
@@ -86,7 +86,7 @@ export async function checkInviteCode(
     const data = (await res.json().catch(() => ({}))) as { error?: unknown };
     return {
       ok: false,
-      error: typeof data.error === "string" && data.error ? data.error : "We don't know that code. Check the spelling.",
+      error: typeof data.error === "string" && data.error ? data.error : "We don't know that code. Ask your friend, or join the waitlist.",
     };
   } catch {
     return { ok: false, error: "Check your connection and try again." };

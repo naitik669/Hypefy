@@ -20,6 +20,7 @@ export function FlowScreen({
   top,
   children,
   footer,
+  pinned,
 }: {
   /** Which of the six sign-up steps this is. Sign-in has no bar. */
   step?: SignupStep;
@@ -28,6 +29,8 @@ export function FlowScreen({
   top?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Keep the footer on the screen when the page above it is long. Not for a page with a keyboard. */
+  pinned?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   useEffect(() => {
@@ -39,6 +42,7 @@ export function FlowScreen({
     return () => sub.remove();
   }, [onBack]);
 
+  const foot = footer && <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>{footer}</View>;
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -55,8 +59,9 @@ export function FlowScreen({
           {step && <StepBar step={step} />}
         </View>
         <View style={styles.body}>{children}</View>
-        {footer && <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>{footer}</View>}
+        {!pinned && foot}
       </ScrollView>
+      {pinned && foot}
     </KeyboardAvoidingView>
   );
 }

@@ -26,7 +26,7 @@ export const WRONG_LOGIN = "That didn't match. Check your details and try again.
  * made, so someone who left sign-up halfway needs the email instead. Said to
  * everyone, so it tells nobody which names exist.
  */
-export const WRONG_NAME_LOGIN = "That didn't match. Try again, or use your email instead.";
+export const WRONG_NAME_LOGIN = "That didn't match. Try again, or get a code by email.";
 
 /** Right password, but the code from the email was never typed. */
 export const UNCONFIRMED = "Your email isn't confirmed yet. Sign in with your email address and we'll send you a new code.";

@@ -77,6 +77,8 @@ export default function Home() {
    * does not reload, as the web's bar asks for none; pulling down does that.
    */
   const list = useRef<FlatList>(null);
+  /** How tall everything above the first post is. */
+  const above = useRef(0);
   useScrollToTop(list);
   /** Your own that you just deleted or archived, wherever you did it. */
   const isGone = useGone();
@@ -312,8 +314,11 @@ export default function Home() {
   /** Posts with Shots and ads placed among them, as the web's For You feed. */
   const items = mixFeed(rows, shots, ads);
 
+  // To the top of the screen, which leaves the star in view under a photo of
+  // any shape. By its measured place: scrollToIndex guessed one before the
+  // list had measured its rows, and moved a tenth of the way.
   const toFirstPost = () => {
-    if (items.length > 0) list.current?.scrollToIndex({ index: 0, viewPosition: 0.5, animated: true });
+    if (items.length > 0) list.current?.scrollToOffset({ offset: above.current, animated: true });
   };
 
   return (
@@ -329,10 +334,10 @@ export default function Home() {
         onViewableItemsChanged={onViewable}
         viewabilityConfig={viewabilityConfig}
         ListHeaderComponent={
-          <>
+          <View onLayout={(e) => void (above.current = e.nativeEvent.layout.height)}>
             <ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />
             <FirstThings toFirstPost={toFirstPost} />
-          </>
+          </View>
         }
         renderItem={({ item }) =>
           item.kind === "shot" ? (

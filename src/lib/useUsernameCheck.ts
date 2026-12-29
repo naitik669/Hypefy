@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { cleanUsername, takenWords, usernameIdeas } from "@hypefy/core/signup-flow";
+import { cleanUsername, lostInName, takenWords, usernameIdeas } from "@hypefy/core/signup-flow";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 
 /** "offline": nobody answered, which is not the same as free. */
@@ -19,6 +19,8 @@ export function useUsernameCheck({ initial = "", userId = null }: { initial?: st
   const [username, setUsername] = useState(initial);
   const [status, setStatus] = useState<UsernameStatus>(() => before(initial));
   const [ideas, setIdeas] = useState<string[]>([]);
+  /** Something they typed was left out. */
+  const [lost, setLost] = useState(false);
   /** The name the field holds now, so a slow answer about an older one is dropped. */
   const latest = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,6 +42,8 @@ export function useUsernameCheck({ initial = "", userId = null }: { initial?: st
   function change(raw: string, wait = WAIT_MS) {
     const name = cleanUsername(raw);
     latest.current = name;
+    // Stays until the field is emptied, or the next letter would take it away.
+    setLost((was) => name !== "" && (was || lostInName(raw)));
     setUsername(name);
     setStatus(before(name));
     // They were near the last name, not this one.
@@ -72,7 +76,7 @@ export function useUsernameCheck({ initial = "", userId = null }: { initial?: st
           ? "Couldn't check that name. Check your connection."
           : null;
 
-  return { username, status, ideas, problem, ready: status === "available", change, recheck: () => change(username, 0) };
+  return { username, status, ideas, lost, problem, ready: status === "available", change, recheck: () => change(username, 0) };
 }
 
 /** Where a name stands before anyone has been asked about it. */

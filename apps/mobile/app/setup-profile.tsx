@@ -4,12 +4,14 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { FIRST_INTERESTS, FIRST_TAGS, profileMissing, SIGNUP_MAX_TAGS, signupLink } from "@hypefy/core/signup-flow";
 import { hueFromId, INTERESTS, PROFILE_TAGS, pronounLabel, PRONOUNS } from "@hypefy/core/profile";
+import { packDraft, readDraft } from "@hypefy/core/profile-draft";
 import { isUsernameAllowed } from "@hypefy/core/username";
 import { supabase } from "@/supabase";
 import { Gate } from "@/auth/Gate";
 import { Chips } from "@/auth/flow/Chips";
 import { Big, FlowScreen, Message, Sub, Title } from "@/auth/flow/FlowScreen";
 import { dropClaimedName, readClaimedName } from "@/auth/signing-up";
+import { dropProfileDraft, keepProfileDraft, readProfileDraft } from "@/onboarding/draft-store";
 import { EditCard, SmallProfile, type PictureKind, type ProfileForm } from "@/onboarding/ProfileCard";
 import { saveSetup } from "@/onboarding/setup";
 import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
@@ -20,8 +22,8 @@ import { base, palette, family } from "@/theme";
 /**
  * /setup-profile, as the web has it (SetupStepper): who you are (photo,
  * banner, name, username, bio, link; only the name and username are needed),
- * then more about you, which can be skipped. Nothing is saved until the end
- * of the second. The launch router sends an account here while its profile is
+ * then more about you, which can be skipped. Nothing is saved to the account
+ * until the end of the second; until then it is kept on this phone. The launch router sends an account here while its profile is
  * not finished.
  *
  * One difference, forced by the platform: the photo and banner are cropped by
@@ -101,6 +103,8 @@ function SetupProfile() {
         banner_url?: string | null;
       };
       setLoadError(null);
+      const kept = readDraft(await readProfileDraft(), user.id);
+      if (cancelled) return;
       setUserId(user.id);
       setForm({
         displayName: row.display_name ?? "",
@@ -112,6 +116,8 @@ function SetupProfile() {
         avatarHue: row.avatar_hue ?? hueFromId(user.id),
         avatarUrl: row.avatar_url ?? null,
         bannerUrl: row.banner_url ?? null,
+        // Left halfway, here and back.
+        ...kept,
       });
       // The name claimed on the first screen: on the account itself, or, for
       // Google, which hands back one that never saw our form, in this app.
@@ -125,6 +131,11 @@ function SetupProfile() {
     // Once per attempt, for the profile the screen opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  // Only once the screen has been filled, so an empty one is never kept.
+  useEffect(() => {
+    if (userId) void keepProfileDraft(packDraft(userId, form));
+  }, [userId, form]);
 
   function set<K extends keyof ProfileForm>(key: K, val: ProfileForm[K]) {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -178,6 +189,7 @@ function SetupProfile() {
       return;
     }
     dropClaimedName();
+    await dropProfileDraft();
     router.replace("/find-people");
   }
 
@@ -207,6 +219,7 @@ function SetupProfile() {
       <FlowScreen
         key="about"
         step="about"
+        pinned
         onBack={toProfile}
         footer={
           <Big kind={some ? "primary" : "quiet"} disabled={pending} onPress={() => void finish()}>

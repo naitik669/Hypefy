@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Mail } from "lucide-react";
+import { isMember } from "@hypefy/core/member-code";
 import { justSentWait } from "@hypefy/core/step-up";
 import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { createClient } from "@/lib/supabase/client";
@@ -77,6 +78,11 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     }
     // A sign-up gets to see its card stamped. Signing in just goes in.
     if (kind === "signin") return onward();
+    // Their email had an account all along, and the code signed them in to it.
+    if (isMember(email)) {
+      window.location.href = "/home";
+      return;
+    }
     setBusy(false);
     setDone(true);
   }
@@ -86,7 +92,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     setError(null);
     setNotice(null);
     const { error } =
-      kind === "signup"
+      kind === "signup" && !isMember(email)
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     // One went out moments ago: it is in the inbox, so nothing failed.

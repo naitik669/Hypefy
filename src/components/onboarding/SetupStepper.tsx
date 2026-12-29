@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { FIRST_INTERESTS, FIRST_TAGS, profileMissing, SIGNUP_MAX_TAGS, signupLink } from "@hypefy/core/signup-flow";
+import { packDraft, readDraft } from "@hypefy/core/profile-draft";
 import { saveProfile } from "@/app/setup-profile/actions";
 import { Chips } from "@/components/auth/flow/Chips";
 import { FlowScreen, PRIMARY, QUIET, Title } from "@/components/auth/flow/FlowScreen";
@@ -11,7 +12,7 @@ import { BigProfile, EditCard, SmallProfile, type PictureKind, type ProfileForm 
 import { ImageCropper } from "@/components/post/ImageCropper";
 import { uploadAvatar, shrinkInCanvas } from "@/lib/avatar-upload";
 import { uploadBanner } from "@/lib/banner-upload";
-import { dropClaimedName, keepClaimedName, readClaimedName } from "@/lib/claimed-name";
+import { dropClaimedName, dropProfileDraft, keepClaimedName, keepProfileDraft, readClaimedName, readProfileDraft } from "@/lib/claimed-name";
 import { haptics } from "@/lib/haptics";
 import { INTERESTS, PROFILE_TAGS, PRONOUNS } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
@@ -24,12 +25,15 @@ const MB = 1024 * 1024;
  * Making the profile, in two pages: who you are (photo, banner, name,
  * username, bio, link; only the name and username are needed), changed on
  * the card itself, then more about you, which can be skipped. Nothing is saved
- * until the end of the second, so leaving halfway comes back here.
+ * to the account until the end of the second. Leaving halfway comes back here,
+ * with what was typed kept on this browser.
  */
 export function SetupStepper({ userId, initial }: { userId: string; initial: ProfileForm & { username: string } }) {
   const supabase = createClient();
   const [step, goTo, goBack] = useFlowStep<"profile" | "about">("profile");
   const [form, setForm] = useState<ProfileForm>(initial);
+  /** Read before anything is written over it. */
+  const [draftRead, setDraftRead] = useState(false);
   const name = useUsernameCheck({ initial: initial.username, userId });
   const [uploading, setUploading] = useState<PictureKind | null>(null);
   /** Chosen file waiting to be framed. The cropper owns it until done. */
@@ -45,6 +49,18 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
     if (claimed) name.change(claimed, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Left halfway, here and back. The browser's storage, so not known until
+  // the page is in it.
+  useEffect(() => {
+    const kept = readDraft(readProfileDraft(), userId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (kept) setForm((prev) => ({ ...prev, ...kept }));
+    setDraftRead(true);
+  }, [userId]);
+  useEffect(() => {
+    if (draftRead) keepProfileDraft(packDraft(userId, form));
+  }, [draftRead, userId, form]);
 
   function set<K extends keyof ProfileForm>(key: K, val: ProfileForm[K]) {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -101,6 +117,7 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
       // A profile that saves moves on to people to follow and never returns.
       // Dropped first for that reason, and kept again if it is refused.
       dropClaimedName();
+      dropProfileDraft();
       const res = await saveProfile({
         displayName: form.displayName,
         username: name.username,
@@ -115,6 +132,7 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
       });
       if (!res?.error) return;
       keepClaimedName(name.username);
+      keepProfileDraft(packDraft(userId, form));
       setError(res.error);
       // Everything that can be refused is on the first page.
       goBack();
@@ -137,6 +155,7 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
       <form onSubmit={finish}>
         <FlowScreen
           step="about"
+          pinned
           onBack={goBack}
           side={side}
           footer={
