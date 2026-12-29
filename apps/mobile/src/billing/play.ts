@@ -126,8 +126,9 @@ export function createBilling(deps: BillingDeps) {
 
   async function load(): Promise<Loaded> {
     try {
-      const [store, selling] = await Promise.all([deps.store(), deps.selling()]);
-      if (!store || !selling) return { state: "off" };
+      // The store first: a build without one has no reason to ask our server.
+      const store = await deps.store();
+      if (!store || !(await deps.selling())) return { state: "off" };
       await store.connect();
       // A purchase our server never heard about, from a time the app closed
       // mid-way. Google refunds one nobody confirms within three days.
