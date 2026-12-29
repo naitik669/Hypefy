@@ -63,6 +63,15 @@ export function dobInWords(value: string): string {
   return at ? `${DOB_MONTHS[at.monthIndex]} ${at.day}, ${at.year}` : "";
 }
 
+/** "You turn 23 on March 14.", so a wrong year is seen before it is stored: it can't be changed later. */
+function turning(born: { year: number; monthIndex: number; day: number }, today: Date): string {
+  const thisYear = today.getFullYear();
+  const isToday = born.monthIndex === today.getMonth() && born.day === today.getDate();
+  if (isToday) return `You turn ${thisYear - born.year} today.`;
+  const passed = born.monthIndex < today.getMonth() || (born.monthIndex === today.getMonth() && born.day < today.getDate());
+  return `You turn ${thisYear - born.year + (passed ? 1 : 0)} on ${DOB_MONTHS[born.monthIndex]} ${born.day}.`;
+}
+
 type DobRow = { value: number; label: string };
 
 /**
@@ -95,6 +104,7 @@ export function dobWheels(pick: { year: number; monthIndex: number; day: number 
     monthIndex,
     day,
     dob: composeDob(pick.year, monthIndex, day),
-    use: `Use ${months[monthIndex].label} ${day}, ${pick.year}`,
+    use: `Use ${DOB_MONTHS[monthIndex]} ${day}, ${pick.year}`,
+    turning: turning({ year: pick.year, monthIndex, day }, today),
   };
 }

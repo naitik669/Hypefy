@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   });
   if (answer.kind === "wrong") {
     return NextResponse.json(
-      { error: "That code is not valid." },
+      { error: "We don't know that code. Check the spelling." },
       { status: 401 },
     );
   }

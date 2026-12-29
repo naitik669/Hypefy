@@ -8,6 +8,7 @@ import {
   rememberPass,
   type PassStore,
 } from "../apps/mobile/src/auth/gate";
+import { wordDifferences } from "./helpers/screen-words";
 import { GATE_MAX_AGE, isOpenPath } from "../src/lib/invite-gate";
 
 /**
@@ -83,9 +84,9 @@ describe("checking a code", () => {
   });
 
   it("a refusal carries the server's words: wrong code, too many tries", async () => {
-    expect(await checkInviteCode(fetchFake({ ok: false, body: { error: "That code is not valid." } }).fn, "s", "x")).toEqual({
+    expect(await checkInviteCode(fetchFake({ ok: false, body: { error: "We don't know that code. Check the spelling." } }).fn, "s", "x")).toEqual({
       ok: false,
-      error: "That code is not valid.",
+      error: "We don't know that code. Check the spelling.",
     });
     const slow = await checkInviteCode(
       fetchFake({ ok: false, body: { error: "Too many tries. Wait a few minutes and try again." } }).fn,
@@ -150,20 +151,15 @@ describe("the wall stands where the web's does", () => {
     expect(src).toMatch(/if \(state === "open"\) return <>\{children\}<\/>;/);
     expect(src).toMatch(/setState\(pass \? "open" : "wall"\)/);
     expect(src).toMatch(
-      /const result = await checkInviteCode\(fetch as never, siteOrigin\(\), code\);\s*if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*await rememberPass\(store\);[\s\S]*?setState\("open"\);/,
+      /const result = await checkInviteCode\(fetch as never, siteOrigin\(\), code\);\s*if \(!result\.ok\) \{[\s\S]*?return;\s*\}\s*await rememberPass\(store\);[\s\S]*?setTimeout\(\(\) => setState\("open"\), WELCOME_MS\);/,
     );
   });
 
   it("says what the web's card says", () => {
-    const web = readFileSync("src/components/auth/GateCard.tsx", "utf8").replace(/&rsquo;/g, "’").replace(/\s+/g, " ");
-    const phone = readFileSync("apps/mobile/src/auth/Gate.tsx", "utf8").replace(/\{"’"\}/g, "’").replace(/\s+/g, " ");
-    for (const words of [
-      "Hypefy isn’t open to everyone yet. Enter your invite code to get in, or join the waitlist and we’ll email you the day it opens.",
-      "Join the waitlist",
-      "https://hypefy.chat",
-    ]) {
-      expect(web).toContain(words);
-      expect(phone).toContain(words);
-    }
+    const diff = wordDifferences(["src/components/auth/GateCard.tsx"], ["apps/mobile/src/auth/Gate.tsx"]);
+    expect(diff.shared).toBeGreaterThan(8);
+    // The web's own request, and the invite links only it opens; the phone's words for a refusal are in gate.ts.
+    expect(diff.web).toEqual(expect.arrayContaining(["Too many tries from here. Wait a few minutes, then open the link again."]));
+    expect(diff.phone).toEqual([]);
   });
 });

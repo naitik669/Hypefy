@@ -42,7 +42,7 @@ export function DateOfBirthPicker({ value, onChange }: { value: string; onChange
         data-empty={words ? undefined : ""}
       >
         <span id={labelId} className="flow-text">
-          <span className="flow-choice-label">Date of birth</span>
+          <span className="flow-choice-label">Birthday</span>
           <span className="flow-choice-value">{words}</span>
         </span>
         <Cake size={20} className="shrink-0 text-[#b4b4b4]" />
@@ -52,19 +52,24 @@ export function DateOfBirthPicker({ value, onChange }: { value: string; onChange
           clipped at the edge of whatever card this sits in. */}
       <BottomSheet open={open} onClose={() => setOpen(false)} title="When's your birthday?">
         <div className="pb-2">
+          <p aria-live="polite" className="pb-2 text-[15px] font-semibold text-accent">{wheels.turning}</p>
           <WheelFrame>
             <WheelColumn options={wheels.months} value={wheels.monthIndex} onChange={(monthIndex) => setPick((p) => ({ ...p, monthIndex }))} ariaLabel="Month" align="right" />
             <WheelColumn options={wheels.days} value={wheels.day} onChange={(day) => setPick((p) => ({ ...p, day }))} ariaLabel="Day" />
             <WheelColumn options={wheels.years} value={wheels.year} onChange={(year) => setPick((p) => ({ ...p, year }))} ariaLabel="Year" align="left" />
           </WheelFrame>
 
+          <p className="pt-4 text-center text-sm leading-5 text-[#b4b4b4]">
+            You need to be 13 or older.
+            <span className="block font-bold text-foreground">You can&apos;t change this later.</span>
+          </p>
           <button
             type="button"
             onClick={() => {
               onChange(wheels.dob);
               setOpen(false);
             }}
-            className="mt-4 h-12 w-full rounded-xl bg-accent text-sm font-bold text-accent-ink transition active:scale-[0.99]"
+            className="mt-4 h-[54px] w-full rounded-2xl bg-accent text-base font-bold text-accent-ink transition active:scale-[0.99]"
           >
             {wheels.use}
           </button>

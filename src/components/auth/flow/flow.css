@@ -59,6 +59,7 @@
 
 .flow-count { position: absolute; right: 0; top: 11px; font-size: 13px; line-height: 18px; font-weight: 600; color: #b4b4b4; }
 .flow-tick { display: flex; color: #a3e635; }
+.flow-cross { display: flex; color: #fca5a5; }
 .flow-eye {
   display: flex;
   align-items: center;
@@ -82,6 +83,17 @@
 .flow-bad .flow-box { animation: flow-shake .28s ease; }
 .flow-note { padding-top: 7px; font-size: 14px; font-weight: 600; line-height: 1.35; color: #b4b4b4; }
 .flow-bad .flow-note { color: #fca5a5; }
+.flow-met { display: flex; align-items: center; gap: 6px; color: #a3e635; }
+
+/* The box itself, dark until it is ticked: the browser's own is a white square. */
+.flow-check {
+  appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid #6b6b6b; border-radius: 7px; cursor: pointer;
+}
+.flow-check:checked {
+  border-color: #a3e635;
+  background: #a3e635 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+.flow-check:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* The same box as a button, for a value picked in a sheet. */
 .flow-choice { width: 100%; text-align: left; cursor: pointer; }

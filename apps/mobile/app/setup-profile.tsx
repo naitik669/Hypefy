@@ -20,6 +20,7 @@ import { supabase } from "@/supabase";
 import { Gate } from "@/auth/Gate";
 import { Field, LongField } from "@/auth/flow/Field";
 import { Big, FlowScreen, Message, Title } from "@/auth/flow/FlowScreen";
+import { NameIdeas } from "@/auth/flow/NameIdeas";
 import { PickField } from "@/auth/flow/PickField";
 import { dropClaimedName, readClaimedName } from "@/auth/signing-up";
 import { saveSetup, type SetupForm } from "@/onboarding/setup";
@@ -354,6 +355,7 @@ function SetupProfile() {
           error={name.problem}
           ok={name.ready}
         />
+        <NameIdeas name={name} />
         <LongField label="Bio" placeholder="What are you about?" max={SIGNUP_BIO_MAX} value={form.bio} onChange={(v) => set("bio", v)} />
         <Field
           label="Link"

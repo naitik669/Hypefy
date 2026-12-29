@@ -119,7 +119,7 @@ export function WheelColumn({
       {options.map((o, i) => {
         const at = i * WHEEL_ITEM_H;
         const span = [at - 3 * WHEEL_ITEM_H, at - 2 * WHEEL_ITEM_H, at - WHEEL_ITEM_H, at, at + WHEEL_ITEM_H, at + 2 * WHEEL_ITEM_H, at + 3 * WHEEL_ITEM_H];
-        const opacity = y.interpolate({ inputRange: span, outputRange: [0.07, 0.16, 0.4, 1, 0.4, 0.16, 0.07], extrapolate: "clamp" });
+        const opacity = y.interpolate({ inputRange: span, outputRange: [0.24, 0.38, 0.62, 1, 0.62, 0.38, 0.24], extrapolate: "clamp" });
         const scale = y.interpolate({ inputRange: span, outputRange: [0.82, 0.82, 0.9, 1, 0.9, 0.82, 0.82], extrapolate: "clamp" });
         const on = i === centred;
         return (
@@ -148,10 +148,10 @@ export function WheelFrame({ children }: { children: ReactNode }) {
       <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="wheelFeather" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0.02" stopColor={palette.elevated} stopOpacity={1} />
-            <Stop offset="0.3" stopColor={palette.elevated} stopOpacity={0} />
-            <Stop offset="0.7" stopColor={palette.elevated} stopOpacity={0} />
-            <Stop offset="0.98" stopColor={palette.elevated} stopOpacity={1} />
+            <Stop offset="0" stopColor={palette.elevated} stopOpacity={1} />
+            <Stop offset="0.22" stopColor={palette.elevated} stopOpacity={0} />
+            <Stop offset="0.78" stopColor={palette.elevated} stopOpacity={0} />
+            <Stop offset="1" stopColor={palette.elevated} stopOpacity={1} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#wheelFeather)" />

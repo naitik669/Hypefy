@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
-import { Check, Eye, EyeOff } from "lucide-react-native";
+import { Check, Eye, EyeOff, X } from "lucide-react-native";
 import { family } from "@/theme";
 
 /**
@@ -26,6 +26,8 @@ type Common = {
   note?: string | null;
   /** The value is good: a lime tick. */
   ok?: boolean;
+  /** The quiet line is a rule that has now been met: lime, with a tick. */
+  met?: boolean;
 };
 
 export type FieldProps = Common &
@@ -70,18 +72,22 @@ function Label({ text, up, colour, restY = REST.y }: { text: string; up: boolean
   );
 }
 
-function Note({ error, note }: { error?: string | null; note?: string | null }) {
+function Note({ error, note, met }: { error?: string | null; note?: string | null; met?: boolean }) {
   const words = error || note;
   if (!words) return null;
+  const good = met && !error;
   return (
-    <Text accessibilityLiveRegion="polite" style={[styles.note, !!error && styles.noteBad]}>
-      {words}
-    </Text>
+    <View style={styles.noteRow}>
+      {good && <Check size={16} strokeWidth={3} color="#a3e635" />}
+      <Text accessibilityLiveRegion="polite" style={[styles.note, !!error && styles.noteBad, good && styles.noteMet]}>
+        {words}
+      </Text>
+    </View>
   );
 }
 
 /** One text field. */
-export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", secret, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, error, note, ok, met, prefix = "", secret, onFocus, onBlur, ...input }: FieldProps) {
   const [using, setUsing] = useState(false);
   const [shown, setShown] = useState(false);
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
@@ -114,6 +120,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, pr
           />
         </View>
         {ok && !error && <Check size={22} strokeWidth={3} color="#a3e635" accessibilityLabel="Looks good" />}
+        {!!error && !!value && !secret && <X size={22} strokeWidth={3} color="#fca5a5" />}
         {secret && (
           <Pressable
             accessibilityRole="button"
@@ -125,7 +132,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, pr
           </Pressable>
         )}
       </Pressable>
-      <Note error={error} note={note} />
+      <Note error={error} note={note} met={met} />
     </View>
   );
 }
@@ -207,6 +214,8 @@ const styles = StyleSheet.create({
   longInput: { paddingTop: 32, lineHeight: 23, textAlignVertical: "top" },
   count: { position: "absolute", right: 0, top: 9, color: "#cfcfcf", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
   eye: { width: 44, height: 44, marginRight: -8, alignItems: "center", justifyContent: "center" },
-  note: { paddingTop: 7, color: "#b4b4b4", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
+  noteRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 7 },
+  noteMet: { color: "#a3e635" },
+  note: { flexShrink: 1, color: "#b4b4b4", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
   noteBad: { color: "#fca5a5" },
 });

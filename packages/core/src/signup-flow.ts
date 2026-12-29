@@ -147,3 +147,8 @@ export function arrivalTiles(followed: number): string[] {
 
 /** How long the last screen's animation runs, to its last button. Both clients. */
 export const ARRIVAL_MS = 6200;
+
+/** Someone else has the name: point at the free ones below it when there are any. */
+export function takenWords(username: string, ideas: readonly string[]): string {
+  return ideas.length > 0 ? `Someone has @${username}. Try one of these.` : `@${username} is taken. Try another.`;
+}

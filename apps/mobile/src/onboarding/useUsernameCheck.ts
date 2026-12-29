@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cleanUsername } from "@hypefy/core/signup-flow";
+import { cleanUsername, takenWords } from "@hypefy/core/signup-flow";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { supabase } from "@/supabase";
 import { askAboutName, type NameAnswer } from "@/onboarding/name-check";
@@ -47,7 +47,7 @@ export function useUsernameCheck(userId: string | null = null) {
 
   const problem =
     status === "taken"
-      ? `@${username} is taken. Try another.`
+      ? takenWords(username, ideas)
       : status === "invalid"
         ? isOnlyDigits(username)
           ? USERNAME_ONLY_DIGITS

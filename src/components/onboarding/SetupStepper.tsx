@@ -15,6 +15,7 @@ import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { saveProfile } from "@/app/setup-profile/actions";
 import { FlowScreen, PLAIN, PRIMARY, Title } from "@/components/auth/flow/FlowScreen";
 import { Field, LongField } from "@/components/auth/flow/Field";
+import { NameIdeas } from "@/components/auth/flow/NameIdeas";
 import { PickField } from "@/components/auth/flow/PickField";
 // The same editor Settings uses, so a photo is framed identically whether
 // it is set during setup or changed later.
@@ -256,6 +257,7 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: For
               error={name.problem}
               ok={name.ready}
             />
+            <NameIdeas name={name} />
             <LongField label="Bio" placeholder="What are you about?" max={SIGNUP_BIO_MAX} value={form.bio} onChange={(v) => set("bio", v)} />
             <Field
               label="Link"

@@ -66,7 +66,8 @@ export function WheelColumn({
    *
    * `pos` is fractional, so rows interpolate as they travel rather than
    * snapping between fixed steps. At whole numbers the curve reproduces the
-   * original values exactly: 1, 0.4, 0.16, then the 0.07 floor.
+   * intended values exactly: 1, 0.62, 0.38, then on down to a 0.2 floor. The
+   * rows next to the band used to be 0.4 and 0.16, too dim to aim at.
    */
   const paint = useCallback((pos: number) => {
     const rows = rowRefs.current;
@@ -74,7 +75,7 @@ export function WheelColumn({
       const el = rows[i];
       if (!el) continue;
       const d = Math.abs(i - pos);
-      el.style.opacity = String(Math.max(0.07, Math.pow(0.4, d)));
+      el.style.opacity = String(Math.max(0.2, Math.pow(0.62, d)));
       el.style.scale = String(Math.max(0.82, 1 - 0.1 * d));
     }
   }, []);
@@ -210,7 +211,7 @@ export function WheelFrame({ children }: { children: React.ReactNode }) {
         className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
-            "linear-gradient(var(--color-elevated) 2%, transparent 30%, transparent 70%, var(--color-elevated) 98%)",
+            "linear-gradient(var(--color-elevated), transparent 22%, transparent 78%, var(--color-elevated))",
         }}
       />
       <div className="flex" data-sheet-no-drag>

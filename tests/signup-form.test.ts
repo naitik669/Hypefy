@@ -102,7 +102,7 @@ describe("the sign-up form", () => {
   async function claim(name = "maya") {
     await open();
     await fill("input", name);
-    await vi.waitFor(() => expect(host.textContent).toContain(`@${name} is free.`));
+    await vi.waitFor(() => expect(host.textContent).toContain("It's yours if you want it."));
     await act(async () => submit().click());
   }
   async function fill(selector: string, value: string) {
@@ -121,11 +121,11 @@ describe("the sign-up form", () => {
       if (!found) throw new Error(`nothing says ${text}`);
       await act(async () => found.click());
     };
-    await tap("button", "Date of birth");
+    await tap("button", "Birthday");
     await tap('[aria-label="Year"] button', "2000");
     await tap('[aria-label="Month"] button', "Aug");
     await tap('[aria-label="Day"] button', "14");
-    await tap("button", "Use Aug 14, 2000");
+    await tap("button", "Use August 14, 2000");
   }
   const hint = () => host.querySelector("[data-missing]")?.textContent ?? null;
   const submit = () => host.querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -170,6 +170,15 @@ describe("the sign-up form", () => {
     expect((host.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
     expect(host.textContent).toContain("August 14, 2000");
     expect(hint()).toMatch(/password/);
+  });
+
+  it("shows the password rule from the start, and when it is met", async () => {
+    await claim();
+    const rule = () => [...host.querySelectorAll(".flow-note")].find((n) => n.textContent === "8 or more characters")!;
+    await fill('input[type="password"]', "seven77");
+    expect(rule().classList.contains("flow-met")).toBe(false);
+    await fill('input[type="password"]', "eight888");
+    expect(rule().classList.contains("flow-met")).toBe(true);
   });
 
   it("asks new accounts for eight characters", async () => {
