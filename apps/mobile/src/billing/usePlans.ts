@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
+import type { Session } from "@supabase/supabase-js";
 import type { PlanId } from "@hypefy/core/billing/plans";
 import { must } from "@/query";
 import { featureHere } from "@/features";
@@ -104,7 +105,7 @@ async function here() {
   if (Platform.OS !== "android" && Platform.OS !== "ios") return null;
   // The store's own rule first, whatever the server says.
   if (featureHere("purchase.play", Platform.OS, { flags: { playBilling: true } }).state === "unavailable") return null;
-  const userId = must(await supabase.auth.getSession(), "who is signed in").session?.user.id;
+  const userId = must<{ session: Session | null }>(await supabase.auth.getSession(), "who is signed in").session?.user.id;
   if (!userId) return null;
   return createBilling({
     userId,
