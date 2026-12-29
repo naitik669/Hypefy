@@ -17,7 +17,17 @@ const live = vi.hoisted(() => ({
   words: "first",
   username: "ana",
   reload: async () => {},
+  /** Home's reads after the posts, in the order they are asked. */
+  asked: [] as string[],
+  held: null as null | Promise<void>,
+  refuse: [] as string[],
 }));
+const read = vi.hoisted(() => (name: string, value: unknown) => async () => {
+  live.asked.push(name);
+  await live.held;
+  if (live.refuse.includes(name)) throw new Error(`${name} refused`);
+  return value;
+});
 const answer = vi.hoisted(() => () => {
   if (live.fail) throw new Error(live.fail);
 });
@@ -46,7 +56,7 @@ const STUBS: Record<string, Record<string, unknown>> = {
   supabase: {
     supabase: {
       // The Shots mixed into Home: none.
-      from: () => ({ select: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }) }),
+      from: () => ({ select: () => ({ order: () => ({ limit: read("shots", { data: [], error: null }) }) }) }),
       auth: {
         getUser: async () =>
           live.user ? { data: { user: { id: live.user } }, error: null } : { data: { user: null }, error: { name: "AuthRetryableFetchError" } },
@@ -54,12 +64,14 @@ const STUBS: Record<string, Record<string, unknown>> = {
     },
   },
   "ui/PullToRefresh": { usePullToRefresh: (reload: () => Promise<void>) => ((live.reload = reload), { panHandlers: {}, indicator: null, track() {} }) },
-  "feed/load": { loadFeed: async () => (answer(), [post()]), loadHyped: async () => new Set() },
-  "feed/post-view": { isRenderable: () => true, loadSaved: async () => new Set(), loadRehyped: async () => new Set() },
-  "feed/FeedCard": { FeedCard: ({ post: p }: { post: { caption: string } }) => createElement("p", null, p.caption) },
+  "feed/load": { loadFeed: async () => (answer(), [post()]), loadHyped: read("hyped", new Set(["p1"])) },
+  "feed/post-view": { isRenderable: () => true, loadSaved: read("saved", new Set(["p1"])), loadRehyped: read("rehyped", new Set(["p1"])) },
+  "feed/FeedCard": { FeedCard: ({ post: p, ...marks }: { post: { caption: string }; hyped: boolean; saved: boolean; rehyped: boolean }) =>
+      createElement("p", null, p.caption, (["hyped", "saved", "rehyped"] as const).filter((m) => marks[m]).map((m) => ` ${m}.`).join("")),
+  },
   "feed/ShotFeedCard": { ShotFeedCard: drawsNothing },
   "feed/peek-hold": { peekHold: () => ({}) },
-  "shots/viewer": { loadShotViewer: async () => ({ hyped: new Set() }) },
+  "shots/viewer": { loadShotViewer: read("shots hyped", { hyped: new Set() }) },
   "shows/ShowsRow": { ShowsRow: drawsNothing },
   "shows/ring": { loadRing: async () => ({ own: null, bubbles: [] }) },
   "profile/load": {
@@ -101,7 +113,7 @@ const said = () => currentToast()?.text ?? null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  Object.assign(live, { user: "me", fail: null, words: "first", username: "ana" });
+  Object.assign(live, { user: "me", fail: null, words: "first", username: "ana", asked: [], held: null, refuse: [] });
   phone.reset();
   clearToast();
   host = document.createElement("div");
@@ -181,6 +193,38 @@ for (const [name, screen, title] of [
     });
   });
 }
+
+describe("Home's reads once the posts are in", () => {
+  it("are all asked at once, and the marks land on the card", async () => {
+    let go = () => {};
+    live.held = new Promise<void>((done) => (go = done));
+    await draw(Home);
+    expect([...live.asked].sort()).toEqual(["hyped", "rehyped", "saved", "shots"]);
+    await act(async () => go());
+    // Which Shots you hyped needs the Shots first.
+    expect(live.asked.at(-1)).toBe("shots hyped");
+    expect(host.textContent).toContain("first hyped. saved. rehyped.");
+  });
+
+  it("saved or rehyped refused leaves only that mark unlit", async () => {
+    for (const [refused, left] of [["saved", "first hyped. rehyped."], ["rehyped", "first hyped. saved."]]) {
+      live.refuse = [refused];
+      if (live.asked.length) await pull();
+      else await draw(Home);
+      expect(host.textContent).toContain(left);
+      expect(said()).toBeNull();
+    }
+  });
+
+  it("a refused hypes read fails the feed, the posts' own named first", async () => {
+    live.refuse = ["shots hyped"];
+    await draw(Home);
+    expect(host.textContent).toContain("shots hyped refused");
+    live.refuse = ["shots hyped", "hyped"];
+    await act(async () => button(host, "Try again").click());
+    expect(host.textContent).toContain("Could not load your feedhyped refused");
+  });
+});
 
 describe("Home tapped again", () => {
   it("goes to the top without reloading, from Home only", async () => {
