@@ -44,6 +44,7 @@ vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("lucide-react-native", async () =>
   (await import("./helpers/phone-screen")).icons(
     "ArrowLeft", "Grid3x3", "Lock", "MoreHorizontal", "Play", "Repeat2", "Zap", "ChevronLeft", "ChevronRight", "Compass", "Search",
+    "Camera", "Check", "UserPlus", "X",
   ),
 );
 vi.mock("../apps/mobile/node_modules/react/index.js", async () => await import("react"));

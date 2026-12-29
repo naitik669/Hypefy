@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Bookmark, MoreHorizontal, Maximize2 } from "lucide-react";
 import { ShareIcon } from "@/components/ui/ShareIcon";
 import { createClient } from "@/lib/supabase/client";
+import { didFirstThing } from "@hypefy/core/first-things";
 import { Avatar } from "@/components/ui/Avatar";
 import { ZoomViewer } from "@/components/ui/ZoomViewer";
 import { ExpandableText } from "@/components/ui/ExpandableText";
@@ -968,6 +969,7 @@ function FeedCardInner({
       setHypeCount(next.count);
       // Was this one placed for you? Asked after every hype; see GhostRise.
       if (next.hyped) void ghostRise.ask();
+      if (next.hyped) didFirstThing();
     } catch {
       setHyped(prev);
       setHypeCount(prevCount);

@@ -57,6 +57,11 @@ describe("ConsentBanner", () => {
     expect(reject.parentElement).toBe(accept.parentElement);
     expect(reject.className).toContain("h-11");
     expect(accept.className).toContain("h-11");
+    // And the same colour, and nothing on the foot of a phone, where each screen's own button is.
+    expect(accept.className).toBe(reject.className);
+    expect((host.firstElementChild as HTMLElement).className).toMatch(/(^| )top-\S+ .*lg:bottom-3 lg:top-auto/);
+    // What is being agreed to is named before the buttons.
+    expect(host.textContent).toMatch(/Google Analytics.*Google ads.*Accept all/);
   });
 
   it("links to the cookie policy", async () => {
@@ -87,7 +92,7 @@ describe("ConsentBanner", () => {
 
   it("starts with nothing ticked where the law requires opt-in", async () => {
     await render("DE");
-    await act(async () => button("Choose what to allow")!.click());
+    await act(async () => button("Choose")!.click());
     const switches = [...host.querySelectorAll('[role="switch"]')];
     expect(switches).toHaveLength(2);
     for (const s of switches) expect(s.getAttribute("aria-checked")).toBe("false");
@@ -95,7 +100,7 @@ describe("ConsentBanner", () => {
 
   it("saves exactly what was chosen in preferences", async () => {
     await render("DE");
-    await act(async () => button("Choose what to allow")!.click());
+    await act(async () => button("Choose")!.click());
     const [analytics] = [...host.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
     await act(async () => analytics.click());
     await act(async () => button("Save choices")!.click());

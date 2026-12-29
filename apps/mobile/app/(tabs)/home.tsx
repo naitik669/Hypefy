@@ -27,6 +27,7 @@ import type { FeedContext } from "@/feed/load";
 import type { Shot } from "@/shots/load";
 import { loadShotViewer } from "@/shots/viewer";
 import { refreshSeed } from "@hypefy/core/feed-rank";
+import { FirstThings } from "@/home/FirstThings";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
@@ -323,7 +324,12 @@ export default function Home() {
         keyExtractor={(i) => (i.kind === "post" ? i.post.id : i.kind === "ad" ? `ad:${i.ad.id}` : `shot:${i.shot.id}`)}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={viewabilityConfig}
-        ListHeaderComponent={<ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />}
+        ListHeaderComponent={
+          <>
+            <ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />
+            <FirstThings />
+          </>
+        }
         renderItem={({ item }) =>
           item.kind === "shot" ? (
             <ShotFeedCard

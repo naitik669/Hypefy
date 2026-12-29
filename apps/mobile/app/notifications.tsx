@@ -32,6 +32,7 @@ import { loadNotifs, markRead, PAGE, readAll, resolveRequest, type NotifRow } fr
 import { setFollow } from "@/profile/load";
 import { elsewhere, mobileRoute, phoneBody, webPage } from "@/notifications/route";
 import { PushNudge } from "@/notifications/PushNudge";
+import { WelcomeRow } from "@/notifications/WelcomeRow";
 import { Avatar } from "@/avatar";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { base, palette, type, family, radius } from "@/theme";
@@ -328,7 +329,12 @@ export default function Notifications() {
           contentContainerStyle={[styles.list, { paddingBottom: 16 + insets.bottom }]}
           // Asked here because this is who wants it, which is the
           // website's reasoning in PushNudge's own comment.
-          ListHeaderComponent={<PushNudge />}
+          ListHeaderComponent={
+            <>
+              <PushNudge />
+              <WelcomeRow />
+            </>
+          }
           onEndReached={() => void loadOlder()}
           onEndReachedThreshold={0.4}
           ListFooterComponent={

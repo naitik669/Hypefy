@@ -1,5 +1,6 @@
 "use client";
 
+import { didFirstThing } from "@hypefy/core/first-things";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -93,7 +94,10 @@ export function FollowButton({
       if (error) {
         announce(prev);
         toast("Couldn't follow. Try again.", "error");
-      } else announce(settleFollow(data));
+      } else {
+        announce(settleFollow(data));
+        didFirstThing();
+      }
     } else {
       // unfollow_user covers both unfollowing and cancelling a request.
       const { error } = await supabase.rpc("unfollow_user", {

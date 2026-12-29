@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { optimistic, settle, type HypeState } from "@hypefy/core/hype";
+import { didFirstThing } from "@hypefy/core/first-things";
 import { supabase } from "@/supabase";
 import { toast } from "@/ui/toast";
 
@@ -59,7 +60,9 @@ export function useHype(
           p_owner_id: ownerId,
         });
         if (error) throw error;
-        setState(settle(guess, data));
+        const next = settle(guess, data);
+        setState(next);
+        if (next.hyped) didFirstThing();
       } catch {
         setState(before);
         setFailed(true);

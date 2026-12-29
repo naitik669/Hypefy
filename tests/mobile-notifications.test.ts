@@ -760,7 +760,7 @@ describe("push registers the token the server already sends to", () => {
   });
 
   it("the nudge is asked where the website asks it", () => {
-    expect(body(SCREEN)).toMatch(/ListHeaderComponent=\{<PushNudge \/>\}/);
+    expect(body(SCREEN)).toMatch(/ListHeaderComponent=\{\s*<>\s*<PushNudge \/>/);
     // The website's own contextual pitch, on the same screen.
     expect(read(WEB_PAGE)).toMatch(/<PushNudge \/>/);
   });

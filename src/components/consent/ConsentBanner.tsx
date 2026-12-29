@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Cookie, X } from "lucide-react";
+import { X } from "lucide-react";
 import { SettingToggle } from "@/components/settings/SettingToggle";
 import {
   OPEN_PREFERENCES_EVENT,
@@ -16,11 +16,13 @@ import {
 /**
  * The cookie banner, and the preferences it opens.
  *
- * A card at the bottom of the screen rather than a wall in front of it: the
- * page stays readable and usable underneath, including the cookie policy the
- * card links to. It is not dismissable by tapping away — closing without
+ * A small card at the top of a phone's screen rather than a wall in front of
+ * it: the buttons people came for are at the foot, and the card used to sit on
+ * them. On the desktop, where nothing is down there, it stays at the bottom.
+ * The page stays readable and usable, including the cookie policy the card
+ * links to. It is not dismissable by tapping away — closing without
  * choosing would leave the question unanswered — but "Reject" is a single
- * tap, the same size as "Accept", because refusing has to be exactly as easy
+ * tap, the same size and colour as "Accept", because refusing has to be exactly as easy
  * as agreeing. That is a legal requirement in the EEA and simply fair
  * everywhere else.
  *
@@ -56,26 +58,22 @@ export function ConsentBanner({ country }: { country: string | null }) {
 
   return (
     <div
-      className="fixed inset-x-0 z-[60] mx-auto w-full app-column px-3"
-      style={{ bottom: "calc(var(--sab) + 12px)" }}
+      className="fixed inset-x-0 top-[calc(var(--sat)+12px)] z-[60] mx-auto w-full app-column px-3 lg:bottom-3 lg:top-auto"
     >
       <section
         role="dialog"
         aria-labelledby="consent-title"
-        className="animate-modal-pop rounded-[28px] border border-border bg-elevated/95 p-4 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+        className="animate-modal-pop rounded-[24px] border border-border bg-elevated/95 p-3.5 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl"
       >
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-accent/15 text-accent">
-            <Cookie size={20} />
-          </span>
           <div className="min-w-0 flex-1">
-            <h2 id="consent-title" className="text-[15px] font-extrabold leading-tight">
+            <h2 id="consent-title" className={prefsOpen ? "text-[15px] font-extrabold leading-tight" : "sr-only"}>
               {prefsOpen ? "Cookie preferences" : "Your call on cookies"}
             </h2>
-            <p className="mt-1 text-[13px] leading-snug text-muted">
+            <p className={`text-[14px] leading-snug text-[#cfcfcf] ${prefsOpen ? "mt-1" : ""}`}>
               {prefsOpen
                 ? "Essential cookies keep you signed in. The rest are up to you, and you can change them any time in Settings."
-                : "Essential cookies keep Hypefy working. With your OK, we also use Google Analytics to see what's working, and Google ads to keep Hypefy free."}{" "}
+                : "OK to use Google Analytics to see what works, and Google ads to keep Hypefy free?"}{" "}
               <Link href="/cookies" className="font-semibold text-foreground underline underline-offset-2">
                 Cookie policy
               </Link>
@@ -139,23 +137,13 @@ export function ConsentBanner({ country }: { country: string | null }) {
             </div>
           </>
         ) : (
-          <>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => choose(false, false)}
-                className="h-11 rounded-2xl border border-border bg-surface text-sm font-bold"
-              >
-                Reject all
-              </button>
-              <button
-                type="button"
-                onClick={() => choose(true, true)}
-                className="h-11 rounded-2xl bg-accent text-sm font-extrabold text-accent-ink"
-              >
-                Accept all
-              </button>
-            </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-sm font-bold">
+            <button type="button" onClick={() => choose(true, true)} className="h-11 rounded-[14px] bg-[#333]">
+              Accept all
+            </button>
+            <button type="button" onClick={() => choose(false, false)} className="h-11 rounded-[14px] bg-[#333]">
+              Reject all
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -163,11 +151,11 @@ export function ConsentBanner({ country }: { country: string | null }) {
                 setDraft({ analytics: c.analytics, ads: c.ads });
                 setPrefsOpen(true);
               }}
-              className="mt-2 w-full py-1.5 text-center text-xs font-semibold text-muted underline underline-offset-2"
+              className="h-11 underline underline-offset-2"
             >
-              Choose what to allow
+              Choose
             </button>
-          </>
+          </div>
         )}
       </section>
     </div>
