@@ -5,7 +5,7 @@ import { pickProblem } from "@hypefy/core/pick-check";
 import { readAudience, readLifetime, type ShowAudience, type ShowLifetime } from "@hypefy/core/show-audience";
 import { uploadContentType } from "@hypefy/core/video-mime";
 import { trimToStore, type Trim } from "@hypefy/core/shot-trim";
-import { layerMentions, type ShowLayer } from "@hypefy/core/show-layers";
+import { layerMentions, type AddYoursPayload, type ShowLayer } from "@hypefy/core/show-layers";
 import type { PhotoBucket } from "./photo-prep";
 import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./shot";
 
@@ -25,10 +25,10 @@ import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./
  *
  * Adding to a shared Show (answering an Add yours) is here since 16 Dec
  * 2026: the collab id goes on the row and the carried sticker in its
- * layers, as the web's publishShow does.
+ * layers, as the web's publishShow does. An Add yours of your own (29 Dec
+ * 2026) gets its shared Show made here, as the web makes it.
  *
- * Not ported yet: placing words and stickers of your own on the picture,
- * a new Add yours prompt (the web makes its shared Show at publish), a
+ * Not ported yet: placing words and stickers of your own on the picture, a
  * song, Hide from, and an album of several. Nor removing the files of a
  * Show that failed half-way: the web's release endpoint takes a browser
  * cookie.
@@ -37,7 +37,7 @@ import { extensionOf, type PickedVideo, type Poster, type UploadVideo } from "./
 export const SHOW_BUCKET = "show-media";
 
 /** Why a Show did not go up: the reasons this path can give. */
-export type ShowFailure = "upload" | "insert" | "blocked";
+export type ShowFailure = "upload" | "insert" | "blocked" | "prompt";
 
 /**
  * What the web's publishFailureMessage says for each. Copied rather than
@@ -47,6 +47,7 @@ export type ShowFailure = "upload" | "insert" | "blocked";
 export function showFailureMessage(reason: ShowFailure): string {
   if (reason === "blocked") return "That can't be posted.";
   if (reason === "upload") return "Upload failed. Check your connection and try again.";
+  if (reason === "prompt") return "Couldn't set up the Add yours prompt. Nothing was posted.";
   return "Couldn't publish that. Try again.";
 }
 
@@ -145,7 +146,29 @@ export async function publishPhoneShow(
   }
 
   const text = args.caption.trim();
-  const layers = args.layers ?? [];
+
+  // An Add yours prompt needs somewhere for the answers to go: a shared Show
+  // of the author's, named after the prompt, made now rather than when the
+  // sticker was placed so a Show that is never posted leaves none behind.
+  const made: string[] = [];
+  const layers: ShowLayer[] = [];
+  for (const layer of args.layers ?? []) {
+    if (layer.type !== "addyours" || (layer.payload as AddYoursPayload).collabId) {
+      layers.push(layer);
+      continue;
+    }
+    const prompt = (layer.payload as AddYoursPayload).prompt;
+    const { data: collabId, error } = await supabase.rpc("create_show_collab", { p_title: prompt });
+    if (error || !collabId) {
+      console.error("shared Show for an Add yours failed", error);
+      args.release?.(stored);
+      await undoCollabs(supabase, made);
+      return { ok: false, reason: "prompt" };
+    }
+    made.push(collabId as string);
+    layers.push({ ...layer, payload: { prompt, collabId: collabId as string } });
+  }
+
   const { data: row, error } = await supabase
     .from("shows")
     .insert({
@@ -169,6 +192,7 @@ export async function publishPhoneShow(
   if (error || !row) {
     console.error("show insert failed", error);
     args.release?.(stored);
+    await undoCollabs(supabase, made);
     return { ok: false, reason: "insert" };
   }
 
@@ -185,4 +209,15 @@ export async function publishPhoneShow(
     }
   }
   return { ok: true, id: row.id };
+}
+
+/** Shared Shows made for prompts on a Show that then did not go up: closed again. */
+async function undoCollabs(supabase: ShowClient, ids: string[]) {
+  for (const id of ids) {
+    try {
+      await supabase.rpc("leave_show_collab", { p_collab: id });
+    } catch {
+      /* an empty shared Show left open; the reason the Show failed matters more */
+    }
+  }
 }

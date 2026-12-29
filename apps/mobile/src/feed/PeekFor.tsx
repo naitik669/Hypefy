@@ -7,6 +7,7 @@ import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { ShareSheet } from "@/share/ShareSheet";
 import { supabase } from "@/supabase";
+import { noteDone } from "./marks";
 import { loadPeek, setPeekSaved, type PeekState, type PeekTarget } from "./peek";
 import { PostPeek } from "./PostPeek";
 
@@ -76,7 +77,9 @@ export function PeekFor({
       try {
         const done = await supabase.rpc("toggle_hype", { p_target_type: target.kind, p_target_id: target.id, p_owner_id: now.ownerId });
         if (done.error) throw done.error;
-        patch({ hype: settle(guess, done.data) });
+        const said = settle(guess, done.data);
+        patch({ hype: said });
+        noteDone(target.kind, target.id, { hyped: said.hyped, hypes: said.count });
       } catch {
         patch({ hype: now.hype });
       }
@@ -86,7 +89,10 @@ export function PeekFor({
     once("save", async (now, uid) => {
       patch({ saved: !now.saved });
       void Haptics.selectionAsync();
-      if (await setPeekSaved(supabase as never, uid, target, !now.saved).catch(() => false)) return;
+      if (await setPeekSaved(supabase as never, uid, target, !now.saved).catch(() => false)) {
+        noteDone(target.kind, target.id, { saved: !now.saved });
+        return;
+      }
       patch({ saved: now.saved });
       say("Couldn't save", "error");
     });
@@ -99,6 +105,7 @@ export function PeekFor({
       const res = await setRehype(supabase as never, uid, target.kind, target.id, next);
       if (res.ok) {
         patch({ rehyped: res.rehyped });
+        noteDone(target.kind, target.id, { rehyped: res.rehyped, rehypes: Math.max(0, now.rehypeCount + (next ? 1 : -1)) });
         if (next) say("Rehyped to your followers", "success");
         return;
       }

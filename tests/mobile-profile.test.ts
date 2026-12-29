@@ -401,7 +401,7 @@ describe("the screen can be reached, and left", () => {
 
   it("the route renders the same body, and the tab's copy has no back control", () => {
     const screen = body(SCREEN);
-    expect(screen).toMatch(/return <ProfileBody username=\{username\} \/>;/);
+    expect(screen).toMatch(/return <ProfileBody key=\{username\} username=\{username\} \/>;/);
     // Every Shell takes its back control from inTab.
     const shells = [...screen.matchAll(/<Shell\b[^>]*?>/g)].map((m) => m[0]);
     expect(shells.length).toBe(4);

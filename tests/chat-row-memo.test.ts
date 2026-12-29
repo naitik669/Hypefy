@@ -235,7 +235,7 @@ describe("the row's deps cover everything the row reads", () => {
   });
 
   it("no handler is called directly from the row", () => {
-    for (const fn of ["doSwipe", "onHoldContextMenu", "onPressEnd", "onPressMove", "onPressStart", "openMenu", "openPhoto", "retrySend", "openEncryptionSetup", "showToast", "addPackFromCard"]) {
+    for (const fn of ["doSwipe", "onHoldContextMenu", "onLinkClick", "onPressEnd", "onPressMove", "onPressStart", "openMenu", "openPhoto", "retrySend", "openEncryptionSetup", "showToast", "addPackFromCard"]) {
       expect(new RegExp(`(?<![\\w.])${fn}\\b`).test(rowCode), fn).toBe(false);
       expect(rowCode).toContain(`live.${fn}`);
     }

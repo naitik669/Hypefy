@@ -35,7 +35,7 @@ import {
 const WEB = "src/components/feed/CommentsSheet.tsx";
 const WEB_PHOTO = "src/lib/comment-photo.ts";
 const WEB_UNDO = "src/lib/undoable.ts";
-const SCREEN = "apps/mobile/app/post/[id]/comments.tsx";
+const SCREEN = "apps/mobile/src/comments/CommentsView.tsx";
 
 function read(path: string): string {
   return readFileSync(path, "utf8");

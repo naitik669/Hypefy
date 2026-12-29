@@ -48,6 +48,7 @@ import { haptics } from "@/lib/haptics";
 import { PresenceDot } from "@/components/presence/PresenceDot";
 import { MessageInput, type MessageInputHandle } from "./MessageInput";
 import { one } from "@/lib/supabase/typed";
+import { LinkedText } from "@/components/messages/LinkedText";
 import { LinkCard } from "./LinkCard";
 import { PollBubble } from "./PollBubble";
 import { SwipeRow } from "./SwipeRow";
@@ -2268,6 +2269,11 @@ export function RealChatView({
     if (!contextMenuOpensHold(pressStart.current?.type ?? null)) return;
     setMenu({ msg: m, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() });
   }
+  /** A link in a message opens on a tap, not on the end of a hold, nor on a tick while selecting. */
+  function onLinkClick(e: React.MouseEvent) {
+    if (selecting || suppressClick.current) e.preventDefault();
+    suppressClick.current = false;
+  }
 
 
   /**
@@ -2276,7 +2282,7 @@ export function RealChatView({
    * that render's closures; these are what make that safe. See MemoRow.
    */
   const live = useLiveFns({
-    doSwipe, onHoldContextMenu, onPressEnd, onPressMove, onPressStart,
+    doSwipe, onHoldContextMenu, onLinkClick, onPressEnd, onPressMove, onPressStart,
     openMenu, openPhoto, retrySend, openEncryptionSetup, showToast,
     addPackFromCard,
   });
@@ -3092,7 +3098,7 @@ export function RealChatView({
                           style={mine && m._status === "failed" ? undefined : lookCss?.style}
                         >
                           {look?.decor && showTime && <ChatThemeDecor decor={look.decor} mine={mine} />}
-                          {forwardedBody(m.body)}
+                          <LinkedText body={forwardedBody(m.body)} onTap={live.onLinkClick} />
                           {/* Time + status always at bottom-right inside the bubble */}
                           <span className="absolute bottom-1.5 right-2.5 flex items-center gap-[3px]">
                             {m.edited_at && (

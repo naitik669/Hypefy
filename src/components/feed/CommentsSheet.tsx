@@ -334,7 +334,8 @@ export function CommentsSheet({
   // total rather than what happens to be loaded, or opening a long thread
   // would make the badge shrink.
   useEffect(() => {
-    if (open) onCountChange?.(total ?? items.length);
+    // Closed too, once counted: Undo can be tapped after the sheet has gone.
+    if (open || total !== null) onCountChange?.(total ?? items.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length, total, open]);
 
@@ -366,6 +367,9 @@ export function CommentsSheet({
     [currentUserId, patch, supabase, showToast]
   );
 
+  /** One comment more or fewer, in the header and (through it) the card's badge. */
+  const move = useCallback((by: number) => setTotal((t) => (t === null ? t : Math.max(0, t + by))), []);
+
   const remove = useCallback(
     (id: string) => {
       // Snapshot first: the comment and anything hanging off it leave the
@@ -376,6 +380,7 @@ export function CommentsSheet({
         restore = prev;
         return prev.filter((n) => n.id !== id && n.parent_id !== id);
       });
+      move(-1);
 
       const cancel = scheduleUndoable(async () => {
         // Through delete_comment (0134) rather than writing the column: the
@@ -388,6 +393,7 @@ export function CommentsSheet({
         if (error || data !== true) {
           showToast(error?.message ?? "Couldn't delete that comment.");
           setItems(restore);
+          move(1);
           return;
         }
         // Its photo, if it had one: the row is kept (soft delete), the
@@ -401,10 +407,11 @@ export function CommentsSheet({
         onClick: () => {
           cancel();
           setItems(restore);
+          move(1);
         },
       });
     },
-    [supabase, showToast]
+    [supabase, showToast, move]
   );
 
   const toggleReplies = useCallback((id: string) => {
@@ -469,6 +476,8 @@ export function CommentsSheet({
         return false;
       }
 
+      // It was sent, whether or not it can be read back.
+      move(1);
       const { data: row } = await supabase
         .from("comments")
         .select(
@@ -504,7 +513,7 @@ export function CommentsSheet({
       setReplyTo(null);
       return true;
     },
-    [replyTo, targetType, postId, postOwnerId, supabase, showToast]
+    [replyTo, targetType, postId, postOwnerId, supabase, showToast, move]
   );
 
   /** The comment being rewritten, and the words so far. */

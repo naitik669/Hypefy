@@ -22,7 +22,7 @@ import {
 
 const WEB = "src/components/feed/CommentsSheet.tsx";
 const LOAD = "apps/mobile/src/comments/load.ts";
-const SCREEN = "apps/mobile/app/post/[id]/comments.tsx";
+const SCREEN = "apps/mobile/src/comments/CommentsView.tsx";
 const CARD = "apps/mobile/src/feed/FeedCard.tsx";
 
 function read(path: string): string {
@@ -316,13 +316,14 @@ describe("the screen can be reached, and left", () => {
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
     expect(actions).toMatch(/router\.push\(/);
-    // Four actions are live: hype, comments, share and save.
     expect(
       [...actions.matchAll(/onPress/g)].length,
       "an action gained a handler without being announced",
       // 14 Dec: share and save gained handlers too (tests/mobile-feed-card-actions.test.ts),
       // and later that day rehype, which the web's card has beside save.
-    ).toBe(5);
+      // 29 Dec: share and save answer a hold too, so they are HoldButtons and
+      // take their handlers from their menus: hype, comments and rehype are left.
+    ).toBe(3);
     expect(actions).toMatch(/onPress=\{pressHype\}/);
   });
 

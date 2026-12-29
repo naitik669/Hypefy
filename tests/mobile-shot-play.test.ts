@@ -95,7 +95,7 @@ describe("the line you can drag", () => {
   });
   it("holds the clip still while a finger is on it", () => {
     expect(REEL).toMatch(/<ReelLine [^>]*running=\{running\}[^>]*onHold=\{setScrubbing\} \/>/);
-    expect(REEL).toMatch(/const running = active && !paused && !shareOpen && !scrubbing;/);
+    expect(REEL).toMatch(/const running = active && !paused && !shareOpen && !scrubbing && !pinching;/);
   });
 });
 

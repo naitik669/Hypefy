@@ -144,6 +144,9 @@ import { reelPreload } from "@/lib/reel-preload";
 import { rememberHere, resumeHere } from "@/lib/came-back";
 import { releaseMedia } from "@/lib/media-release-client";
 import { ShotLayers } from "@/components/shots/ShotLayers";
+import { clampPinch, PINCH_MAX, PINCH_MIN } from "@hypefy/core/pinch";
+
+export { clampPinch, PINCH_MAX, PINCH_MIN };
 
 type ReelProfile = {
   display_name: string | null;
@@ -194,19 +197,6 @@ const noSeen = () => null;
  * Uses JS-controlled swipe so each gesture advances exactly ONE reel —
  * native scroll momentum cannot skip multiple shots.
  */
-/** Smallest and largest a pinched reel may get. */
-export const PINCH_MIN = 1;
-export const PINCH_MAX = 4;
-
-/**
- * Where a pinch has got to, from the gap between the fingers.
- *
- * Floored at 1 rather than allowed below it: shrinking a reel past its
- * resting size pulls it away from the edges of the screen, which reads as
- * something broken rather than as zooming out. (A clip that is not 9:16
- * has bands at rest now that the player contains rather than crops it —
- * those are the clip's own shape, and pinching below 1 would add to them.)
- */
 /**
  * What a released swipe on the reel does. Only a vertical gesture counts: a
  * sideways one is the tab swipe's, and reading the downward dip of a sideways
@@ -229,15 +219,6 @@ export function reelSwipeOutcome(g: {
   if (!committed) return "stay"; // springs back via the transition
   if (g.dy < 0) return "next";
   return g.first ? "leave" : "prev";
-}
-
-export function clampPinch(
-  startScale: number,
-  startDist: number,
-  dist: number
-): number {
-  const ratio = dist / Math.max(1, startDist);
-  return Math.max(PINCH_MIN, Math.min(PINCH_MAX, startScale * ratio));
 }
 
 const NO_SHOTS: { slot: number }[] = [];

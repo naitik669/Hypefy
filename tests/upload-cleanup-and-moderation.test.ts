@@ -45,6 +45,25 @@ describe("saying what went wrong", () => {
     expect(uploadFailureMessage(new Error("request timed out"))).toMatch(/connection/i);
   });
 
+  it("knows a dropped connection in Android's words, and the app's own", () => {
+    // Defect (audit, 25 Dec 2026): a phone with no signal read "Network request failed".
+    for (const words of [
+      "Network request failed",
+      "TypeError: Network request failed",
+      'Unable to resolve host "x.supabase.co": No address associated with hostname',
+      "Failed to connect to x.supabase.co/1.2.3.4:443",
+      "Connection reset",
+      "Software caused connection abort",
+      "Couldn't reach Hypefy. Check your connection and try again.",
+    ]) {
+      expect([words, uploadFailureMessage(new Error(words))]).toEqual([words, "Couldn't reach Hypefy. Check your connection and try again."]);
+    }
+  });
+
+  it("no answer has an em dash in it", () => {
+    for (const e of ["413", "rate limit exceeded", "timeout", "42501", "mime type", "jwt", "odd"]) expect(uploadFailureMessage(e)).not.toContain("—");
+  });
+
   it("and does not blame the file for a permission problem", () => {
     const m = uploadFailureMessage(new Error("new row violates row-level security policy"));
     expect(m).not.toMatch(/too large|file type/i);

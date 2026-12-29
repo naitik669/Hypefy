@@ -1,5 +1,6 @@
 import { rows, row } from "@hypefy/core/query";
-import { POST_COLUMNS, loadHyped, normalisePost, type FeedPost } from "../feed/load";
+import { POST_COLUMNS, loadHyped, normalisePost, noteCounts, type FeedPost } from "../feed/load";
+import { beginRead, noteRead } from "../feed/marks";
 import { loadRehyped, loadSaved } from "../feed/post-view";
 
 /**
@@ -69,6 +70,7 @@ export async function loadPostPage(
   postId: string,
   fromProfile: boolean,
 ): Promise<PostPage | null> {
+  const read = beginRead(viewerId);
   const raw = row<Record<string, unknown>>(
     await db.from("posts").select(POST_COLUMNS).eq("id", postId).maybeSingle(),
     "posts",
@@ -134,6 +136,8 @@ export async function loadPostPage(
     moreLike = rows<Thumb>(alike, "posts (more like)");
   }
 
+  noteCounts(read, [post, ...authorFeed]);
+  if (!isOwn) noteRead(read, "author", [[ownerId, { follow: follows ? "following" : "none" }]]);
   const ids = [post.id, ...authorFeed.map((p) => p.id)];
   const [hyped, saved, rehyped] = await Promise.all([
     loadHyped(db as never, viewerId, ids),

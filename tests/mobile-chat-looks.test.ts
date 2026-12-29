@@ -87,7 +87,10 @@ describe("the thread draws it", () => {
   });
 
   it("only plain text is dressed, and the decoration sits on the last of a run", () => {
-    expect(SCREEN).toMatch(/const dressed = look && !unsupported \? look : null;/);
+    expect(SCREEN).toMatch(/const dressed = look && !unsupported && !failed \? look : null;/);
+    // One that did not send is red instead, as on the web (25 Dec 2026).
+    expect(SCREEN).toMatch(/const failed = message\._status === "failed";/);
+    expect(readFileSync("src/components/messages/RealChatView.tsx", "utf8")).toMatch(/m\._status === "failed"\s*\? "border border-danger\/45 bg-danger\/10 text-danger/);
     expect(SCREEN).toMatch(/const decorated = !!\(dressed\?\.decor && showTime\);/);
     expect(SCREEN).toMatch(/\{dressed && <Paint css=\{dressed\.bubble\.background\} clip=\{corners\} \/>\}/);
     expect(SCREEN).toMatch(/dressed \? styles\.dressed : mine \? styles\.mine : styles\.theirs/);
@@ -96,8 +99,8 @@ describe("the thread draws it", () => {
   it("the words take the look's colour, the time its meta colour", () => {
     expect(SCREEN).toMatch(/const ink = dressed \? \{ color: dressed\.bubble\.color \} : null;/);
     expect(SCREEN).toMatch(/const meta = dressed \? \{ color: dressed\.bubble\.meta \} : null;/);
-    expect(SCREEN).toMatch(/<Text style=\{\[styles\.time, mine && styles\.timeMine, meta\]\}>\{when\}<\/Text>/);
-    expect(SCREEN).toMatch(/<Text style=\{\[styles\.body, mine \? styles\.bodyMine : null, ink, face, unsupported && styles\.quiet\]\}>/);
+    expect(SCREEN).toMatch(/<Text style=\{\[styles\.time, mine && styles\.timeMine, meta, failed && styles\.failedText\]\}>\{when\}<\/Text>/);
+    expect(SCREEN).toMatch(/<Text style=\{\[styles\.body, mine \? styles\.bodyMine : null, ink, face, unsupported && styles\.quiet, failed && styles\.failedText\]\}>/);
   });
 
   it("the card bubbles (posts, Shots, page replies) are drawn before the look applies", () => {

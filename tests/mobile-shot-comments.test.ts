@@ -68,9 +68,12 @@ describe("comments on a Shot", () => {
 
   it("the Shots tab says it is a Shot, and the screen passes that on", () => {
     const tab = readFileSync("apps/mobile/app/(tabs)/shots.tsx", "utf8");
-    expect(tab).toMatch(/params: \{ id: shot\.id, owner: shot\.user_id, kind: "shot" \}/);
-    const screen = readFileSync("apps/mobile/app/post/[id]/comments.tsx", "utf8");
-    expect(screen).toMatch(/const target = kind === "shot" \? "shot" : "post";/);
+    expect(tab).toContain("<CommentsSheet sheet={talk} shotId={shot.id} ownerId={shot.user_id}");
+    const sheet = readFileSync("apps/mobile/src/shots/CommentsSheet.tsx", "utf8");
+    expect(sheet).toMatch(/<CommentsView\s+id=\{shotId\}\s+owner=\{ownerId\}\s+target="shot"/);
+    const screen = readFileSync("apps/mobile/src/comments/CommentsView.tsx", "utf8");
+    const route = readFileSync("apps/mobile/app/post/[id]/comments.tsx", "utf8");
+    expect(route).toContain('<CommentsView id={id} owner={owner} target={kind === "shot" ? "shot" : "post"} />');
     // 15 Dec: with the reader passed too, for which comments they hyped.
     expect(screen).toMatch(/loadComments\(supabase as never, id, target, \{ viewerId: me \}\)/);
     expect(screen).toMatch(/kind: target,/);

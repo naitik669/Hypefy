@@ -2,6 +2,7 @@ import { placeShots, spliceShots, type FeedItem, type PlacedShot } from "@hypefy
 import { refreshJitter, shotFeedScore } from "@hypefy/core/feed-rank";
 import { SHOT_COLUMNS, normaliseShot, type Shot } from "../shots/load";
 import type { FeedContext } from "./load";
+import { beginRead, noteRead } from "./marks";
 
 /**
  * Shots mixed into the feed, as the web's home page mixes them
@@ -45,6 +46,7 @@ export async function feedShots(
   now: number,
   seed: number,
 ): Promise<Shot[]> {
+  const read = beginRead(userId);
   const res = await client.from("shots").select(SHOT_COLUMNS).order("created_at", { ascending: false }).limit(FEED_SHOT_WINDOW);
   if (res.error) {
     console.warn("[feed] Shots for the feed did not load", res.error.message);
@@ -55,6 +57,7 @@ export async function feedShots(
   const hidden = context.hiddenShots ?? new Set<string>();
   const kept = shots.filter((s) => !blocked.has(s.user_id) && !hidden.has(s.id));
   if (kept.length === 0) return [];
+  noteRead(read, "shot", kept.map((s) => [s.id, { hypes: s.hype_count ?? 0, comments: s.comment_count ?? 0 }] as const));
 
   const views = await client.from("shot_views").select("shot_id").eq("viewer_id", userId).in("shot_id", kept.map((s) => s.id));
   if (views.error) console.warn("[feed] which Shots you watched did not load", views.error.message);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Check, Eye, EyeOff, LockOpen, MoreHorizontal, Plus, Users } from "lucide-react-native";
+import type { ChatLevel } from "@hypefy/core/chat-lock";
 import { Avatar } from "@/avatar";
 import { Sheet } from "@/library/Sheet";
 import { inboxTitle, type InboxRow } from "@/messages/load";
@@ -29,7 +30,7 @@ export function VaultHeader({
   here: InboxRow[];
   /** Chats that could be brought in: not locked for Locked chats; not hidden for the Vault. */
   outside: InboxRow[];
-  onMoved: () => void;
+  onMoved: (to: ChatLevel) => void;
   say: (text: string, kind?: NoticeKind) => void;
 }) {
   const [menu, setMenu] = useState(false);
@@ -56,7 +57,7 @@ export function VaultHeader({
     }));
     setBusy(false);
     setJob(null);
-    if (moved > 0) onMoved();
+    if (moved > 0) onMoved(spec.to);
     if (refusal) say(refusal, "error");
     else say(`${moved} ${moved === 1 ? "chat" : "chats"} ${spec.done}`, "success");
   }

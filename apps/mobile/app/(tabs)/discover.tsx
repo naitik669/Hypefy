@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -30,6 +30,8 @@ import { PHOSPHOR_PATHS, PHOSPHOR_VIEW_BOX, type PhosphorIconName, type Phosphor
 import { Avatar } from "@/avatar";
 import { CommentIcon, HypeIcon, VerifiedStar } from "@/glyphs";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { failedLoad, stillTheirs } from "@/ui/refresh-failure";
+import { toast } from "@/ui/toast";
 import { Appear } from "@/motion/Appear";
 import { base, family, palette, radius, type } from "@/theme";
 
@@ -59,16 +61,20 @@ export default function Discover() {
   /** The reshuffle seed, bumped by a pull, as the web's refreshCount. */
   const [refreshCount, setRefreshCount] = useState(0);
   const [shown, setShown] = useState(STEP);
+  /** Whose Discover is on screen, or null when none is: what a failed refresh may keep. */
+  const shownFor = useRef<string | null>(null);
 
   const fetchAll = useCallback(async (): Promise<
-    { kind: "ok"; data: DiscoverData; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "ok"; data: DiscoverData; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
   > => {
+    let askedFor: string | null = null;
     try {
       const user = signedIn(await supabase.auth.getUser());
       if (!user) return { kind: "signed-out" };
+      askedFor = user.id;
       return { kind: "ok", data: await loadDiscover(supabase as never, user.id), viewerId: user.id };
     } catch (e) {
-      return { kind: "failed", message: e instanceof Error ? e.message : "Could not load Discover." };
+      return { kind: "failed", message: e instanceof Error ? e.message : "Could not load Discover.", askedFor };
     }
   }, []);
 
@@ -78,10 +84,22 @@ export default function Discover() {
       return;
     }
     if (result.kind === "failed") {
-      setError(result.message);
+      const mine = stillTheirs(shownFor.current, result.askedFor);
+      const failure = failedLoad({ hasData: shownFor.current !== null && mine, message: result.message });
+      if (failure.show === "toast") {
+        toast(failure.text, "error");
+        return;
+      }
+      if (!mine) {
+        // Another account's: gone, not left behind the message.
+        shownFor.current = null;
+        setData(null);
+      }
+      setError(failure.message);
       return;
     }
     setError(null);
+    shownFor.current = result.viewerId;
     setViewerId(result.viewerId);
     setData(result.data);
   }, []);
@@ -100,6 +118,8 @@ export default function Discover() {
   const reload = useCallback(async () => {
     const result = await fetchAll();
     apply(result);
+    // Nothing came, so the board stays as it was, not reshuffled or cut short.
+    if (result.kind !== "ok") return;
     setRefreshCount((n) => n + 1);
     setShown(STEP);
   }, [fetchAll, apply]);

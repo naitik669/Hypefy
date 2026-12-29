@@ -39,6 +39,10 @@ import { HypeIcon } from "@/glyphs";
 import { takeCarried } from "@/shows/carry";
 import { LayerStack, type LiveState } from "@/shows/LayerStack";
 import { ShowArrange } from "@/create/ShowArrange";
+import { CLIP_LEAVE_COPY, STILL_SHARING } from "@/create/compose";
+import { LeaveSheet } from "@/create/LeaveSheet";
+import { useBack } from "@/nav/use-back";
+import { toast } from "@/ui/toast";
 import { EMPTY_STICKER_STATE } from "@hypefy/core/show-stickers";
 import type { ShowLayer } from "@hypefy/core/show-layers";
 import type { Stroke } from "@hypefy/core/draw-brushes";
@@ -70,7 +74,8 @@ import { base, palette, type, family, radius } from "@/theme";
  * Cover tool is the web's too; the web does not use it for a Show's
  * poster either. The back chevron here goes back to that editor for a
  * clip, and back a screen for a photo, to the Create screen that handed
- * it over, as the web's goes back to its camera.
+ * it over, as the web's goes back to its camera, once you have said you
+ * mean to leave. Android's own Back does what the arrow on each step does.
  */
 
 /** The web's caption cap (the textarea's maxLength). */
@@ -180,6 +185,7 @@ export default function CreateShow() {
   const [error, setError] = useState<string | null>(handedProblem);
   /** Set when a 7th hashtag was just refused; cleared by the next edit that goes in. */
   const [tagRefused, setTagRefused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   /** A photo or clip for the Show, from the gallery or handed over by the create screen. */
   const accept = useCallback((next: Picked) => {
@@ -293,6 +299,28 @@ export default function CreateShow() {
     [picked, busy, caption, lifetime, trim, collabId, arranged, drawn],
   );
 
+  const arranging = !!picked && !picked.isVideo && arranged === null;
+  const backToEditing = () => (picked?.isVideo ? setEditing(true) : setArranged(null));
+  useBack(() => {
+    // Nothing chosen yet, or the arranging, which answers for its own sheets.
+    if (!picked || arranging) return false;
+    if (busy) toast(STILL_SHARING);
+    else if (!picked.isVideo || !editing) backToEditing();
+    else if (tool) setTool(null);
+    else setLeaving(true);
+    return true;
+  });
+  const leave = (
+    <LeaveSheet
+      open={leaving}
+      title="Leave this Show?"
+      body={CLIP_LEAVE_COPY}
+      bottomInset={insets.bottom}
+      onStay={() => setLeaving(false)}
+      onLeave={() => router.back()}
+    />
+  );
+
   if (!picked) {
     return (
       <View style={[base.screen, base.centre, { paddingTop: insets.top }]}>
@@ -316,6 +344,7 @@ export default function CreateShow() {
   if (picked.isVideo && editing) {
     const video = { uri: picked.uri, mime: picked.mime, size: picked.size, duration: picked.duration };
     return (
+      <>
       <Editor
         video={video}
         trim={trim}
@@ -324,7 +353,7 @@ export default function CreateShow() {
         onCover={setCoverTime}
         tool={tool}
         onTool={setTool}
-        onBack={() => router.back()}
+        onBack={() => setLeaving(true)}
         onNext={() => {
           if (trimProblem(trim, MAX_SHOW_SECS)) return;
           setTool(null);
@@ -335,17 +364,20 @@ export default function CreateShow() {
         bottomInset={insets.bottom}
         maxSecs={MAX_SHOW_SECS}
       />
+      {leave}
+      </>
     );
   }
 
-  if (!picked.isVideo && arranged === null) {
+  if (arranging) {
     return (
+      <>
       <ShowArrange
         photoUri={picked.uri}
         initial={kept ?? carried}
         initialStrokes={strokes}
         busy={painting}
-        onCancel={() => router.back()}
+        onCancel={() => setLeaving(true)}
         onDone={(layers, drawing) => {
           setKept(layers);
           setStrokes(drawing?.strokes ?? []);
@@ -370,6 +402,8 @@ export default function CreateShow() {
         topInset={insets.top}
         bottomInset={insets.bottom}
       />
+      {leave}
+      </>
     );
   }
 
@@ -406,7 +440,7 @@ export default function CreateShow() {
             accessibilityRole="button"
             accessibilityLabel="Back to editing"
             disabled={!!busy}
-            onPress={() => (picked.isVideo ? setEditing(true) : setArranged(null))}
+            onPress={backToEditing}
             style={styles.back}
           >
             <ChevronLeft size={28} strokeWidth={2.6} color="#fff" style={styles.backGlyph} />

@@ -182,7 +182,7 @@ describe("a reply opened from Activity", () => {
     await ownerOf(shot.db, "s1", "shot");
     expect(shot.calls[0]).toEqual({ op: "from", args: ["shots"] });
     expect(await ownerOf(fake({ data: null, error: { message: "x" } }).db, "p1")).toBeNull();
-    const src = code("apps/mobile/app/post/[id]/comments.tsx");
+    const src = code("apps/mobile/src/comments/CommentsView.tsx");
     expect(src).toMatch(/named \? Promise\.resolve\(named\) : ownerOf\(supabase as never, id, target\)/);
     expect(src).toMatch(/const owner = named \?\? found;/);
   });
@@ -229,7 +229,7 @@ describe("older messages", () => {
     const src = code("apps/mobile/app/messages/[id].tsx");
     expect(src).toMatch(/inverted[\s\S]*?onEndReached=\{\(\) => void loadOlder\(\)\}/);
     // Shut sets messages to null, and loadOlder needs one to start from.
-    expect(src).toMatch(/if \(result\.kind === "shut"\) \{\s*setShut\(true\);\s*setMessages\(null\);/);
+    expect(src).toMatch(/if \(result\.kind === "shut"\) \{\s*setShut\(true\);\s*heldBack\.current = [^\n]*\n\s*setMessages\(null\);/);
     expect(src).toMatch(/const oldest = messages\?\.\[0\];\s*if \(!oldest \|\| !hasOlder \|\| olderBusy\.current\) return;/);
     // A page asked for before it was shut is dropped.
     expect(src).toMatch(/const apply = useCallback\(\(result[^\n]*\n\s*visit\.current \+= 1;/);

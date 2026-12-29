@@ -50,6 +50,15 @@ export const BULGE = { ms: 700, curve: [0.34, 1.56, 0.64, 1] as Curve, steps: [[
 /** .animate-hype-burst: the bookmark as it fills. */
 export const BURST = { ms: 350, curve: EASE_OUT, steps: [[0, 1], [0.4, 1.35], [1, 1]] as const };
 
+/** A post's poll (components/feed/PollBlock): each bar growing a beat after the last, its number counting, and .poll-tag. */
+export const POLL = {
+  growMs: 900,
+  lagMs: 70,
+  curve: [0.22, 1, 0.36, 1] as Curve,
+  countMs: 650,
+  tag: { from: 0.7, ms: 350, lagMs: 750, curve: [0.3, 1.6, 0.5, 1] as Curve },
+} as const;
+
 /** .rehype-on and .rehype-off: the two arrows swapping places, and a short turn back. */
 export const REHYPE = {
   on: { ms: 650, lagMs: 40, curve: [0.34, 1.28, 0.5, 1] as Curve, turn: 180, swell: 1.08, swellCurve: [0.4, 0, 0.2, 1] as Curve },

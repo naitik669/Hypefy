@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useScrollToTop } from "expo-router";
 import { navSpace } from "@hypefy/tokens";
 import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
@@ -27,6 +27,8 @@ import { refreshSeed } from "@hypefy/core/feed-rank";
 import { ShowsRow } from "@/shows/ShowsRow";
 import { loadRing, type OwnBubble, type RingBubble } from "@/shows/ring";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
+import { failedLoad, stillTheirs } from "@/ui/refresh-failure";
+import { toast } from "@/ui/toast";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -63,6 +65,15 @@ export default function Home() {
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [ring, setRing] = useState<{ own: OwnBubble; bubbles: RingBubble[] } | null>(null);
   const [focused, setFocused] = useState(true);
+  /** Whose feed is on screen, or null when none is: what a failed refresh may keep. */
+  const shownFor = useRef<string | null>(null);
+  /*
+   * Home tapped while on Home goes to the top. The bar emits tabPress for a
+   * tap on any tab, and this answers only while Home is the one in front. It
+   * does not reload, as the web's bar asks for none; pulling down does that.
+   */
+  const list = useRef<FlatList>(null);
+  useScrollToTop(list);
   /** Your own that you just deleted or archived, wherever you did it. */
   const isGone = useGone();
 
@@ -134,42 +145,55 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
   > => {
+    let askedFor: string | null = null;
     try {
       const user = signedIn(await supabase.auth.getUser());
       if (!user) return { kind: "signed-out" };
+      askedFor = user.id;
       const context: FeedContext = {};
       const posts = await loadFeed(supabase as never, user.id, context);
-      const hyped = await loadHyped(
-        supabase as never,
-        user.id,
-        posts.map((p) => p.id),
-      );
+      const ids = posts.map((p) => p.id);
+      /*
+       * Everything below needs the posts and nothing below needs each other,
+       * so it is all asked at once. The Shots are two steps, one after the
+       * other: which ones, then which of those you hyped. Each still fails as
+       * it did in turn: a refused hypes read fails the feed, posts' first.
+       */
+      const shotsRead = (async () => {
+        // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
+        const shots = await feedShots(supabase as never, user.id, context, Date.now(), refreshSeed());
+        // Which of those Shots you hyped, as loadHyped is for posts.
+        const shotsHyped = (await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id))).hyped;
+        return { shots, shotsHyped };
+      })();
+      // Awaited last; until then a failure here is waiting to be read, not unhandled.
+      shotsRead.catch(() => {});
+      const hypedRead = loadHyped(supabase as never, user.id, ids);
       /*
        * Which are saved, so the bookmark arrives filled. A refused read
        * shows every bookmark empty and says so in the log rather than
        * failing the whole feed: a tap still saves, and the server answers.
        */
-      const saved = await loadSaved(supabase as never, user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+      const savedRead = loadSaved(supabase as never, user.id, ids).catch((e: unknown) => {
         console.warn("[feed] which posts are saved did not load", e);
         return new Set<string>();
       });
       // Which you rehyped, so the mark arrives lit; a refused read leaves them
       // unlit rather than failing the feed, as saved does.
-      const rehyped = await loadRehyped(supabase as never, user.id, posts.map((p) => p.id)).catch((e: unknown) => {
+      const rehypedRead = loadRehyped(supabase as never, user.id, ids).catch((e: unknown) => {
         console.warn("[feed] which posts are rehyped did not load", e);
         return new Set<string>();
       });
-      // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
-      const shots = await feedShots(supabase as never, user.id, context, Date.now(), refreshSeed());
-      // Which of those Shots you hyped, as loadHyped is for posts.
-      const shotsHyped = (await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id))).hyped;
+      const [hyped, saved, rehyped] = await Promise.all([hypedRead, savedRead, rehypedRead]);
+      const { shots, shotsHyped } = await shotsRead;
       return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, shotsHyped, viewerId: user.id };
     } catch (e) {
       return {
         kind: "failed",
         message: e instanceof Error ? e.message : "Could not load your feed.",
+        askedFor,
       };
     }
   }, []);
@@ -185,10 +209,22 @@ export default function Home() {
         return;
       }
       if (result.kind === "failed") {
-        setError(result.message);
+        const mine = stillTheirs(shownFor.current, result.askedFor);
+        const failure = failedLoad({ hasData: shownFor.current !== null && mine, message: result.message });
+        if (failure.show === "toast") {
+          toast(failure.text, "error");
+          return;
+        }
+        if (!mine) {
+          // Another account's feed: gone, not left behind the message.
+          shownFor.current = null;
+          setPosts(null);
+        }
+        setError(failure.message);
         return;
       }
       setError(null);
+      shownFor.current = result.viewerId;
       setViewerId(result.viewerId);
       setPosts(result.posts);
       /*
@@ -271,6 +307,7 @@ export default function Home() {
     <View style={base.screen} {...pull.panHandlers}>
       {pull.indicator}
       <FlatList
+        ref={list}
         data={items}
         onScroll={pull.track}
         scrollEventThrottle={16}

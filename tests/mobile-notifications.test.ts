@@ -228,7 +228,7 @@ describe("a row this app cannot open is not made tappable", () => {
     for (const p of [
       "apps/mobile/app/u/[username].tsx",
       "apps/mobile/app/messages/[id].tsx",
-      "apps/mobile/app/post/[id]/comments.tsx",
+      "apps/mobile/src/comments/CommentsView.tsx",
       "apps/mobile/app/shows/[showId].tsx",
       SCREEN,
     ]) {

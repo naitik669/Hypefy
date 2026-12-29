@@ -87,6 +87,25 @@ export async function loadEditable(
   };
 }
 
+/** Chosen from a list, so turned off and on again is the same choice. */
+const sameChoices = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Whether Save would write anything different: what leaving would lose. */
+export function profileChanged(saved: EditForm, now: EditForm): boolean {
+  return (
+    now.displayName.trim() !== saved.displayName.trim() ||
+    now.bio.trim() !== saved.bio.trim() ||
+    now.username !== saved.username ||
+    now.pronouns !== saved.pronouns ||
+    now.avatarHue !== saved.avatarHue ||
+    now.avatarUrl !== saved.avatarUrl ||
+    now.bannerUrl !== saved.bannerUrl ||
+    (now.accentId ?? DEFAULT_ACCENT_ID) !== (saved.accentId ?? DEFAULT_ACCENT_ID) ||
+    !sameChoices(now.tags, saved.tags) ||
+    !sameChoices(now.interests, saved.interests)
+  );
+}
+
 /** Up to five; tapping a chosen one takes it off. */
 export function toggleEditTag(selected: string[], tag: string): string[] {
   if (selected.includes(tag)) return selected.filter((t) => t !== tag);

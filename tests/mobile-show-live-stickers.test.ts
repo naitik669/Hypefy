@@ -3,9 +3,6 @@ import { readFileSync } from "node:fs";
 import {
   answerQuiz,
   hasLive,
-  hasMeter,
-  hypeShow,
-  loadShowHyped,
   loadStickerState,
   meterHypes,
   sendSlider,
@@ -30,25 +27,15 @@ function code(path: string): string {
     .join("\n");
 }
 
-function fake(rpc: Record<string, { data: unknown; error: unknown }>, row: { data: unknown; error: unknown } = { data: null, error: null }) {
+function fake(rpc: Record<string, { data: unknown; error: unknown }>) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
-  const reads: string[] = [];
-  const chain = {
-    select: (c: string) => (reads.push(`select ${c}`), chain),
-    eq: (c: string, v: string) => (reads.push(`${c}=${v}`), chain),
-    maybeSingle: () => Promise.resolve(row),
-  };
   const client = {
     rpc(fn: string, args: Record<string, unknown>) {
       calls.push({ fn, args });
       return Promise.resolve(rpc[fn] ?? { data: null, error: null });
     },
-    from(table: string) {
-      reads.push(table);
-      return chain;
-    },
   };
-  return { client: client as never, calls, reads };
+  return { client: client as never, calls };
 }
 
 const layer = (type: LayerType, payload: unknown = {}): ShowLayer =>
@@ -63,11 +50,6 @@ describe("what is loaded", () => {
     expect(hasLive([layer("poll"), layer("quiz")])).toBe(false);
   });
 
-  it("whether you hyped it only for a Hype meter", () => {
-    expect(hasMeter([layer("slider", { prompt: "p", hype: true })])).toBe(true);
-    expect(hasMeter([layer("slider", { prompt: "p" })])).toBe(false);
-  });
-
   it("the state is one call, read defensively", async () => {
     const f = fake({ show_sticker_state: { data: { sliders: { a: { avg: 60, count: 2, mine: 70 } }, reminders: ["c"], added: {} }, error: null } });
     expect(await loadStickerState(f.client, "s1")).toEqual({ sliders: { a: { avg: 60, count: 2, mine: 70 } }, reminders: ["c"], added: {} });
@@ -75,16 +57,6 @@ describe("what is loaded", () => {
     // A refusal is nothing yet, even if a body came with it.
     const bad = fake({ show_sticker_state: { data: { reminders: ["c"] }, error: { message: "x" } } });
     expect(await loadStickerState(bad.client, "s1")).toEqual({ sliders: {}, reminders: [], added: {} });
-  });
-
-  it("your hype on the Show, by your id", async () => {
-    const f = fake({}, { data: { id: "h" }, error: null });
-    expect(await loadShowHyped(f.client, "s1", "me")).toBe(true);
-    expect(f.reads).toEqual(["hypes", "select id", "user_id=me", "target_type=show", "target_id=s1"]);
-    expect(await loadShowHyped(fake({}, { data: null, error: null }).client, "s1", "me")).toBe(false);
-    const out = fake({});
-    expect(await loadShowHyped(out.client, "s1", null)).toBe(false);
-    expect(out.reads).toHaveLength(0);
   });
 });
 
@@ -122,13 +94,6 @@ describe("a Hype slider", () => {
     expect(meterHypes(true, false, HYPE_METER_AT - 1)).toBe(false);
     expect(meterHypes(true, true, 100)).toBe(false);
     expect(meterHypes(false, false, 100)).toBe(false);
-  });
-
-  it("hyping the Show is the web's toggle_hype, and its answer is believed", async () => {
-    const f = fake({ toggle_hype: { data: { hyped: true, hype_count: 4 }, error: null } });
-    expect(await hypeShow(f.client, { id: "s1", user_id: "them" })).toBe(true);
-    expect(f.calls).toEqual([{ fn: "toggle_hype", args: { p_target_type: "show", p_target_id: "s1", p_owner_id: "them" } }]);
-    expect(await hypeShow(fake({ toggle_hype: { data: null, error: { message: "x" } } }).client, { id: "s1", user_id: "t" })).toBe(false);
   });
 });
 
@@ -200,17 +165,14 @@ describe("the faces are the web's", () => {
   });
 });
 
+// 29 Dec 2026: every Show has a star now, so the meter shares it: whether you
+// hyped it, and hyping it, are driven in tests/mobile-show-reply.test.ts.
 describe("the viewer feeds them", () => {
   const VIEWER = code("apps/mobile/app/shows/[showId].tsx");
   const STACK = code("apps/mobile/src/shows/LayerStack.tsx");
 
-  it("loads sticker state and your hype only when needed", () => {
+  it("loads sticker state only when needed", () => {
     expect(VIEWER).toMatch(/hasLive\(show\.layers\) \? loadStickerState\(supabase as never, show\.id\) : Promise\.resolve\(EMPTY_STICKER_STATE\)/);
-    expect(VIEWER).toMatch(/hasMeter\(show\.layers\) \? loadShowHyped\(supabase as never, show\.id, viewerId\) : Promise\.resolve\(false\)/);
-  });
-
-  it("the meter's hype is believed from the server", () => {
-    expect(VIEWER).toMatch(/void hypeShow\(supabase as never, show\)\.then\(setHyped\);/);
   });
 
   it("a slider's state and a countdown's reminder reach the stickers", () => {
