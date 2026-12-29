@@ -26,7 +26,7 @@ const live = vi.hoisted(() => ({
 
 vi.mock("react-native", () => {
   const flat = (s: unknown): Record<string, unknown> => Object.assign({}, ...[s].flat(9).filter(Boolean).map((x) => x as object));
-  const box = ({ children, accessibilityLabel, accessibilityState, style, onLayout, finger, onTouchStart, ref }: Props) => {
+  const Box = ({ children, accessibilityLabel, accessibilityState, style, onLayout, finger, onTouchStart, ref }: Props) => {
     useImperativeHandle(ref as never, () => ({ measureInWindow: (f: (...at: number[]) => void) => f(200, 600, 40, 40) }));
     if (onLayout) live.layouts.push(onLayout as never);
     if (finger) {
@@ -68,17 +68,17 @@ vi.mock("react-native", () => {
   return {
     ActivityIndicator: () => null,
     AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove() {} }) },
-    Animated: { Value, View: box, Text, timing: run, parallel: run, sequence: run },
+    Animated: { Value, View: Box, Text, timing: run, parallel: run, sequence: run },
     Easing: { bezier: () => (t: number) => t, linear: (t: number) => t },
     FlatList: ({ data, renderItem }: { data: unknown[]; renderItem: (i: { item: unknown; index: number }) => ReactNode }) =>
       createElement("section", null, data.map((item, index) => createElement("div", { key: index }, renderItem({ item, index })))),
     Image: () => createElement("img"),
     PanResponder: { create: (finger: unknown) => ({ panHandlers: { finger } }) },
     Pressable,
-    ScrollView: box,
+    ScrollView: Box,
     StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, flatten: flat },
     Text,
-    View: box,
+    View: Box,
     useWindowDimensions: () => ({ width: 400, height: 800 }),
   };
 });

@@ -22,7 +22,7 @@ const live = vi.hoisted(() => ({
 
 vi.mock("react-native", async () => {
   const { useImperativeHandle, useRef } = await import("react");
-  const box = ({ children, accessibilityLabel, onLayout }: Props) => {
+  const Box = ({ children, accessibilityLabel, onLayout }: Props) => {
     const told = useRef(false);
     if (onLayout && !told.current) {
       told.current = true;
@@ -41,7 +41,7 @@ vi.mock("react-native", async () => {
   return {
     ActivityIndicator: () => null,
     AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove() {} }) },
-    Animated: { Value, View: box, Text, timing: run, parallel: run, sequence: run },
+    Animated: { Value, View: Box, Text, timing: run, parallel: run, sequence: run },
     Easing: { bezier: () => (t: number) => t },
     Keyboard: {
       dismiss: () => void ((document.activeElement as HTMLElement | null)?.blur(), live.hidden.forEach((f) => f())),
@@ -70,7 +70,7 @@ vi.mock("react-native", async () => {
         onKeyDown: (e: { key: string }) => e.key === "Enter" && (onSubmitEditing as () => void)(),
       });
     },
-    View: box,
+    View: Box,
   };
 });
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
