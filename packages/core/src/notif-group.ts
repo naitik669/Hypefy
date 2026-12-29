@@ -110,6 +110,9 @@ export const NEVER_GROUP = new Set([
   "milestone",
   // Each report is its own item in the queue, with its own clock.
   "report_received",
+  // Each says what was removed, or put back.
+  "content_removed",
+  "content_restored",
 ]);
 
 /**
@@ -210,6 +213,9 @@ export function hasNoActor(type: string): boolean {
     type === "trial_reminder" ||
     type === "milestone" ||
     // The reporter is never named to anyone, staff included, on this row.
-    type === "report_received"
+    type === "report_received" ||
+    // Hypefy decided, and which moderator it was is not for this row.
+    type === "content_removed" ||
+    type === "content_restored"
   );
 }

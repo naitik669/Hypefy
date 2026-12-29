@@ -4,8 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { PagePhoto } from "@/components/diary/PagePhoto";
 import { createPortal } from "react-dom";
 import { shieldProps, useOverlayShield } from "@/lib/overlay-shield";
-import { Star, X } from "lucide-react";
+import { Flag, Star, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { ReportSheet } from "@/components/ui/ReportSheet";
 import { DiaryDisc, SongLine } from "@/components/diary/DiaryDisc";
 import { DiaryResponder } from "@/components/diary/DiaryResponder";
 import { diaryTheme, fillSize, timeAgo } from "@/components/diary/DiaryPage";
@@ -36,7 +37,8 @@ function screenSize(text: string): number {
  * for the next page and the left for the one before; swipe sideways for the
  * same; swipe down to leave; press and hold to stop the clock while you read.
  * Typing a reply stops it too — a page moving on under a half-written reply
- * is the worst thing this screen could do. Arrow keys and Escape work on a
+ * is the worst thing this screen could do. So does reporting a page: the flag
+ * is about the one you were looking at. Arrow keys and Escape work on a
  * keyboard.
  */
 export function DiaryStories({
@@ -47,6 +49,7 @@ export function DiaryStories({
   onReacted,
   hyped,
   onHyped,
+  currentUserId,
 }: {
   list: DiaryEntry[];
   start: number;
@@ -55,6 +58,7 @@ export function DiaryStories({
   onReacted: (userId: string, emoji: string | null) => void;
   hyped: ReadonlySet<string>;
   onHyped: (userId: string, hyped: boolean) => void;
+  currentUserId: string;
 }) {
   // The feed that raised this cannot be scrolled, swiped or pinched behind it.
   useOverlayShield(true, onClose);
@@ -62,6 +66,7 @@ export function DiaryStories({
   const [elapsed, setElapsed] = useState(0);
   const [held, setHeld] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const entry = list[index];
   const avatar = useRef<HTMLSpanElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -86,7 +91,7 @@ export function DiaryStories({
 
   // The clock. Resumes from where it stopped rather than from zero, so
   // holding to read does not buy a Diary a fresh six seconds.
-  const paused = held || typing;
+  const paused = held || typing || reporting;
   useEffect(() => {
     if (paused || !entry) return;
     const began = performance.now() - elapsedRef.current;
@@ -101,7 +106,7 @@ export function DiaryStories({
   // Keyboard, and no page scrolling underneath.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing) return;
+      if (typing || reporting) return;
       if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "Escape") onClose();
@@ -113,7 +118,7 @@ export function DiaryStories({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [go, onClose, typing]);
+  }, [go, onClose, typing, reporting]);
 
   // Tap, hold, and swipe on the page itself.
   const press = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -175,9 +180,17 @@ export function DiaryStories({
         </span>
         <button
           type="button"
+          onClick={() => setReporting(true)}
+          aria-label={`Report ${entry.name}'s page`}
+          className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
+        >
+          <Flag size={18} />
+        </button>
+        <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
-          className="ml-auto flex h-9 w-9 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
         >
           <X size={20} />
         </button>
@@ -243,6 +256,15 @@ export function DiaryStories({
           size="screen"
         />
       </div>
+
+      <ReportSheet
+        open={reporting}
+        onClose={() => setReporting(false)}
+        targetType="spotlight_page"
+        targetId={entry.userId}
+        writtenAt={entry.createdAt}
+        currentUserId={currentUserId}
+      />
     </div>,
     document.body
   );

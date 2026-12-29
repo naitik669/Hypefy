@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isVideoUrl } from "@/lib/video-mime";
-import { CheckCheck, Flag, Loader2, Trash2, UserPlus, ShieldAlert, Sparkles, SlidersHorizontal, Trophy, BellOff } from "lucide-react";
+import { CheckCheck, Flag, Loader2, Trash2, UserPlus, ShieldAlert, ShieldCheck, Sparkles, SlidersHorizontal, Trophy, BellOff } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -883,6 +883,15 @@ function NotifRow({
             // No actor on purpose: the reporter is not named on this row.
             <span className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-accent/15 text-accent">
               <Flag size={21} />
+            </span>
+          ) : g.type === "content_removed" || g.type === "content_restored" ? (
+            // No actor: Hypefy decided, and the moderator is not named.
+            <span
+              className={`flex h-11 w-11 items-center justify-center rounded-[14px] ${
+                g.type === "content_removed" ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent"
+              }`}
+            >
+              {g.type === "content_removed" ? <ShieldAlert size={22} /> : <ShieldCheck size={22} />}
             </span>
           ) : g.type === "security_alert" ? (
             // No actor: nobody did this to you, it happened to your account.

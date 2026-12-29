@@ -53,6 +53,8 @@ export function openLabel(target: NotifTarget): string {
       return "Open profile";
     case "conversation":
       return "Open chat";
+    case "appeal":
+      return "How to appeal";
     default:
       return "Open";
   }

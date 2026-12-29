@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { router, useRootNavigationState } from "expo-router";
 import { parseWebHref } from "@hypefy/core/notif-target";
 import { PUSH_CHANNEL_ID, PUSH_CHANNEL_NAME } from "@hypefy/core/push-channel";
-import { mobileRoute } from "./route";
+import { siteOrigin } from "@/site";
+import { mobileRoute, webPage } from "./route";
 
 /**
  * Tapping a push, and the Android channel it arrives on.
@@ -53,7 +54,13 @@ export function usePushTaps() {
       const data = response?.notification.request.content.data;
       const url = data && typeof data === "object" ? (data as { url?: unknown }).url : null;
       if (typeof url !== "string" || url.length === 0) return;
-      const route = mobileRoute(parseWebHref(url));
+      const place = parseWebHref(url);
+      const page = webPage(place);
+      if (page) {
+        void Linking.openURL(`${siteOrigin()}${page}`);
+        return;
+      }
+      const route = mobileRoute(place);
       // A place this app does not have: Activity lists it, and that is a
       // better answer than opening nothing after somebody tapped.
       router.push((route ?? { pathname: "/notifications" }) as never);

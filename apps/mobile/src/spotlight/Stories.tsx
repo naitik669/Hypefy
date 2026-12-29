@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Star, X } from "lucide-react-native";
+import { Flag, Star, X } from "lucide-react-native";
 import { stepStory, type DiaryEntry } from "@hypefy/core/spotlight";
 import { diaryTheme, timeAgo } from "@hypefy/core/diary-page";
 import { Avatar } from "@/avatar";
@@ -23,17 +23,24 @@ import { STORY_MS, screenSize, segmentFill, storyMove } from "@/spotlight/story"
  * low on the right; the phone has no page disc yet, so the song plays by
  * itself as the page comes on (the same claim, looped and from the start)
  * and its line sits where the disc's name would.
+ *
+ * And **reporting closes this first** (`onReport`). The web opens its sheet
+ * over the page; this is a Modal, and on Android a second one over it drops
+ * touches (see SafetyMenu). The screen brings the page back afterwards.
  */
 export function Stories({
   list,
   start,
   onClose,
   answeringFor,
+  onReport,
 }: {
   list: DiaryEntry[];
   start: number;
   onClose: () => void;
   answeringFor: (userId: string) => Answering;
+  /** The flag, with which page it was pressed on. */
+  onReport: (index: number) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(start);
@@ -128,7 +135,15 @@ export function Stories({
           </Text>
           {entry.audience === "close" && <Star size={12} color={palette.accent} fill={palette.accent} accessibilityLabel="Close friends" />}
           <Text style={styles.ago}>· {timeAgo(entry.createdAt)}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Report ${entry.name}'s page`}
+            onPress={() => onReport(index)}
+            style={[styles.headButton, styles.report]}
+          >
+            <Flag size={18} color="rgba(255,255,255,0.8)" />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.headButton}>
             <X size={20} color="rgba(255,255,255,0.8)" />
           </Pressable>
         </View>
@@ -177,7 +192,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   name: { flexShrink: 1, fontFamily: family.bold, fontSize: 14, color: "#ffffff" },
   ago: { fontFamily: family.normal, fontSize: 12, color: "rgba(255,255,255,0.5)" },
-  close: { marginLeft: "auto", width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  report: { marginLeft: "auto" },
+  headButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   page: { flex: 1, alignItems: "center", paddingHorizontal: 28 },
   pageTop: { justifyContent: "flex-start", paddingTop: 48 },
   pageMiddle: { justifyContent: "center" },
