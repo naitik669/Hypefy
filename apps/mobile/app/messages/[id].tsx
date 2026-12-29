@@ -87,7 +87,19 @@ import {
   type ReactionChip,
 } from "@/messages/thread";
 import { drafts } from "@/messages/saved-drafts";
-import { isStandIn, newestAt, oneAtATime, rowKey, settleRows } from "@/messages/outgoing";
+import {
+  isStandIn,
+  markStandIn,
+  newestAt,
+  oneAtATime,
+  rowKey,
+  SEND_LIMIT_MS,
+  settleRows,
+  settleSent,
+  standIn,
+  withUnsent,
+  wordsToKeep,
+} from "@/messages/outgoing";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
@@ -145,6 +157,10 @@ const JUST_OPENED_MS = 10_000;
  * it joins again, and each time the app comes back to the front, the chat
  * reads everything from the last message it is sure of (`catchUp`).
  *
+ * **A text you send** is drawn at once and settled by whichever brings the
+ * server's row first (messages/outgoing.ts). One that did not go stays, and
+ * is sent again only when tapped.
+ *
  * The list is inverted rather than scrolled to the end: an inverted
  * FlatList starts at the newest message with no scroll call, so a chat
  * never opens at the top and jumps. This is the web's column-reverse
@@ -199,6 +215,16 @@ export default function Thread() {
       drawMessages(shown.current);
     },
     [],
+  );
+  /** Messages not sent yet when the chat was shut, for when the PIN opens it again. Never drawn from here. */
+  const heldBack = useRef<ChatMessage[]>([]);
+  /** Changes the list, or what is held back from it while the chat is shut. */
+  const change = useCallback(
+    (next: (prev: ChatMessage[]) => ChatMessage[]) => {
+      if (shown.current) setMessages(next(shown.current));
+      else heldBack.current = next(heldBack.current);
+    },
+    [setMessages],
   );
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   /** The newest message when the chat was read: later ones arrived while it was open, and move in. */
@@ -330,13 +356,15 @@ export default function Thread() {
     setError(null);
     if (result.kind === "shut") {
       setShut(true);
+      heldBack.current = [...heldBack.current, ...(shown.current ?? []).filter(isStandIn)];
       setMessages(null);
       setHeader(null);
       setMe(null);
       return;
     }
     setShut(false);
-    setMessages(result.messages);
+    setMessages(withUnsent(result.messages, [...heldBack.current, ...(shown.current ?? []).filter(isStandIn)], result.me));
+    heldBack.current = [];
     upTo.current = newestAt(result.messages);
     loadedAt.current = Date.now();
     meRef.current = result.me;
@@ -450,11 +478,24 @@ export default function Thread() {
       live = false;
     };
   }, [me, id]);
+  /** Your own words in the box, and what was last saved for this chat. Read by a send that fails after you left. */
+  const typed = useRef({ box: "", saved: "" });
   useEffect(() => {
-    if (!me || !draftRead || editing || kept.current) return;
-    void drafts.write(me, id, draft);
-  }, [me, id, draft, draftRead, editing]);
-  useEffect(() => () => void drafts.flush(), []);
+    if (!me || !draftRead || kept.current) return;
+    const box = editing ? aside.current : draft;
+    // A message that did not go keeps its words here too, while the box is
+    // empty: its bubble goes with the screen.
+    typed.current = { box, saved: wordsToKeep(box, messages) };
+    void drafts.write(me, id, typed.current.saved);
+  }, [me, id, draft, draftRead, editing, messages]);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      void drafts.flush();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -605,6 +646,74 @@ export default function Thread() {
     }
   }, [editing, draft, say, setMessages]);
 
+  /** Sends wait for each other, so two in a row arrive in the order they were written. */
+  const line = useRef<Promise<void>>(Promise.resolve());
+  const deliver = useCallback(
+    (mine: string, m: ChatMessage, again: boolean) => {
+      line.current = line.current.then(async () => {
+        if (again) {
+          // The try that failed may have arrived all the same, its answer
+          // lost. Only a chat read up to now can say that it did not.
+          const read = await catchUp();
+          const waiting = (shown.current ?? heldBack.current).some((x) => x.id === m.id);
+          if (!waiting) return;
+          if (read !== "ok") {
+            change((p) => markStandIn(p, m.id, "failed"));
+            return;
+          }
+        }
+        const limit = new AbortController();
+        const timer = setTimeout(() => limit.abort(), SEND_LIMIT_MS);
+        const result = await sendMessage(supabase as never, id, m.body ?? "", m.reply_to_id, limit.signal);
+        clearTimeout(timer);
+        if ("error" in result) {
+          change((p) => markStandIn(p, m.id, "failed"));
+          if (result.refused) setSendError(result.error);
+          if (gone.current && !kept.current) {
+            const words = wordsToKeep(typed.current.box, shown.current);
+            void drafts.swap(mine, id, typed.current.saved, words).then(drafts.flush);
+            typed.current.saved = words;
+          }
+          return;
+        }
+        const row = result.row;
+        if (row) change((p) => settleSent(p, m.id, row, mine));
+        else void catchUp();
+      });
+    },
+    [id, catchUp, change],
+  );
+
+  /** Draws the message at once, then sends it. */
+  const sendText = useCallback(
+    (mine: string, body: string, replyToId: string | null) => {
+      const m = standIn({
+        key: `temp-${uuid.v4()}`,
+        conversationId: id,
+        me: mine,
+        body,
+        replyToId,
+        now: new Date().toISOString(),
+        shown: shown.current ?? [],
+        after: upTo.current,
+      });
+      change((p) => [...p, m]);
+      deliver(mine, m, false);
+    },
+    [id, change, deliver],
+  );
+
+  /** Only ever by a tap: send_message cannot tell a second try from a second message. */
+  const retry = useCallback(
+    (m: ChatMessage) => {
+      if (!me || !shown.current?.some((x) => x.id === m.id && x._status === "failed")) return;
+      setSendError(null);
+      change((p) => markStandIn(p, m.id, "pending"));
+      deliver(me, m, true);
+    },
+    [me, change, deliver],
+  );
+
   const send = useCallback(async () => {
     if (editing) {
       await saveEdit();
@@ -637,31 +746,18 @@ export default function Thread() {
       return;
     }
     const body = draft.trim();
-    if (!body || sending) return;
-    setSending(true);
+    if (!body || sending || !me) return;
+    // The bubble has the words from here, so the box is free for the next.
     setSendError(null);
-    const result = await sendMessage(supabase as never, id, body, replyTo?.id ?? null);
-    setSending(false);
-    if ("error" in result) {
-      // Kept, not cleared: throwing away what somebody wrote because the
-      // network blinked is the one failure they cannot undo.
-      setSendError(result.error);
-      return;
-    }
     setDraft("");
     setReplyTo(null);
-    // The row arrives through the channel, so nothing is added here —
-    // adding it as well is how a message appears twice.
-  }, [draft, sending, id, picks, me, replyTo, editing, saveEdit]);
+    sendText(me, body, replyTo?.id ?? null);
+  }, [draft, sending, id, picks, me, replyTo, editing, saveEdit, sendText]);
 
   /** The empty chat's Hey, which has nothing typed to read. */
-  const sayHey = useCallback(async () => {
-    if (sending) return;
-    setSending(true);
-    const result = await sendMessage(supabase as never, id, "Hey");
-    setSending(false);
-    if ("error" in result) setSendError(result.error);
-  }, [sending, id]);
+  const sayHey = useCallback(() => {
+    if (me) sendText(me, "Hey", null);
+  }, [me, sendText]);
 
   /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
   const openDrawer = useCallback(async () => {
@@ -1020,7 +1116,8 @@ export default function Thread() {
                     : { name: who?.name ?? header?.title ?? "Someone", hue: who?.hue ?? 280, avatarUrl: who?.avatarUrl ?? null }
                 }
                 onReactions={() => setReactionSheet(item.id)}
-                onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
+                onHold={gone || isStandIn(item) ? undefined : () => setHeld({ message: item, at: Date.now() })}
+                onRetry={item._status === "failed" ? () => retry(item) : undefined}
                 receipt={myLast?.id === item.id ? receipt : null}
                 cards={
                   me && header
@@ -1054,7 +1151,7 @@ export default function Thread() {
           }
           ListEmptyComponent={
             header ? (
-              <EmptyThread header={header} onHey={() => void sayHey()} />
+              <EmptyThread header={header} onHey={sayHey} />
             ) : undefined
           }
         />
@@ -1268,6 +1365,7 @@ function Row({
   albumSender,
   onReactions,
   onHold,
+  onRetry,
   receipt,
   readBy,
   look,
@@ -1296,8 +1394,10 @@ function Row({
   /** Who sent an album, for its viewer: "You" on yours. */
   albumSender: { name: string; hue: number; avatarUrl: string | null };
   onReactions: () => void;
-  /** Absent for a message that has gone: nothing to act on. */
+  /** Absent for a message that has gone, or not arrived: nothing to act on. */
   onHold?: () => void;
+  /** Only for a message that did not send. */
+  onRetry?: () => void;
   receipt: ReturnType<typeof receiptFor>;
   readBy: { name: string; hue: number; src: string | null }[];
 }) {
@@ -1390,6 +1490,11 @@ function Row({
                   </Appear>
                 ))}
               </View>
+            )}
+            {onRetry && (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={onRetry} style={styles.retrySend}>
+                <Text style={styles.retrySendText}>Not sent. Tap to retry.</Text>
+              </Pressable>
             )}
             {showTime && TIME_BELOW_HERE(message) && (
               <Text style={[styles.below, mine ? styles.belowMine : null]}>{timeLabel(message.created_at)}</Text>
@@ -1602,7 +1707,8 @@ function Bubble({
    * which is what the web itself shows under reduced motion: animating an
    * SVG gradient's position has no native-driver path in React Native.
    */
-  const dressed = look && !unsupported ? look : null;
+  const failed = message._status === "failed";
+  const dressed = look && !unsupported && !failed ? look : null;
   const tail = mine ? styles.tailMine : styles.tailTheirs;
   const corners = { borderRadius: 16, ...(mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) };
   const border = dressed ? readBorder(dressed.bubble.border) : null;
@@ -1623,6 +1729,7 @@ function Bubble({
         dressed ? styles.dressed : mine ? styles.mine : styles.theirs,
         border && { borderWidth: border.width, borderColor: border.color, borderStyle: border.style },
         decorated && styles.decorated,
+        failed && styles.failed,
       ]}
     >
       {shadow && (
@@ -1642,14 +1749,14 @@ function Bubble({
       )}
       {dressed && <Paint css={dressed.bubble.background} clip={corners} />}
       {decorated && dressed?.decor && <ChatDecor decor={dressed.decor} mine={mine} />}
-      <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet]}>
+      <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet, failed && styles.failedText]}>
         {unsupported
           ? `Sent a ${message.kind} — open it on the web`
           : (forwardedBody(message.body) ?? message.body ?? "")}
       </Text>
       <View style={styles.timeRow}>
         {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine, meta]}>edited ·</Text>}
-        <Text style={[styles.time, mine && styles.timeMine, meta]}>{when}</Text>
+        <Text style={[styles.time, mine && styles.timeMine, meta, failed && styles.failedText]}>{when}</Text>
       </View>
     </Pressable>
   );
@@ -2071,6 +2178,11 @@ const styles = StyleSheet.create({
 
   readFaces: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
   readMore: { color: palette.faint, fontFamily: family.bold, fontSize: 10 },
+  // border-danger/45 bg-danger/10 text-danger, and the web's text-[11px] font-semibold line under it.
+  failed: { borderWidth: 1, borderColor: "rgba(255, 69, 69, 0.45)", backgroundColor: "rgba(255, 69, 69, 0.1)" },
+  failedText: { color: palette.danger },
+  retrySend: { alignSelf: "flex-end", paddingHorizontal: 4, paddingVertical: 4 },
+  retrySendText: { color: palette.danger, fontFamily: family.semibold, fontSize: 11 },
   receipt: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
   receiptDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.faint },
   receiptText: { color: palette.faint, fontFamily: family.semibold, fontSize: 11 },

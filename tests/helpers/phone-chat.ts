@@ -69,7 +69,7 @@ export let drafts: ReturnType<typeof createDrafts>;
 const supabase = {
   auth: { getUser: async () => ({ data: { user: { id: account.id } }, error: null }) },
   from: table,
-  rpc: async (fn: string, args?: Record<string, unknown>) => (rpcs.push(fn), server.rpc(fn, args)),
+  rpc: (fn: string, args?: Record<string, unknown>) => (rpcs.push(fn), server.rpc(fn, args)),
   channel: (n: string) => live.client.channel(n),
   removeChannel: (c: never) => live.client.removeChannel(c),
 };

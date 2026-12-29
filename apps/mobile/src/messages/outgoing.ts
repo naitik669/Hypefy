@@ -93,6 +93,8 @@ function standInFor(list: readonly ChatMessage[], row: ChatMessage, me: string):
     list.findIndex(
       (m) =>
         m._status === state &&
+        // One already read when this was written is an older message with the same words.
+        !(m._after && row.created_at <= m._after) &&
         m.kind === row.kind &&
         m.body === row.body &&
         (m.reply_to_id ?? null) === (row.reply_to_id ?? null),
@@ -113,6 +115,11 @@ export function settleRows(prev: ChatMessage[], rows: readonly ChatMessage[], me
     else next.push(row);
   }
   return inOrder(next);
+}
+
+/** A chat read afresh, with what this phone had not finished sending when it was last on screen. */
+export function withUnsent(read: readonly ChatMessage[], held: readonly ChatMessage[], me: string): ChatMessage[] {
+  return settleRows(held.filter(isStandIn), [...read, ...held.filter((m) => !isStandIn(m))], me);
 }
 
 /** send_message answered with `row`, for the stand-in `key`. */

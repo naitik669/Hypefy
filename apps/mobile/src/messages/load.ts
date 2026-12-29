@@ -633,7 +633,8 @@ export async function leaveChat(supabase: Queryable, conversationId: string): Pr
  * previous message as the newest one.
  *
  * `row` is null when the server answered with something else; the message
- * went all the same.
+ * went all the same. `refused` when the server said no, rather than was not
+ * reached.
  */
 export async function sendMessage(
   supabase: Queryable,
@@ -642,7 +643,7 @@ export async function sendMessage(
   replyToId?: string | null,
   /** Gives up on it: the phone sets no time limit of its own on a request. */
   signal?: AbortSignal,
-): Promise<{ ok: true; row: ChatMessage | null } | { error: string }> {
+): Promise<{ ok: true; row: ChatMessage | null } | { error: string; refused?: true }> {
   const call = supabase.rpc("send_message", {
     p_conversation_id: conversationId,
     p_body: body,
@@ -655,10 +656,16 @@ export async function sendMessage(
     // The web's words. The server's are for a log: "blocked", a constraint's
     // name, "TypeError: Network request failed".
     console.warn("[thread] message not sent", said(error, "no reason given"));
-    return { error: NOT_SENT };
+    return refusedBy(error) ? { error: NOT_SENT, refused: true } : { error: NOT_SENT };
   }
   const sent = data as Partial<ChatMessage> | null;
   return { ok: true, row: sent && typeof sent === "object" && sent.id && sent.created_at ? (sent as ChatMessage) : null };
+}
+
+/** Said no by the database, which gives a code; a lost connection gives none, or one of its own. */
+function refusedBy(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^([0-9A-Z]{5}|PGRST\w+)$/.test(code);
 }
 
 /** What a message that did not go says, in the web's words. */

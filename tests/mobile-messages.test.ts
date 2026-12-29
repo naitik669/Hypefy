@@ -302,28 +302,8 @@ describe("sending", () => {
     );
   });
 
-  it("an empty draft sends nothing", () => {
-    const src = body(THREAD);
-    expect(src).toMatch(/if \(!body \|\| sending\) return;/);
-  });
-
-  it("and a failure keeps what was written", () => {
-    /*
-     * Throwing away someone's message because the network blinked is the
-     * one failure they cannot undo.
-     */
-    const src = body(THREAD);
-    // To the next function: the slice used to run to the list, and now the
-    // reaction, unsend and edit handlers (which DO change rows locally, as
-    // the web's do) sit between (15 Dec 2026).
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
-    const errorAt = send.indexOf("setSendError(result.error)");
-    const clearAt = send.indexOf('setDraft("")');
-    expect(errorAt).toBeGreaterThan(-1);
-    expect(clearAt).toBeGreaterThan(-1);
-    expect(clearAt, "the draft is cleared before the failure is handled").toBeGreaterThan(errorAt);
-    expect(send).toMatch(/setSendError\(result\.error\);\s*return;/);
-  });
+  // An empty box sending nothing, and a failure keeping the words, are run on
+  // the real screen now: tests/mobile-chat-send.test.ts.
 });
 
 describe("a message this app cannot draw says what it is", () => {
