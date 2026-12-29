@@ -95,6 +95,7 @@ const stubs = {
   "@/vault/level-news": levelNews,
   "@/vault/session": { askVault: async () => true, vaultLock: { subscribe: (fn: () => void) => ((lockVault = fn), nothing) } },
   "@/vault/LockedRow": { useLockedRow: () => ({ shown: false, show: nothing, hide: nothing }), LockedRow: () => null },
+  "@/vault/VaultHint": { useVaultHint: () => ({ hint: null, hidden: async () => {} }) },
   "@/vault/VaultGate": { VaultGate: () => createElement("button", { "aria-label": "PIN" }) },
   "@/vault/MenuRow": { MenuRow: ({ label, onPress }: { label: string; onPress: () => void }) => createElement("button", { onClick: onPress }, label) },
   "@/library/Sheet": { Sheet: ({ open, title, children }: { open: boolean; title: string; children: never }) => (open ? createElement("dialog", null, title, children) : null) },
