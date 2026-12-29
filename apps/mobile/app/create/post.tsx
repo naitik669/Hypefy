@@ -62,6 +62,7 @@ import { loadTopics } from "@/create/topics";
 import { LeaveSheet } from "@/create/LeaveSheet";
 import { useBack } from "@/nav/use-back";
 import { toast } from "@/ui/toast";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 
@@ -303,8 +304,10 @@ export default function NewPost() {
       // `replace`, not `push`: going back to a composer holding photos that
       // have been posted is a way to post them twice.
       router.replace("/home");
+      // The web's words. View is the phone's: Home opens on somebody else's post.
+      toast("Post shared", "success", { label: "View", run: () => router.push(`/post/${result.id}`) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not post that.");
+      setError(uploadFailureMessage(e, "post"));
       setSubmitted(false);
     }
   }, [submitted, canPost, caption, body, pics, pollOptions, aspect, closeComments]);

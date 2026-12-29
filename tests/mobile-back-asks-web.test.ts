@@ -227,6 +227,26 @@ describe("a post", () => {
     expect(live.published).toBe(1);
   });
 
+  it("once shared it says so on Home, and View opens it", async () => {
+    await written();
+    await press("Post");
+    await act(async () => live.publishing!({ ok: true, id: "p9" }));
+    expect(phone.went).toEqual([["replace", "/home"]]);
+    expect(currentToast()?.text).toBe("Post shared");
+    expect(currentToast()?.action?.label).toBe("View");
+    currentToast()!.action!.run();
+    expect(phone.went.at(-1)).toEqual(["push", "/post/p9"]);
+  });
+
+  it("what breaks on the way is said in plain words, and nothing says shared", async () => {
+    await written();
+    await press("Post");
+    await act(async () => live.publishing!(Promise.reject(new TypeError("Network request failed"))));
+    expect(says("Couldn't reach Hypefy. Check your connection and try again.")).toBe(true);
+    expect(says("Network request failed")).toBe(false);
+    expect([currentToast(), phone.went]).toEqual([null, []]);
+  });
+
   it("leaves Back alone while another screen is on top of it", async () => {
     await written();
     await act(async () => phone.setFocused(false));
@@ -281,6 +301,22 @@ describe("a Shot", () => {
     expect(currentToast()?.text).toMatch(/Still sharing/);
     stayed();
     expect(live.published).toBe(1);
+  });
+
+  it("once posted it says so, and View opens that Shot; a break is said plainly", async () => {
+    live.params = CLIP;
+    await draw(CreateShot);
+    await press("editor next");
+    await press("Post Shot");
+    await act(async () => live.publishing!(Promise.reject(new Error("Network request failed"))));
+    expect(says("Couldn't reach Hypefy. Check your connection and try again.")).toBe(true);
+    expect([currentToast(), phone.went]).toEqual([null, []]);
+    await press("Post Shot");
+    await act(async () => live.publishing!({ ok: true, id: "s9" }));
+    expect(phone.went).toEqual([["replace", "/shots"]]);
+    expect(currentToast()?.text).toBe("Shot posted");
+    currentToast()!.action!.run();
+    expect(phone.went.at(-1)).toEqual(["push", { pathname: "/shots", params: { start: "s9" } }]);
   });
 
   it("with no clip chosen yet leaves unasked", async () => {

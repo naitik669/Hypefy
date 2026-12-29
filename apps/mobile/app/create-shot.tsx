@@ -72,6 +72,7 @@ import { CLIP_LEAVE_COPY, STILL_SHARING } from "@/create/compose";
 import { LeaveSheet } from "@/create/LeaveSheet";
 import { useBack } from "@/nav/use-back";
 import { toast } from "@/ui/toast";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 
 /**
  * A Shot from the phone: edit the clip, then its details page, then post.
@@ -328,8 +329,9 @@ export default function CreateShot() {
       // The Shots tab, where it will be. `replace`: going back to a
       // composer holding a posted clip is a way to post it twice.
       router.replace("/shots");
+      toast("Shot posted", "success", { label: "View", run: () => router.push({ pathname: "/shots", params: { start: result.id } }) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not post that Shot.");
+      setError(uploadFailureMessage(e, "Shot"));
       setStage({ kind: "caption", video });
     }
   }, [stage, coverTime, caption, trim, audience, closeComments, settingsReady, settings, track, clipVolume]);
