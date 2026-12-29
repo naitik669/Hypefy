@@ -1096,8 +1096,11 @@ export function ConversationInfo({
         </section>
       )}
 
-      {/* Privacy (migration 0032): one list. Two switches, and the timer,
-          which shows what it is set to and opens its four choices. */}
+      {/* Privacy (migration 0032): one list, with the timer, which shows what
+          it is set to and opens its four choices. Vanish mode and Screenshot
+          alerts are only here to be turned OFF: nothing deletes a seen message
+          or notices a screenshot, so offering them promised a privacy nobody
+          got. Hidden 29 Dec 2026 until they work. */}
       {section === "privacy" && (
         <section
           role="tabpanel"
@@ -1116,48 +1119,52 @@ export function ConversationInfo({
             value={AUTO_DELETE_OPTIONS.find((o) => o.value === autoDelete)?.label ?? "Off"}
             onClick={() => setTimerOpen(true)}
           />
-          <PrivacyRow
-            icon={<Ghost size={18} />}
-            label="Vanish mode"
-            sub="New messages disappear once seen"
-            on={vanish}
-            busy={busy === "vanish"}
-            onClick={async () => {
-              const next = !vanish;
-              setVanish(next);
-              const okd = await run(
-                "vanish",
-                () =>
-                  supabase.rpc("toggle_vanish_mode", {
-                    p_conversation_id: conversationId,
-                  }) as unknown as Promise<{ error: unknown }>,
-                next ? "Vanish mode on" : "Vanish mode off",
-                "Couldn't change vanish mode."
-              );
-              if (!okd) setVanish(!next);
-            }}
-          />
-          <PrivacyRow
-            icon={<ShieldCheck size={18} />}
-            label="Screenshot alerts"
-            sub="Everyone is told when one is taken"
-            on={shot}
-            busy={busy === "shot"}
-            onClick={async () => {
-              const next = !shot;
-              setShot(next);
-              const okd = await run(
-                "shot",
-                () =>
-                  supabase.rpc("toggle_screenshot_alert", {
-                    p_conversation_id: conversationId,
-                  }) as unknown as Promise<{ error: unknown }>,
-                next ? "Screenshot alerts on" : "Screenshot alerts off",
-                "Couldn't change screenshot alerts."
-              );
-              if (!okd) setShot(!next);
-            }}
-          />
+          {vanish && (
+            <PrivacyRow
+              icon={<Ghost size={18} />}
+              label="Vanish mode"
+              sub="Not working yet. Tap to turn off"
+              on={vanish}
+              busy={busy === "vanish"}
+              onClick={async () => {
+                const next = !vanish;
+                setVanish(next);
+                const okd = await run(
+                  "vanish",
+                  () =>
+                    supabase.rpc("toggle_vanish_mode", {
+                      p_conversation_id: conversationId,
+                    }) as unknown as Promise<{ error: unknown }>,
+                  next ? "Vanish mode on" : "Vanish mode off",
+                  "Couldn't change vanish mode."
+                );
+                if (!okd) setVanish(!next);
+              }}
+            />
+          )}
+          {shot && (
+            <PrivacyRow
+              icon={<ShieldCheck size={18} />}
+              label="Screenshot alerts"
+              sub="Not working yet. Tap to turn off"
+              on={shot}
+              busy={busy === "shot"}
+              onClick={async () => {
+                const next = !shot;
+                setShot(next);
+                const okd = await run(
+                  "shot",
+                  () =>
+                    supabase.rpc("toggle_screenshot_alert", {
+                      p_conversation_id: conversationId,
+                    }) as unknown as Promise<{ error: unknown }>,
+                  next ? "Screenshot alerts on" : "Screenshot alerts off",
+                  "Couldn't change screenshot alerts."
+                );
+                if (!okd) setShot(!next);
+              }}
+            />
+          )}
           </div>
           <p className="px-1 pt-2 text-xs text-faint">These apply to everyone in this chat.</p>
         </section>
