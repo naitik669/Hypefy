@@ -127,7 +127,9 @@ describe("the username step", () => {
     await act(async () =>
       root.render(createElement(SetupStepper, { userId: "me", initial: { ...BLANK, displayName: "Maya", username: "maya" } })),
     );
-    expect(host.textContent).toContain("@maya is taken. Try another.");
+    expect(host.textContent).toContain("Someone has @maya. Try one of these.");
+    // And there are some to try.
+    expect(host.querySelectorAll("[data-ideas] button").length).toBe(3);
     expect(button("Pick a username").disabled).toBe(true);
   });
 

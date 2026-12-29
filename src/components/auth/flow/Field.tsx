@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, Eye, EyeOff } from "lucide-react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
 import "./flow.css";
 
 type Common = {
@@ -16,6 +16,8 @@ type Common = {
   note?: string | null;
   /** The value is good: a lime tick. */
   ok?: boolean;
+  /** The quiet line is a rule that has now been met: lime, with a tick. */
+  met?: boolean;
 };
 
 type FieldProps = Common &
@@ -24,14 +26,14 @@ type FieldProps = Common &
     prefix?: string;
   };
 
-function Note({ id, error, note }: { id: string; error?: string | null; note?: string | null }) {
+function Note({ id, error, note, met }: { id: string; error?: string | null; note?: string | null; met?: boolean }) {
   if (error) return <p id={id} role="alert" className="flow-note">{error}</p>;
-  if (note) return <p id={id} className="flow-note">{note}</p>;
+  if (note) return <p id={id} className={`flow-note ${met ? "flow-met" : ""}`}>{met && <Check size={16} strokeWidth={3} aria-hidden />}{note}</p>;
   return null;
 }
 
 /** One text field. A password gets a button that shows it. */
-export function Field({ label, value, onChange, placeholder, error, note, ok, prefix = "", type = "text", ...input }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, error, note, ok, met, prefix = "", type = "text", ...input }: FieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const secret = type === "password";
@@ -57,6 +59,11 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, pr
             <Check size={22} strokeWidth={3} aria-label="Looks good" />
           </span>
         )}
+        {error && value && !secret && (
+          <span className="flow-cross">
+            <X size={22} strokeWidth={3} aria-hidden />
+          </span>
+        )}
         {secret && (
           <button
             type="button"
@@ -69,7 +76,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, pr
           </button>
         )}
       </div>
-      <Note id={`${id}-note`} error={error} note={note} />
+      <Note id={`${id}-note`} error={error} note={note} met={met} />
     </div>
   );
 }

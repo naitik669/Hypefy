@@ -118,7 +118,7 @@ describe("the day a month cannot have", () => {
     await act(async () => root.render(createElement(Harness, { initial: "2000-03-31" })));
     await openSheet();
     await pick("Month", "Feb");
-    expect(confirmLabel()).toBe("Use Feb 29, 2000");
+    expect(confirmLabel()).toBe("Use February 29, 2000");
   });
 
   it("gives the 31st back when the month can hold it again", async () => {
@@ -129,9 +129,9 @@ describe("the day a month cannot have", () => {
     await act(async () => root.render(createElement(Harness, { initial: "2000-03-31" })));
     await openSheet();
     await pick("Month", "Feb");
-    expect(confirmLabel()).toBe("Use Feb 29, 2000");
+    expect(confirmLabel()).toBe("Use February 29, 2000");
     await pick("Month", "Mar");
-    expect(confirmLabel(), "the 31 was overwritten rather than withheld").toBe("Use Mar 31, 2000");
+    expect(confirmLabel(), "the 31 was overwritten rather than withheld").toBe("Use March 31, 2000");
   });
 
   it("the drum highlights the day that will actually be stored", async () => {
@@ -173,7 +173,7 @@ describe("the day a month cannot have", () => {
     const lastMonth = months[months.length - 1];
     const days = dayOptions();
     expect(days.length).toBe(now.getDate());
-    expect(confirmLabel()).toBe(`Use ${lastMonth} ${now.getDate()}, ${thisYear}`);
+    expect(confirmLabel()).toBe(`Use ${now.toLocaleString("en-US", { month: "long" })} ${now.getDate()}, ${thisYear}`);
   });
 
   it("commits the legal date, not the draft behind it", async () => {
@@ -200,18 +200,18 @@ describe("opening and closing", () => {
 
   it("asks for the date until there is one, and stores nothing by opening", async () => {
     await act(async () => root.render(createElement(Harness, { initial: "" })));
-    expect(trigger().textContent).toBe("Date of birth");
+    expect(trigger().textContent).toBe("Birthday");
     expect(trigger().hasAttribute("data-empty")).toBe(true);
     await openSheet();
     await pick("Month", "Mar");
-    expect(trigger().textContent).toBe("Date of birth");
+    expect(trigger().textContent).toBe("Birthday");
   });
 
   it("opens on the date already given", async () => {
     await act(async () => root.render(createElement(Harness, { initial: "2004-08-14" })));
-    expect(trigger().textContent).toBe("Date of birthAugust 14, 2004");
+    expect(trigger().textContent).toBe("BirthdayAugust 14, 2004");
     await openSheet();
-    expect(confirmLabel()).toBe("Use Aug 14, 2004");
+    expect(confirmLabel()).toBe("Use August 14, 2004");
   });
 });
 
@@ -240,11 +240,19 @@ describe("the wheels on 5 March 2026", () => {
   });
 
   it("stops at today in this month, and only in this month", () => {
-    expect(at(2026, 11, 31)).toMatchObject({ dob: "2026-03-05", use: "Use Mar 5, 2026" });
+    expect(at(2026, 11, 31)).toMatchObject({ dob: "2026-03-05", use: "Use March 5, 2026" });
     expect(at(2026, 11, 31).months.map((m) => m.label)).toEqual(["Jan", "Feb", "Mar"]);
     expect(at(2026, 0, 31).dob).toBe("2026-01-31");
     expect(at(2025, 2, 31).dob).toBe("2025-03-31");
     expect(at(2025, 11, 31).dob).toBe("2025-12-31");
+  });
+
+  it("says how old that makes them, before a date that can't be changed is stored", () => {
+    expect(at(2004, 2, 14).turning).toBe("You turn 22 on March 14.");
+    expect(at(2004, 2, 4).turning).toBe("You turn 23 on March 4.");
+    expect(at(2004, 1, 14).turning).toBe("You turn 23 on February 14.");
+    expect(at(2004, 7, 14).turning).toBe("You turn 22 on August 14.");
+    expect(at(2004, 2, 5).turning).toBe("You turn 22 today.");
   });
 
   it("makes a real date wherever the wheels are left", () => {

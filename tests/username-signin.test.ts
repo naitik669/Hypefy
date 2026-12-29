@@ -488,15 +488,18 @@ describe("the website's sign-in card", () => {
     await press("Next");
     await type(host.querySelector('input[type="password"]') as HTMLInputElement, "wrong");
     await press("Sign in");
-    expect(host.textContent).toContain(WRONG_LOGIN);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(WRONG_LOGIN);
     expect(host.textContent).not.toContain("Something went wrong");
+    // Typing again is an answer to it.
+    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "right");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("shows who a username belongs to, and only the address for an email", async () => {
     live.person = { id: "u1", display_name: "Maya Rao", username: "maya", avatar_url: null, avatar_hue: 10, banner_url: null };
     await type(field(), "maya");
     await press("Next");
-    expect(host.querySelector("h1")!.textContent).toBe("Maya Rao");
+    expect(host.querySelector("[data-person]")!.textContent).toContain("Maya Rao@maya");
     await press("Not you?");
     await vi.waitFor(() => expect(host.textContent).toContain("Welcome back."));
     live.looked.length = 0;
@@ -504,21 +507,21 @@ describe("the website's sign-in card", () => {
     await press("Next");
     // Nothing is looked up, so nothing can say whether the address has an account.
     expect(live.looked).toEqual([]);
-    expect(host.querySelector("h1")!.textContent).toBe("Your password");
+    expect(host.querySelector("h1")!.textContent).toBe("Your password.");
     expect(host.textContent).toContain("maya@example.test");
   });
 
   it("goes on to the password for a username nobody has, and does not say so", async () => {
     await type(field(), "nobody");
     await press("Next");
-    expect(host.querySelector("h1")!.textContent).toBe("Your password");
+    expect(host.querySelector("h1")!.textContent).toBe("Your password.");
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("asks for the email before sending a code or a reset link", async () => {
     await type(field(), "maya");
     await press("Next");
-    await press("Email me a code");
+    await press("Email me a code instead");
     // A username must not reveal, or stand in for, the address behind it.
     expect(labelled("Email").value).toBe("");
     await press("Send my code");
@@ -536,17 +539,6 @@ describe("the website's sign-in card", () => {
     expect(labelled("Email").value).toBe("maya@example.test");
     await press("Send reset link");
     expect(live.web[0]).toEqual(["reset", "maya@example.test"]);
-  });
-
-  it("Phone leads back to the field, not on to the password", async () => {
-    await press("PhoneSoon");
-    expect(host.textContent).toContain("Phone numbers are coming soon");
-    const find = (words: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === words);
-    const back = find("Use username or email");
-    await press("Use username or email");
-    expect(field()).toBeTruthy();
-    // The same element reused as Next sent the form during this very tap.
-    expect(find("Next")).not.toBe(back);
   });
 });
 

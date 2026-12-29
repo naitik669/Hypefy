@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { cleanUsername, usernameIdeas } from "@hypefy/core/signup-flow";
+import { cleanUsername, takenWords, usernameIdeas } from "@hypefy/core/signup-flow";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 
 /** "offline": nobody answered, which is not the same as free. */
@@ -61,7 +61,7 @@ export function useUsernameCheck({ initial = "", userId = null }: { initial?: st
 
   const problem =
     status === "taken"
-      ? `@${username} is taken. Try another.`
+      ? takenWords(username, ideas)
       : status === "invalid"
         ? isOnlyDigits(username)
           ? USERNAME_ONLY_DIGITS

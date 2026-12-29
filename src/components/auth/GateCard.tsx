@@ -1,27 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Field } from "@/components/auth/flow/Field";
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { FlowScreen, PRIMARY, Title } from "@/components/auth/flow/FlowScreen";
 
-/**
- * Invite-code entry. Same frosted card as AuthCard so the wall reads as
- * part of Hypefy rather than a hosting-provider interstitial.
- *
- * Two ways out, weighted deliberately. The QR on hypefy.chat now points
- * here, so most people meeting this card arrive without a code — the
- * waitlist is a full second action rather than a link inside a sentence,
- * because for that majority it is the only door that opens.
- */
 /** Why an invite link landed here (/i/<code>, 0234), in words. */
 export const INVITE_NOTICE = {
   used: "That invite link has been used up or no longer works. Ask whoever sent it for a new one, or enter a code.",
   slow: "Too many tries from here. Wait a few minutes, then open the link again.",
 } as const;
 
+/** How long the ticket says "You're in" before the page opens. */
+const WELCOME_MS = 800;
+
+/**
+ * Invite-code entry, drawn as a ticket (29 Dec 2026). The code is typed on the
+ * ticket itself, which turns pink for a wrong one.
+ *
+ * The QR on hypefy.chat points here, so most people meeting this arrive
+ * without a code: the waitlist is a button of its own, not a link in a
+ * sentence. A member on a new browser has one too.
+ */
 export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {}) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [welcome, setWelcome] = useState(false);
 
   // Signed in already, on a browser that never had the code: Google comes
   // back this way. Only a member is let through, and only then does it reload.
@@ -39,7 +44,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || welcome || !code.trim()) return;
 
     setBusy(true);
     setError(null);
@@ -53,7 +58,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "That code is not valid.");
+        setError(data.error ?? "We don't know that code. Check the spelling.");
         setBusy(false);
         return;
       }
@@ -67,80 +72,90 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
       // away, so following a link into the app (add-account, a shared post)
       // landed on home and read as that feature being broken.
       const intended = window.location.pathname + window.location.search;
-      window.location.replace(intended.startsWith("/gate") ? "/" : intended);
+      setWelcome(true);
+      setTimeout(() => window.location.replace(intended.startsWith("/gate") ? "/" : intended), WELCOME_MS);
     } catch {
       setError("Check your connection and try again.");
       setBusy(false);
     }
   }
 
+  const other = "flex h-12 flex-1 items-center justify-center rounded-[15px] bg-[#1e1e1e] text-sm font-bold text-foreground";
   return (
-    <div className="animate-rise relative overflow-hidden rounded-[28px] border border-white/10 bg-white/[0.04] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
-      />
-
-      <span className="text-[15px] font-extrabold tracking-tight text-foreground/60">
-        Hypefy<span className="text-accent">.</span>
-      </span>
-
-      <h1 className="mt-5 text-[22px] font-extrabold tracking-tight">
-        Invite only<span className="text-accent">.</span>
-      </h1>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
-        Hypefy isn&rsquo;t open to everyone yet. Enter your invite code to get
-        in, or join the waitlist and we&rsquo;ll email you the day it opens.
-      </p>
-
-      {notice ? (
-        <p role="status" className="mt-4 rounded-lg bg-white/[0.06] px-3 py-2 text-xs leading-relaxed text-foreground/80">
-          {INVITE_NOTICE[notice]}
-        </p>
-      ) : null}
-
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
-        <Field
-          label="Invite code"
-          required
-          autoFocus
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={code}
-          onChange={setCode}
-          error={error}
-        />
-
-        <button
-          type="submit"
-          disabled={busy || code.trim() === ""}
-          className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-white text-sm font-semibold text-black transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
-        >
-          {busy ? "Checking…" : "Continue"}
-        </button>
-      </form>
-
-      <div aria-hidden className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-white/10" />
-        <span className="text-[11px] font-semibold tracking-widest text-faint uppercase">
-          No code?
-        </span>
-        <span className="h-px flex-1 bg-white/10" />
-      </div>
-
-      {/*
-        The waitlist lives on hypefy.chat, which is a different origin — so
-        inside the native shell this leaves the app and opens the system
-        browser. That is the right outcome: without a code there is nothing
-        here to come back to until launch.
-      */}
-      <a
-        href="https://hypefy.chat"
-        className="flex h-12 w-full items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] text-sm font-semibold text-foreground transition hover:bg-white/[0.07] active:scale-[0.99]"
+    <form onSubmit={submit}>
+      <FlowScreen
+        backHref="/onboarding"
+        footer={
+          <>
+            {/*
+              The waitlist lives on hypefy.chat, which is a different origin, so
+              inside the native shell this leaves the app and opens the system
+              browser. That is the right outcome: without a code there is nothing
+              here to come back to until launch.
+            */}
+            {!welcome && (
+              <div className="flex gap-3 pb-1.5">
+                <a href="https://hypefy.chat" className={other}>Join the waitlist</a>
+                <Link href="/signin" className={other}>I&apos;m a member</Link>
+              </div>
+            )}
+            <button type="submit" disabled={(busy && !welcome) || !code.trim()} className={PRIMARY}>
+              {busy && !welcome ? "Checking…" : "Continue"}
+            </button>
+          </>
+        }
       >
-        Join the waitlist
-      </a>
-    </div>
+        <Title>Got an invite?</Title>
+        {notice && (
+          <p role="status" className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm leading-normal text-[#d4d4d4]">{INVITE_NOTICE[notice]}</p>
+        )}
+        <div className="px-1.5 py-2.5">
+          <div data-ticket={error ? "bad" : welcome ? "in" : ""} className={`relative -rotate-2 rounded-[28px] px-6 py-5 text-[#0a0a0a] transition-colors ${error ? "bg-[#f3a6a6]" : "bg-accent"}`}>
+            <div aria-hidden className="flex justify-between text-sm font-bold">
+              <span>Hypefy.</span>
+              <span>Admit one</span>
+            </div>
+            <p className="mt-3 text-[30px] font-extrabold leading-[35px] tracking-[-0.03em]">
+              Someone saved
+              <br />
+              you a spot.
+            </p>
+            <div aria-hidden className="relative -mx-6 mb-4 mt-[18px] border-t-[3px] border-dashed border-[#0a0a0a66]">
+              <span className="absolute -left-3.5 -top-[15px] h-7 w-7 rounded-full bg-background" />
+              <span className="absolute -right-3.5 -top-[15px] h-7 w-7 rounded-full bg-background" />
+            </div>
+            <label className="block text-sm font-bold">
+              Your code
+              <input
+                autoFocus
+                required
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-invalid={!!error}
+                aria-describedby="ticket-says"
+                readOnly={welcome}
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  setError(null);
+                }}
+                placeholder="Type it here"
+                className={`block h-11 w-full bg-transparent font-extrabold uppercase text-[#0a0a0a] caret-[#0a0a0a] outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-[#0a0a0a80] ${code.length > 10 ? "text-[24px]" : "text-[34px] tracking-[2px]"}`}
+              />
+            </label>
+            <p id="ticket-says" role={error ? "alert" : "status"} className="mt-1 text-sm font-semibold leading-5">
+              {error ?? (welcome ? "You're in. Welcome." : "Capitals or not, it works")}
+            </p>
+            {welcome && (
+              <span aria-hidden className="absolute bottom-12 right-6 flex h-11 w-11 items-center justify-center rounded-[14px] bg-[#0a0a0a] text-accent">
+                <Check size={24} strokeWidth={3.4} />
+              </span>
+            )}
+          </div>
+        </div>
+      </FlowScreen>
+    </form>
   );
 }

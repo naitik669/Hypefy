@@ -177,8 +177,6 @@ describe("the copy is the website's copy, word for word", () => {
       "That didn't finish. Try again.",
     ]);
     expect(diff.phone).toEqual([
-      // The web writes the same words as {`At least …`} split around the number.
-      "At least ${MIN_PASSWORD} characters",
       // The browser is a separate app here, so opening it can fail.
       "Could not start Google sign-in.",
       // What a screen reader says for the box; the web's label is the text itself.
@@ -422,7 +420,7 @@ describe("the front door leads somewhere now", () => {
   it("and sign-in and sign-up each point at the other", () => {
     const native = code(NATIVE);
     expect(native).toMatch(/strong="Sign in" onPress=\{\(\) => router\.replace\("\/signin"\)\}/);
-    expect(native).toMatch(/strong="Create an account" onPress=\{\(\) => router\.replace\("\/signup"\)\}/);
+    expect(native).toMatch(/strong="Create your account" onPress=\{\(\) => router\.replace\("\/signup"\)\}/);
     for (const route of ["signin", "signup"]) {
       expect(existsSync(`apps/mobile/app/${route}.tsx`), `/${route} is missing`).toBe(true);
     }

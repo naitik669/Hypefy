@@ -193,8 +193,10 @@ describe("claiming a name", () => {
     live.taken.add("maya.x");
     await open();
     await type(name(), "maya");
-    await vi.waitFor(() => expect(text()).toContain("@maya is taken."));
+    await vi.waitFor(() => expect(text()).toContain("Someone has @maya. Try one of these."));
     expect(button("Next").disabled).toBe(true);
+    // Lime is for a name they can have.
+    expect(host.querySelector("[data-claimed]")).toBeNull();
     // One of the ideas is taken as well, so it is not offered.
     expect(button("@maya.x")).toBeUndefined();
     await press("@heymaya");
@@ -206,25 +208,11 @@ describe("claiming a name", () => {
     await open();
     await type(name(), "maya");
     await vi.waitFor(() => expect(text()).toContain("Couldn't check that name."));
-    expect(text()).not.toContain("is free");
+    expect(text()).not.toContain("yours if you want it");
     live.checkFails = false;
     await press("Check again");
     await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
     expect(text()).toContain("Claim your name.");
-  });
-
-  it("Phone says it is not open, and leads back to the name, not past it", async () => {
-    await open();
-    await type(name(), "maya");
-    await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
-    await press("PhoneSoon");
-    expect(text()).toContain("Phone numbers are coming soon");
-    const back = button("Use a username");
-    await press("Use a username");
-    expect(text()).toContain("Claim your name.");
-    // Reused as Next, the button became a submit during its own tap and a real
-    // browser sent the form. act() hides that, so hold the cause instead.
-    expect(button("Next")).not.toBe(back);
   });
 
   it("the browser's Back returns to the name, still filled in", async () => {

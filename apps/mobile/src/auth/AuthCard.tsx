@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Check } from "lucide-react-native";
+import { Check, Mail } from "lucide-react-native";
 import { sendResetLink } from "@hypefy/core/password-reset";
 import { justSentWait } from "@hypefy/core/step-up";
 import {
@@ -9,6 +9,7 @@ import {
   MIN_PASSWORD,
   ageFromDob,
   googleMissing,
+  looksLikeEmail,
   signupMissing,
 } from "@hypefy/core/signup-check";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
@@ -23,12 +24,11 @@ import { palette, family } from "@/theme";
 import { GoogleGlyph } from "@/auth/GoogleGlyph";
 import { DobField } from "@/auth/DobField";
 import { Field } from "@/auth/flow/Field";
-import { Big, FlowScreen, Message, PhoneSoon, Sub, TextLink, Title, WayTabs } from "@/auth/flow/FlowScreen";
-import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
-import { PhotoWall } from "@/auth/flow/PhotoWall";
+import { NameIdeas } from "@/auth/flow/NameIdeas";
+import { Big, FlowScreen, Message, Sub, TextLink, Title } from "@/auth/flow/FlowScreen";
+import { PersonCard } from "@/auth/flow/Person";
 import { keepBirthday, keepClaimedName } from "@/auth/signing-up";
 import { Sheet } from "@/library/Sheet";
-import { Gradient } from "@/onboarding/motion";
 import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
 
 /**
@@ -56,7 +56,6 @@ type Mode = "signin" | "signup";
 /** `onExit` is where Back goes when this was opened from a list of accounts (AddAccount). */
 export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const [step, setStep] = useState<"first" | "second">("first");
-  const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
   const [person, setPerson] = useState<SignInPerson | null>(null);
   const [looking, setLooking] = useState(false);
@@ -313,62 +312,51 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   if (mode === "signup" && step === "first") {
     const offline = claim.status === "offline";
+    const taken = claim.status === "taken" || claim.status === "invalid";
     return (
       <FlowScreen
         step="claim"
         onBack={leave}
         footer={
-          way === "phone" ? (
-            <Big onPress={() => setWay("name")}>Use a username</Big>
-          ) : (
-            <>
-              <Big disabled={!claim.ready && !offline} onPress={nextToAccount}>
-                {offline ? "Check again" : "Next"}
-              </Big>
-              <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
-                Have an account?
-              </TextLink>
-            </>
-          )
+          <>
+            <Big disabled={!claim.ready && !offline} onPress={nextToAccount}>
+              {offline ? "Check again" : "Next"}
+            </Big>
+            <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
+              Have an account?
+            </TextLink>
+          </>
         }
       >
         <Title>Claim your name.</Title>
         <Sub>How people find you, and how you sign in.</Sub>
-        <WayTabs way={way} onChange={setWay} other="Username" />
-        {way === "phone" ? (
-          <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
-        ) : (
-          <>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} importantForAccessibility="no" style={[styles.claimed, !claim.username && styles.unclaimed]}>
-              @{claim.username || "yourname"}
-            </Text>
-            <Field
-              label="Username"
-              prefix="@"
-              value={claim.username}
-              onChange={(v) => claim.change(v)}
-              placeholder="@yourname"
-              error={claim.problem}
-              note={claim.ready ? `@${claim.username} is free.` : claim.status === "checking" ? "Checking…" : null}
-              ok={claim.ready}
-              autoComplete="username-new"
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              returnKeyType="next"
-              onSubmitEditing={nextToAccount}
-            />
-            {claim.ideas.length > 0 && (
-              <View style={styles.ideas}>
-                {claim.ideas.map((idea) => (
-                  <Pressable key={idea} accessibilityRole="button" onPress={() => claim.change(idea, 0)} style={styles.idea}>
-                    <Text style={styles.ideaText}>@{idea}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </>
-        )}
+        {/* Lime is for a name they can have. */}
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+          importantForAccessibility="no"
+          style={[styles.claimed, !claim.username ? styles.unclaimed : taken && styles.taken]}
+        >
+          @{claim.username || "yourname"}
+        </Text>
+        <Field
+          label="Username"
+          prefix="@"
+          value={claim.username}
+          onChange={(v) => claim.change(v)}
+          placeholder="@yourname"
+          error={claim.problem}
+          note={claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
+          ok={claim.ready}
+          autoComplete="username-new"
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          returnKeyType="next"
+          onSubmitEditing={nextToAccount}
+        />
+        <NameIdeas name={claim} />
       </FlowScreen>
     );
   }
@@ -384,62 +372,61 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Create account"}
             </Big>
-            {/* Not greyed out with the button above: a dead button beside an
-                untouched birthday reads as "Google is broken", so pressing
-                it says what is missing. */}
-            {googleButton}
+            <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
+              Have an account?
+            </TextLink>
           </>
         }
       >
-        <Title>Now your account</Title>
-        <View style={styles.card}>
-          <View style={styles.cardText}>
-            <Text numberOfLines={1} style={styles.cardName}>
-              @{claim.username}
-            </Text>
-            <Text style={styles.cardSub}>Yours once you finish</Text>
-          </View>
-          <Check size={22} strokeWidth={3} color={palette.accent} />
-          <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
-            <Text style={styles.changeText}>Change</Text>
-          </Pressable>
-        </View>
+        <Title>Now your account.</Title>
+        <Sub>
+          <Text style={styles.mine}>@{claim.username}</Text> is yours once you finish.
+        </Sub>
+        {/* Not greyed out: a dead button beside an untouched birthday reads
+            as "Google is broken", so pressing it says what is missing. */}
+        {googleButton}
         {messages}
-        <View style={styles.fields}>
-          <Field
-            label="Email"
-            keyboardType="email-address"
-            autoComplete="email"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!loading}
-            placeholder="you@example.com"
-            value={email}
-            onChange={setEmail}
-          />
-          <Field
-            label="Password"
-            secret
-            autoComplete="new-password"
-            autoCapitalize="none"
-            editable={!loading}
-            placeholder={`At least ${MIN_PASSWORD} characters`}
-            value={password}
-            onChange={setPassword}
-          />
+        <View style={styles.or}>
+          <View style={styles.rule} />
+          <Text style={styles.orText}>or use your email</Text>
+          <View style={styles.rule} />
         </View>
+        <Field
+          label="Email"
+          keyboardType="email-address"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!loading}
+          placeholder="you@example.com"
+          value={email}
+          onChange={setEmail}
+          ok={looksLikeEmail(email)}
+        />
+        <Field
+          label="Password"
+          secret
+          autoComplete="new-password"
+          autoCapitalize="none"
+          editable={!loading}
+          value={password}
+          onChange={setPassword}
+          note={`${MIN_PASSWORD} or more characters`}
+          met={password.length >= MIN_PASSWORD}
+        />
         <View>
-          <Text style={styles.asked}>Your birthday</Text>
-          <Text style={styles.why}>Only you can see it. It can{"'"}t be changed later.</Text>
           <DobField
             value={dob}
             onChange={(v) => {
               setDob(v);
               setError(null);
             }}
-            editable={!loading} />
-          {age !== null && age < MIN_AGE && (
-            <Text style={styles.tooYoung}>You must be at least {MIN_AGE} years old to use Hypefy.</Text>
+            editable={!loading}
+          />
+          {age !== null && age < MIN_AGE ? (
+            <Text accessibilityLiveRegion="polite" style={[styles.why, styles.tooYoung]}>You must be at least {MIN_AGE} years old to use Hypefy.</Text>
+          ) : (
+            <Text style={styles.why}>Only you see it. It can{"'"}t be changed later.</Text>
           )}
         </View>
         <Pressable
@@ -453,7 +440,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           style={styles.consentRow}
         >
           <View style={[styles.box, consent && styles.boxOn]}>
-            {consent && <Check size={14} strokeWidth={4} color={palette.accentInk} />}
+            {consent && <Check size={16} strokeWidth={4} color={palette.accentInk} />}
           </View>
           <Text style={styles.consentText}>
             I agree to the{" "}
@@ -470,61 +457,34 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     return (
       <FlowScreen
         onBack={leave}
-        top={
-          <View style={styles.wallTop}>
-            <PhotoWall style={styles.wall} />
-            <Gradient
-              x2={0}
-              y2={1}
-              stops={[
-                { offset: 0, color: "#0a0a0a", opacity: 0.25 },
-                { offset: 0.4, color: "#0a0a0a", opacity: 0.3 },
-                { offset: 1, color: "#0a0a0a", opacity: 1 },
-              ]}
-            />
-          </View>
-        }
         footer={
           <>
-            {way === "phone" ? (
-              <Big onPress={() => setWay("name")}>Use username or email</Big>
-            ) : (
-              <>
-                <Big disabled={looking} onPress={() => void nextToPassword()}>
-                  {looking ? "One moment…" : "Next"}
-                </Big>
-                {googleButton}
-              </>
-            )}
-            <TextLink strong="Create an account" onPress={() => router.replace("/signup")}>
-              New to Hypefy?
-            </TextLink>
+            <Big disabled={looking} onPress={() => void nextToPassword()}>
+              {looking ? "One moment…" : "Next"}
+            </Big>
+            {googleButton}
           </>
         }
       >
-        <View style={styles.wallGap} />
         <Title>Welcome back.</Title>
-        <WayTabs way={way} onChange={setWay} other="Username or email" />
-        {way === "phone" ? (
-          <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
-        ) : (
-          <>
-            {messages}
-            <Field
-              label="Username or email"
-              keyboardType="email-address"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              placeholder="yourname or you@example.com"
-              value={email}
-              onChange={setEmail}
-              returnKeyType="next"
-              onSubmitEditing={() => void nextToPassword()}
-            />
-          </>
-        )}
+        {messages}
+        <Field
+          label="Username or email"
+          keyboardType="email-address"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          autoFocus
+          placeholder="yourname or you@example.com"
+          value={email}
+          onChange={setEmail}
+          returnKeyType="next"
+          onSubmitEditing={() => void nextToPassword()}
+        />
+        <TextLink strong="Create your account" onPress={() => router.replace("/signup")}>
+          New here?
+        </TextLink>
       </FlowScreen>
     );
   }
@@ -534,35 +494,29 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     <>
       <FlowScreen
         onBack={toFirst}
-        top={personBanner(person)}
         footer={
-          <Big disabled={loading || !password} onPress={() => void submit()}>
-            {loading ? "Please wait…" : "Sign in"}
-          </Big>
+          <>
+            <Big disabled={loading || !password} onPress={() => void submit()}>
+              {loading ? "Please wait…" : "Sign in"}
+            </Big>
+            <TextLink onPress={() => openSheet("reset")}>Forgot password?</TextLink>
+          </>
         }
       >
+        <Title>Your password.</Title>
         {person ? (
-          <>
-            <PersonPhoto person={person} onLeave={toFirst} />
-            <View>
-              <PersonName>{person.name}</PersonName>
-              <Text style={styles.personUser}>@{person.username}</Text>
-            </View>
-          </>
+          <PersonCard person={person} onLeave={toFirst} />
         ) : (
-          <>
-            <Title>Your password</Title>
-            <View style={styles.card}>
-              <Text numberOfLines={1} style={[styles.cardText, styles.cardWho]}>
-                {who.kind === "username" ? `@${who.username}` : email.trim()}
-              </Text>
-              <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
-                <Text style={styles.changeText}>Change</Text>
-              </Pressable>
-            </View>
-          </>
+          <View style={styles.card}>
+            <Text numberOfLines={1} style={styles.cardWho}>
+              {who.kind === "username" ? `@${who.username}` : email.trim()}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
+              <Text style={styles.changeText}>Change</Text>
+            </Pressable>
+          </View>
         )}
-        {messages}
+        {notice && <Message good>{notice}</Message>}
         <Field
           label="Password"
           secret
@@ -572,16 +526,19 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           editable={!loading}
           placeholder="Your password"
           value={password}
-          onChange={setPassword}
+          onChange={(v) => {
+            setPassword(v);
+            setError(null);
+          }}
+          error={sheet ? null : error}
           returnKeyType="go"
           onSubmitEditing={() => {
             if (password && !loading) void submit();
           }}
         />
-        <View style={styles.helpers}>
-          <TextLink strong="Email me a code" onPress={() => openSheet("code")} />
-          <TextLink onPress={() => openSheet("reset")}>Forgot password?</TextLink>
-        </View>
+        <Big kind="quiet" icon={<Mail size={20} color={palette.foreground} />} onPress={() => openSheet("code")}>
+          Email me a code instead
+        </Big>
       </FlowScreen>
       <Sheet
         open={sheet !== null}
@@ -620,35 +577,26 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 }
 
 const styles = StyleSheet.create({
-  claimed: { paddingTop: 8, color: palette.accent, fontFamily: family.extrabold, fontSize: 52, lineHeight: 68, letterSpacing: -2.6 },
+  claimed: { paddingTop: 16, color: palette.accent, fontFamily: family.extrabold, fontSize: 52, lineHeight: 68, letterSpacing: -2.6 },
   unclaimed: { color: "#3f3f3f" },
-  ideas: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  idea: { height: 44, justifyContent: "center", borderRadius: 14, backgroundColor: "#1e1e1e", paddingHorizontal: 14 },
-  ideaText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
+  taken: { color: "#8a8a8a" },
 
-  card: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderRadius: 20, backgroundColor: "#161616", paddingVertical: 10, paddingLeft: 16, paddingRight: 6 },
-  cardText: { flex: 1, minWidth: 0 },
-  cardName: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 18 },
-  cardWho: { color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
-  cardSub: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 13 },
-  change: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
-  changeText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
-
-  fields: { gap: 12 },
-  asked: { color: palette.foreground, fontFamily: family.bold, fontSize: 15 },
-  why: { marginBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 13, lineHeight: 20 },
-  tooYoung: { paddingTop: 8, color: "#fca5a5", fontFamily: family.semibold, fontSize: 14 },
+  mine: { color: palette.foreground, fontFamily: family.bold },
+  or: { flexDirection: "row", alignItems: "center", gap: 12 },
+  rule: { flex: 1, height: 1, backgroundColor: "#2e2e2e" },
+  orText: { color: "#cfcfcf", fontFamily: family.semibold, fontSize: 14 },
+  why: { paddingTop: 7, color: "#b4b4b4", fontFamily: family.semibold, fontSize: 14, lineHeight: 19 },
+  tooYoung: { color: "#fca5a5" },
   consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  box: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: 4, borderWidth: 1, borderColor: "#6b6b6b" },
+  box: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 7, borderWidth: 1, borderColor: "#6b6b6b" },
   boxOn: { backgroundColor: palette.accent, borderColor: palette.accent },
-  consentText: { flex: 1, color: "#b4b4b4", fontFamily: family.normal, fontSize: 13, lineHeight: 20 },
-  doc: { color: palette.foreground, textDecorationLine: "underline" },
+  consentText: { flex: 1, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21 },
+  doc: { color: palette.foreground, fontFamily: family.bold },
   missing: { paddingBottom: 6, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, textAlign: "center" },
 
-  wallTop: { height: 380, overflow: "hidden" },
-  wall: { left: -50, right: -50, top: -70 },
-  wallGap: { height: 170 },
-  personUser: { marginTop: 2, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16 },
-  helpers: { marginTop: -8, flexDirection: "row", justifyContent: "space-between" },
+  card: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderRadius: 20, backgroundColor: "#161616", paddingVertical: 10, paddingLeft: 16, paddingRight: 6 },
+  cardWho: { flex: 1, minWidth: 0, color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
+  change: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
+  changeText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
   sheet: { gap: 16, paddingTop: 8, paddingBottom: 8 },
 });

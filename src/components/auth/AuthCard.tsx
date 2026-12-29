@@ -7,16 +7,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { takeReturnPath } from "@/lib/return-path";
-import { Check } from "lucide-react";
+import { Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createSideClient } from "@/lib/supabase/side";
 import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
+import { NameIdeas } from "@/components/auth/flow/NameIdeas";
 import { Field } from "@/components/auth/flow/Field";
-import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayTabs } from "@/components/auth/flow/FlowScreen";
-import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
-import { PhotoWall } from "@/components/auth/flow/PhotoWall";
+import { FlowScreen, PRIMARY, QUIET, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
+import { PersonCard, personPictures } from "@/components/auth/flow/Person";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
 import { keepClaimedName, keepSignupForm, readClaimedName, readSignupForm } from "@/lib/claimed-name";
 import { useFlowStep } from "@/lib/useFlowStep";
@@ -29,7 +29,7 @@ import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
-import { MIN_AGE, MIN_PASSWORD, ageFromDob, googleMissing, signupMissing } from "@/lib/signup-check";
+import { MIN_AGE, MIN_PASSWORD, ageFromDob, googleMissing, looksLikeEmail, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
 
@@ -87,7 +87,6 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const [notice, setNotice] = useState<string | null>(null);
   const [otpLoading, setOtpLoading] = useState(false);
   const [step, goTo, goBack] = useFlowStep<"first" | "second">("first");
-  const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
   /** The photo and name beside the password, when a username was typed. */
   const [person, setPerson] = useState<SignInPerson | null>(null);
@@ -548,6 +547,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   );
 
   if (mode === "signup" && step === "first") {
+    const taken = claim.status === "taken" || claim.status === "invalid";
     return (
       <form onSubmit={nextToAccount}>
         <FlowScreen
@@ -555,67 +555,41 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           {...leave}
           side={<SideWall name={claim.username || "yourname"} />}
           footer={
-            // Keyed apart from Next: sharing one <button>, this tap turned it
-            // into the submit button mid-click and sent the form.
-            way === "phone" ? (
-              <button key="back" type="button" onClick={() => setWay("name")} className={PRIMARY}>
-                Use a username
+            <>
+              <button type="submit" disabled={!claim.ready && claim.status !== "offline"} className={PRIMARY}>
+                {claim.status === "offline" ? "Check again" : "Next"}
               </button>
-            ) : (
-              <>
-                <button type="submit" disabled={!claim.ready && claim.status !== "offline"} className={PRIMARY}>
-                  {claim.status === "offline" ? "Check again" : "Next"}
-                </button>
-                <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
-                  <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
-                </Link>
-              </>
-            )
+              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
+              </Link>
+            </>
           }
         >
           <Title>Claim your name.</Title>
           <p className="-mt-1 text-[15px] leading-normal text-[#b4b4b4]">How people find you, and how you sign in.</p>
-          <WayTabs way={way} onChange={setWay} other="Username" />
-          {way === "phone" ? (
-            <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
-          ) : (
-            <>
-              <div
-                aria-hidden
-                className={`truncate pt-2 text-[52px] font-extrabold leading-[1.3] tracking-[-0.05em] lg:hidden ${claim.username ? "text-accent" : "text-[#3f3f3f]"}`}
-              >
-                @{claim.username || "yourname"}
-              </div>
-              <Field
-                label="Username"
-                prefix="@"
-                value={claim.username}
-                onChange={(v) => claim.change(v)}
-                placeholder="@yourname"
-                error={claim.problem}
-                note={claim.ready ? `@${claim.username} is free.` : claim.status === "checking" ? "Checking…" : null}
-                ok={claim.ready}
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-              {claim.ideas.length > 0 && (
-                <div data-ideas className="flex flex-wrap gap-2">
-                  {claim.ideas.map((idea) => (
-                    <button
-                      key={idea}
-                      type="button"
-                      onClick={() => claim.change(idea, 0)}
-                      className="h-11 rounded-[14px] bg-[#1e1e1e] px-3.5 text-sm font-bold"
-                    >
-                      @{idea}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+          {/* Lime is for a name they can have. */}
+          <div
+            aria-hidden
+            data-claimed={claim.username && !taken ? "" : undefined}
+            className={`truncate pt-4 text-[52px] font-extrabold leading-[1.3] tracking-[-0.05em] lg:hidden ${!claim.username ? "text-[#3f3f3f]" : taken ? "text-[#8a8a8a]" : "text-accent"}`}
+          >
+            @{claim.username || "yourname"}
+          </div>
+          <Field
+            label="Username"
+            prefix="@"
+            value={claim.username}
+            onChange={(v) => claim.change(v)}
+            placeholder="@yourname"
+            error={claim.problem}
+            note={claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
+            ok={claim.ready}
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <NameIdeas name={claim} />
         </FlowScreen>
       </form>
     );
@@ -634,49 +608,49 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
               <button type="submit" disabled={loading || signupBlocked} className={PRIMARY}>
                 {loading ? "Please wait…" : "Create account"}
               </button>
-              {/* Not greyed out with the button above: a dead button beside an
-                  untouched birthday reads as "Google is broken", so pressing
-                  it says what is missing. */}
-              {google}
+              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
+              </Link>
             </>
           }
         >
-          <Title>Now your account</Title>
-          <div className="flex items-center gap-3 rounded-[20px] bg-[#161616] py-3 pl-4 pr-1.5">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-extrabold">@{claim.username}</p>
-              <p className="text-[13px] text-[#b4b4b4]">Yours once you finish</p>
-            </div>
-            <Check size={22} strokeWidth={3} aria-hidden className="text-accent" />
-            <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
-          </div>
+          <Title>Now your account.</Title>
+          <p className="-mt-1 truncate text-[15px] leading-normal text-[#b4b4b4]">
+            <span className="font-bold text-foreground">@{claim.username}</span> is yours once you finish.
+          </p>
+          {/* Not greyed out: a dead button beside an untouched birthday reads
+              as "Google is broken", so pressing it says what is missing. */}
+          {google}
           {messages}
-          <div className="flex flex-col gap-3">
-            <Field
-              label="Email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              required
-              placeholder="you@example.com"
-              value={email}
-              onChange={setEmail}
-            />
-            <Field
-              label="Password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={MIN_PASSWORD}
-              placeholder={`${MIN_PASSWORD} characters or more`}
-              value={password}
-              onChange={setPassword}
-            />
+          <div className="flex items-center gap-3 text-sm font-semibold text-[#cfcfcf]">
+            <span aria-hidden className="h-px flex-1 bg-[#2e2e2e]" />
+            or use your email
+            <span aria-hidden className="h-px flex-1 bg-[#2e2e2e]" />
           </div>
-          <div className="flex flex-col gap-2">
-            <p className="text-[15px] font-bold">Your birthday</p>
-            <p className="-mt-1 text-[13px] text-[#b4b4b4]">Only you can see it. It can&apos;t be changed later.</p>
+          <Field
+            label="Email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            required
+            placeholder="you@example.com"
+            value={email}
+            onChange={setEmail}
+            ok={looksLikeEmail(email)}
+          />
+          <Field
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={MIN_PASSWORD}
+            value={password}
+            onChange={setPassword}
+            note={`${MIN_PASSWORD} or more characters`}
+            met={password.length >= MIN_PASSWORD}
+          />
+          <div>
             <DateOfBirthPicker
               value={dob}
               onChange={(v) => {
@@ -684,13 +658,15 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
                 setError(null);
               }}
             />
-            {age !== null && age < MIN_AGE && (
-              <p role="alert" className="text-sm font-semibold text-[#fca5a5]">
+            {age !== null && age < MIN_AGE ? (
+              <p role="alert" className="pt-[7px] text-sm font-semibold text-[#fca5a5]">
                 You must be at least {MIN_AGE} years old to use Hypefy.
               </p>
+            ) : (
+              <p className="pt-[7px] text-sm font-semibold text-[#b4b4b4]">Only you see it. It can&apos;t be changed later.</p>
             )}
           </div>
-          <label className="flex items-start gap-3 text-[13px] leading-normal text-[#b4b4b4]">
+          <label className="flex items-start gap-3 text-sm leading-normal text-[#b4b4b4]">
             <input
               type="checkbox"
               checked={consent}
@@ -698,13 +674,13 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
                 setConsent(e.target.checked);
                 setError(null);
               }}
-              className="h-5 w-5 shrink-0 accent-accent"
+              className="flow-check"
             />
             <span>
               I agree to the{" "}
-              <Link href="/terms" target="_blank" className="text-foreground underline">Terms</Link>,{" "}
-              <Link href="/privacy" target="_blank" className="text-foreground underline">Privacy Policy</Link> and{" "}
-              <Link href="/guidelines" target="_blank" className="text-foreground underline">Community Guidelines</Link>.
+              <Link href="/terms" target="_blank" className="font-bold text-foreground">Terms</Link>,{" "}
+              <Link href="/privacy" target="_blank" className="font-bold text-foreground">Privacy Policy</Link> and{" "}
+              <Link href="/guidelines" target="_blank" className="font-bold text-foreground">Community Guidelines</Link>.
             </span>
           </label>
         </FlowScreen>
@@ -717,56 +693,35 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <form onSubmit={nextToPassword}>
         <FlowScreen
           {...leave}
-          top={
-            <div className="relative h-[380px] overflow-hidden">
-              <PhotoWall className="-left-[50px] -top-[70px] w-[490px]" />
-              <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#0a0a0a40,#0a0a0a4d_40%,#0a0a0a)]" />
-            </div>
-          }
           footer={
             <>
-              {way === "phone" ? (
-                <button type="button" onClick={() => setWay("name")} className={PRIMARY}>
-                  Use username or email
-                </button>
-              ) : (
-                <>
-                  <button type="submit" disabled={looking} className={PRIMARY}>
-                    {looking ? "One moment…" : "Next"}
-                  </button>
-                  {google}
-                </>
-              )}
-              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
-                <span>New to Hypefy? <span className="font-bold text-foreground">Create an account</span></span>
-              </Link>
+              <button type="submit" disabled={looking} className={PRIMARY}>
+                {looking ? "One moment…" : "Next"}
+              </button>
+              {google}
             </>
           }
         >
-          <div className="h-[170px] shrink-0 lg:hidden" />
           <Title>Welcome back.</Title>
-          <WayTabs way={way} onChange={setWay} other="Username or email" />
-          {way === "phone" ? (
-            <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
-          ) : (
-            <>
-              {messages}
-              <Field
-                label="Username or email"
-                // A username is not a valid type="email", so the browser would
-                // refuse to submit one. The keyboard keeps its @ either way.
-                type="text"
-                inputMode="email"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="yourname or you@example.com"
-                value={email}
-                onChange={setEmail}
-              />
-            </>
-          )}
+          {messages}
+          <Field
+            label="Username or email"
+            // A username is not a valid type="email", so the browser would
+            // refuse to submit one. The keyboard keeps its @ either way.
+            type="text"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+            placeholder="yourname or you@example.com"
+            value={email}
+            onChange={setEmail}
+          />
+          <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+            <span>New here? <span className="font-bold text-foreground">Create your account</span></span>
+          </Link>
         </FlowScreen>
       </form>
     );
@@ -778,31 +733,26 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <form onSubmit={handleSubmit}>
         <FlowScreen
           onBack={goBack}
-          {...personPictures(person)}
+          side={personPictures(person).side}
           footer={
-            <button type="submit" disabled={loading || !password} className={PRIMARY}>
-              {loading ? "Please wait…" : "Sign in"}
-            </button>
+            <>
+              <button type="submit" disabled={loading || !password} className={PRIMARY}>
+                {loading ? "Please wait…" : "Sign in"}
+              </button>
+              <button type="button" onClick={() => openSheet("reset")} className={`${TEXT_LINK} text-[#b4b4b4]`}>Forgot password?</button>
+            </>
           }
         >
+          <Title>Your password.</Title>
           {person ? (
-            <>
-              <PersonPhoto person={person} onLeave={goBack} />
-              <div>
-                <PersonName>{person.name}</PersonName>
-                <p className="mt-0.5 text-base text-[#b4b4b4]">@{person.username}</p>
-              </div>
-            </>
+            <PersonCard person={person} onLeave={goBack} />
           ) : (
-            <>
-              <Title>Your password</Title>
-              <div className="flex items-center rounded-[20px] bg-[#161616] py-2.5 pl-4 pr-2">
-                <p className="min-w-0 flex-1 truncate text-base font-bold">{who.kind === "username" ? `@${who.username}` : email.trim()}</p>
-                <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
-              </div>
-            </>
+            <div className="flex items-center rounded-[20px] bg-[#161616] py-2.5 pl-4 pr-2">
+              <p className="min-w-0 flex-1 truncate text-base font-bold">{who.kind === "username" ? `@${who.username}` : email.trim()}</p>
+              <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
+            </div>
           )}
-          {messages}
+          {notice && <p role="status" className="rounded-2xl bg-accent/10 px-4 py-3 text-sm font-medium text-accent">{notice}</p>}
           {/* For a password manager, which pairs a password with a name on the same form. */}
           <input type="text" autoComplete="username" value={email} readOnly hidden />
           <Field
@@ -812,15 +762,16 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             autoFocus
             placeholder="Your password"
             value={password}
-            onChange={setPassword}
+            onChange={(v) => {
+              setPassword(v);
+              setError(null);
+            }}
+            error={sheet ? null : error}
           />
-          <div className="-mt-2 flex justify-between">
-            <button type="button" onClick={() => openSheet("code")} className={TEXT_LINK}>Email me a code</button>
-            <button type="button" onClick={() => openSheet("reset")} className={`${TEXT_LINK} text-[#b4b4b4]`}>Forgot password?</button>
-          </div>
-          {person && (
-            <button type="button" onClick={goBack} className={`${TEXT_LINK} hidden lg:flex`}>Not you?</button>
-          )}
+          <button type="button" onClick={() => openSheet("code")} className={QUIET}>
+            <Mail size={20} aria-hidden />
+            Email me a code instead
+          </button>
         </FlowScreen>
       </form>
       <BottomSheet
