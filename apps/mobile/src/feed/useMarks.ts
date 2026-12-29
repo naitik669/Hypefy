@@ -25,7 +25,7 @@ function useBusy(kind: MarkKind, id: string, field: keyof Marks): boolean {
 }
 
 /** toggle_hype, with its optimistic update and its rollback (rules in core/hype). */
-export function useHypeMark(kind: "post" | "shot", id: string, ownerId: string, initial: HypeState): { state: HypeState; pending: boolean; toggle: () => void } {
+export function useHypeMark(kind: "post" | "shot" | "show", id: string, ownerId: string, initial: HypeState): { state: HypeState; pending: boolean; toggle: () => void } {
   const hyped = useMark(kind, id, "hyped", initial.hyped);
   const count = useMark(kind, id, "hypes", initial.count);
   const pending = useBusy(kind, id, "hyped");

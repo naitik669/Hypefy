@@ -1,7 +1,7 @@
 import type { FollowState } from "@hypefy/core/follow";
 
 /**
- * What the phone knows about each post, Shot and author on screen: your
+ * What the phone knows about each post, Shot, Show and author on screen: your
  * hype, save, rehype and follow, and the counts beside them.
  *
  * Kept here and not in the card, because a list throws a card away when it
@@ -21,7 +21,7 @@ import type { FollowState } from "@hypefy/core/follow";
  *
  * The Shots reel keeps its own (app/(tabs)/shots.tsx) and reads none of this.
  */
-export type MarkKind = "post" | "shot" | "author";
+export type MarkKind = "post" | "shot" | "show" | "author";
 export type Marks = {
   hyped: boolean;
   hypes: number;
