@@ -149,6 +149,18 @@ export function wordsToKeep(box: string, list: readonly ChatMessage[] | null): s
 }
 
 /**
+ * What `run` comes to, or `late` when it takes longer than `ms`. A request
+ * from a phone that slept may never be answered, and must not hold up what
+ * waits for it.
+ */
+export function orElse<T>(run: Promise<T>, ms: number, late: T): Promise<T> {
+  return new Promise((done, failed) => {
+    const timer = setTimeout(() => done(late), ms);
+    run.then(done, failed).finally(() => clearTimeout(timer));
+  });
+}
+
+/**
  * Runs one at a time. Asked while one is running, it runs once more after,
  * however many asked: an answer already on its way may be too old for them.
  */

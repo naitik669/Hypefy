@@ -194,6 +194,21 @@ describe("a text that did not go", () => {
     expect(button(RETRY)).toBeTruthy();
   });
 
+  it("is not left as Sending when the look for it is never answered", async () => {
+    await open();
+    await send("hello");
+    await given[0].answer(NO_SIGNAL);
+    server.slow = new Promise(() => {});
+    await tap(RETRY);
+    expect(button(RETRY)).toBeUndefined();
+    await settle(SEND_LIMIT_MS);
+    expect(button(RETRY)).toBeTruthy();
+    // And the next look is not kept waiting for that one.
+    server.slow = null;
+    await tap(RETRY);
+    expect(given).toHaveLength(2);
+  });
+
   it("refused by the server, says the plain words as well", async () => {
     await open();
     await send("hello");

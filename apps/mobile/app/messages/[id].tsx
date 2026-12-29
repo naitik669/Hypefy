@@ -92,6 +92,7 @@ import {
   markStandIn,
   newestAt,
   oneAtATime,
+  orElse,
   rowKey,
   SEND_LIMIT_MS,
   settleRows,
@@ -456,7 +457,7 @@ export default function Thread() {
     }
   }, [id, apply, setMessages]);
   const [inTurn] = useState(() => oneAtATime<"ok" | "failed" | "shut">());
-  const catchUp = useCallback(() => inTurn(readNewer), [inTurn, readNewer]);
+  const catchUp = useCallback(() => inTurn(() => orElse(readNewer(), SEND_LIMIT_MS, "failed" as const)), [inTurn, readNewer]);
 
   /** Bumped when the PIN opens the door, to read the chat again. */
   const [opened, setOpened] = useState(0);
