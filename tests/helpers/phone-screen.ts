@@ -94,7 +94,7 @@ export function reactNative() {
   };
   const opened: string[] = [];
   const alerts: { title: string; buttons: { text: string; onPress?: () => void }[] }[] = [];
-  const module: Module = {
+  const native: Module = {
     Alert: { alert: (title: string, _b?: string, buttons: never[] = []) => void alerts.push({ title, buttons }) },
     AppState,
     ActivityIndicator: () => h("i", null, "loading"),
@@ -132,7 +132,7 @@ export function reactNative() {
     useWindowDimensions: () => ({ width: 400, height: 800 }),
   };
   return {
-    module,
+    module: native,
     opened,
     alerts,
     /** The app going to the back, or coming to the front. */

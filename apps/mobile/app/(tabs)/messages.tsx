@@ -564,7 +564,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
       <View style={styles.empty}>
         <Text style={base.title}>No DMs yet</Text>
         <Text style={[base.body, styles.gap]}>Slide into someone&apos;s.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/people")} style={({ pressed }) => [styles.retry, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/people")} style={({ pressed }) => [styles.retry, pressed && { transform: [{ scale: 0.97 }] }]}>
           <Text style={styles.retryText}>Find people</Text>
         </Pressable>
       </View>
