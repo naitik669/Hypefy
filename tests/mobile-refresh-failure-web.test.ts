@@ -70,6 +70,8 @@ const STUBS: Record<string, Record<string, unknown>> = {
   "feed/FeedCard": { FeedCard: ({ post: p, ...marks }: { post: { caption: string }; hyped: boolean; saved: boolean; rehyped: boolean }) =>
       createElement("p", null, p.caption, (["hyped", "saved", "rehyped"] as const).filter((m) => marks[m]).map((m) => ` ${m}.`).join("")),
   },
+  "ads/useFeedAds": { useFeedAds: () => ({ ads: [], onSeen() {} }) },
+  "ads/AdCard": { AdCard: drawsNothing },
   "feed/ShotFeedCard": { ShotFeedCard: drawsNothing },
   "feed/peek-hold": { peekHold: () => ({}) },
   "shots/viewer": { loadShotViewer: read("shots hyped", { hyped: new Set() }) },

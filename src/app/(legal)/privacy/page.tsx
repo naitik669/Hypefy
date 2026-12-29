@@ -4,7 +4,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p className="text-xs text-faint">Last updated: October 7, 2026</p>
+      <p className="text-xs text-faint">Last updated: December 29, 2026</p>
 
       <p>
         This Privacy Policy explains how Hypefy Platform Private Limited (CIN
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
         <li><strong>GIPHY</strong> — GIF search (your search query is proxied through our server).</li>
         <li><strong>Apple (iTunes Search API)</strong> — song search; previews and artwork are served directly by Apple.</li>
         <li>
-          <strong>Google (AdSense)</strong> — advertising in the feed, where it
+          <strong>Google (AdSense and AdMob)</strong> — advertising in the feed, where it
           is shown. See section 11.
         </li>
         <li>
@@ -206,13 +206,21 @@ export default function PrivacyPage() {
         account.
       </p>
       <p>
-        Ads are not shown everywhere. They are not shown in the Hypefy Android
-        app. They are not shown to anyone who has turned advertising cookies
+        Ads are not shown everywhere. They are not shown to anyone who has turned advertising cookies
         off. And they are not yet shown to people in the European Economic
         Area, the United Kingdom or Switzerland, even with consent, because
         ads there require a Google-certified consent platform we do not yet
         use. Where ads do not run, the slot carries a Hypefy notice instead
         and no third-party script loads at all.
+      </p>
+      <p>
+        The Hypefy Android app does not show ads today. If we turn them on,
+        they will come from Google AdMob, only for people we can confirm are 18
+        or over, and never chosen from anything about you. Google would then
+        receive your IP address, your device type and your device&apos;s
+        advertising ID, which you can reset or delete in your phone&apos;s
+        settings. If you are under 18, or have not given us a date of birth,
+        the app never contacts Google&apos;s ad service.
       </p>
       <p>
         Ads are personalised only where we can confirm you are 18 or over from

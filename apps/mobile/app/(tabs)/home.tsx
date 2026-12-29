@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -20,6 +20,9 @@ import { isRenderable, loadRehyped, loadSaved } from "@/feed/post-view";
 import { FeedCard } from "@/feed/FeedCard";
 import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
+import { AdCard } from "@/ads/AdCard";
+import { useFeedAds } from "@/ads/useFeedAds";
+import { placeShots } from "@hypefy/core/feed-mix";
 import type { FeedContext } from "@/feed/load";
 import type { Shot } from "@/shots/load";
 import { loadShotViewer } from "@/shots/viewer";
@@ -95,9 +98,16 @@ export default function Home() {
    * reading .current in render.
    */
   type Viewable = NonNullable<React.ComponentProps<typeof FlatList>["onViewableItemsChanged"]>;
+  /** What is on the list. Kept between renders, so the ads' places are too. */
+  const rows = useMemo(() => (posts ?? []).filter((p) => isRenderable(p) && !isGone("post", p.id)), [posts, isGone]);
+  const rowIds = useMemo(() => rows.map((p) => p.id), [rows]);
+  const shotSlots = useMemo(() => placeShots(rows, shots).map((s) => s.slot), [rows, shots]);
+  const { ads, onSeen } = useFeedAds(viewerId, posts, rowIds, shotSlots);
   const [onViewable] = useState<Viewable>(
     (): Viewable =>
       ({ viewableItems }) => {
+        // Ads go below every post in view, so the ads are told which those are.
+        onSeen(viewableItems.flatMap((v) => (v.item as { post?: FeedPost } | null)?.post?.id ?? []));
         const shot = viewableItems.find((v) => (v.item as { kind?: string } | null)?.kind === "shot");
         setPlayingShot(shot ? (shot.item as { shot: Shot }).shot.id : null);
       },
@@ -288,8 +298,6 @@ export default function Home() {
     );
   }
 
-  const rows = posts.filter((p) => isRenderable(p) && !isGone("post", p.id));
-
   /*
    * A block takes every post of theirs off the screen at once, as the web's
    * refresh after a block does. The next load leaves them out anyway,
@@ -300,8 +308,8 @@ export default function Home() {
     setShots((prev) => prev.filter((s) => s.user_id !== userId));
   };
 
-  /** Posts with Shots placed among them, as the web's For You feed. */
-  const items = mixFeed(rows, shots);
+  /** Posts with Shots and ads placed among them, as the web's For You feed. */
+  const items = mixFeed(rows, shots, ads);
 
   return (
     <View style={base.screen} {...pull.panHandlers}>
@@ -312,7 +320,7 @@ export default function Home() {
         onScroll={pull.track}
         scrollEventThrottle={16}
         overScrollMode="never"
-        keyExtractor={(i) => (i.kind === "post" ? i.post.id : `shot:${i.shot.id}`)}
+        keyExtractor={(i) => (i.kind === "post" ? i.post.id : i.kind === "ad" ? `ad:${i.ad.id}` : `shot:${i.shot.id}`)}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={viewabilityConfig}
         ListHeaderComponent={<ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />}
@@ -323,6 +331,8 @@ export default function Home() {
               active={focused && playingShot === item.shot.id}
               hyped={shotsHyped.has(item.shot.id)}
             />
+          ) : item.kind === "ad" ? (
+            <AdCard loaded={item.ad.loaded} />
           ) : (
             <FeedCard
               post={item.post}
