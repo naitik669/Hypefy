@@ -192,6 +192,21 @@ describe("the sign-up form", () => {
     expect(hint()).toBe(FIX_EMAIL);
   });
 
+  it("marks a short password once it has been left, and holds the button until it is long enough", async () => {
+    await claim();
+    await fill('input[type="email"]', "mya@example.test");
+    await fill('input[type="password"]', "seven77");
+    await birthday();
+    await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+    expect(submit().disabled).toBe(true);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => host.querySelector('input[type="password"]')!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("Use at least 8 characters.");
+    await fill('input[type="password"]', "eight888");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(submit().disabled).toBe(false);
+  });
+
   it("shows the password rule from the start, and when it is met", async () => {
     await claim();
     const rule = () => [...host.querySelectorAll(".flow-note")].find((n) => n.textContent === "8 or more characters")!;

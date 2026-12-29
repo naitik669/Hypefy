@@ -16,6 +16,7 @@ export function CodeBoxes({
   error,
   autoFocus = true,
   aside,
+  done,
 }: {
   label: string;
   value: string;
@@ -24,6 +25,8 @@ export function CodeBoxes({
   onEnter?: () => void;
   error?: string | null;
   autoFocus?: boolean;
+  /** The code was right: nothing left to paste or send. */
+  done?: boolean;
   /** Shown across from "Paste code", where the page's own title already says what the code is. */
   aside?: React.ReactNode;
 }) {
@@ -80,7 +83,7 @@ export function CodeBoxes({
       </div>
       {error && <p role="alert" className="pt-[7px] text-sm font-semibold text-[#fca5a5]">{error}</p>}
       {hint && !error && <p role="status" className="pt-[7px] text-sm font-semibold text-[#d4d4d4]">{hint}</p>}
-      <div className="flex items-center justify-between gap-3 pt-2.5">
+      <div className={`flex items-center justify-between gap-3 pt-2.5 ${done ? "invisible" : ""}`}>
         <button type="button" onClick={() => void paste()} className={`${TEXT_LINK} shrink-0 rounded-[13px] bg-[#1e1e1e] px-4`}>Paste code</button>
         {aside}
       </div>

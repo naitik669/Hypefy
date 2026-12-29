@@ -48,6 +48,9 @@ export const EMAIL_PROBLEM = "Check your email address. Something is missing.";
 /** Over the button, while the field says what is wrong with it. */
 export const FIX_EMAIL = "Fix your email to continue.";
 
+/** Under a new password that has been left too short. */
+export const SHORT_PASSWORD = `Use at least ${MIN_PASSWORD} characters.`;
+
 /** What stops a code or a reset link being sent there, in words, or null. */
 export function addressProblem(address: string): string | null {
   if (!address) return "Type the email on your account.";

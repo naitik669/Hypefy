@@ -8,6 +8,7 @@ import {
   EMAIL_PROBLEM,
   MIN_AGE,
   MIN_PASSWORD,
+  SHORT_PASSWORD,
   addressProblem,
   ageFromDob,
   googleMissing,
@@ -74,6 +75,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const [password, setPassword] = useState("");
   /** They have been in the email field and left it, so what is wrong with it can be said there. */
   const [emailLeft, setEmailLeft] = useState(false);
+  const [passwordLeft, setPasswordLeft] = useState(false);
   const [dob, setDob] = useState("");
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -388,7 +390,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         footer={
           <>
             {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
-            <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
+            <Big disabled={loading || signupBlocked || !!missing} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Create account"}
             </Big>
             <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
@@ -432,6 +434,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           editable={!loading}
           value={password}
           onChange={setPassword}
+          onBlur={() => setPasswordLeft(true)}
+          error={passwordLeft && password.length > 0 && password.length < MIN_PASSWORD ? SHORT_PASSWORD : null}
           note={`${MIN_PASSWORD} or more characters`}
           met={password.length >= MIN_PASSWORD}
         />
@@ -593,6 +597,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             value={mailTo}
             onChange={setMailTo}
             error={error}
+            returnKeyType="send"
+            onSubmitEditing={() => void (sheet === "reset" ? forgotPassword() : emailCode())}
           />
         </View>
       </Sheet>

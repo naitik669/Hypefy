@@ -72,8 +72,7 @@ export default function CheckEmail() {
       }
       const to = routeAfterSignIn(data.session);
       // A sign-up gets to see its card stamped. Signing in just goes in.
-      // Nor does someone whose email had an account all along.
-      if (kind === "signin" || isMember(email)) onward(to);
+      if (kind === "signin") onward(to);
       else setNext(to);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -106,6 +105,8 @@ export default function CheckEmail() {
     setWait(RESEND_SECONDS);
   }
 
+  // Only whoever could read the email gets this far, so now it can be said.
+  const confirmed = isMember(email) ? "This email already has an account. You're back in it." : "That's it. Email confirmed.";
   const inbox = inboxFor(email);
   return (
     <FlowScreen
@@ -114,11 +115,11 @@ export default function CheckEmail() {
       footer={
         next ? (
           <View style={styles.done}>
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel="That's it. Email confirmed." style={styles.confirmed}>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={confirmed} style={styles.confirmed}>
               <Check size={20} strokeWidth={3.4} color={palette.accent} />
-              <Text style={styles.confirmedText}>That{"'"}s it. Email confirmed.</Text>
+              <Text style={styles.confirmedText}>{confirmed}</Text>
             </View>
-            <Big onPress={() => onward(next)}>Make your profile</Big>
+            <Big onPress={() => onward(next)}>{isMember(email) ? "Go to Home" : "Make your profile"}</Big>
           </View>
         ) : (
           <>
@@ -173,6 +174,7 @@ export default function CheckEmail() {
         }}
         onEnter={() => void verify(code)}
         error={error}
+        done={done}
         aside={
           <TextLink strong={wait > 0 ? undefined : "Send again"} disabled={wait > 0 || done} onPress={() => void resend()}>
             {wait > 0 ? `Send again in ${countdown(wait)}` : undefined}
@@ -183,7 +185,7 @@ export default function CheckEmail() {
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
       )}
       <View style={styles.picture}>
-        <Postcard name={name} digits={code.length} done={done} />
+        <Postcard name={done && isMember(email) ? "" : name} digits={code.length} done={done} />
       </View>
     </FlowScreen>
   );
@@ -196,6 +198,6 @@ const styles = StyleSheet.create({
   picture: { alignItems: "center", paddingVertical: 24 },
   done: { gap: 12 },
   confirmed: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  confirmedText: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },
+  confirmedText: { flexShrink: 1, color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },
   help: { paddingBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21, textAlign: "center" },
 });

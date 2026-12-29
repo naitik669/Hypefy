@@ -312,6 +312,10 @@ describe("the code page", () => {
     await type(field(), "123456");
     // Never offered a new profile over the one they have.
     expect(text()).not.toContain("Make your profile");
+    expect(text()).toContain("This email already has an account. You're back in it.");
+    expect(button("Go to Home")).toBeTruthy();
+    // Not theirs, so the card stops saying it is saved for them.
+    expect(text()).not.toContain("Saved for you");
     vi.resetModules();
   });
 

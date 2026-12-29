@@ -107,8 +107,13 @@ describe("check your email", () => {
     const verify = page.slice(page.indexOf("async function verify("), page.indexOf("async function resend()"));
     expect(verify).toContain('verifyOtp({ email, token: code, type: "email" })');
     expect(page).toMatch(/function onward\(to: [^)]*\) \{\s*router\.dismissAll\(\);\s*router\.replace\(to\);/);
-    expect(page).toContain("onPress={() => onward(next)}>Make your profile<");
-    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*const to = routeAfterSignIn\(data\.session\);\s*if \(kind === "signin" \|\| isMember\(email\)\) onward\(to\);\s*else setNext\(to\);/);
+    expect(page).toContain('onPress={() => onward(next)}>{isMember(email) ? "Go to Home" : "Make your profile"}<');
+    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*const to = routeAfterSignIn\(data\.session\);\s*if \(kind === "signin"\) onward\(to\);\s*else setNext\(to\);/);
+  });
+
+  it("a member who typed their own email goes Home on the web, not to a second profile", () => {
+    // A full page load, which jsdom does not follow.
+    expect(readFileSync("src/components/auth/CodeScreen.tsx", "utf8")).toContain('window.location.href = kind === "signup" ? (isMember(email) ? "/home" : "/setup-profile")');
   });
 
   it("a sign-in code never makes an account, and a second one waits its turn", () => {

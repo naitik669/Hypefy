@@ -253,7 +253,7 @@ describe("the screens", () => {
 
   it("Home draws the row above the feed and reads it again on return", () => {
     const home = code("apps/mobile/app/(tabs)/home.tsx");
-    expect(home).toMatch(/ListHeaderComponent=\{\s*<>\s*<ShowsRow own=\{ring\?\.own \?\? null\} bubbles=\{ring\?\.bubbles \?\? \[\]\} \/>/);
+    expect(home).toMatch(/ListHeaderComponent=\{\s*<View[^\n]*>\s*<ShowsRow own=\{ring\?\.own \?\? null\} bubbles=\{ring\?\.bubbles \?\? \[\]\} \/>/);
     expect(home).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{[\s\S]*?await loadRing\(/);
   });
 

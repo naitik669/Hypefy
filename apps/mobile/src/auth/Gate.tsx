@@ -127,7 +127,7 @@ export function Gate({ children }: { children: ReactNode }) {
             onSubmitEditing={() => void submit()}
             returnKeyType="go"
             placeholder="Type it here"
-            placeholderTextColor="rgba(10, 10, 10, 0.5)"
+            placeholderTextColor="rgba(10, 10, 10, 0.69)"
             cursorColor="#0a0a0a"
             selectionColor="#0a0a0a"
             underlineColorAndroid="transparent"

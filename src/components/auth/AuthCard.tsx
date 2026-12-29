@@ -32,7 +32,7 @@ import { nameWidth } from "@hypefy/core/name-width";
 import { NAME_RULES } from "@hypefy/core/signup-flow";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
-import { EMAIL_PROBLEM, MIN_AGE, MIN_PASSWORD, addressProblem, ageFromDob, googleMissing, looksLikeEmail, signupMissing } from "@/lib/signup-check";
+import { EMAIL_PROBLEM, MIN_AGE, MIN_PASSWORD, SHORT_PASSWORD, addressProblem, ageFromDob, googleMissing, looksLikeEmail, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
 
@@ -86,6 +86,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const [password, setPassword] = useState("");
   /** They have been in the email field and left it, so what is wrong with it can be said there. */
   const [emailLeft, setEmailLeft] = useState(false);
+  const [passwordLeft, setPasswordLeft] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -623,7 +624,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           footer={
             <>
               {missing && !loading && <p data-missing className="pb-1.5 text-center text-sm text-[#b4b4b4]">{missing}</p>}
-              <button type="submit" disabled={loading || signupBlocked} className={PRIMARY}>
+              <button type="submit" disabled={loading || signupBlocked || !!missing} className={PRIMARY}>
                 {loading ? "Please wait…" : "Create account"}
               </button>
               <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
@@ -667,6 +668,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             minLength={MIN_PASSWORD}
             value={password}
             onChange={setPassword}
+            onBlur={() => setPasswordLeft(true)}
+            error={passwordLeft && password.length > 0 && password.length < MIN_PASSWORD ? SHORT_PASSWORD : null}
             note={`${MIN_PASSWORD} or more characters`}
             met={password.length >= MIN_PASSWORD}
           />
