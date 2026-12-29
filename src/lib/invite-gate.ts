@@ -173,6 +173,12 @@ const OPEN_PATHS = [
   // Razorpay's servers carry no gate cookie. The route checks its own
   // signature, so opening it lets nothing else in.
   "/api/billing/webhook",
+  // Buying in the Android app. The phone never has the gate cookie, and
+  // neither do Google's servers. The first says one public fact, the second
+  // takes only a valid access token, the third only its own key.
+  "/api/billing/google",
+  "/api/billing/google/confirm",
+  "/api/billing/google/notify",
 
   // The legal pages are public by obligation, not convenience. Google's
   // OAuth consent screen, both app stores, and the DPDP Act all require a
