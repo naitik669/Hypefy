@@ -321,6 +321,7 @@ const route = vi.hoisted(() => ({
   getUserArgs: [] as unknown[],
   deleted: [] as string[],
   cookieClientMade: 0,
+  subs: [] as Record<string, unknown>[],
 }));
 
 vi.mock("@sentry/nextjs", () => ({ captureException: () => {} }));
@@ -337,7 +338,16 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: (_url: string, _key: string, options?: { global?: { headers?: { Authorization?: string } } }) => ({
+  createClient: (_url: string, key: string, options?: { global?: { headers?: { Authorization?: string } } }) => ({
+    // Only the service key can be asked about anybody's plans here.
+    from: (table: string) => ({
+      select: () => ({
+        eq: async (_c: string, id: string) =>
+          key === "service" && table === "subscriptions"
+            ? { data: route.subs.filter((s) => s.user_id === id), error: null }
+            : { data: null, error: { code: "42501" } },
+      }),
+    }),
     rpc: async (fn: string) => (route.askedAs.push(`${options?.global?.headers?.Authorization} ${fn}`), route.passed),
     auth: {
       getUser: async (jwt: unknown) => {
@@ -374,6 +384,7 @@ describe("POST /api/account/delete, from a phone with no cookie", () => {
       getUserArgs: [],
       deleted: [],
       cookieClientMade: 0,
+      subs: [],
     });
   });
   afterEach(() => {
@@ -431,6 +442,44 @@ describe("POST /api/account/delete, from a phone with no cookie", () => {
     route.passed = { data: null, error: { code: "57014" } };
     expect((await post({ Authorization: "Bearer t" })).status).toBe(503);
     expect(route.deleted).toEqual([]);
+  });
+
+  /*
+   * 29 Dec 2026: deleting the account deleted our row for the plan and told
+   * nobody, so Razorpay would have gone on charging every month.
+   */
+  it("stops the plan renewing before the account goes", async () => {
+    const calls: string[] = [];
+    const answers = { ok: true };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url} ${init?.body ?? ""} deleted=${route.deleted.length}`);
+      return new Response(JSON.stringify({ status: "active" }), { status: answers.ok ? 200 : 500 });
+    });
+    Object.assign(process.env, {
+      RAZORPAY_KEY_ID: "k", RAZORPAY_KEY_SECRET: "s", RAZORPAY_PLAN_VERIFIED: "v", RAZORPAY_PLAN_PREMIUM: "p",
+    });
+    route.tokenUser = { id: "u-paying" };
+    route.subs = [
+      { user_id: "u-paying", provider: "razorpay", provider_ref: "sub_1", status: "active", cancel_at_period_end: false },
+      { user_id: "someone", provider: "razorpay", provider_ref: "sub_2", status: "active", cancel_at_period_end: false },
+    ];
+    try {
+      answers.ok = false;
+      const kept = await post({ Authorization: "Bearer t" });
+      expect(kept.status).toBe(502);
+      expect((await kept.json()).error).toMatch(/Nothing was deleted/);
+      expect(route.deleted).toEqual([]);
+
+      answers.ok = true;
+      calls.length = 0;
+      expect((await post({ Authorization: "Bearer t" })).status).toBe(200);
+      expect(calls).toEqual([
+        'POST https://api.razorpay.com/v1/subscriptions/sub_1/cancel {"cancel_at_cycle_end":0} deleted=0',
+      ]);
+      expect(route.deleted).toEqual(["u-paying"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("the website's cookie path still works, and still 401s without a session", async () => {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { stopRenewals } from "@/lib/billing/stop-renewals";
 import { removeFilesOf } from "@/lib/account-files";
 import { bearerToken } from "@hypefy/core/account-delete";
 
@@ -75,6 +76,19 @@ export async function POST(request: Request) {
       auth: { persistSession: false },
     }
   );
+
+  // Before anything is removed: deleting the rows does not tell Razorpay or
+  // Google to stop, so a plan left running would charge somebody every month
+  // for an account that no longer exists.
+  try {
+    await stopRenewals(admin, user.id);
+  } catch (err) {
+    Sentry.captureException(err, { tags: { route: "account/delete", step: "stop-renewals" } });
+    return NextResponse.json(
+      { error: "Couldn't stop your plan from renewing. Nothing was deleted. Try again." },
+      { status: 502 },
+    );
+  }
 
   const files = await removeFilesOf(admin, user.id);
   if (!files.ok) {
