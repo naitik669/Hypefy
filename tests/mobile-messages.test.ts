@@ -281,21 +281,9 @@ describe("realtime, the first subscription the phone makes", () => {
     expect(src).toMatch(/return \(\) => \{\s*void supabase\.removeChannel\(channel\)/);
   });
 
-  it("and the sender's own insert does not arrive twice", () => {
-    /*
-     * The sender receives their own row back through the channel, so a
-     * message sent from this device would appear twice — once optimistic
-     * and once echoed. Nothing is added locally, and the echo is
-     * de-duplicated by id as well.
-     */
-    const src = body(THREAD);
-    expect(src).toMatch(/if \(prev\.some\(\(m\) => m\.id === next\.id\)\) return prev;/);
-    // To the next function: the slice used to run to the list, and now the
-    // reaction, unsend and edit handlers (which DO change rows locally, as
-    // the web's do) sit between (15 Dec 2026).
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
-    expect(send, "the message is added locally as well as echoed").not.toMatch(/setMessages\(/);
-  });
+  // "and the sender's own insert does not arrive twice" read the source here.
+  // It is run now, on the real screen: tests/mobile-chat-live.test.ts and
+  // tests/mobile-chat-send.test.ts (25 Dec 2026).
 });
 
 describe("sending", () => {
@@ -314,28 +302,8 @@ describe("sending", () => {
     );
   });
 
-  it("an empty draft sends nothing", () => {
-    const src = body(THREAD);
-    expect(src).toMatch(/if \(!body \|\| sending\) return;/);
-  });
-
-  it("and a failure keeps what was written", () => {
-    /*
-     * Throwing away someone's message because the network blinked is the
-     * one failure they cannot undo.
-     */
-    const src = body(THREAD);
-    // To the next function: the slice used to run to the list, and now the
-    // reaction, unsend and edit handlers (which DO change rows locally, as
-    // the web's do) sit between (15 Dec 2026).
-    const send = src.slice(src.indexOf("const send = useCallback"), src.indexOf("const sayHey = useCallback"));
-    const errorAt = send.indexOf("setSendError(result.error)");
-    const clearAt = send.indexOf('setDraft("")');
-    expect(errorAt).toBeGreaterThan(-1);
-    expect(clearAt).toBeGreaterThan(-1);
-    expect(clearAt, "the draft is cleared before the failure is handled").toBeGreaterThan(errorAt);
-    expect(send).toMatch(/setSendError\(result\.error\);\s*return;/);
-  });
+  // An empty box sending nothing, and a failure keeping the words, are run on
+  // the real screen now: tests/mobile-chat-send.test.ts.
 });
 
 describe("a message this app cannot draw says what it is", () => {
@@ -401,11 +369,14 @@ describe("what is absent, and said to be", () => {
   // was not invisible: see tests/mobile-chat-lock-leak.test.ts (24 Dec 2026).
 
   it("the empty inbox tells someone what to do", () => {
+    // In the web's words (EmptyInbox), with a way to people to write to. Its
+    // button is pressed in tests/mobile-inbox-live.test.ts.
     const src = body(INBOX);
-    expect(src).toMatch(/No messages yet/);
-    // 14 Dec 2026: the phone can start a chat now (the + in the header), so
-    // the empty inbox points there instead of at the web.
-    expect(src).toMatch(/Tap \+ to start a chat/);
+    const web = read("src/components/messages/EmptyInbox.tsx");
+    for (const words of ["No DMs yet", "Slide into someone"]) {
+      expect(web).toContain(words);
+      expect(src).toContain(words);
+    }
     expect(src).toMatch(/router\.push\("\/messages\/new"\)/);
   });
 

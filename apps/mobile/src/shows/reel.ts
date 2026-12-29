@@ -29,6 +29,8 @@ export type ReelShow = {
   trim_end: number | null;
   caption: string | null;
   created_at: string;
+  /** How many hyped it, as it was read; a board item does not say. */
+  hype_count?: number;
   /** What was arranged on the picture, read as the web reads it (readLayers). */
   layers: ShowLayer[];
   /** The song it plays: picked with Add sound, or its first music sticker (core showSong). */
@@ -68,6 +70,7 @@ export function toReelShow(raw: Record<string, unknown>): ReelShow {
     trim_end: typeof raw.trim_end === "number" ? raw.trim_end : null,
     caption: (raw.caption as string | null) ?? null,
     created_at: String(raw.created_at ?? ""),
+    hype_count: typeof raw.hype_count === "number" ? raw.hype_count : 0,
     layers,
     song: showSong(raw.track, layers),
     author: {

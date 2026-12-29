@@ -38,9 +38,10 @@ describe("the header", () => {
   });
 
   it("the chip uses core's follow rules and puts itself back when refused", () => {
-    expect(card).toMatch(/setState\(optimisticFollow\(prev\)\);/);
-    expect(card).toMatch(/const action = followAction\(prev\);\s*const \{ data, error \} = await supabase\.rpc\(action, \{ p_target: targetId \}\);/);
-    expect(card).toMatch(/if \(error\) setState\(prev\);\s*else if \(action === "follow_user"\) setState\(settleFollow\(data\)\);/);
+    // 25 Dec 2026: one state per author, driven on the real card in tests/mobile-feed-marks.
+    expect(card).toMatch(/useFollowMark\(targetId, following \? "following" : "none"\)/);
+    const marks = strip(readFileSync("apps/mobile/src/feed/useMarks.ts", "utf8"));
+    expect(marks).toMatch(/import \{ followAction, optimisticFollow, settleFollow, type FollowState \} from "@hypefy\/core\/follow";/);
   });
 });
 
@@ -59,8 +60,9 @@ describe("the actions", () => {
   });
 
   it("a refused rehype puts the mark and the count back", () => {
-    expect(card).toMatch(/setRehypedState\(prev\);\s*setRehypeCount\(prevCount\);/);
-    expect(card).toMatch(/await setRehype\(supabase as never, viewerId, "post", post\.id, !prev, null\)/);
+    // 25 Dec 2026: through feed/marks, driven on the real card in tests/mobile-feed-marks.
+    const marks = strip(readFileSync("apps/mobile/src/feed/useMarks.ts", "utf8"));
+    expect(marks).toMatch(/await setRehype\(supabase as never, viewerId, "post", postId, !on, null\)/);
   });
 });
 

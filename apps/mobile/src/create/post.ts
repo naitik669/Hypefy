@@ -3,6 +3,7 @@ import { extractHashtags, extractMentions } from "@hypefy/core/content-utils";
 import { coverOf, imageUrlsOf, MAX_POST_SLOTS, type PostSlot } from "@hypefy/core/post-media";
 import { tagsToStore } from "@hypefy/core/caption-tags";
 import { tolerate } from "@hypefy/core/query";
+import { uploadFailureMessage } from "@hypefy/core/upload-error";
 import { uploadPreparedPhoto, type PhotoBucket, type Prepared } from "./photo-prep";
 
 /**
@@ -102,13 +103,6 @@ export function newPost(args: {
   };
 }
 
-function messageOf(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    return String((error as { message: unknown }).message);
-  }
-  return fallback;
-}
-
 /** At most ten photos in a post, as the web's composer. */
 export const MAX_PHOTOS = MAX_POST_SLOTS;
 
@@ -148,7 +142,8 @@ export const COMMENTS_STILL_ON = "Posted, but comments could not be turned off."
  *
  * A post can be words alone, as on the web; nothing at all is not a post.
  * A post that fails half-way hands every file that went up to `release`
- * (the site's /api/media/release), as the web's upload path does.
+ * (the site's /api/media/release), as the web's upload path does. What it
+ * says went wrong is the web's words (core upload-error), never the server's.
  */
 export async function publishPost(
   supabase: PublishClient,
@@ -195,7 +190,7 @@ export async function publishPost(
     for (const path of up.paths) stored.push({ bucket: PHOTO_BUCKET, path });
     if (!up.ok) {
       giveBack();
-      return { error: up.error || "Could not upload that photo." };
+      return { error: uploadFailureMessage(up.error, "post") };
     }
     urls.push(up.url);
   }
@@ -217,7 +212,7 @@ export async function publishPost(
     .single();
   if (error || !data) {
     giveBack();
-    return { error: messageOf(error, "Could not post that.") };
+    return { error: uploadFailureMessage(error, "post") };
   }
 
   let notice: string | undefined;

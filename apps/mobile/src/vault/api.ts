@@ -1,5 +1,6 @@
 import { toVaultOverview, type ChatLevel, type VaultOverview } from "@hypefy/core/chat-lock";
 import { must, rows } from "../query";
+import { tellLevels } from "./level-news";
 
 /**
  * Chat lock and the Vault, as the phone asks the server about them: the
@@ -22,9 +23,11 @@ const messageOf = (error: unknown): string => {
 /** Every chat of yours and its level (my_chat_levels; the columns themselves cannot be read, 0116). */
 export async function chatLevels(client: VaultClient): Promise<Map<string, ChatLevel>> {
   const got = await client.rpc("my_chat_levels");
-  return new Map(
+  const levels = new Map(
     rows<{ conversation_id: string; level: ChatLevel }>(got as never, "chat levels").map((r) => [r.conversation_id, r.level]),
   );
+  tellLevels(levels, false);
+  return levels;
 }
 
 /** Has the PIN been entered, and not yet run out? */
@@ -81,7 +84,10 @@ export async function setChatLevel(
   level: ChatLevel,
 ): Promise<{ ok: true } | { ok: false; needsPin: boolean; error: string }> {
   const got = await client.rpc("set_chat_level", { p_conversation_id: id, p_level: level });
-  if (!got.error) return { ok: true };
+  if (!got.error) {
+    tellLevels(new Map([[id, level]]), true);
+    return { ok: true };
+  }
   const message = messageOf(got.error);
   return { ok: false, needsPin: /set a pin first/i.test(message), error: message || "Couldn't change that chat." };
 }

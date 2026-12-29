@@ -1,5 +1,6 @@
 import { APP_ORIGIN } from "@hypefy/core/profile-card";
 import { rows } from "../query";
+import { beginRead, noteSet } from "../feed/marks";
 
 /**
  * What YOU have done to each Shot on screen: hyped, saved, rehyped.
@@ -43,12 +44,15 @@ async function soft(label: string, read: PromiseLike<Answer>, column: string): P
 
 export async function loadShotViewer(client: ShotViewerClient, userId: string, shotIds: string[]): Promise<ShotViewer> {
   if (shotIds.length === 0) return { hyped: new Set(), saved: new Set(), rehyped: new Set() };
+  const read = beginRead(userId);
   const [hypes, saved, rehyped] = await Promise.all([
     client.from("hypes").select("target_id").eq("user_id", userId).eq("target_type", "shot").in("target_id", shotIds),
     soft("saved_shots", client.from("saved_shots").select("shot_id").eq("user_id", userId).in("shot_id", shotIds), "shot_id"),
     soft("shot_reposts", client.from("shot_reposts").select("shot_id").eq("user_id", userId).in("shot_id", shotIds), "shot_id"),
   ]);
   const hyped = new Set(rows<{ target_id: string }>(hypes, "hypes").map((r) => r.target_id));
+  // For the Shot cards on Home; the reel keeps its own.
+  noteSet(read, "shot", "hyped", shotIds, hyped);
   return { hyped, saved, rehyped };
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { richParts } from "@hypefy/core/rich-text";
 import { tagHref } from "@/lib/tag-lookup";
 
 /**
@@ -16,37 +17,32 @@ export function RichPostText({
 }) {
   if (!text) return null;
 
-  // Split by hashtags and mentions, keep separators in the array.
-  const parts = text.split(/(#[a-zA-Z0-9_]+|@[a-zA-Z0-9_.]+)/g);
-
   return (
     <span className={className}>
-      {parts.map((part, i) => {
-        if (part.startsWith("#")) {
-          const tag = part.slice(1).toLowerCase();
+      {richParts(text).map((part, i) => {
+        if (part.kind === "tag") {
           return (
             <Link
               key={i}
-              href={tagHref(tag)}
+              href={tagHref(part.tag)}
               className="font-bold text-hashtag hover:underline"
             >
-              {part}
+              {part.text}
             </Link>
           );
         }
-        if (part.startsWith("@")) {
-          const handle = part.slice(1).toLowerCase();
+        if (part.kind === "name") {
           return (
             <Link
               key={i}
-              href={`/u/${encodeURIComponent(handle)}`}
+              href={`/u/${encodeURIComponent(part.username)}`}
               className="font-bold text-verified hover:underline"
             >
-              {part}
+              {part.text}
             </Link>
           );
         }
-        return <span key={i}>{part}</span>;
+        return <span key={i}>{part.text}</span>;
       })}
     </span>
   );

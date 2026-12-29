@@ -14,6 +14,7 @@ import { palette, base } from "@/theme";
 import { VaultAutoLock } from "@/vault/VaultAutoLock";
 import { AppLockGate } from "@/applock/AppLockGate";
 import { PeekHost } from "@/feed/PeekHost";
+import { AboveHost } from "@/nav/Above";
 import { ToastHost } from "@/ui/ToastHost";
 
 /**
@@ -98,6 +99,22 @@ function useSecondFactorOwed() {
   }, []);
 }
 
+/** What you hyped, saved, rehyped and followed is one account's (feed/marks): signing out or switching empties it. */
+function useMarksOwner() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above.
+    void Promise.all([import("@/supabase"), import("@/feed/marks")]).then(([{ supabase }, marks]) => {
+      if (!gone) stop = marks.followOwner(supabase.auth);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
 /** Tells the database which device this is. See auth/device-seen.ts. */
 function useDeviceSeen() {
   useEffect(() => {
@@ -132,6 +149,55 @@ function useDeviceSeen() {
   }, []);
 }
 
+/** Chat drafts: cleared at sign-out and when a chat is locked, saved when the app is left. See messages/drafts.ts. */
+function useDraftRules() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above.
+    void Promise.all([import("@/supabase"), import("@/messages/drafts"), import("@/messages/saved-drafts"), import("@/vault/level-news")]).then(
+      ([{ supabase }, { keepDraftRules }, { drafts }, { onLevels }]) => {
+        if (gone) return;
+        const rules = keepDraftRules(supabase.auth, onLevels, drafts);
+        const app = AppState.addEventListener("change", (state) => {
+          if (state === "background") void drafts.flush();
+        });
+        stop = () => {
+          rules();
+          app.remove();
+        };
+      },
+    );
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
+/** The one channel behind the inbox and the unread badge. See messages/stream.ts. */
+function useChatStream() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above.
+    void Promise.all([import("@/supabase"), import("@/messages/stream")]).then(([{ supabase }, { chatStream, keepChatStream }]) => {
+      if (gone) return;
+      const onWake = (fn: () => void) => {
+        const app = AppState.addEventListener("change", (state) => {
+          if (state === "active") fn();
+        });
+        return () => app.remove();
+      };
+      stop = keepChatStream(supabase as never, onWake, chatStream);
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   // A tapped notification has to reach a screen, and the tap that LAUNCHED
@@ -140,6 +206,9 @@ export default function RootLayout() {
   useLiveUpdates();
   useSecondFactorOwed();
   useDeviceSeen();
+  useDraftRules();
+  useChatStream();
+  useMarksOwner();
 
   useEffect(() => {
     let cancelled = false;
@@ -183,6 +252,7 @@ export default function RootLayout() {
           animation: "slide_from_right",
         }}
       />
+      <AboveHost />
       <ToastHost />
       <PeekHost />
       <AppLockGate />

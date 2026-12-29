@@ -29,7 +29,9 @@ type Menu = "list" | "fan" | "hint" | null;
  * Everything a bookmark does beyond filling in: the web's useSaveMenus.
  * A tap saves and drops down your playlists; a hold fans them out to slide
  * into; the very first save explains the hold. Spread `press` on a
- * HoldButton and draw `overlay` in a layer that covers the screen.
+ * HoldButton and draw `overlay` in a layer that covers the screen. From a card
+ * that is not one, draw `layer` (null while nothing is up) in nav/Above and
+ * `editor` where you are.
  *
  * Forced by the platform: "New" opens the Library's own playlist editor,
  * which is the phone's one form for making a playlist. The bottom bar is not
@@ -202,106 +204,110 @@ export function useSaveMenus({
     cancel: close,
   };
 
+  const layer = menu && box && (
+    <View pointerEvents={menu === "fan" && !tapping ? "none" : "auto"} style={styles.layer}>
+      {menu !== "hint" && <Appear as="veil" style={styles.dim} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={StyleSheet.absoluteFill} />
+      {/* The bookmark, lifted above the dim so the menu reads as coming out of it. */}
+      <View pointerEvents="none" style={[styles.mark, { left: box.left, top: box.top, width: box.width, height: box.height }]}>
+        <Bookmark size={iconSize} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
+      </View>
+      {menu === "fan" &&
+        items.map((item, i) => (
+          <Appear
+            key={item.kind === "folder" ? item.folder.id : item.kind}
+            as="fan"
+            from={{ x: box.left + box.width / 2 - spots[i].x, y: box.top + box.height / 2 - spots[i].y }}
+            delay={i * 40}
+            style={[styles.spot, { left: spots[i].x - 32, top: spots[i].y - FAN_TILE / 2 }]}
+          >
+            <FanTile item={item} on={i === active} filed={item.kind === "folder" && inside.has(item.folder.id)} onPress={() => choose(item)} />
+          </Appear>
+        ))}
+      {menu === "list" && (
+        <Card box={box} width={LIST_W} tall={LIST_TALL} radius={20} pad={6}>
+          <Row
+            art={
+              <View style={styles.rowIcon}>
+                <Bookmark size={16} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
+              </View>
+            }
+            title="Library"
+            sub="Everything you keep"
+            on={saved}
+            onPress={() => void toggleSaved()}
+          />
+          <View style={styles.rule} />
+          <ScrollView style={styles.rows}>
+            {folders === null && failed ? (
+              <Text style={styles.failed}>Couldn’t load your playlists.</Text>
+            ) : folders === null ? (
+              <ActivityIndicator color={palette.muted} style={styles.wait} />
+            ) : (
+              folders.map((f) => (
+                <Row
+                  key={f.id}
+                  art={<FolderArt folder={f} variant="chip" size={36} />}
+                  title={`${f.emoji ? `${f.emoji} ` : ""}${f.name}`}
+                  sub={String(f.itemCount)}
+                  on={inside.has(f.id)}
+                  onPress={() => toggleFolder(f)}
+                />
+              ))
+            )}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              close();
+              setMaking(true);
+            }}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          >
+            <View style={styles.newIcon}>
+              <Plus size={16} strokeWidth={2.6} color={palette.accent} />
+            </View>
+            <Text style={[styles.rowTitle, { color: palette.accent }]}>New playlist</Text>
+          </Pressable>
+        </Card>
+      )}
+      {menu === "hint" && (
+        <Card box={box} width={HINT_W} tall={HINT_TALL} radius={18} pad={14}>
+          <View style={styles.hint}>
+            <View style={styles.rowIcon}>
+              <Bookmark size={17} color={palette.foreground} />
+            </View>
+            <View style={styles.rowWords}>
+              <Text style={styles.hintTitle}>
+                Saved<Text style={{ color: palette.accent }}>.</Text> Hold it for folders
+              </Text>
+              <Text style={styles.hintText}>Hold the bookmark to fan out your folders and slide straight into one.</Text>
+            </View>
+          </View>
+          <Pressable accessibilityRole="button" onPress={close} style={styles.gotIt}>
+            <Text style={styles.gotItText}>Got it</Text>
+          </Pressable>
+        </Card>
+      )}
+    </View>
+  );
+  const editor = (
+    <FolderEditor
+      open={making}
+      onClose={() => setMaking(false)}
+      title="New playlist"
+      submitLabel="Make playlist"
+      initial={{ name: "", emoji: null, color: nextFolderColor(folders?.length ?? 0) }}
+      onSubmit={make}
+    />
+  );
   const overlay = (
     <>
-      {menu && box && (
-        <View pointerEvents={menu === "fan" && !tapping ? "none" : "auto"} style={styles.layer}>
-          {menu !== "hint" && <Appear as="veil" style={styles.dim} />}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={StyleSheet.absoluteFill} />
-          {/* The bookmark, lifted above the dim so the menu reads as coming out of it. */}
-          <View pointerEvents="none" style={[styles.mark, { left: box.left, top: box.top, width: box.width, height: box.height }]}>
-            <Bookmark size={iconSize} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
-          </View>
-          {menu === "fan" &&
-            items.map((item, i) => (
-              <Appear
-                key={item.kind === "folder" ? item.folder.id : item.kind}
-                as="fan"
-                from={{ x: box.left + box.width / 2 - spots[i].x, y: box.top + box.height / 2 - spots[i].y }}
-                delay={i * 40}
-                style={[styles.spot, { left: spots[i].x - 32, top: spots[i].y - FAN_TILE / 2 }]}
-              >
-                <FanTile item={item} on={i === active} filed={item.kind === "folder" && inside.has(item.folder.id)} onPress={() => choose(item)} />
-              </Appear>
-            ))}
-          {menu === "list" && (
-            <Card box={box} width={LIST_W} tall={LIST_TALL} radius={20} pad={6}>
-              <Row
-                art={
-                  <View style={styles.rowIcon}>
-                    <Bookmark size={16} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
-                  </View>
-                }
-                title="Library"
-                sub="Everything you keep"
-                on={saved}
-                onPress={() => void toggleSaved()}
-              />
-              <View style={styles.rule} />
-              <ScrollView style={styles.rows}>
-                {folders === null && failed ? (
-                  <Text style={styles.failed}>Couldn’t load your playlists.</Text>
-                ) : folders === null ? (
-                  <ActivityIndicator color={palette.muted} style={styles.wait} />
-                ) : (
-                  folders.map((f) => (
-                    <Row
-                      key={f.id}
-                      art={<FolderArt folder={f} variant="chip" size={36} />}
-                      title={`${f.emoji ? `${f.emoji} ` : ""}${f.name}`}
-                      sub={String(f.itemCount)}
-                      on={inside.has(f.id)}
-                      onPress={() => toggleFolder(f)}
-                    />
-                  ))
-                )}
-              </ScrollView>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  close();
-                  setMaking(true);
-                }}
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              >
-                <View style={styles.newIcon}>
-                  <Plus size={16} strokeWidth={2.6} color={palette.accent} />
-                </View>
-                <Text style={[styles.rowTitle, { color: palette.accent }]}>New playlist</Text>
-              </Pressable>
-            </Card>
-          )}
-          {menu === "hint" && (
-            <Card box={box} width={HINT_W} tall={HINT_TALL} radius={18} pad={14}>
-              <View style={styles.hint}>
-                <View style={styles.rowIcon}>
-                  <Bookmark size={17} color={palette.foreground} />
-                </View>
-                <View style={styles.rowWords}>
-                  <Text style={styles.hintTitle}>
-                    Saved<Text style={{ color: palette.accent }}>.</Text> Hold it for folders
-                  </Text>
-                  <Text style={styles.hintText}>Hold the bookmark to fan out your folders and slide straight into one.</Text>
-                </View>
-              </View>
-              <Pressable accessibilityRole="button" onPress={close} style={styles.gotIt}>
-                <Text style={styles.gotItText}>Got it</Text>
-              </Pressable>
-            </Card>
-          )}
-        </View>
-      )}
-      <FolderEditor
-        open={making}
-        onClose={() => setMaking(false)}
-        title="New playlist"
-        submitLabel="Make playlist"
-        initial={{ name: "", emoji: null, color: nextFolderColor(folders?.length ?? 0) }}
-        onSubmit={make}
-      />
+      {layer}
+      {editor}
     </>
   );
-  return { press, overlay };
+  return { press, overlay, layer, editor };
 }
 
 /** Over the bookmark when there is room, else under it, with a corner pointing at it: the web's placeOver. */

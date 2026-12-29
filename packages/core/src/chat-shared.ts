@@ -71,22 +71,45 @@ function unpack(body: string | null): Record<string, unknown> & { url: string } 
 
 const LINK = /https?:\/\/[^\s<>"')\]]+/gi;
 
-/** The web links in a message, each once, without the full stop that ended the sentence. */
-export function linksIn(body: string | null | undefined): { url: string; host: string }[] {
+/** One stretch of a message: plain words, or a web link with the site it goes to. */
+export type LinkPart = { text: string; url?: string; host?: string };
+
+/**
+ * A message cut at its web links, so a chat can make them open.
+ *
+ * Only http and https are ever a link, and the full stop that ended the
+ * sentence is not part of one. Joined back together the parts are the
+ * message exactly as it was sent.
+ */
+export function linkParts(body: string | null | undefined): LinkPart[] {
   if (!body) return [];
-  const seen = new Set<string>();
-  const out: { url: string; host: string }[] = [];
-  for (const raw of body.match(LINK) ?? []) {
-    const url = raw.replace(/[.,!?;:]+$/, "");
-    if (seen.has(url)) continue;
+  const out: LinkPart[] = [];
+  let from = 0;
+  for (const found of body.matchAll(LINK)) {
+    const url = found[0].replace(/[.,!?;:]+$/, "");
+    let host = "";
     try {
-      const host = new URL(url).hostname.replace(/^www\./, "");
-      if (!host) continue;
-      seen.add(url);
-      out.push({ url, host });
+      host = new URL(url).hostname.replace(/^www\./, "");
     } catch {
       /* not a link after all */
     }
+    if (!host) continue;
+    if (found.index > from) out.push({ text: body.slice(from, found.index) });
+    out.push({ text: url, url, host });
+    from = found.index + url.length;
+  }
+  if (from < body.length) out.push({ text: body.slice(from) });
+  return out;
+}
+
+/** The web links in a message, each once, without the full stop that ended the sentence. */
+export function linksIn(body: string | null | undefined): { url: string; host: string }[] {
+  const seen = new Set<string>();
+  const out: { url: string; host: string }[] = [];
+  for (const { url, host } of linkParts(body)) {
+    if (!url || !host || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, host });
   }
   return out;
 }

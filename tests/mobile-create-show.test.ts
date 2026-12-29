@@ -36,17 +36,23 @@ describe("what the bucket would refuse is refused as it is picked", () => {
   });
 });
 
-function fakeClient(opts: { blocked?: boolean; uploadFails?: boolean; posterFails?: boolean; signedFails?: boolean; insertError?: unknown; claimThrows?: boolean } = {}) {
+function fakeClient(opts: { blocked?: boolean; uploadFails?: boolean; posterFails?: boolean; signedFails?: boolean; insertError?: unknown; claimThrows?: boolean; collabFails?: number; undoThrows?: boolean } = {}) {
   const order: string[] = [];
   const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
   const rows: Record<string, unknown>[] = [];
   const uploads: { path: string; options: unknown }[] = [];
   const buckets: string[] = [];
+  let collabs = 0;
   const client: ShowClient = {
     async rpc(fn, args) {
       order.push(fn);
       rpcs.push({ fn, args });
       if (fn === "claim_media" && opts.claimThrows) throw new Error("down");
+      if (fn === "create_show_collab") {
+        collabs += 1;
+        return collabs === opts.collabFails ? { data: null, error: { message: "no" } } : { data: `collab-${collabs}`, error: null };
+      }
+      if (fn === "leave_show_collab" && opts.undoThrows) throw new Error("down");
       return { data: fn === "check_media" ? !!opts.blocked : null, error: null };
     },
     storage: {
@@ -116,7 +122,7 @@ const args = (over: Record<string, unknown> = {}) => ({
 
 describe("the words are the web's", () => {
   it("each reason says what publishFailureMessage says", () => {
-    for (const reason of ["upload", "insert", "blocked"] as const) {
+    for (const reason of ["upload", "insert", "blocked", "prompt"] as const) {
       expect(showFailureMessage(reason)).toBe(publishFailureMessage(reason));
     }
   });
@@ -358,5 +364,51 @@ describe("a Show that fails after uploading leaves nothing behind", () => {
     const released: unknown[] = [];
     await publishPhoneShow(f.client, { ...args(), release: (files) => released.push(...files) });
     expect(released).toHaveLength(0);
+  });
+});
+
+// Defect (audit, 25 Dec 2026): an Add yours made in the app went up with no
+// shared Show behind it, so nobody could answer it.
+describe("an Add yours of your own", () => {
+  const ask = (id: string, payload: object) => ({ id, type: "addyours", x: 0.5, y: 0.5, scale: 1, rotation: 0, look: 0, payload }) as never;
+  const named = (f: ReturnType<typeof fakeClient>, fn: string) => f.rpcs.filter((r) => r.fn === fn).map((r) => r.args);
+
+  it("gets a shared Show named after it once the picture is up, and the row points at it", async () => {
+    const f = fakeClient();
+    const out = await publishPhoneShow(f.client, args({ layers: [ask("a", { prompt: "Your desk" })] }));
+    expect(out).toEqual({ ok: true, id: "show-1" });
+    expect(named(f, "create_show_collab")).toEqual([{ p_title: "Your desk" }]);
+    expect(f.order.filter((o) => /upload|create_show|insert/.test(o)).map((o) => o.split(" ")[0])).toEqual(["upload", "create_show_collab", "insert"]);
+    expect((f.rows[0].layers as { payload: unknown }[])[0].payload).toEqual({ prompt: "Your desk", collabId: "collab-1" });
+    // The Show asks; it is not itself an answer.
+    expect(f.rows[0].collab_id).toBeNull();
+    expect(named(f, "leave_show_collab")).toEqual([]);
+  });
+
+  it("one carried from somebody else's Show keeps theirs", async () => {
+    const f = fakeClient();
+    const theirs = ask("a", { prompt: "Your desk", collabId: "c9" });
+    await publishPhoneShow(f.client, args({ collabId: "c9", layers: [theirs] }));
+    expect(named(f, "create_show_collab")).toEqual([]);
+    expect(f.rows[0].layers).toEqual([theirs]);
+  });
+
+  it("refused: nothing is posted, the file goes back and one already made is closed", async () => {
+    const f = fakeClient({ collabFails: 2 });
+    const released: unknown[] = [];
+    const out = await publishPhoneShow(f.client, args({ layers: [ask("a", { prompt: "One" }), ask("b", { prompt: "Two" })], release: (files: unknown[]) => released.push(...files) }));
+    expect(out).toEqual({ ok: false, reason: "prompt" });
+    expect(f.rows).toHaveLength(0);
+    expect(released).toHaveLength(1);
+    expect(named(f, "leave_show_collab")).toEqual([{ p_collab: "collab-1" }]);
+  });
+
+  it("a refused row closes it again, and a close that breaks does not hide why", async () => {
+    for (const undoThrows of [false, true]) {
+      const f = fakeClient({ insertError: { message: "refused" }, undoThrows });
+      const out = await publishPhoneShow(f.client, args({ layers: [ask("a", { prompt: "One" })] }));
+      expect(out).toEqual({ ok: false, reason: "insert" });
+      expect(named(f, "leave_show_collab")).toEqual([{ p_collab: "collab-1" }]);
+    }
   });
 });

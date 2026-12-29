@@ -110,8 +110,8 @@ describe("saving", () => {
 
   it("the card fills at once and puts it back when refused", () => {
     const card = code("apps/mobile/src/feed/FeedCard.tsx");
-    expect(card).toMatch(/setSavedState\(next\);\s*void Haptics\.selectionAsync\(\);\s*const ok = await setSaved\(supabase as never, viewerId, post\.id, next\);/);
-    expect(card).toMatch(/if \(!ok\) setSavedState\(!next\);/);
+    // 25 Dec 2026: through feed/marks, driven on the real card in tests/mobile-feed-marks.
+    expect(card).toMatch(/useSaveMark\(post\.id, viewerId, savedAtFirst\)/);
     // 14 Dec 2026: saved is the accent, as the web's Bookmark turns
     // text-accent with fill="currentColor" (it was white here).
     expect(readFileSync("src/components/feed/FeedCard.tsx", "utf8")).toMatch(/saved \? "text-accent" : ""/);
@@ -138,7 +138,8 @@ describe("sharing", () => {
   // its "More", where only a completed share is recorded (mobile-share-sheet).
   it("share opens the Send to sheet with every still and the one on screen", () => {
     const card = code("apps/mobile/src/feed/FeedCard.tsx");
-    expect(card).toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
+    // 29 Dec 2026: from a HoldButton, whose tap opens it.
+    expect(card).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
     expect(card).toMatch(/kind="post"\s*id=\{post\.id\}\s*imageUrls=\{slots\.map\(\(slot\) => stillOf\(slot\) \?\? ""\)\}\s*initialSlide=\{page\}/);
   });
 });

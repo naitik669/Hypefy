@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { byMonth, bySender, fileSize, isSharedTab, linksIn, monthLabel, sortShared, type SharedRow } from "@/lib/chat-shared";
+import { byMonth, bySender, fileSize, isSharedTab, linkParts, linksIn, monthLabel, sortShared, type SharedRow } from "@/lib/chat-shared";
 
 /**
  * What has been shared in a chat, sorted into the three places it is looked
@@ -83,6 +83,31 @@ describe("links in a message", () => {
   it("nothing for nothing", () => {
     expect(linksIn(null)).toEqual([]);
     expect(linksIn("http:// nope")).toEqual([]);
+  });
+});
+
+describe("a message cut at its links", () => {
+  it("leaves the words, and the full stop, out of the link", () => {
+    expect(linkParts("see https://www.a.com/x. (or http://b.org/y)")).toEqual([
+      { text: "see " },
+      { text: "https://www.a.com/x", url: "https://www.a.com/x", host: "a.com" },
+      { text: ". (or " },
+      { text: "http://b.org/y", url: "http://b.org/y", host: "b.org" },
+      { text: ")" },
+    ]);
+  });
+  it("joined again is the message as it was sent", () => {
+    for (const body of ["", "no links", "https://a.com", "https://a.com,https://a.com!!\n two  spaces https://b.org/?q=1&r=2 😀", "http:// nope"]) {
+      expect(linkParts(body).map((p) => p.text).join("")).toBe(body);
+    }
+  });
+  it("makes a link of nothing but http and https", () => {
+    for (const body of ["javascript:alert(1)", "data:text/html,x", "intent://a.com#Intent;end", "hypefy://u/a", "a.com", "file:///x"]) {
+      expect(linkParts(body)).toEqual([{ text: body }]);
+    }
+  });
+  it("nothing for nothing", () => {
+    expect(linkParts(null)).toEqual([]);
   });
 });
 

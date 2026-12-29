@@ -1,7 +1,6 @@
 {
   "apps/mobile/app/(tabs)/profile.tsx": 1,
   "apps/mobile/app/auth/callback.tsx": 1,
-  "apps/mobile/app/u/[username].tsx": 1,
   "apps/mobile/src/notifications/Bell.tsx": 1,
   "apps/mobile/src/notifications/PushNudge.tsx": 1,
   "packages/core/src/blocked.ts": 1,

@@ -60,6 +60,20 @@ export function canPost(photos: number, caption: string, body: string): boolean 
 }
 
 /**
+ * Whether leaving would lose something: what could be posted, or a poll with
+ * words in it, which nothing can post without a caption but took writing.
+ */
+export function hasWork(photos: number, caption: string, body: string, poll: readonly string[] | null): boolean {
+  return canPost(photos, caption, body) || !!poll?.some((option) => option.trim());
+}
+
+/** Said when Back is pressed while something is going up: leaving could lose it. */
+export const STILL_SHARING = "Still sharing. Stay here until it's done.";
+
+/** What the leave question says for a Shot or a Show. The web offers a draft; the phone keeps none. */
+export const CLIP_LEAVE_COPY = "What you made here is not kept.";
+
+/**
  * The frame the pictures are shown in, in points: as wide as the column,
  * but no taller than 56% of the screen, so a tall photo leaves the shape
  * picker and the strip in view — the web's `maxWidth: 56dvh * aspect`.

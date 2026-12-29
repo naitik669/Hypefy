@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
+const WEB = fileURLToPath(new URL("./src", import.meta.url));
+const PHONE = fileURLToPath(new URL("./apps/mobile/src", import.meta.url));
+
 export default defineConfig({
   resolve: {
     /*
@@ -21,7 +24,19 @@ export default defineConfig({
         find: "@hypefy/core",
         replacement: fileURLToPath(new URL("./packages/core/src", import.meta.url)),
       },
-      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      {
+        find: "@",
+        replacement: WEB,
+        /*
+         * The phone's files write "@/" too, and mean their own src, as
+         * apps/mobile/tsconfig.json says. So who is asking decides; without
+         * this no screen in apps/mobile/app could be run by a test.
+         */
+        customResolver(path, importer, options) {
+          const own = importer?.includes("/apps/mobile/") ? path.replace(WEB, PHONE) : path;
+          return this.resolve(own, importer, { ...options, skipSelf: true });
+        },
+      },
     ],
   },
   test: {

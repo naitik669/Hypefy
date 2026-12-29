@@ -120,6 +120,10 @@ export type ChatMessage = {
   shot_id?: string | null;
   post?: SharedPostRow | null;
   shot?: SharedShotRow | null;
+  /** On this phone only, for a message sent from it: see outgoing.ts. */
+  _status?: "pending" | "failed";
+  _key?: string;
+  _after?: string;
 };
 
 export type ReactionRow = { message_id: string; user_id: string; emoji: string };
@@ -142,6 +146,7 @@ type Builder = PromiseLike<Answer> & {
   select(columns: string): Builder;
   eq(column: string, value: string): Builder;
   lt(column: string, value: string): Builder;
+  gte(column: string, value: string): Builder;
   neq(column: string, value: string): Builder;
   in(column: string, values: string[]): Builder;
   order(column: string, options: { ascending: boolean }): Builder;
@@ -150,9 +155,12 @@ type Builder = PromiseLike<Answer> & {
   update(values: Record<string, unknown>): Builder;
 };
 
+/** A call that can be given up on; supabase-js's rpc is one. */
+type Call = PromiseLike<Answer> & { abortSignal?(signal: AbortSignal): PromiseLike<Answer> };
+
 type Queryable = {
   from(table: string): Builder;
-  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<Answer>;
+  rpc(fn: string, args?: Record<string, unknown>): Call;
 };
 
 function one<T>(raw: unknown): T | null {
@@ -355,6 +363,33 @@ export async function loadThread(
    * oldest and show a chat frozen at its beginning.
    */
   return rows<ChatMessage>(res, "messages").slice().reverse();
+}
+
+/**
+ * Every message from `since` on, oldest first: what a chat missed while the
+ * phone slept or had no signal.
+ *
+ * "From", not "after": two messages can share a moment, and one of them may
+ * be the last row of a page. The caller drops what it already holds.
+ */
+export async function loadNewer(supabase: Queryable, conversationId: string, since: string): Promise<ChatMessage[]> {
+  const found = new Map<string, ChatMessage>();
+  for (let from = since; ; ) {
+    const page = rows<ChatMessage>(
+      await supabase
+        .from("messages")
+        .select(MESSAGE_COLUMNS)
+        .eq("conversation_id", conversationId)
+        .gte("created_at", from)
+        .order("created_at", { ascending: true })
+        .limit(THREAD_PAGE),
+      "newer messages",
+    );
+    const before = found.size;
+    for (const m of page) found.set(m.id, m);
+    if (page.length < THREAD_PAGE || found.size === before) return [...found.values()];
+    from = page[page.length - 1].created_at;
+  }
 }
 
 /**
@@ -590,31 +625,48 @@ export async function leaveChat(supabase: Queryable, conversationId: string): Pr
 }
 
 /**
- * Sends text.
+ * Sends text, and hands back the row the server made of it.
  *
  * `send_message` is the RPC the web calls, and it owns the message row,
  * the conversation's `last_message_at` and the notification. An insert
  * into `messages` would write the row and leave the inbox showing the
  * previous message as the newest one.
+ *
+ * `row` is null when the server answered with something else; the message
+ * went all the same. `refused` when the server said no, rather than was not
+ * reached.
  */
 export async function sendMessage(
   supabase: Queryable,
   conversationId: string,
   body: string,
   replyToId?: string | null,
-): Promise<{ ok: true } | { error: string }> {
-  const { error } = await supabase.rpc("send_message", {
+  /** Gives up on it: the phone sets no time limit of its own on a request. */
+  signal?: AbortSignal,
+): Promise<{ ok: true; row: ChatMessage | null } | { error: string; refused?: true }> {
+  const call = supabase.rpc("send_message", {
     p_conversation_id: conversationId,
     p_body: body,
     p_kind: "text",
     // The message this answers, as the web sends it.
     p_reply_to_id: replyToId ?? undefined,
   });
+  const { data, error } = await (signal && call.abortSignal ? call.abortSignal(signal) : call);
   if (error) {
     // The web's words. The server's are for a log: "blocked", a constraint's
     // name, "TypeError: Network request failed".
     console.warn("[thread] message not sent", said(error, "no reason given"));
-    return { error: "Couldn't send. Try again." };
+    return refusedBy(error) ? { error: NOT_SENT, refused: true } : { error: NOT_SENT };
   }
-  return { ok: true };
+  const sent = data as Partial<ChatMessage> | null;
+  return { ok: true, row: sent && typeof sent === "object" && sent.id && sent.created_at ? (sent as ChatMessage) : null };
 }
+
+/** Said no by the database, which gives a code; a lost connection gives none, or one of its own. */
+function refusedBy(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^([0-9A-Z]{5}|PGRST\w+)$/.test(code);
+}
+
+/** What a message that did not go says, in the web's words. */
+export const NOT_SENT = "Couldn't send. Try again.";
