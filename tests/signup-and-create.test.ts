@@ -138,11 +138,10 @@ describe("the username step", () => {
     const { SetupStepper } = await import("@/components/onboarding/SetupStepper");
     await act(async () => root.render(createElement(SetupStepper, { userId: "me", initial: BLANK })));
     expect(taken.asked).toEqual([]);
-    const field = (words: string) =>
-      document.getElementById([...host.querySelectorAll("label")].find((l) => l.textContent === words)!.htmlFor) as HTMLInputElement;
-    await act(async () => type(field("Name"), "Maya Rao"));
-    await act(async () => field("Name").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    expect(field("Username").value).toBe("@mayarao");
+    const name = host.querySelector('input[aria-label="Name"]') as HTMLInputElement;
+    await act(async () => type(name, "Maya Rao"));
+    await act(async () => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(host.textContent).toContain("@mayaraoChange username");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });

@@ -2,14 +2,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { likeYou } from "@hypefy/core/first-people";
+import { INTERESTS, PROFILE_TAGS } from "@hypefy/core/profile";
 import {
+  FIRST_INTERESTS,
+  FIRST_TAGS,
   cleanCode,
   cleanUsername,
   codeBoxes,
   helloName,
   pastedCode,
   countdown,
-  matchOptions,
+  chipsToShow,
+  followedWords,
+  nextPerson,
   profileMissing,
   signupLink,
   SIGNUP_STEPS,
@@ -173,8 +179,32 @@ describe("the rules", () => {
     expect(signupLink("javascript:alert(1)")).toEqual({ ok: false });
   });
 
-  it("searches a dropdown, stops at its limit, and swaps when only one fits", () => {
-    expect(matchOptions(["Photographer", "Artist"], " PHO")).toEqual(["Photographer"]);
+  it("shows a few chips and whatever is picked, until all are asked for", () => {
+    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], [], false)).toEqual(["c", "a"]);
+    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["a", "d"], false)).toEqual(["c", "a", "d"]);
+    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["d"], true)).toEqual(["a", "b", "c", "d"]);
+    // The ones it opens with are real answers, spelled as the database takes them.
+    for (const t of FIRST_TAGS) expect(PROFILE_TAGS).toContain(t);
+    for (const t of FIRST_INTERESTS) expect(INTERESTS).toContain(t);
+  });
+
+  it("says how many are followed, and whose card is next", () => {
+    expect(followedWords(0)).toBe("Follow a few so Home isn't empty.");
+    expect(followedWords(2)).toBe("2 followed. Three makes a good Home.");
+    expect(followedWords(3)).toBe("3 followed. Keep going, or head Home.");
+    expect(nextPerson(["a", "b", "c"], 0, new Set())).toBe(1);
+    expect(nextPerson(["a", "b", "c"], 0, new Set(["b"]))).toBe(2);
+    expect(nextPerson(["a", "b", "c"], 2, new Set(["b"]))).toBe(-1);
+  });
+
+  it("a reason to follow comes only from what both profiles show", () => {
+    expect(likeYou(["Creator"], ["Artist", "Creator"])).toBe("A creator, like you");
+    expect(likeYou(["Artist"], ["Artist"])).toBe("An artist, like you");
+    expect(likeYou(["Artist"], ["Creator"])).toBeNull();
+    expect(likeYou(["Artist"], null)).toBeNull();
+  });
+
+  it("stops at its limit, and swaps when only one fits", () => {
     expect(togglePick(["a", "b", "c"], "d", 3)).toEqual(["a", "b", "c"]);
     expect(togglePick(["a", "b"], "a", 3)).toEqual(["b"]);
     expect(togglePick(["she/her"], "they/them", 1)).toEqual(["they/them"]);
@@ -363,35 +393,137 @@ describe("saving the profile", () => {
   });
 });
 
+describe("making the profile on its card", () => {
+  const BLANK = { displayName: "Maya", username: "maya", avatarHue: 280, avatarUrl: null, bannerUrl: null, bio: "", link: "", tags: [], interests: [], pronouns: null };
+  async function open(over = {}) {
+    const { SetupStepper } = await import("@/components/onboarding/SetupStepper");
+    await act(async () => root.render(createElement(SetupStepper, { userId: "me", initial: { ...BLANK, ...over } })));
+  }
+  const field = (label: string) =>
+    [...host.querySelectorAll("input, textarea")].find(
+      (el) => el.getAttribute("aria-label") === label || host.querySelector(`label[for="${el.id}"]`)?.textContent === label,
+    ) as HTMLInputElement;
+
+  it("changes the username in place, or keeps the one they had", async () => {
+    await open();
+    expect(field("Username")).toBeUndefined();
+    await press("Change username");
+    await type(field("New username"), "maya.film");
+    await vi.waitFor(() => expect(button("Use @maya.film").disabled).toBe(false));
+    await press("Keep @maya");
+    expect(text()).toContain("@maya");
+    expect(text()).not.toContain("maya.film");
+    await press("Change username");
+    await type(field("New username"), "maya.film");
+    await vi.waitFor(() => expect(button("Use @maya.film").disabled).toBe(false));
+    await press("Use @maya.film");
+    expect(field("New username")).toBeUndefined();
+    expect(text()).toContain("@maya.film");
+    expect(button("Next").disabled).toBe(false);
+  });
+
+  it("opens the field by itself when their name went to someone else, with nothing to keep", async () => {
+    live.taken.add("maya");
+    await open();
+    await vi.waitFor(() => expect(field("Username")).toBeTruthy());
+    expect(button("Keep")).toBeUndefined();
+    expect(button("Pick a username").disabled).toBe(true);
+    await press("@heymaya");
+    await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
+  });
+
+  it("holds Next at a link that is not one, and says why", async () => {
+    await open();
+    await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
+    await press("Add a linkOptional");
+    await type(field("Link"), "maya");
+    await submitForm();
+    expect(text()).toContain("web address");
+    expect(text()).toContain("Make your profile.");
+    await type(field("Link"), "maya.com");
+    await submitForm();
+    expect(text()).toContain("More about you.");
+  });
+
+  it("chips: three at most, one pronoun, and the button says when there is nothing to save", async () => {
+    await open();
+    await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
+    await submitForm();
+    expect(button("Skip for now")).toBeTruthy();
+    for (const c of ["Creator", "Artist", "Student"]) await press(c);
+    expect(text()).toContain("3 of 3");
+    await press("See all");
+    expect(button("Writer").disabled).toBe(true);
+    await press("she/her");
+    await press("they/them");
+    expect(button("she/her").getAttribute("aria-pressed")).toBe("false");
+    expect(button("they/them").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Next")).toBeTruthy();
+  });
+  const submitForm = () => act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+});
+
 describe("finding people", () => {
   const person = (id: string, name: string) => ({
-    id, display_name: name, username: id, avatar_hue: 1, avatar_url: null, bio: null, profile_tags: null, photos: [],
+    id, display_name: name, username: id, avatar_hue: 1, avatar_url: null, bio: null, profile_tags: null, photos: [], why: null,
   });
-  async function open() {
+  async function open(people = [person("a", "Maya"), person("b", "Jay")]) {
     const { FollowSuggestions } = await import("@/components/onboarding/FollowSuggestions");
-    await act(async () => root.render(createElement(FollowSuggestions, { people: [person("a", "Maya"), person("b", "Jay")] })));
+    await act(async () => root.render(createElement(FollowSuggestions, { people })));
   }
   const shown = () => host.querySelector("[data-person]")!.getAttribute("data-person");
 
-  it("shows one at a time and follows the one shown", async () => {
-    await open();
-    expect(shown()).toBe("a");
-    await press("Next person");
+  it("either answer brings the next person, and only Follow follows", async () => {
+    await open([person("a", "Maya"), person("b", "Jay"), person("c", "Nia")]);
+    await press("Not now");
     expect(shown()).toBe("b");
+    expect(live.calls).toEqual([]);
     await press("Follow");
+    expect(shown()).toBe("c");
     expect(live.calls).toEqual([["follow_user", { p_target: "b" }]]);
-    expect(button("Following")).toBeTruthy();
-    expect(button("Next")).toBeTruthy();
-    await press("Next person");
-    expect(shown()).toBe("a");
+    expect(text()).toContain("1 followed. Three makes a good Home.");
+    expect(button("Done")).toBeTruthy();
   });
 
-  it("takes the follow back when it did not go through", async () => {
+  it("Undo takes the follow back and shows them again", async () => {
+    await open();
+    await press("Follow");
+    expect(text()).toContain("Following Maya");
+    await press("Undo");
+    expect(live.calls).toEqual([["follow_user", { p_target: "a" }], ["unfollow_user", { p_target: "a" }]]);
+    expect(shown()).toBe("a");
+    expect(button("Undo")).toBeUndefined();
+    expect(button("Skip for now")).toBeTruthy();
+  });
+
+  it("a follow that did not go through brings them back and says so", async () => {
     live.followError = { message: "no" };
     await open();
     await press("Follow");
-    expect(button("Following")).toBeUndefined();
-    expect(live.calls).toContainEqual(["toast", "Couldn't follow. Try again."]);
+    expect(shown()).toBe("a");
+    expect(button("Undo")).toBeUndefined();
+    expect(button("Skip for now")).toBeTruthy();
+    expect(live.calls).toContainEqual(["toast", "Couldn't follow Maya. Try again."]);
+  });
+
+  it("the last answer goes on, once that follow is in", async () => {
+    await open([person("a", "Maya")]);
+    await press("Follow");
+    expect(live.calls).toEqual([["follow_user", { p_target: "a" }], ["push", "/onboarding/arrive"]]);
+  });
+
+  it("passing on the last one goes on too", async () => {
+    await open([person("a", "Maya")]);
+    await press("Not now");
+    expect(live.calls).toEqual([["push", "/onboarding/arrive"]]);
+  });
+
+  it("a last follow that failed stays", async () => {
+    live.followError = { message: "no" };
+    await open([person("a", "Maya")]);
+    await press("Follow");
+    expect(live.calls.map((c) => c[0])).not.toContain("push");
+    expect(button("Follow").disabled).toBe(false);
   });
 
   it("can be skipped", async () => {

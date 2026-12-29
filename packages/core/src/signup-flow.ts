@@ -111,14 +111,17 @@ export function signupLink(raw: string): { ok: true; link: { label: string; url:
   return { ok: true, link: { label: host.replace(/^www\./, "").slice(0, 40), url } };
 }
 
-/** The rows of a search dropdown that match what is typed. */
-export function matchOptions(options: readonly string[], typed: string): string[] {
-  const q = typed.trim().toLowerCase();
-  return options.filter((o) => o.toLowerCase().includes(q));
+/** The chips "More about you" opens with. "See all" shows the rest. */
+export const FIRST_TAGS = ["Creator", "Artist", "Student"] as const;
+export const FIRST_INTERESTS = ["Music", "Anime", "Gaming", "Art", "Movies", "Memes"] as const;
+
+/** The chips to draw: a few to start with, and whatever is picked, so a pick is never out of sight. */
+export function chipsToShow(options: readonly string[], first: readonly string[], picked: string[], all: boolean): string[] {
+  return all ? [...options] : [...first, ...picked.filter((p) => !first.includes(p))];
 }
 
 /**
- * Tap a row of a dropdown. Picked comes off; at one-only the new pick takes
+ * Tap a chip. Picked comes off; at one-only the new pick takes
  * the old one's place; at the limit nothing is added.
  */
 export function togglePick(picked: string[], option: string, max: number): string[] {
@@ -151,4 +154,15 @@ export const ARRIVAL_MS = 6200;
 /** Someone else has the name: point at the free ones below it when there are any. */
 export function takenWords(username: string, ideas: readonly string[]): string {
   return ideas.length > 0 ? `Someone has @${username}. Try one of these.` : `@${username} is taken. Try another.`;
+}
+
+/** Under "Find your people": why to bother, then how far along they are. */
+export function followedWords(count: number): string {
+  if (count === 0) return "Follow a few so Home isn't empty.";
+  return count < 3 ? `${count} followed. Three makes a good Home.` : `${count} followed. Keep going, or head Home.`;
+}
+
+/** Whose card comes next: the first after this one not followed yet, or -1 when that was the last. */
+export function nextPerson(ids: string[], at: number, followed: ReadonlySet<string>): number {
+  return ids.findIndex((id, i) => i > at && !followed.has(id));
 }

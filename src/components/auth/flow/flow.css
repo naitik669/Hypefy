@@ -104,25 +104,6 @@
 .flow-choice[data-empty] .flow-choice-label { transform: translateY(12px) scale(1.3); }
 .flow-choice-value { position: absolute; left: 0; top: 30px; font-size: 17px; font-weight: 700; line-height: 23px; }
 
-/* A search dropdown: the same box, as tall as what has been picked. */
-.flow-pick .flow-box { height: auto; min-height: 64px; padding: 10px 8px 10px 16px; align-items: flex-start; gap: 8px; }
-.flow-pick .flow-text { height: auto; display: flex; flex-direction: column; gap: 8px; }
-.flow-pick .flow-box input { height: 22px; padding: 0; }
-.flow-pick .flow-box label { position: static; transform: none; }
-.flow-pick .flow-box input::placeholder,
-.flow-pick .flow-box :placeholder-shown:not(:focus)::placeholder { color: #a0a0a0; }
-.flow-pick .flow-count { position: static; }
-.flow-pick .flow-box[data-filled] input::placeholder { color: #c4c4c4; }
-.flow-list {
-  margin-top: 8px;
-  max-height: 252px;
-  overflow-y: auto;
-  padding: 6px;
-  border-radius: 18px;
-  background: #1c1c1c;
-  box-shadow: inset 0 0 0 1px #343434;
-}
-
 @keyframes flow-shake {
   25% { transform: translateX(-5px); }
   50% { transform: translateX(4px); }

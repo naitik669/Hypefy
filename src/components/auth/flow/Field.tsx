@@ -82,7 +82,7 @@ export function Field({ label, value, onChange, placeholder, error, note, ok, me
 }
 
 /** A few lines of text, with how many characters are left. */
-export function LongField({ label, value, onChange, placeholder, max }: Common & { max: number }) {
+export function LongField({ label, value, onChange, placeholder, max, autoFocus }: Common & { max: number; autoFocus?: boolean }) {
   const id = useId();
   return (
     <div className="flow-field flow-long">
@@ -91,6 +91,7 @@ export function LongField({ label, value, onChange, placeholder, max }: Common &
           <textarea
             id={id}
             rows={2}
+            autoFocus={autoFocus}
             maxLength={max}
             placeholder={placeholder || " "}
             value={value}

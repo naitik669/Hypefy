@@ -136,6 +136,8 @@ describe("the first people to follow", () => {
       for (const op of ["select", "eq", "neq", "not", "in", "or", "order", "limit"]) {
         q[op] = (...args: unknown[]) => (calls.push({ table, op, args }), q);
       }
+      // The one row read is the new account's own.
+      q.maybeSingle = () => Promise.resolve({ data: { profile_tags: ["Creator"] }, error: null });
       return q;
     };
     return { calls, client: { from, rpc: () => Promise.resolve({ data: suggested, error: null }) } as never };
@@ -146,6 +148,10 @@ describe("the first people to follow", () => {
     const post = (user_id: string, n: number) => ({ user_id, image_url: `${user_id}${n}`, image_urls: null });
     const { client } = db({ posts: [post("a", 1), post("a", 2), post("b", 1), post("a", 3), post("a", 4)] }, [who("a"), who("b")]);
     const people = await loadFirstPeople(client, "me");
+    // And with what they have in common, read from both profiles.
+    const like = db({}, [{ ...who("a"), profile_tags: ["Creator"] }, who("b")]);
+    expect((await loadFirstPeople(like.client, "me")).map((p) => p.why)).toEqual(["A creator, like you", null]);
+    expect(like.calls).toContainEqual({ table: "profiles", op: "eq", args: ["id", "me"] });
     expect(people.map((p) => [p.id, p.photos])).toEqual([
       ["a", ["a1", "a2", "a3"]],
       ["b", ["b1"]],
@@ -174,6 +180,19 @@ describe("the first people to follow", () => {
   it("a list that fails goes on to the last screen, and a refused follow is taken back", () => {
     const page = strip("apps/mobile/app/find-people.tsx");
     expect(page).toMatch(/if \(found\.length === 0\) router\.replace\("\/arrive"\);/);
-    expect(page).toMatch(/if \(err\) \{\s*mark\(id, following\);\s*setError\(/);
+    // The same steps as the web's, which signup-steps.test.ts drives.
+    const web = strip("src/components/onboarding/FollowSuggestions.tsx");
+    const steps = (src: string, name: string) => {
+      const from = src.indexOf(`function ${name}(`);
+      return src
+        .slice(from, src.indexOf("\n  }\n", from))
+        .replace(/^\s*setError\(null\);\n/gm, "")
+        .replace(/toast\((.*), "error"\);/g, "setError($1);")
+        .replace('router.push("/onboarding/arrive")', 'router.replace("/arrive")');
+    };
+    for (const name of ["mark", "send", "leave", "onward", "follow", "undo", "pass"]) {
+      expect(steps(web, name).length, name).toBeGreaterThan(60);
+      expect(steps(page, name), name).toBe(steps(web, name));
+    }
   });
 });

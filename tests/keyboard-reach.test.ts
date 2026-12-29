@@ -128,8 +128,10 @@ function clickableNonInteractive(): Hit[] {
  * 53 → 54 on 23 Dec: the box around a search dropdown (PickField). A tap on
  * its empty part puts the cursor in the field inside it, which the keyboard
  * reaches by itself.
+ *
+ * 54 → 53 on 29 Dec: PickField is gone, its questions are chips now.
  */
-const CEILING = 54;
+const CEILING = 53;
 
 describe("keyboard reach", () => {
   it("the scanner finds these at all", () => {
