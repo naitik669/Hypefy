@@ -24,8 +24,7 @@ const ASIDE_ROUTES = [
   "/saved",
   "/collections",
   "/favourites",
-  // Not /marketplace: from 15 Dec (his pick MZ2) its front is a shop window
-  // across the width; its kinds' pages have nothing to put beside them.
+  // Not /marketplace: it draws across the whole width, on every tab.
   "/shop",
   "/activity",
   // Not /notifications: from 15 Dec (his pick AY2) desktop Activity is two

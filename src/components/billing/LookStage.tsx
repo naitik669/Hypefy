@@ -34,23 +34,27 @@ export function LookStage({
   me,
   look,
   wide,
+  compact = false,
   label,
   verified,
 }: {
   me: LookMe;
   look: Look;
   wide: boolean;
+  /** Give up most of the banner on a short phone, for what is below. */
+  compact?: boolean;
   /** What the whole picture is, for a screen reader. */
   label: string;
   verified: boolean;
 }) {
   const bubble = findBubbleStyle(look.bubble);
+  // With no style chosen, the plain bubble every chat starts with.
   const css = bubble ? bubbleCss(bubble.bubble) : null;
   return (
     <section aria-label={label} className="overflow-hidden rounded-[20px] bg-surface">
       {/* A slice of the banner on a phone, so the choices under this card are
           on screen when the wall opens: tapping them is the whole idea. */}
-      <div className={wide ? "" : "flex h-[72px] flex-col justify-center overflow-hidden"}>
+      <div className={wide ? "" : `flex h-[72px] flex-col justify-center overflow-hidden ${compact ? "[@media(max-height:740px)]:h-10" : ""}`}>
         <ProfileBanner bannerUrl={me.bannerUrl} isPremium={me.isPremium} className="shrink-0" />
       </div>
       <div className={`flex flex-col px-4 ${wide ? "gap-3.5 pb-4" : "gap-2.5 pb-3"}`}>
@@ -76,7 +80,7 @@ export function LookStage({
         <NameplateRow id={look.plate} name={me.name} avatarUrl={me.avatarUrl} hue={me.hue} />
         <span
           data-wall-bubble
-          className={`relative mt-1 self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[15px] font-semibold ${css?.className ?? ""}`}
+          className={`relative mt-1 self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[15px] font-semibold ${css?.className ?? "bg-accent text-accent-ink"}`}
           style={css?.style}
         >
           {bubble?.decor && <ChatThemeDecor decor={bubble.decor} mine />}

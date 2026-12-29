@@ -23,8 +23,6 @@ export type MarketItem = {
   rank: number;
 };
 
-export type SortId = "featured" | "price-low" | "price-high" | "premium";
-
 export function buildItems(
   prices: Record<string, number> = {},
   /** Frames that came from the uploader rather than from code. */
@@ -53,40 +51,6 @@ export function buildItems(
   ];
 }
 
-/** The shelves the chips across the top stand for. */
-export type Shelf = "all" | "free" | "premium" | "yours";
-
-export const SHELVES: { id: Shelf; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "free", label: "Free" },
-  { id: "premium", label: "Premium" },
-  { id: "yours", label: "Owned" },
-];
-
-export function isShelf(v: unknown): v is Shelf {
-  return typeof v === "string" && SHELVES.some((s) => s.id === v);
-}
-
-/**
- * Does this belong on that shelf?
- *
- * "Yours" is everything you may use, which is not the same as everything you
- * have paid for: free items are everyone's, and Premium unlocks a shelf full
- * of them at once.
- */
-export function onShelf(item: MarketItem, shelf: Shelf, owned: string[], isPremium: boolean): boolean {
-  switch (shelf) {
-    case "free":
-      return item.tier === "free";
-    case "premium":
-      return item.tier === "premium";
-    case "yours":
-      return isOwned(item, owned, isPremium);
-    default:
-      return true;
-  }
-}
-
 /** Items whose name matches what was typed. Empty words match everything. */
 export function searchItems(items: MarketItem[], q: string): MarketItem[] {
   const term = q.trim().toLowerCase();
@@ -94,55 +58,13 @@ export function searchItems(items: MarketItem[], q: string): MarketItem[] {
   return items.filter((i) => i.label.toLowerCase().includes(term) || i.category.includes(term));
 }
 
-export function filterAndSort(items: MarketItem[], category: Category | "all", sort: SortId): MarketItem[] {
-  const list = category === "all" ? [...items] : items.filter((i) => i.category === category);
-  const price = (i: MarketItem) => i.pricePaise ?? null;
-  switch (sort) {
-    case "price-low":
-    case "price-high": {
-      const dir = sort === "price-low" ? 1 : -1;
-      // Priced items in price order; Premium items after them, in curated order.
-      return list.sort((a, b) => {
-        const pa = price(a);
-        const pb = price(b);
-        if (pa !== null && pb !== null) return (pa - pb) * dir || a.rank - b.rank;
-        if (pa !== null) return -1;
-        if (pb !== null) return 1;
-        return a.rank - b.rank;
-      });
-    }
-    case "premium":
-      return list.sort((a, b) => Number(b.tier === "premium") - Number(a.tier === "premium") || a.rank - b.rank);
-    default:
-      return list.sort((a, b) => a.rank - b.rank);
-  }
-}
-
-/** One true line about where an item goes: under its picture in the preview. */
-export const WHERE: Record<Category, string> = {
-  frame: "On your photo everywhere: posts, comments and chats.",
-  name: "On your name, wherever it is written.",
-  bubble: "On every message you send.",
-  nameplate: "Behind your row in people's messages.",
-};
-
-const KIND: Record<Category, string> = {
-  frame: "Frame",
-  name: "Name",
-  bubble: "Chat bubble",
+const KIND: Record<WornColumn, string> = {
+  avatar_decoration: "Frame",
+  name_font: "Font",
+  name_glow: "Glow",
+  bubble_style: "Chat bubble",
   nameplate: "Nameplate",
 };
-
-/**
- * The quiet line under a tile's name. How you come by it, where that is
- * settled (free, owned, with Premium); for something with a price, which is
- * on the button already, what kind of thing it is.
- */
-export function tileNote(item: MarketItem, owned: boolean): string {
-  if (item.tier === "free") return "Free";
-  if (owned) return "Owned";
-  return item.tier === "premium" ? "With Premium" : KIND[item.category];
-}
 
 /** Is it already yours? */
 export function isOwned(item: MarketItem, owned: string[], isPremium: boolean): boolean {
@@ -154,37 +76,34 @@ export function isOwned(item: MarketItem, owned: string[], isPremium: boolean): 
 export { unlocked } from "@hypefy/core/cosmetic-tiers";
 
 /**
- * The Marketplace as places: a home with one card per category, and a page
- * for each. The slug is what the address says (/marketplace/frames).
+ * The Marketplace's tabs, one per thing you can wear, in the order drawn
+ * (his pick "Try it on", 29 Dec). The slug is what the address says:
+ * /marketplace/frames opens the same page with Frames already chosen.
  *
- * `showcase` is the item the home shows large for the category — one real
- * thing from it, since a card with an icon says less than the thing itself.
- * `columns` is how roomy its shelf is on the desktop front: small square
- * things (3) go six to a shelf, wide things (2) go four. On a phone every
- * kind is two across, so a name and its button fit on one line.
+ * `showcase` is what the page puts on you when you open that tab's address
+ * wearing nothing of the kind; without one, the first thing in it.
  */
-export type CategoryPage = {
-  slug: string;
-  category: Category;
-  label: string;
-  showcase: string;
-  columns: 2 | 3;
-};
+export type MarketTab = { slug: string; column: WornColumn; label: string; showcase?: string };
 
-export const CATEGORY_PAGES: CategoryPage[] = [
-  { slug: "frames", category: "frame", label: "Frames", showcase: "deco-crown", columns: 3 },
-  { slug: "bubbles", category: "bubble", label: "Chat bubbles", showcase: "bubble-sunset", columns: 2 },
-  { slug: "names", category: "name", label: "Names", showcase: "font-script", columns: 3 },
-  { slug: "nameplates", category: "nameplate", label: "Nameplates", showcase: "plate-city", columns: 2 },
+export const MARKET_TABS: MarketTab[] = [
+  { slug: "nameplates", column: "nameplate", label: "Nameplates", showcase: "plate-city" },
+  { slug: "bubbles", column: "bubble_style", label: "Bubbles" },
+  { slug: "names", column: "name_font", label: "Fonts" },
+  { slug: "glows", column: "name_glow", label: "Glows" },
+  { slug: "frames", column: "avatar_decoration", label: "Frames" },
 ];
 
-export const categoryPage = (slug: string): CategoryPage | undefined =>
-  CATEGORY_PAGES.find((c) => c.slug === slug);
+export const marketTab = (slug: string): MarketTab | undefined => MARKET_TABS.find((t) => t.slug === slug);
 
-/** The item a category shows on the home: its showcase, or its first if that has gone. */
-export function showcaseOf(page: CategoryPage, items: MarketItem[]): MarketItem | undefined {
-  const mine = items.filter((i) => i.category === page.category);
-  return mine.find((i) => i.id === page.showcase) ?? mine[0];
+export const inTab = (items: MarketItem[], tab: MarketTab): MarketItem[] =>
+  items.filter((i) => wornColumn(i) === tab.column);
+
+/** What is on you when a tab's page opens: what you wear, or the showcase. */
+export function firstPick(items: MarketItem[], tab: MarketTab, worn: Worn): MarketItem | undefined {
+  const mine = inTab(items, tab);
+  return (
+    mine.find((i) => i.id === worn[tab.column]) ?? mine.find((i) => i.id === tab.showcase) ?? mine[0]
+  );
 }
 
 /**
@@ -236,7 +155,7 @@ export function isWorn(item: MarketItem, worn: Worn): boolean {
  *   blocked  it cannot be bought here: the app (the stores' rules), no price
  *            has been set yet, or this deployment cannot take payments
  *
- * One function, so the tile's small button and the preview's large one can
+ * One function, so the word on a tile and the button beside your preview can
  * never disagree about what happens when you tap.
  */
 export type ItemAction =
@@ -287,42 +206,26 @@ export function blockedReason(why: "app" | "soon"): string {
 }
 
 /**
- * Where an item can be seen once it is yours, for the preview's switch. Only
- * places it really appears: a nameplate lives in the messages list and
- * nowhere else, so it gets one place and no switch.
+ * How an item stands with you, in two lengths: the word on its tile, and the
+ * line beside the one button. Both read the button's own action, so neither
+ * can promise something the button does not do.
  */
-export type Place = "profile" | "chat" | "feed" | "inbox";
-
-export function placesFor(category: Category): Place[] {
-  switch (category) {
-    case "frame":
-      return ["profile", "chat"];
-    case "name":
-      return ["profile", "feed"];
-    case "nameplate":
-      return ["inbox"];
+export function standing(item: MarketItem, action: ItemAction, price: (paise: number) => string): { word: string; line: string } {
+  const column = wornColumn(item);
+  const kind = column ? KIND[column] : "Chat theme";
+  switch (action.kind) {
+    case "wearing":
+      return { word: "Equipped", line: `${kind}, on you now` };
+    case "wear":
+    case "use":
+      return item.tier === "free"
+        ? { word: "Free", line: `${kind}, free for everyone` }
+        : { word: "Owned", line: `${kind}, already yours` };
+    case "premium":
+      return { word: "Premium", line: "Comes with Premium" };
+    case "buy":
+      return { word: price(action.pricePaise), line: `${kind}, yours to keep` };
     default:
-      return ["chat"];
+      return { word: item.pricePaise ? price(item.pricePaise) : "Soon", line: blockedReason(action.why) };
   }
-}
-
-export const PLACE_LABEL: Record<Place, string> = {
-  profile: "Profile",
-  chat: "In chat",
-  feed: "In feed",
-  inbox: "Messages",
-};
-
-/**
- * The items either side of this one, for the row under the preview: two
- * before, itself, two after, wrapping round, so there is always something to
- * flick to. Fewer than five in a category gives each of them once.
- */
-export function neighbours<T>(list: T[], index: number, reach = 2): T[] {
-  const n = list.length;
-  if (n === 0) return [];
-  if (n <= reach * 2 + 1) return list;
-  const out: T[] = [];
-  for (let o = -reach; o <= reach; o++) out.push(list[(((index + o) % n) + n) % n]);
-  return out;
 }

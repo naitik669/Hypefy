@@ -3,27 +3,30 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Loader2, Search, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
-import { MarketItemPreview, type Me } from "@/components/billing/MarketItemPreview";
-import { MarketPreviewSheet } from "@/components/billing/MarketPreviewSheet";
+import { Avatar } from "@/components/ui/Avatar";
+import { AvatarFrame } from "@/components/ui/AvatarFrame";
+import { withGlowRoom } from "@/components/ui/DisplayName";
+import { Nameplate } from "@/components/ui/Nameplate";
+import { ChatThemeDecor } from "@/components/messages/ChatThemeDecor";
+import { LookStage, type LookMe } from "@/components/billing/LookStage";
+import { findBubbleStyle } from "@/lib/bubble-styles";
+import { bubbleCss } from "@/lib/chat-themes";
+import { nameStyle } from "@/lib/cosmetics";
 import {
-  filterAndSort,
+  firstPick,
+  inTab,
   isOwned,
   isWorn,
-  blockedReason,
   itemAction,
-  wornColumn,
-  onShelf,
+  marketTab,
+  MARKET_TABS,
   searchItems,
-  tileNote,
-  WHERE,
-  CATEGORY_PAGES,
-  SHELVES,
-  showcaseOf,
+  standing,
+  wornColumn,
   type MarketItem,
-  type Shelf,
   type Worn,
 } from "@/lib/marketplace";
 import { formatInr } from "@/lib/billing/plans";
@@ -32,51 +35,53 @@ import { useFeature } from "@/lib/use-feature";
 import { useWideShots } from "@/lib/wide-shots";
 
 /**
- * The one small button on a tile. A soft grey squircle, not lime (asked for
- * on 29 Dec: lime buttons down a whole page hurt the eyes), so the items
- * carry the colour. The ::after makes it a 44px target without making it a
- * 44px button.
+ * The one button. A soft grey squircle, not lime (asked for on 29 Dec: lime
+ * buttons hurt the eyes), so the items carry the colour.
  *
  * Two shades, the feed's own rule for Follow and Following: a thing to do
- * (its price, Get, Equip) is the lighter one, and a state you are already in
- * (Equipped) is the darker one, hollow with grey words.
+ * (Buy, See Premium, Equip) is the lighter one, and a state you are already
+ * in (Equipped) is the darker one, hollow with grey words.
  */
 const BUTTON =
-  "relative inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[13px] font-bold transition active:scale-95 disabled:opacity-60 after:absolute after:-inset-1 after:content-['']";
-const BUTTON_DO = `${BUTTON} border border-white/[0.06] bg-white/[0.13] text-foreground hover:bg-white/20`;
-const BUTTON_DONE = `${BUTTON} border border-border bg-transparent text-muted hover:text-foreground`;
-/** No box at all: not on sale yet, or the lesser of two side by side. */
-const BUTTON_QUIET = `${BUTTON} text-muted hover:text-foreground`;
+  "inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border px-6 text-[15px] font-extrabold transition active:scale-[0.98] disabled:opacity-60";
+const BUTTON_DO = `${BUTTON} border-white/[0.06] bg-white/[0.13] text-foreground hover:bg-white/20`;
+const BUTTON_DONE = `${BUTTON} border-border bg-transparent text-muted hover:text-foreground`;
 
 /**
- * One category of the Marketplace: everything in it as a grid.
+ * The Marketplace, "Try it on" (his pick, 29 Dec 2026): you at the top, a tab
+ * for each kind of thing below, and one button. Tapping a thing puts it on
+ * you up there; nothing is saved until the button is pressed. What you try
+ * stays on as you move between tabs, so a whole look can be built, and the
+ * button is always about the last thing tapped.
  *
- * His pick "Quiet shelves" (29 Dec). Each tile is the item on you, and under
- * it the name with one button beside it: its price, Get, or Equip once it is
- * yours. The picture itself opens the preview, which is why there is no eye.
+ * On a phone your picture and the button hold still and only the things
+ * scroll. A very short screen has no room for that, so there the page scrolls
+ * as one and the button alone stays put. With a mouse and room it is two
+ * columns, you beside the things: a difference the screen forces, since the
+ * Expo app has no desktop shape.
  *
  * Inside the Android app nothing can be bought (Play's rules), but everything
- * can still be previewed.
+ * can still be tried on.
  */
 export function MarketBrowse({
   items: all,
-  browse = false,
+  start,
   configured,
   isPremium,
   owned: initialOwned,
   me,
+  verified,
   userId,
   worn: initialWorn,
 }: {
-  /** Everything this screen may show, before search and the chips. */
   items: MarketItem[];
-  /** The front page: a search box, the shelf chips, and the kinds below. */
-  browse?: boolean;
+  /** The tab to open on, by its address. */
+  start: string;
   configured: boolean;
   isPremium: boolean;
   owned: string[];
-  prices: Record<string, number>;
-  me: Me;
+  me: LookMe;
+  verified: boolean;
   userId: string;
   worn: Worn;
 }) {
@@ -86,31 +91,53 @@ export function MarketBrowse({
   // billing for digital goods and Hypefy bills through Razorpay, so the
   // registry answers for every client at once.
   const native = useFeature("purchase").state === "unavailable";
+  const wide = useWideShots();
+
+  const tabs = MARKET_TABS.filter((t) => inTab(all, t).length > 0);
+  const [tab, setTab] = useState(marketTab(start) ?? MARKET_TABS[0]);
+  const [q, setQ] = useState("");
   const [owned, setOwned] = useState(initialOwned);
-  const [previewing, setPreviewing] = useState<MarketItem | null>(null);
-  /** The item being paid for, so only its own button spins. */
-  const [buying, setBuying] = useState<string | null>(null);
-  /** What you have on. Changed here the moment you tap, put back if it fails. */
+  /** What you really have on, as the server knows it. */
   const [worn, setWorn] = useState(initialWorn);
+  /** The last thing tapped: the one the button is about. */
+  const [picked, setPicked] = useState(() => firstPick(all, tab, initialWorn));
+  /** What the picture shows: what you wear, with what you are trying over it. */
+  const [look, setLook] = useState<Worn>(() => tryOn(initialWorn, picked));
+  const [buying, setBuying] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // A search looks through every kind, whichever tab was open.
+  const searching = wide && q.trim() !== "";
+  const items = useMemo(() => (searching ? searchItems(all, q) : inTab(all, tab)), [all, q, searching, tab]);
+
+  const actionFor = (item: MarketItem) =>
+    itemAction(item, { owned: isOwned(item, owned, isPremium), native, configured, worn: isWorn(item, worn) });
+
+  function pick(item: MarketItem) {
+    setPicked(item);
+    setLook((l) => tryOn(l, item));
+  }
 
   /**
-   * Put an item on, or take it off, right here.
-   *
-   * It used to send you to Your style to do it: claim a frame, leave the
-   * Marketplace, find the frame again, tap it, save. One of each kind is worn
-   * at a time, so putting on a second frame replaces the first.
+   * Put an item on for real, or take it off. One of each kind is worn at a
+   * time, so putting on a second frame replaces the first.
    */
   async function wear(item: MarketItem, on: boolean) {
     const column = wornColumn(item);
-    if (!column) return;
-    const before = worn;
-    setWorn({ ...worn, [column]: on ? item.id : null });
-    const supabase = createClient();
-    const patch: Partial<Worn> = {};
-    patch[column] = on ? item.id : null;
-    const { error } = await supabase.from("profiles").update(patch).eq("id", userId);
+    if (!column || saving) return;
+    setSaving(true);
+    const before = worn[column];
+    const put = (id: string | null) => {
+      setWorn((w) => ({ ...w, [column]: id }));
+      setLook((l) => ({ ...l, [column]: id }));
+    };
+    put(on ? item.id : null);
+    const patch: Partial<Worn> = { [column]: on ? item.id : null };
+    const { error } = await createClient().from("profiles").update(patch).eq("id", userId);
+    setSaving(false);
     if (error) {
-      setWorn(before);
+      setWorn((w) => ({ ...w, [column]: before }));
+      setLook((l) => ({ ...l, [column]: item.id }));
       toast(error.message.includes("Not unlocked") ? "That one isn't yours yet" : "Couldn't change that. Try again.", "error");
       return;
     }
@@ -118,31 +145,11 @@ export function MarketBrowse({
     router.refresh();
   }
 
-  const [q, setQ] = useState("");
-  const [shelf, setShelf] = useState<Shelf>("all");
-  /**
-   * The front page on a desktop (his pick MZ2, 15 Dec): across the width
-   * (globals.css, [data-desktop-wide]), and before any search or chip it is
-   * a shop window — one featured set on a wide banner, then a shelf per kind
-   * with See all. A search or a chip turns it back into one grid, five
-   * across. Phones and tablets keep the phone page. Web only, a
-   * platform-forced difference: the Expo app has no desktop shape.
-   */
-  const wide = useWideShots() && browse;
-  const shopWindow = wide && shelf === "all" && !q.trim();
-
-  // Search and the chips narrow the same list; the order within it is the
-  // curated one, so the most visual things still lead.
-  const items = useMemo(() => {
-    const picked = all.filter((i) => onShelf(i, shelf, owned, isPremium));
-    return filterAndSort(searchItems(picked, q), "all", "featured");
-  }, [all, shelf, q, owned, isPremium]);
-
   async function buy(item: MarketItem) {
     if (buying) return;
-    setBuying(item.id);
+    setBuying(true);
     const result = await buyItem(item.id);
-    setBuying(null);
+    setBuying(false);
     if (result.ok) {
       setOwned((o) => [...o, item.id]);
       toast(`${item.label} is yours`, "success");
@@ -154,10 +161,8 @@ export function MarketBrowse({
     }
   }
 
-  /** The one button an item has, wherever it is drawn. */
   function button(item: MarketItem) {
-    const mine = isOwned(item, owned, isPremium);
-    const action = itemAction(item, { owned: mine, native, configured, worn: isWorn(item, worn) });
+    const action = actionFor(item);
     switch (action.kind) {
       case "wear":
         return (
@@ -186,7 +191,7 @@ export function MarketBrowse({
       case "premium":
         return (
           <Link href={action.href} className={BUTTON_DO} aria-label={`Get ${item.label} with Premium`}>
-            Get
+            See Premium
           </Link>
         );
       case "buy":
@@ -194,171 +199,158 @@ export function MarketBrowse({
           <button
             type="button"
             onClick={() => void buy(item)}
-            disabled={buying === item.id}
+            disabled={buying}
             aria-label={`Buy ${item.label} for ${formatInr(action.pricePaise)}`}
             className={BUTTON_DO}
           >
-            {buying === item.id ? <Loader2 size={15} className="animate-spin" /> : formatInr(action.pricePaise)}
+            {buying && <Loader2 size={16} className="animate-spin" />}
+            Buy {formatInr(action.pricePaise)}
           </button>
         );
       default:
-        // Cannot be bought here. It still says what it costs, and says why
-        // when asked, rather than being a dead button.
-        return (
-          <button type="button" onClick={() => toast(blockedReason(action.why), "plain")} className={`${BUTTON_QUIET} -mr-2`}>
-            {item.pricePaise ? formatInr(item.pricePaise) : "Soon"}
-          </button>
-        );
+        // Cannot be bought here. The line beside it says why.
+        return null;
     }
   }
 
-  /** `roomy` is a desktop shelf of four: wider tiles, so a flatter picture. */
-  function tile(item: MarketItem, roomy = false) {
-    return (
-      <li key={item.id} className="group flex min-w-0 flex-col gap-2.5">
-        <button
-          type="button"
-          onClick={() => setPreviewing(item)}
-          aria-label={`Preview ${item.label}`}
-          className={`block w-full overflow-hidden rounded-[20px] ring-1 ring-white/[0.06] transition group-hover:ring-white/20 active:scale-[0.98] ${
-            roomy ? "aspect-[16/10]" : "aspect-[5/4]"
-          }`}
-        >
-          <MarketItemPreview item={item} me={me} />
-        </button>
-        <div className="flex items-center justify-between gap-1.5 pl-1">
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-bold">{item.label}</span>
-            <span className="block truncate text-xs text-muted">{tileNote(item, isOwned(item, owned, isPremium))}</span>
-          </span>
-          {button(item)}
-        </div>
-      </li>
-    );
-  }
+  const stage = (
+    <LookStage
+      me={me}
+      look={{
+        frame: look.avatar_decoration,
+        font: look.name_font,
+        glow: look.name_glow,
+        plate: look.nameplate,
+        bubble: look.bubble_style,
+      }}
+      wide={wide}
+      compact
+      label="You, trying it on"
+      verified={verified}
+    />
+  );
 
-  const searchBox = (
-    <div className="flex h-11 items-center gap-2.5 rounded-pill bg-surface px-4">
-      <Search size={16} className="shrink-0 text-muted" aria-hidden />
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search the marketplace"
-        aria-label="Search the marketplace"
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
-      />
-      {q && (
-        <button type="button" onClick={() => setQ("")} aria-label="Clear" className="shrink-0 text-muted">
-          <X size={15} />
-        </button>
-      )}
+  const buyBar = picked && (
+    <div data-market-buy className="flex min-h-12 items-center gap-4">
+      <span className="min-w-0 flex-1" aria-live="polite">
+        <span className="block truncate text-base font-extrabold">{picked.label}</span>
+        <span className="block truncate text-[13px] text-muted">{standing(picked, actionFor(picked), formatInr).line}</span>
+      </span>
+      {button(picked)}
     </div>
   );
-  const chips = (
-    <div role="tablist" aria-label="Which things to show" className="no-scrollbar flex gap-1 overflow-x-auto">
-      {SHELVES.map((s) => {
-        const on = shelf === s.id;
+
+  const tabRow = (
+    <div role="group" aria-label="Kinds of things" className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto">
+      {tabs.map((t) => {
+        const on = !searching && t.column === tab.column;
         return (
           <button
-            key={s.id}
+            key={t.slug}
             type="button"
-            role="tab"
-            aria-selected={on}
-            data-shelf={s.id}
-            onClick={() => setShelf(s.id)}
-            className={`h-9 shrink-0 rounded-xl px-4 text-[13px] font-bold transition-colors ${
+            aria-pressed={on}
+            data-tab={t.slug}
+            onClick={() => {
+              setTab(t);
+              setQ("");
+            }}
+            className={`h-10 shrink-0 rounded-xl px-3.5 text-[13px] font-bold transition-colors ${
               on ? "bg-white/[0.16] text-foreground" : "text-muted hover:text-foreground"
             }`}
           >
-            {s.label}
+            {t.label}
           </button>
         );
       })}
     </div>
   );
 
-  return (
-    <div className="pb-24" data-desktop-wide={wide ? "" : undefined}>
-      {wide ? (
-        // The desktop's own heading, with the chips and the search beside it.
-        // The page's bar (back arrow and title) is put away while this shows:
-        // [data-market-bar] in globals.css.
-        <div className="flex items-center justify-between gap-6 px-6 pt-8">
-          <h1 className="text-[28px] font-extrabold tracking-tight">Marketplace</h1>
-          <div className="flex items-center gap-3">
-            {chips}
-            <div className="w-[280px]">{searchBox}</div>
-          </div>
-        </div>
-      ) : (
-        browse && (
-          <div className="flex flex-col gap-3 px-4 pt-3">
-            {searchBox}
-            {chips}
-          </div>
-        )
-      )}
-
-      {browse && items.length === 0 && (
-        <p className="px-6 pt-10 text-center text-sm text-faint">
-          {shelf === "yours"
-            ? "Nothing of yours yet. Claim something and it turns up here."
-            : `Nothing matches “${q.trim()}”.`}
-        </p>
-      )}
-      {shopWindow ? (
-        <ShopWindow all={all} me={me} tile={tile} button={button} onPreview={setPreviewing} />
-      ) : (
-        <ul className={wide ? "grid grid-cols-5 gap-x-5 gap-y-8 px-6 pt-7" : "grid grid-cols-2 gap-x-3.5 gap-y-6 px-4 pt-5"}>
-          {items.map((i) => tile(i))}
-        </ul>
-      )}
-
-      {browse && !wide && (
-        <section className="mt-10 px-4">
-          <h2 className="px-1 pb-3 text-base font-extrabold tracking-tight">Browse by kind</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {CATEGORY_PAGES.map((cat) => (
-              <Link
-                key={cat.slug}
-                href={`/marketplace/${cat.slug}`}
-                className="rounded-[20px] bg-surface px-4 py-3.5 text-sm font-bold transition-transform active:scale-[0.98]"
-              >
-                {cat.label}
-                <span className="mt-0.5 block text-xs font-normal text-muted">
-                  {all.filter((i) => i.category === cat.category).length} to pick from
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-      <p className="mt-8 px-6 text-center text-[11px] text-faint">
+  const things = (
+    <>
+      {items.length === 0 && <p className="pt-10 text-center text-sm text-faint">Nothing matches “{q.trim()}”.</p>}
+      <ul className={`grid gap-2.5 ${wide ? "grid-cols-3" : "grid-cols-2"}`}>
+        {items.map((item) => (
+          <li key={item.id} className="min-w-0">
+            <Thing
+              item={item}
+              me={me}
+              wide={wide}
+              on={look[wornColumn(item)!] === item.id}
+              word={standing(item, actionFor(item), formatInr).word}
+              onPick={() => pick(item)}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 text-center text-[11px] text-faint">
         Buying means you agree to the{" "}
         <Link href="/terms#paid" className="underline hover:text-muted">
           paid features terms
         </Link>
         .
       </p>
+    </>
+  );
 
-      {previewing && (
-        <MarketPreviewSheet
-          item={previewing}
-          siblings={items}
-          me={me}
-          owned={isOwned(previewing, owned, isPremium)}
-          worn={isWorn(previewing, worn)}
-          onWear={(on) => void wear(previewing, on)}
-          native={native}
-          configured={configured}
-          busy={buying === previewing.id}
-          onPick={setPreviewing}
-          onBuy={() => void buy(previewing)}
-          onClose={() => setPreviewing(null)}
-        />
-      )}
+  if (wide) {
+    return (
+      <div data-desktop-wide="" className="px-6 pb-16 pt-8">
+        {/* The desktop's own heading: the page's bar is put away while this
+            shows ([data-market-bar] in globals.css). */}
+        <h1 className="text-[28px] font-extrabold tracking-tight">Marketplace</h1>
+        <div className="mt-6 flex items-start gap-8 xl:gap-10">
+          <div className="sticky top-8 w-[320px] shrink-0 xl:w-[400px]">
+            {stage}
+            <div className="mt-4 rounded-[20px] bg-surface p-4 xl:p-5">{buyBar}</div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              {tabRow}
+              <div className="flex h-11 w-[130px] shrink-0 items-center xl:w-[190px] gap-2.5 rounded-2xl bg-surface px-3.5">
+                <Search size={16} className="shrink-0 text-muted" aria-hidden />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search"
+                  aria-label="Search the marketplace"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+                />
+                {q && (
+                  <button type="button" onClick={() => setQ("")} aria-label="Clear" className="shrink-0 text-muted">
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+            {things}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    // Exactly what is left between the page's bar and the nav bar. The shell
+    // ends every page a little short of the nav; the negative margin takes
+    // that back, so the button's strip sits on the nav with no gap.
+    <div
+      data-market-phone
+      className="mb-[calc(var(--nav-edge)-var(--nav-space))] flex flex-col [@media(min-height:640px)]:h-[calc(100dvh-3.5rem-var(--sat)-var(--nav-edge))]"
+    >
+      <div className="shrink-0 px-4 pt-3">
+        {stage}
+        <div className="-mx-1 mt-3">{tabRow}</div>
+      </div>
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-3">{things}</div>
+      <div className="sticky bottom-[var(--nav-edge)] z-10 shrink-0 border-t border-white/[0.07] bg-surface px-5 py-3">{buyBar}</div>
     </div>
   );
+}
+
+/** A look with one more thing on it. */
+function tryOn(look: Worn, item: MarketItem | undefined): Worn {
+  const column = item && wornColumn(item);
+  return column ? { ...look, [column]: item.id } : look;
 }
 
 /**
@@ -377,77 +369,80 @@ function SameWidth({ word }: { word: "Equip" | "Equipped" }) {
   );
 }
 
-/**
- * The Marketplace front on a desktop, before any search or chip (MZ2): one
- * featured set on a wide banner, then a shelf per kind — its first few in
- * the curated order, with See all to the kind's own page.
- *
- * The banner says FEATURED, not "new this week" as the drawing did: nothing
- * records when an item arrived, and a banner that claims newness it cannot
- * know is a small lie on the front page.
- */
-function ShopWindow({
-  all,
+/** One thing to try: its picture, its name, and how it stands with you. */
+function Thing({
+  item,
   me,
-  tile,
-  button,
-  onPreview,
+  wide,
+  on,
+  word,
+  onPick,
 }: {
-  all: MarketItem[];
-  me: Me;
-  tile: (item: MarketItem, roomy?: boolean) => React.ReactNode;
-  button: (item: MarketItem) => React.ReactNode;
-  onPreview: (item: MarketItem) => void;
+  item: MarketItem;
+  me: LookMe;
+  wide: boolean;
+  on: boolean;
+  word: string;
+  onPick: () => void;
 }) {
-  const featuredPage = CATEGORY_PAGES.find((c) => c.slug === "nameplates") ?? CATEGORY_PAGES[0];
-  const featured = showcaseOf(featuredPage, all);
   return (
-    <div data-shop-window className="flex flex-col gap-10 px-6 pt-7">
-      {featured && (
-        <section data-featured className="flex items-center gap-10 overflow-hidden rounded-[28px] bg-surface px-9 py-10">
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-muted">Featured</p>
-            <h2 className="mt-1 truncate text-[34px] font-extrabold leading-tight tracking-tight">{featured.label}</h2>
-            <p className="mt-1.5 text-[15px] text-foreground/70">{WHERE[featured.category]}</p>
-            <div className="mt-5 flex items-center gap-2">
-              {button(featured)}
-              <button type="button" onClick={() => onPreview(featured)} className={BUTTON_QUIET}>
-                Preview
-              </button>
-            </div>
-          </div>
-          {/* The nameplate itself, at twice the size a chat list draws it. */}
-          <span aria-hidden className="block w-1/2 max-w-[540px] shrink-0 overflow-hidden rounded-[24px]">
-            <span className="block h-[136px]">
-              <MarketItemPreview item={featured} me={me} banner />
-            </span>
-          </span>
-        </section>
-      )}
-      {CATEGORY_PAGES.map((page) => {
-        const roomy = page.columns === 2;
-        const shelf = filterAndSort(
-          all.filter((i) => i.category === page.category),
-          "all",
-          "featured",
-        ).slice(0, roomy ? 4 : 6);
-        if (shelf.length === 0) return null;
-        return (
-          <section key={page.slug} data-market-shelf={page.slug}>
-            <div className="flex items-center justify-between pb-3.5">
-              <h2 className="text-lg font-extrabold tracking-tight">{page.label}</h2>
-              <Link
-                href={`/marketplace/${page.slug}`}
-                className="flex items-center gap-0.5 text-[13px] font-bold text-muted hover:text-foreground"
-              >
-                See all
-                <ChevronRight size={15} aria-hidden />
-              </Link>
-            </div>
-            <ul className={`grid ${roomy ? "grid-cols-4 gap-5" : "grid-cols-6 gap-4"}`}>{shelf.map((i) => tile(i, roomy))}</ul>
-          </section>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onPick}
+      className="relative block w-full overflow-hidden rounded-[18px] bg-surface text-left transition active:scale-[0.98]"
+    >
+      <span aria-hidden className={`relative flex items-center justify-center overflow-hidden ${wide ? "h-[124px]" : "h-[72px]"}`}>
+        <Art item={item} me={me} size={wide ? 72 : 46} />
+      </span>
+      <span className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1.5">
+        <span className="truncate text-[13px] font-bold">{item.label}</span>
+        <span className="shrink-0 text-xs font-semibold text-muted">{word}</span>
+      </span>
+      {/* Over the art, so a nameplate does not paint across its own ring. */}
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 rounded-[18px] border-2 ${on ? "border-[#dcdcd7]" : "border-transparent"}`}
+      />
+    </button>
   );
+}
+
+/** The thing by itself. Seeing it on you is what the picture above is for. */
+function Art({ item, me, size }: { item: MarketItem; me: LookMe; size: number }) {
+  switch (item.category) {
+    case "nameplate":
+      return <Nameplate id={item.id} className="inset-0" />;
+    case "frame":
+      return (
+        <AvatarFrame id={item.id} size={size}>
+          <Avatar name={me.name} hue={me.hue} size={size} src={me.avatarUrl ?? undefined} />
+        </AvatarFrame>
+      );
+    case "bubble": {
+      const bubble = findBubbleStyle(item.id);
+      if (!bubble) return null;
+      const css = bubbleCss(bubble.bubble);
+      return (
+        <span
+          className={`relative rounded-2xl rounded-br-md px-3.5 py-1.5 text-sm font-semibold ${css.className}`}
+          style={css.style}
+        >
+          {bubble.decor && <ChatThemeDecor decor={bubble.decor} mine />}
+          hey you
+        </span>
+      );
+    }
+    case "name": {
+      const glow = wornColumn(item) === "name_glow";
+      return (
+        <span
+          className="max-w-full truncate px-3 py-3 text-2xl font-bold"
+          style={withGlowRoom(nameStyle({ name_font: glow ? null : item.id, name_glow: glow ? item.id : null, is_premium: true }))}
+        >
+          {me.name.split(" ")[0] || "You"}
+        </span>
+      );
+    }
+  }
 }
