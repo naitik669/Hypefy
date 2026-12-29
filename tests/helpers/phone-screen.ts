@@ -14,6 +14,7 @@ type Heard = () => boolean | null | undefined;
 
 const backs: Heard[] = [];
 const windows: { close?: () => void }[] = [];
+const tabTaps = new Set<() => void>();
 const focus = { on: true, listeners: new Set<() => void>() };
 
 export const phone = {
@@ -30,6 +31,10 @@ export const phone = {
     if (top) return void top.close?.();
     for (const heard of [...backs].reverse()) if (heard()) return;
     phone.left += 1;
+  },
+  /** This screen's own tab, tapped in the bottom bar. */
+  tapTab() {
+    tabTaps.forEach((heard) => heard());
   },
   /** Another screen opens on top of this one, or closes again. */
   setFocused(on: boolean) {
@@ -133,7 +138,15 @@ export function expoRouter(params: () => Record<string, string> = () => ({})) {
   return {
     router: { push: go("push"), replace: go("replace"), back: go("back"), canGoBack: () => true },
     useLocalSearchParams: params,
-    useScrollToTop: nothing,
+    /** As expo-router's own: a list goes to its top when its tab is tapped while it is in front. */
+    useScrollToTop(list: { current: { scrollToOffset(to: unknown): void } | null }) {
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      useEffect(() => {
+        const heard = () => void (focus.on && list.current?.scrollToOffset({ offset: 0, animated: true }));
+        tabTaps.add(heard);
+        return () => void tabTaps.delete(heard);
+      }, [list]);
+    },
     useFocusEffect(effect: () => void | (() => void)) {
       // eslint-disable-next-line react-hooks/rules-of-hooks
       const on = useSyncExternalStore((l) => (focus.listeners.add(l), () => focus.listeners.delete(l)), () => focus.on);

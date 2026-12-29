@@ -182,6 +182,26 @@ for (const [name, screen, title] of [
   });
 }
 
+describe("Home tapped again", () => {
+  it("goes to the top without reloading, from Home only", async () => {
+    await draw(Home);
+    live.words = "second";
+    await act(async () => phone.tapTab());
+    expect(phone.scrolled).toEqual([{ offset: 0, animated: true }]);
+    expect(host.textContent).toContain("first");
+    await act(async () => phone.setFocused(false));
+    await act(async () => phone.tapTab());
+    expect(phone.scrolled).toHaveLength(1);
+  });
+
+  it("does nothing while there is no list yet", async () => {
+    live.fail = "no";
+    await draw(Home);
+    await act(async () => phone.tapTab());
+    expect(phone.scrolled).toEqual([]);
+  });
+});
+
 it("Discover's board is only reshuffled by a refresh that worked", async () => {
   await draw(Discover);
   const board = host.textContent;

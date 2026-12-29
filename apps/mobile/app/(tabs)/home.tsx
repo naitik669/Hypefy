@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useScrollToTop } from "expo-router";
 import { navSpace } from "@hypefy/tokens";
 import type { User } from "@supabase/supabase-js";
 import { tolerate } from "@hypefy/core/query";
@@ -67,6 +67,13 @@ export default function Home() {
   const [focused, setFocused] = useState(true);
   /** Whose feed is on screen, or null when none is: what a failed refresh may keep. */
   const shownFor = useRef<string | null>(null);
+  /*
+   * Home tapped while on Home goes to the top. The bar emits tabPress for a
+   * tap on any tab, and this answers only while Home is the one in front. It
+   * does not reload, as the web's bar asks for none; pulling down does that.
+   */
+  const list = useRef<FlatList>(null);
+  useScrollToTop(list);
   /** Your own that you just deleted or archived, wherever you did it. */
   const isGone = useGone();
 
@@ -290,6 +297,7 @@ export default function Home() {
     <View style={base.screen} {...pull.panHandlers}>
       {pull.indicator}
       <FlatList
+        ref={list}
         data={items}
         onScroll={pull.track}
         scrollEventThrottle={16}
