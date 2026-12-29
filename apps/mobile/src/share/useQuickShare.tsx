@@ -25,6 +25,9 @@ export function useQuickShare({
   kind,
   id,
   near,
+  align = "end",
+  imageCount = 0,
+  slide = 0,
   onOpenSheet,
   onHold,
   say,
@@ -34,6 +37,11 @@ export function useQuickShare({
   id: string;
   /** On screen: have the faces ready before the first hold. */
   near: boolean;
+  /** Which way the row runs out from the button (the web's align): "start" for one on the left of a row. */
+  align?: "start" | "end";
+  /** How many pictures a post has and which is on screen, so the chat shows that one. */
+  imageCount?: number;
+  slide?: number;
   onOpenSheet: () => void;
   /** The row is up, so the page under it must hold still. */
   onHold: (on: boolean) => void;
@@ -73,7 +81,7 @@ export function useQuickShare({
   async function send(t: Target) {
     if (done.current.has(t.key)) return;
     done.current.add(t.key);
-    const went = await sendShare(supabase as never, { kind, id, picked: [t], note: "", imageCount: 0, slide: 0 });
+    const went = await sendShare(supabase as never, { kind, id, picked: [t], note: "", imageCount, slide });
     if (went.sent === 0) {
       done.current.delete(t.key);
       say("Couldn't send", "error");
@@ -92,7 +100,7 @@ export function useQuickShare({
     open: (button: Box) => {
       // Still showing the last one's check, or nobody to show: the press stays a tap.
       if (row || targets.length === 0) return false;
-      const { left, width: wide, tile } = rowBox(button, count, width, "end");
+      const { left, width: wide, tile } = rowBox(button, count, width, align);
       setRow({ left, width: wide, tile, top: button.top - OFF - rowHeight(tile) });
       onHold(true);
       void Haptics.selectionAsync();

@@ -14,6 +14,7 @@ import { palette, base } from "@/theme";
 import { VaultAutoLock } from "@/vault/VaultAutoLock";
 import { AppLockGate } from "@/applock/AppLockGate";
 import { PeekHost } from "@/feed/PeekHost";
+import { AboveHost } from "@/nav/Above";
 import { ToastHost } from "@/ui/ToastHost";
 
 /**
@@ -90,6 +91,22 @@ function useSecondFactorOwed() {
         await supabase.auth.refreshSession();
         router.replace("/");
       });
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
+}
+
+/** What you hyped, saved, rehyped and followed is one account's (feed/marks): signing out or switching empties it. */
+function useMarksOwner() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    // Imported here for the reason given above.
+    void Promise.all([import("@/supabase"), import("@/feed/marks")]).then(([{ supabase }, marks]) => {
+      if (!gone) stop = marks.followOwner(supabase.auth);
     });
     return () => {
       gone = true;
@@ -191,6 +208,7 @@ export default function RootLayout() {
   useDeviceSeen();
   useDraftRules();
   useChatStream();
+  useMarksOwner();
 
   useEffect(() => {
     let cancelled = false;
@@ -234,6 +252,7 @@ export default function RootLayout() {
           animation: "slide_from_right",
         }}
       />
+      <AboveHost />
       <ToastHost />
       <PeekHost />
       <AppLockGate />

@@ -209,7 +209,7 @@ describe("the screens", () => {
     expect(CARD).toMatch(/const TILE_RATIO = 4 \/ 5;/);
     expect(CARD).toMatch(/if \(trim\.start > 0\) p\.currentTime = trim\.start;/);
     expect(CARD).toMatch(/if \(player\.currentTime >= \(trim\.end \?\? Infinity\)\) seek\(player, trim\.start\)/);
-    expect(CARD).toMatch(/"shot"\);/);
+    expect(CARD).toMatch(/useHypeMark\("shot", shot\.id, shot\.user_id,/);
     expect(CARD).toMatch(/params: \{ start: shot\.id \}/);
     // 18 Dec 2026: Not interested takes a Shot off the reel (tests/mobile-shot-disc), around the same startAt.
     // 25 Dec 2026: through the reel's slides, which add the two cards (tests/mobile-shot-ends).

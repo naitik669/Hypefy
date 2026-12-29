@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -30,8 +32,11 @@ import { hasUndrawn } from "@/shows/layers";
 import { preview } from "@/music/preview";
 import { loadEmbeds, type EmbedState } from "@/shows/embeds";
 import { hasQuestion, hasTallied, loadMyAnswers, loadTallies, type PollState } from "@/shows/answer";
-import { hasLive, hasMeter, hypeShow, loadShowHyped, loadStickerState } from "@/shows/stickers";
+import { hasLive, loadStickerState } from "@/shows/stickers";
 import { EMPTY_STICKER_STATE, type StickerState } from "@hypefy/core/show-stickers";
+import { useHypeMark } from "@/feed/useMarks";
+import { loadShowHype } from "@/shows/react";
+import { ReplyBar } from "@/shows/ReplyBar";
 import { markWatched } from "@/shows/ring";
 import { base, palette, type, family, radius } from "@/theme";
 
@@ -50,10 +55,12 @@ import { base, palette, type, family, radius } from "@/theme";
  * surface and below the chrome, as the web's is: words, emoji, songs,
  * mentions, tags, links, places and times (src/shows/LayerStack.tsx).
  *
- * Not ported yet, and said here rather than hidden: polls, questions and
- * the other layers that answer back (a Show that carries one says so at
- * the foot), Hype, replies, and who has watched your own with its view
- * count. On somebody else's the ⋯ menu is Report and Block; on your own it
+ * Somebody else's has the web's reply box and Hype star at its foot
+ * (src/shows/ReplyBar.tsx). While the keyboard is up a press on the picture
+ * only puts it away: it never turns the Show or closes it.
+ *
+ * Not ported yet, and said here rather than hidden: who has watched your
+ * own, with its view count. On somebody else's the ⋯ menu is Report and Block; on your own it
  * is the web's owner menu, Showcase and Delete (own/ShowMenu).
  */
 
@@ -196,7 +203,10 @@ export function OneShow({
       return () => setAway(true);
     }, []),
   );
-  const paused = held || menuOpen || calloutOpen || results !== null || away;
+  /** The reply box is in use, or has words not sent yet. */
+  const [replying, setReplying] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const paused = held || menuOpen || calloutOpen || results !== null || away || replying;
   const undrawn = hasUndrawn(show.layers);
 
   // The Show's song plays while it is up, pauses with its clock (hold, menu,
@@ -218,16 +228,14 @@ export function OneShow({
   const [polls, setPolls] = useState<Record<string, PollState>>({});
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [stickers, setStickers] = useState<StickerState>(EMPTY_STICKER_STATE);
-  const [hyped, setHyped] = useState(false);
   const [embeds, setEmbeds] = useState<Record<string, EmbedState>>({});
   useEffect(() => {
     let dropped = false;
     void (async () => {
-      const [tallies, mine, live, hypedIt, looked] = await Promise.all([
+      const [tallies, mine, live, looked] = await Promise.all([
         hasTallied(show.layers) ? loadTallies(supabase as never, show.id) : Promise.resolve({}),
         hasQuestion(show.layers) ? loadMyAnswers(supabase as never, show.id, viewerId) : Promise.resolve({}),
         hasLive(show.layers) ? loadStickerState(supabase as never, show.id) : Promise.resolve(EMPTY_STICKER_STATE),
-        hasMeter(show.layers) ? loadShowHyped(supabase as never, show.id, viewerId) : Promise.resolve(false),
         // What its posts, Shots and Hype cards look like now; none asked for when it carries none.
         loadEmbeds(supabase as never, show.layers),
       ]);
@@ -236,7 +244,6 @@ export function OneShow({
       setPolls(tallies);
       setAnswers(mine);
       setStickers(live);
-      setHyped(hypedIt);
     })();
     return () => {
       dropped = true;
@@ -251,6 +258,20 @@ export function OneShow({
     markWatched(show.id);
     void recordView(supabase as never, show, viewerId);
   }, [show, viewerId, countsView]);
+
+  // Your hype. Until it is known a press waits: on one you had already hyped it would take it back.
+  const hype = useHypeMark("show", show.id, show.user_id, { hyped: false, count: show.hype_count ?? 0 });
+  const [hypeKnown, setHypeKnown] = useState(false);
+  useEffect(() => {
+    if (!countsView || !viewerId) return;
+    let dropped = false;
+    void loadShowHype(supabase as never, show.id, viewerId)
+      .catch((e: unknown) => console.warn("[shows] your hype did not load", e))
+      .then(() => !dropped && setHypeKnown(true));
+    return () => {
+      dropped = true;
+    };
+  }, [show.id, viewerId, countsView]);
 
   // Measured over the window that plays, as the web's bar is.
   const start = show.trim_start ?? 0;
@@ -280,15 +301,17 @@ export function OneShow({
     return () => clearInterval(timer);
   }, [paused, duration]);
 
-  const press = useRef<{ x: number; y: number; t: number } | null>(null);
-  const layout = useRef({ width: 0, prev: onPrev, next: onNext, close: onClose });
+  const press = useRef<{ x: number; y: number; t: number; typing: boolean } | null>(null);
+  const layout = useRef({ width: 0, typing: false, prev: onPrev, next: onNext, close: onClose });
   useEffect(() => {
-    layout.current = { width, prev: onPrev, next: onNext, close: onClose };
+    layout.current = { width, typing, prev: onPrev, next: onNext, close: onClose };
   });
   const pan = useStoryPan(press, layout, setHeld);
 
   const target = { type: "show" as const, id: show.id, authorId: show.user_id, username: show.author.username };
   const own = !!viewerId && viewerId === show.user_id;
+  /** The web's rule: not on your own, and not where there is no Show row to hype or answer. */
+  const canReply = countsView && !!viewerId && !own;
   const hasMenu = !board && (own || safetyRows(target, viewerId).length > 0);
 
   return (
@@ -320,12 +343,11 @@ export function OneShow({
           stickers,
           isAuthor: viewerId === show.user_id,
           onResults: viewerId === show.user_id ? setResults : undefined,
-          hyped,
+          hyped: hype.state.hyped,
           embeds,
-          // The Hype meter hypes, never un-hypes; the server says whether it took.
+          // The Hype meter hypes, never un-hypes: a drag is a reading, not a switch. The same star as the foot's.
           onHype: () => {
-            setHyped(true);
-            void hypeShow(supabase as never, show).then(setHyped);
+            if (countsView && hypeKnown && !hype.state.hyped) hype.toggle();
           },
         }}
         onHold={setCalloutOpen}
@@ -381,13 +403,25 @@ export function OneShow({
         </Pressable>
       </View>
 
-      {(show.caption || undrawn) && (
-        <View pointerEvents="none" style={[styles.foot, { paddingBottom: insets.bottom + 20 }]}>
-          {show.caption ? <Text style={styles.caption}>{show.caption}</Text> : null}
-          {undrawn ? (
-            <Text style={styles.note}>{"This Show has stickers the app can't show yet. Open it on the web to see everything."}</Text>
-          ) : null}
-        </View>
+      {(show.caption || undrawn || canReply) && (
+        // Raises the foot, and only for its own box: a question sticker's keyboard leaves it alone.
+        // "padding" on Android too, unlike the app's other screens: it measures what the keyboard
+        // covers, so a window the system has already made shorter is not raised twice.
+        <KeyboardAvoidingView enabled={typing} behavior="padding" pointerEvents="box-none" style={styles.lift}>
+          <View pointerEvents="box-none" style={[styles.foot, { paddingBottom: typing ? 12 : insets.bottom + 20 }]}>
+            {(show.caption || undrawn) && (
+              <View pointerEvents="none" style={styles.footWords}>
+                {show.caption ? <Text style={styles.caption}>{show.caption}</Text> : null}
+                {undrawn ? (
+                  <Text style={styles.note}>{"This Show has stickers the app can't show yet. Open it on the web to see everything."}</Text>
+                ) : null}
+              </View>
+            )}
+            {canReply && (
+              <ReplyBar show={show} name={show.author.name} hype={{ ...hype, pending: hype.pending || !hypeKnown }} onHold={setReplying} onTyping={setTyping} />
+            )}
+          </View>
+        </KeyboardAvoidingView>
       )}
 
       {viewerId === show.user_id && (
@@ -408,8 +442,8 @@ export function OneShow({
   );
 }
 
-type PressRef = { current: { x: number; y: number; t: number } | null };
-type LayoutRef = { current: { width: number; prev: () => void; next: () => void; close: () => void } };
+type PressRef = { current: { x: number; y: number; t: number; typing: boolean } | null };
+type LayoutRef = { current: { width: number; typing: boolean; prev: () => void; next: () => void; close: () => void } };
 
 /**
  * The surface's gesture, made once. Its callbacks read the refs when a
@@ -420,14 +454,16 @@ function useStoryPan(press: PressRef, layout: LayoutRef, setHeld: (held: boolean
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
-        press.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now() };
+        press.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, t: Date.now(), typing: layout.current.typing };
+        // Remembered from the start of the press: the box lets go before the finger does.
+        if (press.current.typing) Keyboard.dismiss();
         setHeld(true);
       },
       onPanResponderRelease: (e) => {
         const from = press.current;
         press.current = null;
         setHeld(false);
-        if (!from) return;
+        if (!from || from.typing) return;
         const move = storyGesture({
           dx: e.nativeEvent.pageX - from.x,
           dy: e.nativeEvent.pageY - from.y,
@@ -515,14 +551,12 @@ const styles = StyleSheet.create({
   name: { color: "#fff", fontSize: type.sm, fontFamily: family.bold },
   when: { color: "rgba(255,255,255,0.55)", fontSize: type.xs, fontFamily: family.normal },
   icon: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  lift: { ...StyleSheet.absoluteFill, justifyContent: "flex-end" },
+  footWords: { gap: 8 },
   foot: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     paddingHorizontal: 16,
     paddingTop: 40,
-    gap: 8,
+    gap: 12,
     backgroundColor: "rgba(0,0,0,0.35)",
   },
   caption: { color: "#fff", fontSize: type.sm, fontFamily: family.medium },

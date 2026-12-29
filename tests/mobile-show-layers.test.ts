@@ -307,7 +307,7 @@ describe("the viewer draws them", () => {
   // 16 Dec 2026: `away` joined the list (a screen pushed over the viewer
   // holds it too; tests/mobile-shows-watch.test.ts).
   it("an open callout holds the Show", () => {
-    // The results sheet holds it too (21 Dec 2026).
-    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen \|\| results !== null \|\| away;/);
+    // The results sheet holds it too (21 Dec 2026), and the reply box (29 Dec 2026).
+    expect(VIEWER).toMatch(/const paused = held \|\| menuOpen \|\| calloutOpen \|\| results !== null \|\| away \|\| replying;/);
   });
 });

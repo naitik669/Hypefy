@@ -3,6 +3,7 @@ import { getFeedExclusions, isQuieted } from "@hypefy/core/feed-quiet";
 import { rankBatch } from "@hypefy/core/feed-rank";
 import { loadSeen } from "@hypefy/core/feed-seen";
 import { rows, row, count } from "../query";
+import { beginRead, noteRead, noteSet, type Read } from "./marks";
 
 /**
  * The home feed's candidate set, assembled and ranked.
@@ -44,7 +45,7 @@ import { rows, row, count } from "../query";
 
 /** What the feed needs from a post, and nothing more. */
 export const POST_COLUMNS =
-  "id, user_id, caption, body, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, repost_count, hashtags, " +
+  "id, user_id, caption, body, image_url, image_urls, media, aspect_ratio, created_at, hype_count, comment_count, save_count, share_count, repost_count, hashtags, poll, " +
   "profiles!posts_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 /** The web's two windows: guaranteed follows, then a wider firehose. */
@@ -85,6 +86,8 @@ export type FeedPost = {
   /** How many have rehyped it: the count beside the rehype mark. */
   repost_count?: number | null;
   hashtags: string[] | null;
+  /** The poll as stored ({ options }), read through core parsePoll. */
+  poll?: unknown;
   profiles: FeedProfile | null;
 };
 
@@ -222,13 +225,25 @@ export async function loadHyped(
   postIds: string[],
 ): Promise<Set<string>> {
   if (postIds.length === 0) return new Set();
+  const read = beginRead(userId);
   const result = await supabase
     .from("hypes")
     .select("target_id")
     .eq("user_id", userId)
     .eq("target_type", "post")
     .in("target_id", postIds);
-  return new Set(rows<{ target_id: string }>(result, "hypes").map((r) => r.target_id));
+  const hyped = new Set(rows<{ target_id: string }>(result, "hypes").map((r) => r.target_id));
+  noteSet(read, "post", "hyped", postIds, hyped);
+  return hyped;
+}
+
+/** Tells the cards (feed/marks) the counts these posts were read with. `read` began before they were asked for. */
+export function noteCounts(read: Read, posts: readonly FeedPost[]): void {
+  noteRead(
+    read,
+    "post",
+    posts.map((p) => [p.id, { hypes: p.hype_count ?? 0, rehypes: p.repost_count ?? 0, comments: p.comment_count ?? 0 }] as const),
+  );
 }
 
 /**
@@ -243,6 +258,7 @@ export async function loadFeed(
   userId: string,
   context?: FeedContext,
 ): Promise<FeedPost[]> {
+  const read = beginRead(userId);
   const following = await followingOf(supabase, userId);
   // The web guarantees followed authors a slot even when the firehose has
   // scrolled past them, so their window is asked for separately.
@@ -278,11 +294,14 @@ export async function loadFeed(
     ...rows<Record<string, unknown>>(global, "global posts"),
   ].map(normalisePost);
 
-  return assemble(candidates, {
+  const feed = assemble(candidates, {
     currentUserId: userId,
     following,
     blocked,
     hiddenPosts: quiet.posts,
     seen: loadSeen(),
   });
+  noteCounts(read, feed);
+  noteRead(read, "author", feed.map((p) => [p.user_id, { follow: following.has(p.user_id) ? "following" : "none" }] as const));
+  return feed;
 }

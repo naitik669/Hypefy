@@ -136,7 +136,7 @@ describe("the cards start from what you have done", () => {
     it(`${file} never starts a Shot un-hyped regardless`, () => {
       const src = code(file);
       expect(src).not.toMatch(/hyped:\s*false/);
-      expect(src).toMatch(/useHype\([^)]*\{\s*hyped(:|,)/);
+      expect(src).toMatch(/useHype(Mark)?\([^)]*\{\s*hyped(:|,)/);
     });
   }
 

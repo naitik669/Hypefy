@@ -16,6 +16,8 @@ export function HoldButton({
   label,
   hint,
   selected,
+  still = false,
+  hitSlop,
   style,
   children,
   open,
@@ -26,6 +28,13 @@ export function HoldButton({
   label: string;
   hint: string;
   selected?: boolean;
+  /**
+   * Inside something that scrolls and is not told to stop (a feed): a press
+   * that starts here never scrolls it. Android lets a list be refused only as
+   * the finger lands, so it cannot wait for the hold, as the web's Share does.
+   */
+  still?: boolean;
+  hitSlop?: number;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
   open: (at: Box) => boolean;
@@ -34,7 +43,7 @@ export function HoldButton({
 }) {
   const view = useRef<ViewInstance>(null);
   const [pressed, setPressed] = useState(false);
-  const [finger] = useState(() => createFinger(ms, slop, setPressed));
+  const [finger] = useState(() => createFinger(ms, slop, still, setPressed));
   useEffect(() => finger.answer({ ...rest, open }));
   useEffect(() => () => finger.away(), [finger]);
   const measure = () =>
@@ -47,6 +56,7 @@ export function HoldButton({
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ selected: !!selected }}
+      hitSlop={hitSlop}
       onTouchStart={measure}
       {...finger.handlers}
       style={[style, pressed && { transform: [{ scale: 0.9 }] }]}
@@ -57,7 +67,7 @@ export function HoldButton({
 }
 
 /** Outside the component: the finger reads what it holds, never a render. */
-function createFinger(ms: number, slop: number, press: (on: boolean) => void) {
+function createFinger(ms: number, slop: number, still: boolean, press: (on: boolean) => void) {
   let box: Box | null = null;
   const nothing = () => {};
   const p = holdPress(ms, slop, { arm: nothing, tap: nothing, open: () => false, slide: nothing, drop: nothing, cancel: nothing });
@@ -65,7 +75,7 @@ function createFinger(ms: number, slop: number, press: (on: boolean) => void) {
     onStartShouldSetPanResponder: () => true,
     // Until the hold lands a swipe that starts here is the page's, as on the web.
     onPanResponderTerminationRequest: () => !p.holding(),
-    onShouldBlockNativeResponder: () => false,
+    onShouldBlockNativeResponder: () => still,
     onPanResponderGrant: (e) => {
       press(true);
       p.down(e.nativeEvent.pageX, e.nativeEvent.pageY);

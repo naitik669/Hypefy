@@ -1,11 +1,22 @@
 /**
  * The arithmetic behind a poll under a post, kept apart from the component so
- * it can be driven directly and so the Expo app can use the same rules when
- * it starts showing post polls (today it does not show them at all).
+ * it can be driven directly and so the Expo app uses the same rules
+ * (apps/mobile/src/feed/PollBlock.tsx).
  *
  * A post poll is one changeable vote per person (poll_votes, 0016). Ballots
  * are private to the voter (0027); the counts come from get_poll_counts.
  */
+
+export type Poll = { options: string[] };
+
+/** Parse a posts.poll jsonb defensively — bad shapes become null. */
+export function parsePoll(raw: unknown): Poll | null {
+  if (!raw || typeof raw !== "object") return null;
+  const opts = (raw as Record<string, unknown>).options;
+  if (!Array.isArray(opts)) return null;
+  const options = opts.map((o) => String(o)).filter((o) => o.trim().length > 0).slice(0, 4);
+  return options.length >= 2 ? { options } : null;
+}
 
 /**
  * Whether the counts are on screen.
