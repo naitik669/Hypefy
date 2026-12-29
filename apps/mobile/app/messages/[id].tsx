@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -62,6 +63,7 @@ import {
   loadChatTheme,
   loadReactions,
   THREAD_PAGE,
+  loadNewer,
   loadThread,
   withOlder,
   loadThreadHeader,
@@ -84,6 +86,21 @@ import {
   type HeldAction,
   type ReactionChip,
 } from "@/messages/thread";
+import { drafts } from "@/messages/saved-drafts";
+import {
+  isStandIn,
+  markStandIn,
+  newestAt,
+  oneAtATime,
+  orElse,
+  rowKey,
+  SEND_LIMIT_MS,
+  settleRows,
+  settleSent,
+  standIn,
+  withUnsent,
+  wordsToKeep,
+} from "@/messages/outgoing";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
 import { Avatar } from "@/avatar";
@@ -97,6 +114,7 @@ import { askDoor, vaultLock } from "@/vault/session";
 import { cardOf, cardRoute, withCard } from "@/messages/cards";
 import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
 import { albumOf, voiceOf } from "@/messages/bubbles";
+import { LinkedText } from "@/messages/LinkedText";
 import { VoiceBubble } from "@/messages/VoiceBubble";
 import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
@@ -123,6 +141,9 @@ import { readBorder, readHardShadow } from "@hypefy/core/css-paint";
 import { Paint } from "@/ui/Paint";
 import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
 
+/** The door was asked, and the reactions read, this recently: a catch-up need not ask again. */
+const JUST_OPENED_MS = 10_000;
+
 /**
  * One chat, drawn as the web's RealChatView draws it.
  *
@@ -133,6 +154,14 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
  * (unsent, edited, pinned) are merged into the row they change, as on the
  * web; reactions are read again when any changes; members' read positions
  * move "Seen" along.
+ *
+ * A channel says nothing about what happened while it was down, so each time
+ * it joins again, and each time the app comes back to the front, the chat
+ * reads everything from the last message it is sure of (`catchUp`).
+ *
+ * **A text you send** is drawn at once and settled by whichever brings the
+ * server's row first (messages/outgoing.ts). One that did not go stays, and
+ * is sent again only when tapped.
  *
  * The list is inverted rather than scrolled to the end: an inverted
  * FlatList starts at the newest message with no scroll call, so a chat
@@ -179,7 +208,26 @@ import { ChatAmbient, ChatDecor } from "@/messages/ChatDecor";
 export default function Thread() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [messages, drawMessages] = useState<ChatMessage[] | null>(null);
+  /** The list as it stands now, for what outlives a render: a catch-up, a send, the channel. */
+  const shown = useRef<ChatMessage[] | null>(null);
+  const setMessages = useCallback(
+    (next: ChatMessage[] | null | ((prev: ChatMessage[] | null) => ChatMessage[] | null)) => {
+      shown.current = typeof next === "function" ? next(shown.current) : next;
+      drawMessages(shown.current);
+    },
+    [],
+  );
+  /** Messages not sent yet when the chat was shut, for when the PIN opens it again. Never drawn from here. */
+  const heldBack = useRef<ChatMessage[]>([]);
+  /** Changes the list, or what is held back from it while the chat is shut. */
+  const change = useCallback(
+    (next: (prev: ChatMessage[]) => ChatMessage[]) => {
+      if (shown.current) setMessages(next(shown.current));
+      else heldBack.current = next(heldBack.current);
+    },
+    [setMessages],
+  );
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   /** The newest message when the chat was read: later ones arrived while it was open, and move in. */
   const [newestAtLoad, setNewestAtLoad] = useState("");
@@ -191,6 +239,10 @@ export default function Thread() {
   /** A locked or hidden chat, and the PIN has not been entered: nothing of it is drawn. */
   const [shut, setShut] = useState(false);
   const [draft, setDraft] = useState("");
+  /** What was in the box before an edit took it over: put back when the edit ends. */
+  const aside = useRef("");
+  /** The saved draft has been read, so the box is now what to save. */
+  const [draftRead, setDraftRead] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -285,6 +337,11 @@ export default function Thread() {
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const olderBusy = useRef(false);
+  /** Every message up to here has been read. Moved on by reading, never by the channel, which can miss some. */
+  const upTo = useRef("");
+  const loadedAt = useRef(0);
+  /** Something arrived while there was no list to put it in: read again once there is. */
+  const missed = useRef(false);
   /** Bumped whenever the chat is read afresh or shut, so a page asked for before then is dropped. */
   const visit = useRef(0);
 
@@ -301,19 +358,24 @@ export default function Thread() {
     setError(null);
     if (result.kind === "shut") {
       setShut(true);
+      heldBack.current = [...heldBack.current, ...(shown.current ?? []).filter(isStandIn)];
       setMessages(null);
       setHeader(null);
       setMe(null);
       return;
     }
     setShut(false);
-    setMessages(result.messages);
+    setMessages(withUnsent(result.messages, [...heldBack.current, ...(shown.current ?? []).filter(isStandIn)], result.me));
+    heldBack.current = [];
+    upTo.current = newestAt(result.messages);
+    loadedAt.current = Date.now();
+    meRef.current = result.me;
     setHasOlder(result.messages.length === THREAD_PAGE);
     setNewestAtLoad(result.messages.reduce((at, m) => (m.created_at > at ? m.created_at : at), ""));
     setReactions(result.reactions);
     setHeader(result.header);
     setMe(result.me);
-  }, []);
+  }, [setMessages]);
 
   /**
    * The page above, as you near the top (the web's loadOlder). `messages` is
@@ -338,7 +400,7 @@ export default function Thread() {
       olderBusy.current = false;
       setLoadingOlder(false);
     }
-  }, [messages, hasOlder, id, say]);
+  }, [messages, hasOlder, id, say, setMessages]);
 
   /*
    * Locked while this screen is still here (away too long, or under another
@@ -353,11 +415,94 @@ export default function Thread() {
     [apply],
   );
 
+  /** Reads the reactions on what is shown now. Held in a ref so a new message does not make a new channel. */
+  const readReactions = useRef(async () => {
+    const asked = visit.current;
+    const ids = (shown.current ?? []).filter((m) => !isStandIn(m)).map((m) => m.id);
+    const rows = await loadReactions(supabase as never, ids).catch(() => null);
+    if (rows && visit.current === asked) setReactions(rows);
+  });
+
+  /**
+   * Reads what arrived while the channel was down or the phone slept. "ok"
+   * only when everything up to now has been read.
+   *
+   * The door is asked again too: the chat may have been locked on another
+   * device meanwhile. Not in the moments after opening, when it has just
+   * been asked and this only closes the gap before the channel joined.
+   */
+  const readNewer = useCallback(async (): Promise<"ok" | "failed" | "shut"> => {
+    const asked = visit.current;
+    const from = upTo.current;
+    if (!shown.current) return "shut";
+    const justOpened = Date.now() - loadedAt.current < JUST_OPENED_MS;
+    try {
+      const [door, newer] = await Promise.all([justOpened ? null : askDoor(id), loadNewer(supabase as never, id, from)]);
+      if (visit.current !== asked) return "shut";
+      if (door) kept.current = door.level !== "normal";
+      if (door?.shut) {
+        apply({ kind: "shut" });
+        return "shut";
+      }
+      const had = new Set(shown.current.map((m) => m.id));
+      const mine = meRef.current ?? "";
+      setMessages((prev) => (prev ? settleRows(prev, newer, mine) : prev));
+      if (upTo.current === from) upTo.current = newestAt(newer, from);
+      const theirs = newer.some((m) => m.sender_id !== mine);
+      if (theirs && AppState.currentState === "active") void markRead(supabase as never, id);
+      // Reactions say nothing of when they were made, so all are read again.
+      if (!justOpened || newer.some((m) => !had.has(m.id))) void readReactions.current();
+      return "ok";
+    } catch {
+      return "failed";
+    }
+  }, [id, apply, setMessages]);
+  const [inTurn] = useState(() => oneAtATime<"ok" | "failed" | "shut">());
+  const catchUp = useCallback(() => inTurn(() => orElse(readNewer(), SEND_LIMIT_MS, "failed" as const)), [inTurn, readNewer]);
+
   /** Bumped when the PIN opens the door, to read the chat again. */
   const [opened, setOpened] = useState(0);
+  /*
+   * Your draft: back in the box when the chat opens, saved as it changes, and
+   * gone the moment the box is empty (the web's MessageInput). An edit
+   * borrows the box, and its words are never a draft. A locked chat has none:
+   * the drafts file is not behind the PIN.
+   */
+  useEffect(() => {
+    if (!me || kept.current) return;
+    let live = true;
+    void drafts.read(me, id).then((was) => {
+      if (!live) return;
+      if (was) setDraft((now) => now || was);
+      setDraftRead(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [me, id]);
+  /** Your own words in the box, and what was last saved for this chat. Read by a send that fails after you left. */
+  const typed = useRef({ box: "", saved: "" });
+  useEffect(() => {
+    if (!me || !draftRead || kept.current) return;
+    const box = editing ? aside.current : draft;
+    // A message that did not go keeps its words here too, while the box is
+    // empty: its bubble goes with the screen.
+    typed.current = { box, saved: wordsToKeep(box, messages) };
+    void drafts.write(me, id, typed.current.saved);
+  }, [me, id, draft, draftRead, editing, messages]);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      void drafts.flush();
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      missed.current = false;
       const result = await fetchAll();
       if (cancelled) return;
       kept.current = result.kind === "ok" && result.level !== "normal";
@@ -365,11 +510,21 @@ export default function Thread() {
       // Read up to here, as the web does on opening a chat: the inbox's
       // unread count and the other person's "Seen" both come from this.
       if (result.kind === "ok") await markRead(supabase as never, id);
+      if (result.kind === "ok" && missed.current) void catchUp();
     })();
     return () => {
       cancelled = true;
     };
-  }, [fetchAll, apply, id, opened]);
+  }, [fetchAll, apply, id, opened, catchUp]);
+
+  useEffect(() => {
+    // The socket may not have noticed yet that it was dropped, so this asks
+    // without waiting for the channel to join again.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void catchUp();
+    });
+    return () => sub.remove();
+  }, [catchUp]);
 
   useEffect(() => {
     /*
@@ -390,14 +545,10 @@ export default function Thread() {
         },
         (payload) => {
           const next = payload.new as ChatMessage;
-          setMessages((prev) => {
-            if (!prev) return prev;
-            // The sender gets their own insert back through the channel
-            // as well, so a message sent from this device would appear
-            // twice without this.
-            if (prev.some((m) => m.id === next.id)) return prev;
-            return [...prev, next];
-          });
+          if (!shown.current) missed.current = true;
+          // The sender gets their own insert back through the channel as
+          // well: settleRows keeps it to one bubble.
+          setMessages((prev) => (prev ? settleRows(prev, [next], meRef.current ?? "") : prev));
           // A realtime row carries no joined post or Shot: read the card
           // (the web's hydratePost / hydrateShot), and draw it once it is in.
           if ((next.kind === "post" && next.post_id) || (next.kind === "shot" && next.shot_id)) {
@@ -438,27 +589,27 @@ export default function Thread() {
           );
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        if (shown.current) void catchUp();
+        else missed.current = true;
+      });
 
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id]);
+  }, [id, catchUp, setMessages]);
 
-  const messageIds = useMemo(() => (messages ?? []).map((m) => m.id).join(","), [messages]);
   useEffect(() => {
     // The web refetches the affected set on any reaction change; so does this.
     const channel = supabase
       .channel(`reacts:${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => {
-        const ids = messageIds ? messageIds.split(",") : [];
-        void loadReactions(supabase as never, ids).then(setReactions, () => {});
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, () => void readReactions.current())
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id, messageIds]);
+  }, [id]);
 
   /** Pick photos and videos from the gallery; Send sends them, the draft as their caption. */
   const pickMedia = useCallback(async () => {
@@ -490,12 +641,80 @@ export default function Thread() {
       p ? p.map((x) => (x.id === before.id ? { ...x, body: newBody, edited_at: new Date().toISOString() } : x)) : p,
     );
     setEditing(null);
-    setDraft("");
+    setDraft(aside.current);
     if (!(await editMessage(supabase as never, before.id, newBody))) {
       setMessages((p) => (p ? p.map((x) => (x.id === before.id ? before : x)) : p));
       say("Couldn't edit message", "error");
     }
-  }, [editing, draft, say]);
+  }, [editing, draft, say, setMessages]);
+
+  /** Sends wait for each other, so two in a row arrive in the order they were written. */
+  const line = useRef<Promise<void>>(Promise.resolve());
+  const deliver = useCallback(
+    (mine: string, m: ChatMessage, again: boolean) => {
+      line.current = line.current.then(async () => {
+        if (again) {
+          // The try that failed may have arrived all the same, its answer
+          // lost. Only a chat read up to now can say that it did not.
+          const read = await catchUp();
+          const waiting = (shown.current ?? heldBack.current).some((x) => x.id === m.id);
+          if (!waiting) return;
+          if (read !== "ok") {
+            change((p) => markStandIn(p, m.id, "failed"));
+            return;
+          }
+        }
+        const limit = new AbortController();
+        const timer = setTimeout(() => limit.abort(), SEND_LIMIT_MS);
+        const result = await sendMessage(supabase as never, id, m.body ?? "", m.reply_to_id, limit.signal);
+        clearTimeout(timer);
+        if ("error" in result) {
+          change((p) => markStandIn(p, m.id, "failed"));
+          if (result.refused) setSendError(result.error);
+          if (gone.current && !kept.current) {
+            const words = wordsToKeep(typed.current.box, shown.current);
+            void drafts.swap(mine, id, typed.current.saved, words).then(drafts.flush);
+            typed.current.saved = words;
+          }
+          return;
+        }
+        const row = result.row;
+        if (row) change((p) => settleSent(p, m.id, row, mine));
+        else void catchUp();
+      });
+    },
+    [id, catchUp, change],
+  );
+
+  /** Draws the message at once, then sends it. */
+  const sendText = useCallback(
+    (mine: string, body: string, replyToId: string | null) => {
+      const m = standIn({
+        key: `temp-${uuid.v4()}`,
+        conversationId: id,
+        me: mine,
+        body,
+        replyToId,
+        now: new Date().toISOString(),
+        shown: shown.current ?? [],
+        after: upTo.current,
+      });
+      change((p) => [...p, m]);
+      deliver(mine, m, false);
+    },
+    [id, change, deliver],
+  );
+
+  /** Only ever by a tap: send_message cannot tell a second try from a second message. */
+  const retry = useCallback(
+    (m: ChatMessage) => {
+      if (!me || !shown.current?.some((x) => x.id === m.id && x._status === "failed")) return;
+      setSendError(null);
+      change((p) => markStandIn(p, m.id, "pending"));
+      deliver(me, m, true);
+    },
+    [me, change, deliver],
+  );
 
   const send = useCallback(async () => {
     if (editing) {
@@ -529,31 +748,18 @@ export default function Thread() {
       return;
     }
     const body = draft.trim();
-    if (!body || sending) return;
-    setSending(true);
+    if (!body || sending || !me) return;
+    // The bubble has the words from here, so the box is free for the next.
     setSendError(null);
-    const result = await sendMessage(supabase as never, id, body, replyTo?.id ?? null);
-    setSending(false);
-    if ("error" in result) {
-      // Kept, not cleared: throwing away what somebody wrote because the
-      // network blinked is the one failure they cannot undo.
-      setSendError(result.error);
-      return;
-    }
     setDraft("");
     setReplyTo(null);
-    // The row arrives through the channel, so nothing is added here —
-    // adding it as well is how a message appears twice.
-  }, [draft, sending, id, picks, me, replyTo, editing, saveEdit]);
+    sendText(me, body, replyTo?.id ?? null);
+  }, [draft, sending, id, picks, me, replyTo, editing, saveEdit, sendText]);
 
   /** The empty chat's Hey, which has nothing typed to read. */
-  const sayHey = useCallback(async () => {
-    if (sending) return;
-    setSending(true);
-    const result = await sendMessage(supabase as never, id, "Hey");
-    setSending(false);
-    if ("error" in result) setSendError(result.error);
-  }, [sending, id]);
+  const sayHey = useCallback(() => {
+    if (me) sendText(me, "Hey", null);
+  }, [me, sendText]);
 
   /** Opens the drawer, reading the shelves afresh so a sticker sent or made on the web is there. */
   const openDrawer = useCallback(async () => {
@@ -634,13 +840,14 @@ export default function Thread() {
         },
       ]);
     },
-    [say],
+    [say, setMessages],
   );
 
   const pick = useCallback(
     (m: ChatMessage, action: HeldAction) => {
       setHeld(null);
       if (action === "reply") {
+        if (editing) setDraft(aside.current);
         setEditing(null);
         setReplyTo(m);
       } else if (action === "copy") {
@@ -657,6 +864,7 @@ export default function Thread() {
         }
         setReplyTo(null);
         setPicks([]);
+        if (!editing) aside.current = draft;
         setEditing(m);
         setDraft(m.body ?? "");
       } else if (action === "unsend") {
@@ -670,7 +878,7 @@ export default function Thread() {
         });
       }
     },
-    [me, header, say, askUnsend],
+    [me, header, say, askUnsend, editing, draft],
   );
 
   const toggleMute = useCallback(async () => {
@@ -851,7 +1059,7 @@ export default function Thread() {
         {theme?.ambient && <ChatAmbient kind={theme.ambient} />}
         <FlatList
           data={rows}
-          keyExtractor={(m) => m.id}
+          keyExtractor={rowKey}
           renderItem={({ item, index }) => {
             const at = list.length - 1 - index;
             const prev = list[at - 1];
@@ -910,7 +1118,8 @@ export default function Thread() {
                     : { name: who?.name ?? header?.title ?? "Someone", hue: who?.hue ?? 280, avatarUrl: who?.avatarUrl ?? null }
                 }
                 onReactions={() => setReactionSheet(item.id)}
-                onHold={gone ? undefined : () => setHeld({ message: item, at: Date.now() })}
+                onHold={gone || isStandIn(item) ? undefined : () => setHeld({ message: item, at: Date.now() })}
+                onRetry={item._status === "failed" ? () => retry(item) : undefined}
                 receipt={myLast?.id === item.id ? receipt : null}
                 cards={
                   me && header
@@ -944,7 +1153,7 @@ export default function Thread() {
           }
           ListEmptyComponent={
             header ? (
-              <EmptyThread header={header} onHey={() => void sayHey()} />
+              <EmptyThread header={header} onHey={sayHey} />
             ) : undefined
           }
         />
@@ -1002,7 +1211,7 @@ export default function Thread() {
               hitSlop={8}
               onPress={() => {
                 setEditing(null);
-                setDraft("");
+                setDraft(aside.current);
               }}
             >
               <X size={14} color={palette.faint} />
@@ -1158,6 +1367,7 @@ function Row({
   albumSender,
   onReactions,
   onHold,
+  onRetry,
   receipt,
   readBy,
   look,
@@ -1186,8 +1396,10 @@ function Row({
   /** Who sent an album, for its viewer: "You" on yours. */
   albumSender: { name: string; hue: number; avatarUrl: string | null };
   onReactions: () => void;
-  /** Absent for a message that has gone: nothing to act on. */
+  /** Absent for a message that has gone, or not arrived: nothing to act on. */
   onHold?: () => void;
+  /** Only for a message that did not send. */
+  onRetry?: () => void;
   receipt: ReturnType<typeof receiptFor>;
   readBy: { name: string; hue: number; src: string | null }[];
 }) {
@@ -1280,6 +1492,11 @@ function Row({
                   </Appear>
                 ))}
               </View>
+            )}
+            {onRetry && (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={onRetry} style={styles.retrySend}>
+                <Text style={styles.retrySendText}>Not sent. Tap to retry.</Text>
+              </Pressable>
             )}
             {showTime && TIME_BELOW_HERE(message) && (
               <Text style={[styles.below, mine ? styles.belowMine : null]}>{timeLabel(message.created_at)}</Text>
@@ -1492,7 +1709,8 @@ function Bubble({
    * which is what the web itself shows under reduced motion: animating an
    * SVG gradient's position has no native-driver path in React Native.
    */
-  const dressed = look && !unsupported ? look : null;
+  const failed = message._status === "failed";
+  const dressed = look && !unsupported && !failed ? look : null;
   const tail = mine ? styles.tailMine : styles.tailTheirs;
   const corners = { borderRadius: 16, ...(mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) };
   const border = dressed ? readBorder(dressed.bubble.border) : null;
@@ -1513,6 +1731,7 @@ function Bubble({
         dressed ? styles.dressed : mine ? styles.mine : styles.theirs,
         border && { borderWidth: border.width, borderColor: border.color, borderStyle: border.style },
         decorated && styles.decorated,
+        failed && styles.failed,
       ]}
     >
       {shadow && (
@@ -1532,14 +1751,16 @@ function Bubble({
       )}
       {dressed && <Paint css={dressed.bubble.background} clip={corners} />}
       {decorated && dressed?.decor && <ChatDecor decor={dressed.decor} mine={mine} />}
-      <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet]}>
-        {unsupported
-          ? `Sent a ${message.kind} — open it on the web`
-          : (forwardedBody(message.body) ?? message.body ?? "")}
+      <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet, failed && styles.failedText]}>
+        {unsupported ? (
+          `Sent a ${message.kind} — open it on the web`
+        ) : (
+          <LinkedText body={forwardedBody(message.body) ?? message.body ?? ""} onHold={onHold} />
+        )}
       </Text>
       <View style={styles.timeRow}>
         {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine, meta]}>edited ·</Text>}
-        <Text style={[styles.time, mine && styles.timeMine, meta]}>{when}</Text>
+        <Text style={[styles.time, mine && styles.timeMine, meta, failed && styles.failedText]}>{when}</Text>
       </View>
     </Pressable>
   );
@@ -1961,6 +2182,11 @@ const styles = StyleSheet.create({
 
   readFaces: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
   readMore: { color: palette.faint, fontFamily: family.bold, fontSize: 10 },
+  // border-danger/45 bg-danger/10 text-danger, and the web's text-[11px] font-semibold line under it.
+  failed: { borderWidth: 1, borderColor: "rgba(255, 69, 69, 0.45)", backgroundColor: "rgba(255, 69, 69, 0.1)" },
+  failedText: { color: palette.danger },
+  retrySend: { alignSelf: "flex-end", paddingHorizontal: 4, paddingVertical: 4 },
+  retrySendText: { color: palette.danger, fontFamily: family.semibold, fontSize: 11 },
   receipt: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, paddingRight: 4, paddingTop: 4 },
   receiptDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.faint },
   receiptText: { color: palette.faint, fontFamily: family.semibold, fontSize: 11 },

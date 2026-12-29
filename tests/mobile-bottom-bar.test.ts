@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { BAR_ORDER, loadBarProfile, loadUnread, unreadLabel } from "../apps/mobile/src/nav/bar";
+import { BAR_ORDER, askUnread, loadBarProfile, unreadLabel } from "../apps/mobile/src/nav/bar";
 
 /**
  * The phone's bottom bar is the web's BottomNav (14 Dec 2026).
@@ -140,12 +140,12 @@ describe("loadBarProfile: your photo, name and colour", () => {
   });
 });
 
-describe("loadUnread: the web's count", () => {
-  it("unread_dm_count, 0 when it fails", async () => {
+describe("askUnread: the web's count", () => {
+  it("unread_dm_count, and no answer when it fails: 0 would say you had read everything", async () => {
     const ok = client({ rpc: { data: 3, error: null } });
-    expect(await loadUnread(ok.c)).toBe(3);
+    expect(await askUnread(ok.c)).toBe(3);
     expect(ok.asked).toEqual(["unread_dm_count"]);
-    expect(await loadUnread(client({ rpc: { data: 3, error: { message: "x" } } }).c)).toBe(0);
-    expect(await loadUnread(client({ rpc: { data: null, error: null } }).c)).toBe(0);
+    expect(await askUnread(client({ rpc: { data: 3, error: { message: "x" } } }).c)).toBeNull();
+    expect(await askUnread(client({ rpc: { data: null, error: null } }).c)).toBeNull();
   });
 });

@@ -229,7 +229,7 @@ describe("older messages", () => {
     const src = code("apps/mobile/app/messages/[id].tsx");
     expect(src).toMatch(/inverted[\s\S]*?onEndReached=\{\(\) => void loadOlder\(\)\}/);
     // Shut sets messages to null, and loadOlder needs one to start from.
-    expect(src).toMatch(/if \(result\.kind === "shut"\) \{\s*setShut\(true\);\s*setMessages\(null\);/);
+    expect(src).toMatch(/if \(result\.kind === "shut"\) \{\s*setShut\(true\);\s*heldBack\.current = [^\n]*\n\s*setMessages\(null\);/);
     expect(src).toMatch(/const oldest = messages\?\.\[0\];\s*if \(!oldest \|\| !hasOlder \|\| olderBusy\.current\) return;/);
     // A page asked for before it was shut is dropped.
     expect(src).toMatch(/const apply = useCallback\(\(result[^\n]*\n\s*visit\.current \+= 1;/);
