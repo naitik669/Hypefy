@@ -60,7 +60,7 @@ export const SHELVES: { id: Shelf; label: string }[] = [
   { id: "all", label: "All" },
   { id: "free", label: "Free" },
   { id: "premium", label: "Premium" },
-  { id: "yours", label: "Yours" },
+  { id: "yours", label: "Owned" },
 ];
 
 export function isShelf(v: unknown): v is Shelf {
@@ -118,15 +118,30 @@ export function filterAndSort(items: MarketItem[], category: Category | "all", s
   }
 }
 
+/** One true line about where an item goes: under its picture in the preview. */
+export const WHERE: Record<Category, string> = {
+  frame: "On your photo everywhere: posts, comments and chats.",
+  name: "On your name, wherever it is written.",
+  bubble: "On every message you send.",
+  nameplate: "Behind your row in people's messages.",
+};
+
+const KIND: Record<Category, string> = {
+  frame: "Frame",
+  name: "Name",
+  bubble: "Chat bubble",
+  nameplate: "Nameplate",
+};
+
 /**
- * The shape of an item's tile.
- *
- * A bubble and a nameplate are rows of writing, so a square crops them to
- * nothing; a frame and a name are the thing itself and sit square. On a page
- * of one kind every tile agrees, and on the front page they do not have to.
+ * The quiet line under a tile's name. How you come by it, where that is
+ * settled (free, owned, with Premium); for something with a price, which is
+ * on the button already, what kind of thing it is.
  */
-export function tileAspect(item: MarketItem): "square" | "wide" {
-  return item.category === "bubble" || item.category === "nameplate" ? "wide" : "square";
+export function tileNote(item: MarketItem, owned: boolean): string {
+  if (item.tier === "free") return "Free";
+  if (owned) return "Owned";
+  return item.tier === "premium" ? "With Premium" : KIND[item.category];
 }
 
 /** Is it already yours? */
@@ -144,8 +159,9 @@ export { unlocked } from "@hypefy/core/cosmetic-tiers";
  *
  * `showcase` is the item the home shows large for the category — one real
  * thing from it, since a card with an icon says less than the thing itself.
- * `columns` is how the category's own page lays out: small square things
- * three across, wide things two.
+ * `columns` is how roomy its shelf is on the desktop front: small square
+ * things (3) go six to a shelf, wide things (2) go four. On a phone every
+ * kind is two across, so a name and its button fit on one line.
  */
 export type CategoryPage = {
   slug: string;
@@ -159,7 +175,7 @@ export const CATEGORY_PAGES: CategoryPage[] = [
   { slug: "frames", category: "frame", label: "Frames", showcase: "deco-crown", columns: 3 },
   { slug: "bubbles", category: "bubble", label: "Chat bubbles", showcase: "bubble-sunset", columns: 2 },
   { slug: "names", category: "name", label: "Names", showcase: "font-script", columns: 3 },
-  { slug: "nameplates", category: "nameplate", label: "Nameplates", showcase: "plate-aurora", columns: 2 },
+  { slug: "nameplates", category: "nameplate", label: "Nameplates", showcase: "plate-city", columns: 2 },
 ];
 
 export const categoryPage = (slug: string): CategoryPage | undefined =>
