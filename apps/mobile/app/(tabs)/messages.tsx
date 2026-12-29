@@ -64,6 +64,7 @@ import { PinSetup } from "@/vault/PinSetup";
 import { askVault, enter, vaultLock } from "@/vault/session";
 import { VaultGate } from "@/vault/VaultGate";
 import { VaultHeader } from "@/vault/VaultHeader";
+import { useVaultHint } from "@/vault/VaultHint";
 import { storyOrder, unseen, type DiaryEntry } from "@hypefy/core/spotlight";
 import { deviceFiles } from "@/spotlight/files";
 import { loadUpdates, readSeen, type Me } from "@/spotlight/load";
@@ -125,6 +126,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
   const [pinFor, setPinFor] = useState<{ row: InboxRow; next: ChatLevel } | null>(null);
   const [notice, say] = useNotice();
   const lockedRow = useLockedRow();
+  const { hint: vaultHint, hidden: tellWayIn } = useVaultHint();
   // Today's UpDates: the row across the top, its chip, and your composer.
   const [pages, setPages] = useState<DiaryEntry[]>([]);
   const [me, setMe] = useState<Me | null>(null);
@@ -284,8 +286,9 @@ export function Inbox({ level }: { level: ChatLevel }) {
       await reload();
       // Show where it went, even when the row was already here and hidden.
       if (next === "locked") showLockedRow();
+      if (next === "hidden") await tellWayIn();
     },
-    [level, reload, say, showLockedRow],
+    [level, reload, say, showLockedRow, tellWayIn],
   );
 
   const setFlag = useCallback(
@@ -402,7 +405,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
     level === "normal" ? (
       <MessagesHeader top={insets.top} />
     ) : (
-      <VaultHeader level={level} here={threads ?? []} outside={outside} onMoved={() => void reload()} say={say} />
+      <VaultHeader level={level} here={threads ?? []} outside={outside} onMoved={(to) => void reload().then(() => (to === "hidden" ? tellWayIn() : undefined))} say={say} />
     );
 
   if (error) {
@@ -689,6 +692,7 @@ export function Inbox({ level }: { level: ChatLevel }) {
           }}
         />
       )}
+      {vaultHint}
       <NoticeStrip text={notice} bottom={(level === "normal" ? navSpace(insets.bottom) : insets.bottom) + 16} />
 
       <UpdateComposer
