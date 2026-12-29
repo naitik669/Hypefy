@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Check, Mail } from "lucide-react";
 import { justSentWait } from "@hypefy/core/step-up";
-import { CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { createClient } from "@/lib/supabase/client";
 import { takeReturnPath } from "@/lib/return-path";
 import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
-import { FlowScreen, PRIMARY, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
+import { FlowScreen, PRIMARY, QUIET, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
+import { Postcard } from "@/components/auth/flow/Postcard";
 import { readClaimedName } from "@/lib/claimed-name";
 
 /**
@@ -27,6 +29,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
   // One was sent on the way here.
   const [wait, setWait] = useState(RESEND_SECONDS);
   const [name, setName] = useState("");
+  const [done, setDone] = useState(false);
   const back = kind === "signup" ? `/signup${email ? `?fix=1&email=${encodeURIComponent(email)}` : ""}` : "/signin";
 
   useEffect(() => {
@@ -51,8 +54,14 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [email, kind]);
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  // A full load, not router.push: that can still carry the signed-out
+  // answer for the next page, which sends a new account back to sign in.
+  function onward() {
+    window.location.href = kind === "signup" ? "/setup-profile" : (takeReturnPath() ?? "/home");
+  }
+
+  /** Runs by itself on the sixth digit, and from the button after a refusal. */
+  async function verify(code: string) {
     if (busy || code.length < CODE_LENGTH) return;
     setBusy(true);
     setError(null);
@@ -66,9 +75,10 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
       );
       return;
     }
-    // A full load, not router.push: that can still carry the signed-out
-    // answer for the next page, which sends a new account back to sign in.
-    window.location.href = kind === "signup" ? "/setup-profile" : (takeReturnPath() ?? "/home");
+    // A sign-up gets to see its card stamped. Signing in just goes in.
+    if (kind === "signin") return onward();
+    setBusy(false);
+    setDone(true);
   }
 
   async function resend() {
@@ -98,56 +108,89 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
   if (!email) {
     return (
       <FlowScreen backHref={back} footer={<Link href={back} className={PRIMARY}>Start again</Link>}>
-        <Title>Check your email</Title>
+        <Title>Check your email.</Title>
         <p className="text-base text-[#b4b4b4]">We&apos;ve lost track of which email this was for.</p>
       </FlowScreen>
     );
   }
 
+  const inbox = inboxFor(email);
   return (
-    <form onSubmit={verify}>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (done) onward();
+        else void verify(code);
+      }}
+    >
       <FlowScreen
         step={kind === "signup" ? "verify" : undefined}
         backHref={back}
         side={kind === "signup" && name ? <SideWall name={name} /> : undefined}
         footer={
-          <>
-            {/* Said to everyone, so it tells nobody whether the address was
-                already registered: sign-up answers the same either way. */}
-            <p className="pb-2.5 text-center text-sm leading-normal text-[#b4b4b4]">
-              Nothing there? Look in spam.
-              {kind === "signup" && (
-                <>
-                  {" "}If the email has a button, tapping it works too. Been here before?{" "}
-                  <Link href="/signin" className="font-bold text-foreground">Sign in</Link>
-                </>
+          done ? (
+            <div className="flex flex-col justify-end gap-3 lg:min-h-[200px] lg:justify-start">
+              <p role="status" className="flex items-center justify-center gap-2 text-[17px] font-extrabold">
+                <Check size={20} strokeWidth={3.4} aria-hidden className="text-accent" />
+                That&apos;s it. Email confirmed.
+              </p>
+              <button key="on" type="submit" autoFocus className={PRIMARY}>Make your profile</button>
+            </div>
+          ) : (
+            <>
+              {/* Said to everyone, so it tells nobody whether the address was
+                  already registered: sign-up answers the same either way. */}
+              <p className="pb-2.5 text-center text-sm leading-normal text-[#b4b4b4]">
+                Nothing there? Look in spam.
+                {kind === "signup" && (
+                  <>
+                    {" "}If the email has a button, tapping it works too. Been here before?{" "}
+                    <Link href="/signin" className="font-bold text-foreground">Sign in</Link>
+                  </>
+                )}
+              </p>
+              {code.length === CODE_LENGTH ? (
+                <button key="verify" type="submit" disabled={busy} className={PRIMARY}>
+                  {busy ? "Checking…" : "Verify"}
+                </button>
+              ) : (
+                inbox && (
+                  <a href={inbox} target="_blank" rel="noreferrer" className={QUIET}>
+                    <Mail size={20} aria-hidden />
+                    Open my email
+                  </a>
+                )
               )}
-            </p>
-            <button type="submit" disabled={busy || code.length < CODE_LENGTH} className={PRIMARY}>
-              {busy ? "Checking…" : "Verify"}
-            </button>
-          </>
+              <Link href={back} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                <span>Wrong address? <span className="font-bold text-foreground">Change it</span></span>
+              </Link>
+            </>
+          )
         }
       >
-        <Title>Check your email</Title>
-        <p className="text-base leading-normal text-[#b4b4b4]">
-          We sent a code to <span className="block break-words font-bold text-foreground">{email}</span>
+        <Title>Check your email.</Title>
+        <p className="-mt-1 text-[15px] leading-normal text-[#b4b4b4] [overflow-wrap:anywhere]">
+          We sent six digits to <span className="font-bold text-foreground">{email}</span>
         </p>
         <CodeBoxes
           label="Code from the email"
           value={code}
           onChange={(next) => {
+            if (done || busy) return;
             setCode(next);
             setError(null);
+            void verify(next);
           }}
           error={error}
+          aside={
+            <button type="button" onClick={resend} disabled={wait > 0 || done} className={`${TEXT_LINK} shrink-0 disabled:text-[#b4b4b4]`}>
+              {wait > 0 ? `Send again in ${countdown(wait)}` : "Send again"}
+            </button>
+          }
         />
-        {notice && !error && <p role="status" className="text-sm font-semibold text-accent">{notice}</p>}
-        <div className="-mt-1 flex justify-between">
-          <Link href={back} className={TEXT_LINK}>Change email</Link>
-          <button type="button" onClick={resend} disabled={wait > 0} className={`${TEXT_LINK} disabled:text-[#b4b4b4]`}>
-            {wait > 0 ? `Send again in ${countdown(wait)}` : "Send again"}
-          </button>
+        {notice && !error && !done && <p role="status" className="-mt-1 text-sm font-semibold text-[#d4d4d4]">{notice}</p>}
+        <div className="-mx-6 flex justify-center overflow-x-clip py-6">
+          <Postcard name={kind === "signup" ? name : ""} digits={code.length} done={done} />
         </div>
       </FlowScreen>
     </form>

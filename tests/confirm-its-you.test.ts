@@ -141,10 +141,10 @@ describe("Confirm it's you", () => {
     let copied = "4\n8\n2\n1\n0\n3\n";
     vi.stubGlobal("navigator", { clipboard: { readText: async () => copied } });
     await open();
-    await act(async () => button("Paste")!.click());
+    await act(async () => button("Paste code")!.click());
     expect(boxes().map((b) => b.textContent).join("")).toBe("482103");
     copied = "see you at 7";
-    await act(async () => button("Paste")!.click());
+    await act(async () => button("Paste code")!.click());
     expect(boxes().map((b) => b.textContent).join("")).toBe("482103");
     expect(card().textContent).toContain(NOTHING_TO_PASTE);
     vi.unstubAllGlobals();

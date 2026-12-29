@@ -126,3 +126,24 @@ export function togglePick(picked: string[], option: string, max: number): strin
   if (max === 1) return [option];
   return picked.length >= max ? picked : [...picked, option];
 }
+
+/** Where the inbox behind an address opens in a browser, for the big mail services. Null for the rest. */
+export function inboxFor(email: string): string | null {
+  const domain = email.trim().toLowerCase().split("@")[1] ?? "";
+  if (domain === "gmail.com" || domain === "googlemail.com") return "https://mail.google.com/mail/";
+  if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(domain)) return "https://outlook.live.com/mail/";
+  if (/^(yahoo|ymail)\.[a-z.]+$/.test(domain)) return "https://mail.yahoo.com/";
+  if (/^(icloud|me|mac)\.com$/.test(domain)) return "https://www.icloud.com/mail/";
+  if (/^(proton|protonmail)\.(me|com)$/.test(domain)) return "https://mail.proton.me/";
+  return null;
+}
+
+/** What someone has done by the end of sign-up, for the tiles on the last screen. Only what is true. */
+export function arrivalTiles(followed: number): string[] {
+  const tiles = ["Name claimed", "Profile made"];
+  if (followed > 0) tiles.push(followed === 1 ? "1 person followed" : `${followed} people followed`);
+  return tiles;
+}
+
+/** How long the last screen's animation runs, to its last button. Both clients. */
+export const ARRIVAL_MS = 6200;

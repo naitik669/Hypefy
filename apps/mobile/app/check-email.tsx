@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { Check, Mail } from "lucide-react-native";
 import { justSentWait } from "@hypefy/core/step-up";
-import { CODE_LENGTH, countdown, RESEND_SECONDS } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { supabase } from "@/supabase";
 import { siteOrigin } from "@/site";
 import { routeAfterSignIn } from "@/auth/entry";
 import { CodeBoxes } from "@/auth/flow/CodeBoxes";
+import { Postcard } from "@/auth/flow/Postcard";
+import { readClaimedName } from "@/auth/signing-up";
 import { Big, FlowScreen, TextLink, Title } from "@/auth/flow/FlowScreen";
 import { palette, family } from "@/theme";
 
@@ -24,7 +27,11 @@ export default function CheckEmail() {
   const params = useLocalSearchParams<{ email?: string; kind?: string }>();
   const email = params.email ?? "";
   const kind = params.kind === "signin" ? "signin" : "signup";
+  const [name] = useState(() => (kind === "signup" ? readClaimedName() : ""));
   const [code, setCode] = useState("");
+  /** Where to go once the code is right: they see their card stamped first. */
+  const [next, setNext] = useState<ReturnType<typeof routeAfterSignIn> | null>(null);
+  const done = next !== null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,8 +49,14 @@ export default function CheckEmail() {
     else router.replace(kind === "signup" ? "/signup" : "/signin");
   }
 
-  async function verify() {
-    if (busy || code.length < CODE_LENGTH) return;
+  function onward(to: ReturnType<typeof routeAfterSignIn>) {
+    router.dismissAll();
+    router.replace(to);
+  }
+
+  /** Runs by itself on the sixth digit, and from the button after a refusal. */
+  async function verify(code: string) {
+    if (busy || done || code.length < CODE_LENGTH) return;
     setBusy(true);
     setError(null);
     try {
@@ -56,8 +69,10 @@ export default function CheckEmail() {
         );
         return;
       }
-      router.dismissAll();
-      router.replace(routeAfterSignIn(data.session));
+      const to = routeAfterSignIn(data.session);
+      // A sign-up gets to see its card stamped. Signing in just goes in.
+      if (kind === "signin") onward(to);
+      else setNext(to);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -66,7 +81,7 @@ export default function CheckEmail() {
   }
 
   async function resend() {
-    if (wait > 0) return;
+    if (wait > 0 || done) return;
     setError(null);
     setNotice(null);
     const { error: err } =
@@ -89,63 +104,96 @@ export default function CheckEmail() {
     setWait(RESEND_SECONDS);
   }
 
+  const inbox = inboxFor(email);
   return (
     <FlowScreen
       step={kind === "signup" ? "verify" : undefined}
       onBack={back}
       footer={
-        <>
-          {/* Said to everyone, so it tells nobody whether the address was
-              already registered: sign-up answers the same either way. */}
-          <Text style={styles.help}>
-            Nothing there? Look in spam.
-            {kind === "signup" && (
-              <>
-                {" "}If the email only has a button, tap it, then come back and{" "}
-                <Text accessibilityRole="link" onPress={() => router.replace("/signin")} style={styles.strong}>
-                  sign in
-                </Text>
-                .
-              </>
+        next ? (
+          <View style={styles.done}>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel="That's it. Email confirmed." style={styles.confirmed}>
+              <Check size={20} strokeWidth={3.4} color={palette.accent} />
+              <Text style={styles.confirmedText}>That{"'"}s it. Email confirmed.</Text>
+            </View>
+            <Big onPress={() => onward(next)}>Make your profile</Big>
+          </View>
+        ) : (
+          <>
+            {/* Said to everyone, so it tells nobody whether the address was
+                already registered: sign-up answers the same either way. */}
+            <Text style={styles.help}>
+              Nothing there? Look in spam.
+              {kind === "signup" && (
+                <>
+                  {" "}If the email only has a button, tap it, then come back and{" "}
+                  <Text accessibilityRole="link" onPress={() => router.replace("/signin")} style={styles.strong}>
+                    sign in
+                  </Text>
+                  .
+                </>
+              )}
+            </Text>
+            {code.length === CODE_LENGTH ? (
+              <Big disabled={busy} onPress={() => void verify(code)}>
+                {busy ? "Checking…" : "Verify"}
+              </Big>
+            ) : (
+              inbox && (
+                <Big
+                  kind="quiet"
+                  icon={<Mail size={20} color={palette.foreground} />}
+                  onPress={() => void Linking.openURL(inbox).catch(() => setError("Couldn't open that. Open your email app instead."))}
+                >
+                  Open my email
+                </Big>
+              )
             )}
-          </Text>
-          <Big disabled={busy || code.length < CODE_LENGTH} onPress={() => void verify()}>
-            {busy ? "Checking…" : "Verify"}
-          </Big>
-        </>
+            <TextLink strong="Change it" onPress={back}>
+              Wrong address?
+            </TextLink>
+          </>
+        )
       }
     >
-      <Title>Check your email</Title>
+      <Title>Check your email.</Title>
       <Text style={styles.sent}>
-        We sent a code to{"\n"}<Text style={styles.strong}>{email}</Text>
+        We sent six digits to <Text style={styles.strong}>{email}</Text>
       </Text>
       <CodeBoxes
         label="Code from the email"
         value={code}
-        onChange={(next) => {
-          setCode(next);
+        onChange={(digits) => {
+          if (done || busy) return;
+          setCode(digits);
           setError(null);
+          void verify(digits);
         }}
-        onEnter={() => void verify()}
+        onEnter={() => void verify(code)}
         error={error}
+        aside={
+          <TextLink strong={wait > 0 ? undefined : "Send again"} disabled={wait > 0 || done} onPress={() => void resend()}>
+            {wait > 0 ? `Send again in ${countdown(wait)}` : undefined}
+          </TextLink>
+        }
       />
-      {!!notice && !error && (
+      {!!notice && !error && !done && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
       )}
-      <View style={styles.links}>
-        <TextLink strong="Change email" onPress={back} />
-        <TextLink strong={wait > 0 ? undefined : "Send again"} disabled={wait > 0} onPress={() => void resend()}>
-          {wait > 0 ? `Send again in ${countdown(wait)}` : undefined}
-        </TextLink>
+      <View style={styles.picture}>
+        <Postcard name={name} digits={code.length} done={done} />
       </View>
     </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  sent: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 16, lineHeight: 24 },
+  sent: { marginTop: -4, color: "#b4b4b4", fontFamily: family.normal, fontSize: 15, lineHeight: 22 },
   strong: { color: palette.foreground, fontFamily: family.bold },
-  notice: { color: palette.accent, fontFamily: family.semibold, fontSize: 14 },
-  links: { marginTop: -4, flexDirection: "row", justifyContent: "space-between" },
+  notice: { marginTop: -4, color: "#d4d4d4", fontFamily: family.semibold, fontSize: 14 },
+  picture: { alignItems: "center", paddingVertical: 24 },
+  done: { gap: 12 },
+  confirmed: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  confirmedText: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },
   help: { paddingBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21, textAlign: "center" },
 });

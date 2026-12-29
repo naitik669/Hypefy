@@ -5,8 +5,8 @@ import { cleanCode, codeBoxes, NOTHING_TO_PASTE, pastedCode } from "@hypefy/core
 import { TEXT_LINK } from "@/components/auth/flow/FlowScreen";
 
 /**
- * A code, a glass box for each digit, in two halves. The next box to fill is
- * outlined, and a filled one is brighter ("Glass boxes", picked 23 Dec 2026).
+ * A code, a flat grey box for each digit, the grey of the fields on "Make your
+ * profile" (his call, 29 Dec 2026). The next box to fill is outlined.
  */
 export function CodeBoxes({
   label,
@@ -15,6 +15,7 @@ export function CodeBoxes({
   onEnter,
   error,
   autoFocus = true,
+  aside,
 }: {
   label: string;
   value: string;
@@ -23,6 +24,8 @@ export function CodeBoxes({
   onEnter?: () => void;
   error?: string | null;
   autoFocus?: boolean;
+  /** Shown across from "Paste code", where the page's own title already says what the code is. */
+  aside?: React.ReactNode;
 }) {
   const [hint, setHint] = useState<string | null>(null);
   const cells = codeBoxes(value);
@@ -47,19 +50,14 @@ export function CodeBoxes({
 
   return (
     <div>
-      <div className="-mt-3 flex items-center justify-between">
-        <p aria-hidden className="text-[13px] font-semibold text-[#e0e0e0]">{label}</p>
-        <button type="button" onClick={() => void paste()} className={`${TEXT_LINK} -mr-3 px-3`}>Paste</button>
-      </div>
-      <div className="relative flex gap-1.5">
+      {!aside && <p aria-hidden className="pb-2 text-[13px] font-semibold text-[#e0e0e0]">{label}</p>}
+      <div className="relative flex gap-2">
         {cells.map((digit, i) => (
           <span
             key={i}
             aria-hidden
             data-code-box
-            className={`flex h-[60px] min-w-0 flex-1 items-center justify-center rounded-[14px] text-[26px] font-extrabold text-white ring-inset transition-colors ${
-              digit ? "bg-white/[.24]" : "bg-white/[.12]"
-            } ${i === 3 ? "ml-1.5" : ""} ${error ? "ring-2 ring-[#f87171]" : i === value.length ? "ring-2 ring-white" : ""}`}
+            className={`flex h-16 min-w-0 flex-1 items-center justify-center rounded-2xl text-[26px] font-extrabold text-white ring-inset transition-colors bg-[#272727] ${error ? "ring-2 ring-[#f87171]" : i === value.length ? "ring-2 ring-white" : ""}`}
           >
             {digit}
           </span>
@@ -82,6 +80,10 @@ export function CodeBoxes({
       </div>
       {error && <p role="alert" className="pt-[7px] text-sm font-semibold text-[#fca5a5]">{error}</p>}
       {hint && !error && <p role="status" className="pt-[7px] text-sm font-semibold text-[#d4d4d4]">{hint}</p>}
+      <div className="flex items-center justify-between gap-3 pt-2.5">
+        <button type="button" onClick={() => void paste()} className={`${TEXT_LINK} shrink-0 rounded-[13px] bg-[#1e1e1e] px-4`}>Paste code</button>
+        {aside}
+      </div>
     </div>
   );
 }
