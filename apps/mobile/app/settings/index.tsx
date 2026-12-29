@@ -3,6 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Archive, BarChart3, ChevronRight, Bell, CalendarClock, Hash, HelpCircle, History, LibraryBig, Lock, Shield, ShieldCheck, Sparkles, Star, UserCircle, UserPlus } from "lucide-react-native";
+import { PremiumRow } from "@/billing/entries";
 import { SettingsHeader } from "@/settings/Header";
 import { SettingsCard, SettingsRow } from "@/settings/SettingsCard";
 import { LEGAL_LINKS } from "@/settings/links";
@@ -33,8 +34,9 @@ const ICONS = { "/settings/profile": UserCircle, "/settings/style": Sparkles, "/
  *  - Marketplace; Moderation — porting gaps, each back as
  *    its screen is ported. Moderation is also behind the invite gate on the
  *    website, which the phone's browser cannot pass.
- *  - The Accounts switcher and the Premium row: the phone holds one
- *    session, and payment is the web's Razorpay checkout.
+ *  - The Accounts switcher: the phone holds one session.
+ *  - The Premium row, until Google Play has something to sell in this app
+ *    (billing/entries.tsx).
  *  - Cookie preferences: the app sets no cookies — a platform difference,
  *    not a gap.
  */
@@ -59,6 +61,7 @@ export default function Settings() {
       <ScrollView
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
       >
+        <PremiumRow />
         <SettingsCard title="General">
           {SETTINGS_ROWS.map((row, i) => (
             <SettingsRow

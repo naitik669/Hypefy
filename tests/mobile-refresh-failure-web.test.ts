@@ -88,6 +88,7 @@ const STUBS: Record<string, Record<string, unknown>> = {
   "profile/posts": { firstMedia: () => null, loadUserPosts: async () => [] },
   "messages/new-chat": {},
   avatar: { Avatar: drawsNothing },
+  "billing/entries": { GetVerified: drawsNothing },
   "cosmetics/AvatarFrame": { AvatarFrame: drawsNothing },
   "cosmetics/DisplayName": { DisplayName: ({ name }: { name: string }) => createElement("p", null, name) },
   glyphs: { VerifiedStar: drawsNothing, CommentIcon: drawsNothing, HypeIcon: drawsNothing },

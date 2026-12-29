@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
+import { useFocusEffect } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import type { PlanId } from "@hypefy/core/billing/plans";
 import { must } from "@/query";
@@ -36,11 +37,18 @@ export function usePlans() {
 
   useEffect(() => {
     alive.current = true;
-    void load();
     return () => {
       alive.current = false;
     };
-  }, [load]);
+  }, []);
+
+  // Each time the screen comes to the front, not once: a plan bought on the
+  // wall must have changed the screens underneath by the time you are back.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   /** One thing at a time: a second tap must not open a second sheet. */
   const run = useCallback(async <T,>(what: PlanId | "restore", refused: T, job: () => Promise<T>): Promise<T> => {
