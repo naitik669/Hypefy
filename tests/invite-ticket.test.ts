@@ -65,6 +65,6 @@ describe("the invite ticket", () => {
     expect(next().disabled).toBe(true);
     const links = [...host.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
     expect(links).toContainEqual(["Join the waitlist", "https://hypefy.chat"]);
-    expect(links).toContainEqual(["I'm a member", "/signin"]);
+    expect(links).toContainEqual(["Sign in", "/signin"]);
   });
 });

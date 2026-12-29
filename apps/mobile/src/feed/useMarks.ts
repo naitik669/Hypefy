@@ -40,6 +40,7 @@ export function useHypeMark(kind: "post" | "shot" | "show", id: string, ownerId:
         if (error) throw error;
         const now = settle(guess, data);
         mine.settle({ hyped: now.hyped, hypes: now.count });
+        if (now.hyped) didFirstThing();
       } catch {
         if (mine.fail()) toast("Couldn't hype. Try again.", "error");
       }

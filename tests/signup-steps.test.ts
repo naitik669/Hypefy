@@ -182,7 +182,7 @@ describe("the rules", () => {
   it("shows a few chips and whatever is picked, until all are asked for", () => {
     expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], [], false)).toEqual(["c", "a"]);
     expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["a", "d"], false)).toEqual(["c", "a", "d"]);
-    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["d"], true)).toEqual(["a", "b", "c", "d"]);
+    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["d"], true)).toEqual(["c", "a", "b", "d"]);
     // The ones it opens with are real answers, spelled as the database takes them.
     for (const t of FIRST_TAGS) expect(PROFILE_TAGS).toContain(t);
     for (const t of FIRST_INTERESTS) expect(INTERESTS).toContain(t);
@@ -217,6 +217,15 @@ describe("claiming a name", () => {
     await act(async () => root.render(createElement(AuthCard, { mode: "signup" } as never)));
   }
   const name = () => host.querySelector("input") as HTMLInputElement;
+
+  it("does not offer names near the last one typed", async () => {
+    live.taken.add("maya");
+    await open();
+    await type(name(), "maya");
+    await vi.waitFor(() => expect(button("@heymaya")).toBeTruthy());
+    await type(name(), "zq");
+    expect(host.querySelector("[data-ideas]")).toBeNull();
+  });
 
   it("does not go on with a taken name, and offers free ones that work", async () => {
     live.taken.add("maya");
@@ -280,9 +289,15 @@ describe("the code page", () => {
     expect(button("Verify")).toBeUndefined();
     // Nothing to press: the sixth digit sends them.
     await type(field(), "123 456");
-    expect([...host.querySelectorAll("[data-code-box]")].map((b) => b.textContent).join("")).toBe("123456");
     expect(live.calls).toEqual([["verify", { email: "maya@example.test", token: "123456", type: "email" }]]);
     expect(host.querySelector('[role="alert"]')!.textContent).toBe("That code isn't right. Try the newest email.");
+    // Emptied: no ticks for a wrong code, and the right one can just be typed.
+    expect(field().value).toBe("");
+    expect(host.querySelectorAll(".postcard-tick")).toHaveLength(0);
+    live.codeError = null;
+    await type(field(), "654321");
+    expect(live.calls[1]).toEqual(["verify", { email: "maya@example.test", token: "654321", type: "email" }]);
+    expect(text()).toContain("Email confirmed.");
   });
 
   it("a refused code can be sent again from the button", async () => {

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AuthCardFrame } from "@/components/auth/AuthCardFrame";
 import { ResetPasswordCard } from "@/components/auth/ResetPasswordCard";
 
 export const metadata: Metadata = {
@@ -8,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function ResetPasswordPage() {
-  return (
-    <AuthCardFrame>
-      <ResetPasswordCard />
-    </AuthCardFrame>
-  );
+  return <ResetPasswordCard />;
 }

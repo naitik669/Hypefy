@@ -312,6 +312,10 @@ export default function Home() {
   /** Posts with Shots and ads placed among them, as the web's For You feed. */
   const items = mixFeed(rows, shots, ads);
 
+  const toFirstPost = () => {
+    if (items.length > 0) list.current?.scrollToIndex({ index: 0, viewPosition: 0.5, animated: true });
+  };
+
   return (
     <View style={base.screen} {...pull.panHandlers}>
       {pull.indicator}
@@ -327,7 +331,7 @@ export default function Home() {
         ListHeaderComponent={
           <>
             <ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />
-            <FirstThings />
+            <FirstThings toFirstPost={toFirstPost} />
           </>
         }
         renderItem={({ item }) =>

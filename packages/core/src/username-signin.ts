@@ -21,6 +21,12 @@ export const USERNAME_SIGNIN_PATH = "/api/auth/username";
  * replaced below.
  */
 export const WRONG_LOGIN = "That didn't match. Check your details and try again.";
+/**
+ * The same refusal after a username. A name only signs in once its profile is
+ * made, so someone who left sign-up halfway needs the email instead. Said to
+ * everyone, so it tells nobody which names exist.
+ */
+export const WRONG_NAME_LOGIN = "That didn't match. Try again, or use your email instead.";
 
 /** Right password, but the code from the email was never typed. */
 export const UNCONFIRMED = "Your email isn't confirmed yet. Sign in with your email address and we'll send you a new code.";
@@ -104,7 +110,7 @@ export async function signInWithName<S>({
     return wrong ? refused(WRONG_LOGIN) : answer;
   }
   // Nobody can have this name, so there is nothing to ask the site.
-  if (!USERNAME_SHAPE.test(who.username)) return refused(WRONG_LOGIN);
+  if (!USERNAME_SHAPE.test(who.username)) return refused(WRONG_NAME_LOGIN);
 
   let res: Awaited<ReturnType<SignInTransport>>;
   try {
@@ -122,6 +128,7 @@ export async function signInWithName<S>({
     refresh_token?: unknown;
   } | null;
   if (!res.ok || typeof body?.access_token !== "string" || typeof body.refresh_token !== "string") {
+    if (body?.error === WRONG_LOGIN) return refused(WRONG_NAME_LOGIN);
     return refused(typeof body?.error === "string" ? body.error : "Couldn't sign you in. Try again.");
   }
   // From here it is this client's own session: stored and refreshed exactly

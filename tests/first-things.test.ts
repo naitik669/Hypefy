@@ -102,13 +102,25 @@ describe("the card on Home", () => {
   it("ticks a row the moment it happens, and leaves once all are done", async () => {
     await open();
     expect(card()!.textContent).toContain("Make it yours, Elena");
-    expect([...host.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/people", "/create"]);
+    expect([...host.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/people", "/create/post"]);
     live.rows = { follows: [1, 2, 3], hypes: [1] };
     await act(async () => didFirstThing());
-    expect([...host.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/create"]);
+    expect([...host.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/create/post"]);
     live.rows.shows = [1];
     await act(async () => didFirstThing());
     expect(card()).toBeNull();
+  });
+
+  it("brings the first post up for the one that is done in the feed", async () => {
+    const post = document.createElement("div");
+    post.dataset.feedAnchor = "p1";
+    const seen: unknown[] = [];
+    post.scrollIntoView = (how) => void seen.push(how);
+    document.body.appendChild(post);
+    await open();
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Hype a post"))!.click());
+    expect(seen).toEqual([{ behavior: "smooth", block: "center" }]);
+    post.remove();
   });
 
   it("hides for good, on the account, and comes back when that did not save", async () => {
@@ -156,12 +168,18 @@ describe("the phone has them too", () => {
 
   it("drawn on both screens, and told of a hype and a follow on both", () => {
     expect(strip("src/app/(app)/home/page.tsx")).toMatch(/wantsFirstThings\(user\) \? loadFirstState\(supabase, user\.id\) : null[\s\S]*\{firstState && <FirstThings /);
-    expect(strip("apps/mobile/app/(tabs)/home.tsx")).toMatch(/ListHeaderComponent=\{\s*<>\s*<ShowsRow[^>]*\/>\s*<FirstThings \/>/);
+    expect(strip("apps/mobile/app/(tabs)/home.tsx")).toMatch(/ListHeaderComponent=\{\s*<>\s*<ShowsRow[^>]*\/>\s*<FirstThings toFirstPost=\{toFirstPost\} \/>/);
     expect(strip("apps/mobile/src/home/FirstThings.tsx")).toMatch(/if \(!user \|\| !wantsFirstThings\(user\)\) \{/);
     expect(strip("src/app/(app)/notifications/page.tsx")).toMatch(/<PushNudge \/>\s*<WelcomeRow \/>/);
     expect(strip("apps/mobile/app/notifications.tsx")).toMatch(/<PushNudge \/>\s*<WelcomeRow \/>/);
     expect(strip("src/components/feed/FeedCard.tsx")).toMatch(/if \(next\.hyped\) didFirstThing\(\);/);
     expect(strip("apps/mobile/src/feed/useHype.ts")).toMatch(/if \(next\.hyped\) didFirstThing\(\);/);
+    // The feed's own hype, which is not the Shots reel's (testers, 29 Dec 2026).
+    expect(strip("apps/mobile/src/feed/useMarks.ts")).toMatch(/if \(now\.hyped\) didFirstThing\(\);/);
+    const phone = strip("apps/mobile/src/home/FirstThings.tsx");
+    expect(phone).toMatch(/row\.key === "hype" \? toFirstPost : GO\[row\.key\]/);
+    expect(phone).toContain('router.push("/create/post")');
+    expect(strip("apps/mobile/app/(tabs)/home.tsx")).toMatch(/if \(items\.length > 0\) list\.current\?\.scrollToIndex\(\{ index: 0,/);
     expect(strip("src/components/profile/FollowButton.tsx")).toMatch(/announce\(settleFollow\(data\)\);\s*didFirstThing\(\);/);
     expect(strip("apps/mobile/src/feed/useMarks.ts")).toMatch(/if \(action === "follow_user"\) didFirstThing\(\);/);
   });

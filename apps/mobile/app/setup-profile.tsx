@@ -209,7 +209,7 @@ function SetupProfile() {
         step="about"
         onBack={toProfile}
         footer={
-          <Big kind={some ? "primary" : "plain"} disabled={pending} onPress={() => void finish()}>
+          <Big kind={some ? "primary" : "quiet"} disabled={pending} onPress={() => void finish()}>
             {pending ? "Setting up…" : some ? "Next" : "Skip for now"}
           </Big>
         }

@@ -7,6 +7,7 @@ import {
   USERNAME_SIGNIN_PATH,
   UNCONFIRMED,
   WRONG_LOGIN,
+  WRONG_NAME_LOGIN,
   readSignInName,
   signInWithName,
   typedEmail,
@@ -150,7 +151,9 @@ describe("the shared sign-in, as both clients call it", () => {
   it("passes the site's refusal on, and keeps no session", async () => {
     const { calls, run } = setup({ ok: false, body: { error: WRONG_LOGIN } });
     const out = await run("maya");
-    expect(out.error).toEqual({ message: WRONG_LOGIN });
+    // A half-made account can only use its email, so the way out is said.
+    expect(out.error).toEqual({ message: WRONG_NAME_LOGIN });
+    expect(WRONG_NAME_LOGIN).toContain("use your email");
     expect(calls.map(([k]) => k)).toEqual(["post"]);
   });
 
@@ -170,7 +173,7 @@ describe("the shared sign-in, as both clients call it", () => {
     expect((await setup("offline").run("maya")).error?.message).toMatch(/Check your connection/);
     const empty = setup({ ok: true, body: TOKENS });
     expect((await empty.run(" ")).error?.message).toBe("Enter your username or email.");
-    expect((await empty.run("not a name")).error?.message).toBe(WRONG_LOGIN);
+    expect((await empty.run("not a name")).error?.message).toBe(WRONG_NAME_LOGIN);
     expect(empty.calls).toEqual([]);
   });
 });
@@ -482,13 +485,13 @@ describe("the website's sign-in card", () => {
     expect(host.textContent).not.toContain("Invalid login credentials");
   });
 
-  it("says the password is wrong, in the words an email gets", async () => {
+  it("says the sign-in is wrong, and offers the email", async () => {
     vi.stubGlobal("fetch", async () => ({ ok: false, json: async () => ({ error: WRONG_LOGIN }) }));
     await type(field(), "maya");
     await press("Next");
     await type(host.querySelector('input[type="password"]') as HTMLInputElement, "wrong");
     await press("Sign in");
-    expect(host.querySelector('[role="alert"]')!.textContent).toBe(WRONG_LOGIN);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(WRONG_NAME_LOGIN);
     expect(host.textContent).not.toContain("Something went wrong");
     // Typing again is an answer to it.
     await type(host.querySelector('input[type="password"]') as HTMLInputElement, "right");
@@ -532,6 +535,17 @@ describe("the website's sign-in card", () => {
     expect(live.web[0]).toEqual(["otp", expect.objectContaining({ email: "maya@example.test", options: { shouldCreateUser: false } })]);
   });
 
+  it("sends nothing to an address that is not one", async () => {
+    await type(field(), "maya@test");
+    await press("Next");
+    await press("Forgot password?");
+    await press("Send reset link");
+    expect(document.body.textContent).toContain("Check your email address. Something is missing.");
+    expect(document.body.textContent).not.toContain("reset link sent");
+    await press("Send reset link");
+    expect(live.web).toEqual([]);
+  });
+
   it("sends a reset link from its own sheet", async () => {
     await type(field(), " maya@example.test ");
     await press("Next");
@@ -539,6 +553,7 @@ describe("the website's sign-in card", () => {
     expect(labelled("Email").value).toBe("maya@example.test");
     await press("Send reset link");
     expect(live.web[0]).toEqual(["reset", "maya@example.test"]);
+    expect(host.textContent).toContain("Password reset link sent to maya@example.test.");
   });
 });
 

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
+import { EMAIL_PROBLEM, googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
 
 /**
  * The sign-up form: a button that says why it is not ready, one password
@@ -152,7 +152,7 @@ describe("the sign-up form", () => {
     expect(host.textContent).not.toContain("Add your birthday first");
   });
 
-  it("coming back to fix the address keeps the email and birthday, never the password", async () => {
+  it("coming back to fix the address keeps what was typed, the password in memory only", async () => {
     await claim();
     await fill('input[type="email"]', "mya@example.test");
     await fill('input[type="password"]', "longenough");
@@ -167,9 +167,23 @@ describe("the sign-up form", () => {
     window.history.replaceState(null, "", "/signup?fix=1&email=mya%40example.test");
     await open();
     expect((host.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("mya@example.test");
-    expect((host.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
+    expect((host.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("longenough");
     expect(host.textContent).toContain("August 14, 2000");
-    expect(hint()).toMatch(/password/);
+    expect(hint()).toBeFalsy();
+    const { dropClaimedName, readSignupPassword } = await import("@/lib/claimed-name");
+    dropClaimedName();
+    expect(readSignupPassword()).toBe("");
+  });
+
+  it("says what is wrong with the email at the email, once it has been left", async () => {
+    await claim();
+    await fill('input[type="email"]', "mya@");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(hint()).toBe(EMAIL_PROBLEM);
+    await act(async () => host.querySelector('input[type="email"]')!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(EMAIL_PROBLEM);
+    // Said once, not at the foot as well.
+    expect(hint()).toBeFalsy();
   });
 
   it("shows the password rule from the start, and when it is met", async () => {

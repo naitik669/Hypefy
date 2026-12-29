@@ -107,6 +107,7 @@ export function ShowsRow({
               // Green until you've watched your Show, then grey like any
               // watched Show. No ring only when there's no Show at all —
               // dropping it once watched made it look like nothing was posted.
+              // The gap inside it is there either way, so the names line up.
               <div
                 className="rounded-[22px] p-[2.5px]"
                 style={{
@@ -118,9 +119,7 @@ export function ShowsRow({
                 }}
               >
                 <div
-                  className={`rounded-[20px] bg-background ${
-                    currentUser.hasActiveShow ? "p-[2px]" : ""
-                  }`}
+                  className="rounded-[20px] bg-background p-[2px]"
                 >
                   <Avatar name={currentUser.name} hue={currentUser.hue} size={56} src={currentUser.avatarUrl ?? undefined} className="rounded-[18px]" />
                 </div>

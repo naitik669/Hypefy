@@ -62,11 +62,11 @@ export default function CheckEmail() {
     try {
       const { data, error: err } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
       if (err) {
-        setError(
-          err.code === "otp_expired" || /expired|invalid/i.test(err.message)
-            ? "That code isn't right. Try the newest email."
-            : err.message,
-        );
+        const wrong = err.code === "otp_expired" || /expired|invalid/i.test(err.message);
+        // Emptied, so the next digit starts the right one. After anything else
+        // the code may be fine, and stays for the button.
+        if (wrong) setCode("");
+        setError(wrong ? "That code isn't right. Try the newest email." : err.message);
         return;
       }
       const to = routeAfterSignIn(data.session);

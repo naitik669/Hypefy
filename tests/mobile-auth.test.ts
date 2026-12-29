@@ -156,10 +156,13 @@ describe("the date of birth composes the same string on both clients", () => {
     // itself is run in dob-picker.test.ts.
     for (const path of ["src/components/ui/DateOfBirthPicker.tsx", "apps/mobile/src/auth/DobField.tsx"]) {
       const src = code(path);
-      expect(src, path).toContain("const wheels = dobWheels(pick, today);");
+      expect(src, path).toContain("const wheels = dobWheels(pick, today, touched);");
+      expect(src, path).toContain("setTouched(true);");
+      expect(src, path).toContain("setTouched(!!value);");
+      expect(src, path).toContain("disabled={!wheels.ready}");
       expect(src.match(/onChange\(wheels\.dob\)/g), path).toHaveLength(1);
       for (const [rows, value] of [["months", "monthIndex"], ["days", "day"], ["years", "year"]]) {
-        expect(src, path).toContain(`options={wheels.${rows}} value={wheels.${value}} onChange={(${value}) => setPick((p) => ({ ...p, ${value} }))}`);
+        expect(src, path).toContain(`options={wheels.${rows}} value={wheels.${value}} onChange={(${value}) => turn({ ${value} })}`);
       }
     }
     expect(MIN_DOB_YEAR).toBe(1900);

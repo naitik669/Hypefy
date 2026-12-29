@@ -5,6 +5,7 @@ import {
   PASS_KEY,
   checkInviteCode,
   hasPass,
+  passedBefore,
   rememberPass,
   type PassStore,
 } from "../apps/mobile/src/auth/gate";
@@ -34,6 +35,15 @@ function memory(initial: Record<string, string> = {}) {
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("the pass", () => {
+  it("is not asked for again of someone who signed up behind the wall", () => {
+    expect(passedBefore({ app_metadata: { provider: "email" } })).toBe(true);
+    // Google at sign-in starts an account for anybody.
+    expect(passedBefore({ app_metadata: { provider: "google" } })).toBe(false);
+    expect(passedBefore(null)).toBe(false);
+    const wall = readFileSync("apps/mobile/src/auth/Gate.tsx", "utf8");
+    expect(wall).toMatch(/pass = !unread && passedBefore\(data\.user\);\s*if \(pass\) await rememberPass\(store\);/);
+  });
+
   it("lasts the web's thirty days", async () => {
     expect(PASS_DAYS * 24 * 60 * 60).toBe(GATE_MAX_AGE);
     const { store } = memory();

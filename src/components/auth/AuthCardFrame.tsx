@@ -1,4 +1,4 @@
-/** The dark room a single centred card stands in: account switcher, reset password. */
+/** The dark room a single centred card stands in: the account switcher. */
 export function AuthCardFrame({
   children,
 }: {

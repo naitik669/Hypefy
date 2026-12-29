@@ -760,7 +760,13 @@ html {
 :focus-visible {
   outline: 2px solid rgba(163, 230, 53, 0.55);
   outline-offset: 2px;
-  border-radius: 4px;
+}
+/* In a layer, so it only rounds what has no corners of its own: outside one it
+   beat every rounded-* class and squared off the button in use. */
+@layer base {
+  :focus-visible {
+    border-radius: 4px;
+  }
 }
 :focus:not(:focus-visible) {
   outline: none;

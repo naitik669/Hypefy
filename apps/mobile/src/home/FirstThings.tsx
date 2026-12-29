@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { Camera, Check, ChevronRight, UserPlus, X } from "lucide-react-native";
+import { Camera, Check, ChevronDown, ChevronRight, UserPlus, X } from "lucide-react-native";
 import {
   firstThings,
   HIDE_FIRST_THINGS,
@@ -17,11 +17,10 @@ import { supabase } from "@/supabase";
 import { toast } from "@/ui/toast";
 import { family, palette } from "@/theme";
 
-/** Where a tap goes. Hyping happens in the feed right under the card, so that row does nothing. */
-const GO: Record<FirstThing["key"], (() => void) | null> = {
+/** Where a tap goes. Hyping happens in the feed under the card, so that row brings the first post up. */
+const GO: Record<Exclude<FirstThing["key"], "hype">, () => void> = {
   follow: () => router.push("/people"),
-  hype: null,
-  post: () => router.push("/create"),
+  post: () => router.push("/create/post"),
 };
 const ICON = {
   follow: <UserPlus size={18} color={palette.foreground} />,
@@ -34,7 +33,7 @@ const ICON = {
  * home/FirstThings.tsx. Gone once done, hidden, or a week old. Read again each
  * time Home comes back into view, since two of the three happen elsewhere.
  */
-export function FirstThings() {
+export function FirstThings({ toFirstPost }: { toFirstPost: () => void }) {
   const [card, setCard] = useState<{ name: string; state: FirstState } | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -84,7 +83,7 @@ export function FirstThings() {
         </Pressable>
       </View>
       {rows.map((row) => {
-        const go = row.done ? null : GO[row.key];
+        const go = row.done ? null : row.key === "hype" ? toFirstPost : GO[row.key];
         return (
           <Pressable key={row.key} accessibilityRole={go ? "button" : undefined} disabled={!go} onPress={go ?? undefined} style={styles.row}>
             <View style={[styles.tile, row.done && styles.tileDone]}>
@@ -94,7 +93,7 @@ export function FirstThings() {
               <Text style={[styles.what, row.done && styles.whatDone]}>{row.title}</Text>
               <Text style={styles.sub}>{row.sub}</Text>
             </View>
-            {go && <ChevronRight size={18} color="#b4b4b4" />}
+            {go && (row.key === "hype" ? <ChevronDown size={18} color="#b4b4b4" /> : <ChevronRight size={18} color="#b4b4b4" />)}
           </Pressable>
         );
       })}

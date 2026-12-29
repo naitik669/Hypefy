@@ -64,6 +64,17 @@ describe("ConsentBanner", () => {
     expect(host.textContent).toMatch(/Google Analytics.*Google ads.*Accept all/);
   });
 
+  it("a sign-up screen starts below the card on a phone, unless a picture is there", async () => {
+    // The card covered "Got an invite?" and half the ticket (29 Dec 2026).
+    await render("IN");
+    expect(host.querySelector("[data-consent-card]")).toBeTruthy();
+    const { FlowScreen } = await import("@/components/auth/flow/FlowScreen");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const drawn = (top?: string) => renderToStaticMarkup(createElement(FlowScreen, { top } as Parameters<typeof FlowScreen>[0], "x"));
+    expect(drawn()).toContain("[body:has([data-consent-card])_&amp;]:pt-");
+    expect(drawn("photo")).not.toContain("data-consent-card");
+  });
+
   it("links to the cookie policy", async () => {
     await render("IN");
     expect(host.querySelector('a[href="/cookies"]')).not.toBeNull();

@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
+import { MIN_PASSWORD } from "@hypefy/core/signup-check";
 import { needsAuthenticator, readRecoveryLink, type RecoveryLink } from "@hypefy/core/password-reset";
 import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { Field } from "@/components/auth/flow/Field";
-import { TEXT_LINK } from "@/components/auth/flow/FlowScreen";
+import { FlowScreen, PRIMARY, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
 import { createClient } from "@/lib/supabase/client";
 import { afterPasswordReset } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
+
+const SUB = "-mt-1 text-[15px] leading-normal text-[#b4b4b4] [overflow-wrap:anywhere]";
 
 /**
  * Sets a new password at the end of the recovery flow.
@@ -148,78 +150,62 @@ export function ResetPasswordCard() {
     }, needsCode ? 7000 : 2500);
   }
 
-  const shell =
-    "animate-rise relative overflow-hidden rounded-[28px] border border-white/10 bg-white/[0.04] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl";
-
   if (checking) {
     return (
-      <div className={shell}>
-        <p className="text-center text-sm text-muted">Checking your link…</p>
-      </div>
+      <FlowScreen>
+        <p role="status" className="text-[15px] text-[#b4b4b4]">Checking your link…</p>
+      </FlowScreen>
     );
   }
 
   if (!authed) {
     return (
-      <div className={shell}>
-        <h1 className="text-[22px] font-extrabold tracking-tight">
-          Link expired<span className="text-accent">.</span>
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Reset links can only be opened once, and they run out after an hour.
-          Ask for a fresh one and it&rsquo;ll work.
+      <FlowScreen backHref="/signin" footer={<Link href="/signin" className={PRIMARY}>Back to sign in</Link>}>
+        <Title>Link expired.</Title>
+        <p className={SUB}>
+          Reset links can only be opened once, and they run out after an hour. Ask for a fresh one and it&rsquo;ll work.
         </p>
-        <Link
-          href="/signin"
-          className="mt-6 flex h-12 w-full items-center justify-center rounded-xl bg-white text-sm font-semibold text-black transition hover:bg-white/90"
-        >
-          Back to sign in
-        </Link>
-      </div>
+      </FlowScreen>
+    );
+  }
+
+  if (done) {
+    return (
+      <FlowScreen>
+        <Title>Password updated.</Title>
+        <p role="status" className={SUB}>Taking you in…</p>
+        <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-[15px] leading-normal text-[#d4d4d4]">
+          Using the app? Sign in there with your new password.
+        </p>
+        {recoveryOnly && (
+          <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-[15px] leading-normal text-[#d4d4d4]">
+            Your encrypted messages now open on a new device with your recovery code, not this password. Keep that code handy.
+          </p>
+        )}
+      </FlowScreen>
     );
   }
 
   return (
-    <div className={shell}>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
-      />
-
-      <div className="flex flex-col items-center text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/15 text-accent">
-          <KeyRound size={22} />
-        </span>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground">
-          {factorId && !done ? "One more step" : "Set a new password"}
-        </h1>
-        <p className="mt-1 max-w-full break-words text-[13px] text-muted">
-          {factorId && !done
+    <form onSubmit={submit}>
+      <FlowScreen
+        backHref="/signin"
+        footer={
+          <button type="submit" disabled={saving || !password || !confirm || (!!factorId && code.length < 6)} className={PRIMARY}>
+            {saving ? "Saving…" : "Update password"}
+          </button>
+        }
+      >
+        <Title>{factorId ? "One more step." : "Set a new password."}</Title>
+        <p className={SUB}>
+          {factorId
             ? "Open your authenticator app and type the code for Hypefy."
             : email
               ? `For ${email}`
               : "Pick something you haven\u2019t used here before."}
         </p>
-      </div>
-
-      {done ? (
-        <div className="mt-6 flex flex-col gap-3">
-          <p className="rounded-xl border border-accent/20 bg-accent/10 px-3 py-2.5 text-center text-xs font-medium text-accent">
-            Password updated. Taking you in…
-          </p>
-          <p className="text-center text-xs leading-relaxed text-muted">
-            Using the app? Sign in there with your new password.
-          </p>
-          {recoveryOnly && (
-            <p className="rounded-xl border border-border bg-white/[0.04] px-3 py-2.5 text-center text-xs leading-relaxed text-muted">
-              Your encrypted messages now open on a new device with your recovery code, not this
-              password. Keep that code handy.
-            </p>
-          )}
-        </div>
-      ) : (
-        <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
-          {factorId ? (
+        {factorId ? (
+          <>
             <CodeBoxes
               label="Code from your app"
               value={code}
@@ -229,56 +215,44 @@ export function ResetPasswordCard() {
               }}
               error={error}
             />
-          ) : (
-            <>
-              <Field
-                label="New password"
-                type="password"
-                required
-                autoFocus
-                autoComplete="new-password"
-                placeholder="At least 8 characters"
-                value={password}
-                onChange={setPassword}
-              />
-              <Field
-                label="Confirm new password"
-                type="password"
-                required
-                autoComplete="new-password"
-                value={confirm}
-                onChange={setConfirm}
-              />
-
-              {error ? (
-                <p
-                  role="alert"
-                  className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger"
-                >
-                  {error}
-                </p>
-              ) : null}
-            </>
-          )}
-
-          <button
-            type="submit"
-            disabled={saving || !password || !confirm || (!!factorId && code.length < 6)}
-            className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-white text-sm font-semibold text-black transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
-          >
-            {saving ? "Saving…" : "Update password"}
-          </button>
-          {factorId && (
-            <p className="text-center text-xs leading-relaxed text-muted">
-              Lost your authenticator? Sign in with a backup code, turn it off in Settings, Security, then ask for a
-              new link.
-              <Link href="/verify-2fa" className={`${TEXT_LINK} text-foreground`}>
-                Use a backup code
-              </Link>
+            <p className="text-sm leading-normal text-[#b4b4b4]">
+              Lost your authenticator? Sign in with a backup code, turn it off in Settings, Security, then ask for a new link.
             </p>
-          )}
-        </form>
-      )}
-    </div>
+            <Link href="/verify-2fa" className={`${TEXT_LINK} -mt-3 self-start text-foreground`}>
+              Use a backup code
+            </Link>
+          </>
+        ) : (
+          <>
+            <Field
+              label="New password"
+              type="password"
+              required
+              autoFocus
+              autoComplete="new-password"
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+              note={`${MIN_PASSWORD} or more characters`}
+              met={password.length >= MIN_PASSWORD}
+            />
+            <Field
+              label="Confirm new password"
+              type="password"
+              required
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(v) => {
+                setConfirm(v);
+                setError(null);
+              }}
+              error={error}
+            />
+          </>
+        )}
+      </FlowScreen>
+    </form>
   );
 }

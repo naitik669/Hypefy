@@ -42,6 +42,8 @@ export function useUsernameCheck({ initial = "", userId = null }: { initial?: st
     latest.current = name;
     setUsername(name);
     setStatus(before(name));
+    // They were near the last name, not this one.
+    setIdeas([]);
     if (timer.current) clearTimeout(timer.current);
     if (isUsernameAllowed(name)) timer.current = setTimeout(() => void ask(name), wait);
   }

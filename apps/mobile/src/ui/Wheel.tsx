@@ -119,7 +119,7 @@ export function WheelColumn({
       {options.map((o, i) => {
         const at = i * WHEEL_ITEM_H;
         const span = [at - 3 * WHEEL_ITEM_H, at - 2 * WHEEL_ITEM_H, at - WHEEL_ITEM_H, at, at + WHEEL_ITEM_H, at + 2 * WHEEL_ITEM_H, at + 3 * WHEEL_ITEM_H];
-        const opacity = y.interpolate({ inputRange: span, outputRange: [0.24, 0.38, 0.62, 1, 0.62, 0.38, 0.24], extrapolate: "clamp" });
+        const opacity = y.interpolate({ inputRange: span, outputRange: [0.51, 0.64, 0.8, 1, 0.8, 0.64, 0.51], extrapolate: "clamp" });
         const scale = y.interpolate({ inputRange: span, outputRange: [0.82, 0.82, 0.9, 1, 0.9, 0.82, 0.82], extrapolate: "clamp" });
         const on = i === centred;
         return (
@@ -149,8 +149,8 @@ export function WheelFrame({ children }: { children: ReactNode }) {
         <Defs>
           <LinearGradient id="wheelFeather" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={palette.elevated} stopOpacity={1} />
-            <Stop offset="0.22" stopColor={palette.elevated} stopOpacity={0} />
-            <Stop offset="0.78" stopColor={palette.elevated} stopOpacity={0} />
+            <Stop offset="0.14" stopColor={palette.elevated} stopOpacity={0} />
+            <Stop offset="0.86" stopColor={palette.elevated} stopOpacity={0} />
             <Stop offset="1" stopColor={palette.elevated} stopOpacity={1} />
           </LinearGradient>
         </Defs>
@@ -182,5 +182,5 @@ const styles = StyleSheet.create({
   right: { justifyContent: "flex-end", paddingRight: 20 },
   // text-[19px] font-extrabold text-foreground / text-[17px] font-semibold text-muted
   on: { fontSize: 19, fontFamily: family.extrabold, color: palette.foreground, fontVariant: ["tabular-nums"] },
-  off: { fontSize: 17, fontFamily: family.semibold, color: palette.muted, fontVariant: ["tabular-nums"] },
+  off: { fontSize: 17, fontFamily: family.semibold, color: "#b4b4b4", fontVariant: ["tabular-nums"] },
 });

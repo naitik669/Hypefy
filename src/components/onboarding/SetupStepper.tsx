@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { FIRST_INTERESTS, FIRST_TAGS, profileMissing, SIGNUP_MAX_TAGS, signupLink } from "@hypefy/core/signup-flow";
 import { saveProfile } from "@/app/setup-profile/actions";
 import { Chips } from "@/components/auth/flow/Chips";
-import { FlowScreen, PLAIN, PRIMARY, Title } from "@/components/auth/flow/FlowScreen";
+import { FlowScreen, PRIMARY, QUIET, Title } from "@/components/auth/flow/FlowScreen";
 import { BigProfile, EditCard, SmallProfile, type PictureKind, type ProfileForm } from "@/components/onboarding/ProfileCard";
 // The same editor Settings uses, so a photo is framed identically whether
 // it is set during setup or changed later.
@@ -140,7 +140,7 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
           onBack={goBack}
           side={side}
           footer={
-            <button type="submit" disabled={pending} className={some ? PRIMARY : PLAIN}>
+            <button type="submit" disabled={pending} className={some ? PRIMARY : QUIET}>
               {pending ? "Setting up…" : some ? "Next" : "Skip for now"}
             </button>
           }

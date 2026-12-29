@@ -27,13 +27,13 @@ export function Welcome({ onStart, onSignIn }: { onStart: () => void; onSignIn: 
           Show up{"\n"}as you.
         </Text>
         <Text style={styles.sub}>Posts, short videos and a profile that looks like nobody else{"'"}s.</Text>
+        <Text style={styles.invite}>Invite only for now. You{"'"}ll need a friend{"'"}s code.</Text>
         <Big onPress={onStart}>Create your account</Big>
         {/* Google needs the birthday and the terms first, and those are asked
             in sign-up, so this goes there rather than straight to Google. */}
         <Big kind="quiet" icon={<GoogleGlyph size={18} />} onPress={onStart}>
           Continue with Google
         </Big>
-        <Text style={styles.invite}>Invite only for now. You{"'"}ll need a friend{"'"}s code.</Text>
         <View style={styles.signin}>
           <TextLink strong="Sign in" onPress={onSignIn}>
             Have an account?
@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   wall: { left: -50, right: -50, top: -70 },
   foot: { marginTop: "auto", gap: 12, paddingHorizontal: 24 },
   title: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 50, lineHeight: 55, letterSpacing: -1.5 },
-  invite: { paddingTop: 4, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 20, textAlign: "center" },
-  signin: { marginTop: -8 },
-  sub: { marginBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 15, lineHeight: 22 },
+  invite: { marginBottom: 10, color: palette.foreground, fontFamily: family.semibold, fontSize: 15, lineHeight: 22 },
+  signin: { marginTop: -4 },
+  sub: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 15, lineHeight: 22 },
 });

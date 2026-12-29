@@ -58,6 +58,7 @@ export function ConsentBanner({ country }: { country: string | null }) {
 
   return (
     <div
+      data-consent-card
       className="fixed inset-x-0 top-[calc(var(--sat)+12px)] z-[60] mx-auto w-full app-column px-3 lg:bottom-3 lg:top-auto"
     >
       <section
@@ -151,7 +152,7 @@ export function ConsentBanner({ country }: { country: string | null }) {
                 setDraft({ analytics: c.analytics, ads: c.ads });
                 setPrefsOpen(true);
               }}
-              className="h-11 underline underline-offset-2"
+              className="h-11 rounded-[14px] bg-[#333]"
             >
               Choose
             </button>

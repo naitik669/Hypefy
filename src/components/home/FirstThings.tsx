@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Camera, Check, ChevronRight, UserPlus, X } from "lucide-react";
+import { Camera, Check, ChevronDown, ChevronRight, UserPlus, X } from "lucide-react";
 import { firstThings, HIDE_FIRST_THINGS, loadFirstState, onFirstThing, type FirstState, type FirstThing } from "@hypefy/core/first-things";
 import { helloName } from "@hypefy/core/signup-flow";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { useToast } from "@/components/ui/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
 
-/** Where a tap goes. Hyping happens in the feed right under the card, so that row is not a link. */
-const HREF: Record<FirstThing["key"], string | null> = { follow: "/people", hype: null, post: "/create" };
+/** Where a tap goes. Hyping happens in the feed under the card, so that row brings the first post up. */
+const HREF: Record<FirstThing["key"], string | null> = { follow: "/people", hype: null, post: "/create/post" };
+const toFirstPost = () => document.querySelector("[data-feed-anchor]")?.scrollIntoView({ behavior: "smooth", block: "center" });
 const ICON = {
   follow: <UserPlus size={18} />,
   hype: <HypeIcon size={18} fill="currentColor" className="text-[#ffd000]" />,
@@ -70,9 +71,13 @@ export function FirstThings({ userId, name, initial }: { userId: string; name: s
               <span className="block text-[13px] leading-[18px] text-[#b4b4b4]">{row.sub}</span>
             </span>
             {href && <ChevronRight size={18} className="shrink-0 text-[#b4b4b4]" />}
+            {row.key === "hype" && !row.done && <ChevronDown size={18} className="shrink-0 text-[#b4b4b4]" />}
           </>
         );
         const line = "flex min-h-[54px] items-center gap-3";
+        if (row.key === "hype" && !row.done) {
+          return <button key={row.key} type="button" onClick={toFirstPost} className={`${line} w-full text-left`}>{inside}</button>;
+        }
         return href ? (
           <Link key={row.key} href={href} className={line}>{inside}</Link>
         ) : (

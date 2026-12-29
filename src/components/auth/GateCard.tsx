@@ -96,7 +96,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
             {!welcome && (
               <div className="flex gap-3 pb-1.5">
                 <a href="https://hypefy.chat" className={other}>Join the waitlist</a>
-                <Link href="/signin" className={other}>I&apos;m a member</Link>
+                <Link href="/signin" className={other}>Sign in</Link>
               </div>
             )}
             <button type="submit" disabled={(busy && !welcome) || !code.trim()} className={PRIMARY}>

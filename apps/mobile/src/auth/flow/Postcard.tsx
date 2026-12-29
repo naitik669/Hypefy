@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
   name: { height: 42, color: "#ffffff", fontFamily: family.extrabold, lineHeight: 42, letterSpacing: -1.2 },
   slots: { marginTop: 11, flexDirection: "row", gap: 6 },
   slot: { flex: 1, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "rgba(255, 255, 255, 0.24)" },
-  yours: { position: "absolute", right: 14, top: 88, transform: [{ rotate: "-12deg" }] },
+  yours: { position: "absolute", right: 46, top: 50, transform: [{ rotate: "-12deg" }] },
   yoursText: { overflow: "hidden", borderRadius: 11, borderWidth: 3, borderColor: "#ffffff", paddingHorizontal: 9, paddingVertical: 1, color: "#ffffff", fontFamily: family.extrabold, fontSize: 19, lineHeight: 27 },
   front: { position: "absolute", left: 32, top: 176 },
 });

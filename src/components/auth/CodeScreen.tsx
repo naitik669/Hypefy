@@ -68,11 +68,11 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
     if (error) {
       setBusy(false);
-      setError(
-        error.code === "otp_expired" || /expired|invalid/i.test(error.message)
-          ? "That code isn't right. Try the newest email."
-          : error.message,
-      );
+      const wrong = error.code === "otp_expired" || /expired|invalid/i.test(error.message);
+      // Emptied, so the next digit starts the right one. After anything else
+      // the code may be fine, and stays for the button.
+      if (wrong) setCode("");
+      setError(wrong ? "That code isn't right. Try the newest email." : error.message);
       return;
     }
     // A sign-up gets to see its card stamped. Signing in just goes in.

@@ -54,6 +54,16 @@ export async function rememberPass(store: PassStore, now = Date.now()): Promise<
   }
 }
 
+/**
+ * Whether whoever is signed in has met the wall already, on this phone or
+ * another: the web's /api/gate/member. An email sign-up starts behind it.
+ * Google at sign-in makes an account for anybody, so that one still owes a code
+ * until its profile is made, and only unfinished accounts get here.
+ */
+export function passedBefore(user: { app_metadata?: { provider?: string } } | null): boolean {
+  return !!user && user.app_metadata?.provider !== "google";
+}
+
 type FetchLike = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },

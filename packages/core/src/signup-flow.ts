@@ -112,12 +112,12 @@ export function signupLink(raw: string): { ok: true; link: { label: string; url:
 }
 
 /** The chips "More about you" opens with. "See all" shows the rest. */
-export const FIRST_TAGS = ["Creator", "Artist", "Student"] as const;
+export const FIRST_TAGS = ["Creator", "Artist", "Student", "Gamer", "Musician", "Photographer"] as const;
 export const FIRST_INTERESTS = ["Music", "Anime", "Gaming", "Art", "Movies", "Memes"] as const;
 
-/** The chips to draw: a few to start with, and whatever is picked, so a pick is never out of sight. */
+/** The chips to draw: a few to start with, and whatever is picked, so a pick is never out of sight. "See all" adds the rest after them, so none moves. */
 export function chipsToShow(options: readonly string[], first: readonly string[], picked: string[], all: boolean): string[] {
-  return all ? [...options] : [...first, ...picked.filter((p) => !first.includes(p))];
+  return [...first, ...(all ? options : picked).filter((p) => !first.includes(p))];
 }
 
 /**

@@ -42,7 +42,13 @@ export function FlowScreen({
       </div>
       <div className="relative mx-auto flex min-h-dvh w-full app-column flex-col overflow-x-clip lg:mx-0 lg:w-[460px] lg:shrink-0 lg:justify-center lg:px-7">
         {top && <div className="absolute inset-x-0 top-0 lg:hidden">{top}</div>}
-        <div className="relative flex items-center gap-3.5 pl-4 pr-5 pt-[calc(0.875rem+var(--sat))]">
+        {/* The cookie card sits at the top of a phone, so a screen with words
+            there starts below it until it is answered. A picture does not. */}
+        <div
+          className={`relative flex items-center gap-3.5 pl-4 pr-5 pt-[calc(0.875rem+var(--sat))] ${
+            top ? "" : "max-lg:[body:has([data-consent-card])_&]:pt-[calc(10.25rem+var(--sat))]"
+          }`}
+        >
           <Back onBack={onBack} href={backHref} />
           {step && <StepBar step={step} />}
         </div>

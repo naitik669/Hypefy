@@ -5,8 +5,10 @@ import { Check, Mail } from "lucide-react-native";
 import { sendResetLink } from "@hypefy/core/password-reset";
 import { justSentWait } from "@hypefy/core/step-up";
 import {
+  EMAIL_PROBLEM,
   MIN_AGE,
   MIN_PASSWORD,
+  addressProblem,
   ageFromDob,
   googleMissing,
   looksLikeEmail,
@@ -66,6 +68,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** They have been in the email field and left it, so what is wrong with it can be said there. */
+  const [emailLeft, setEmailLeft] = useState(false);
   const [dob, setDob] = useState("");
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -77,6 +81,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const age = ageFromDob(dob);
   const signupBlocked = mode === "signup" && (!consent || age === null || age < MIN_AGE);
   const missing = mode === "signup" ? signupMissing({ email, password, dob, age, consent }) : null;
+  const emailBad = emailLeft && !!email.trim() && !looksLikeEmail(email);
 
   const submit = useCallback(async () => {
     setError(null);
@@ -143,8 +148,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         setError(err.message);
         return;
       }
-      setPassword("");
       /*
+       * The password stays in the field until this screen goes: "Wrong
+       * address? Change it" comes back here, and typing it again was a surprise.
+       *
        * Confirmations on: Supabase answers for an existing address exactly
        * as it would for a new one — a user with no identities and no email
        * sent — which is deliberate, so that typing an address cannot reveal
@@ -198,8 +205,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   const emailCode = useCallback(async () => {
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
     setError(null);
@@ -223,8 +231,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   const forgotPassword = useCallback(async () => {
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
     setError(null);
@@ -237,7 +246,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         return;
       }
       setSheet(null);
-      setNotice("Password reset link sent, check your inbox.");
+      setNotice(`Password reset link sent to ${address}. Nothing there? Look in spam.`);
     } finally {
       setOtpLoading(false);
     }
@@ -294,9 +303,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const toFirst = useCallback(() => {
     setError(null);
     setNotice(null);
-    setPassword("");
+    // Signing in as somebody else is another password. Signing up is not.
+    if (mode === "signin") setPassword("");
     setStep("first");
-  }, []);
+  }, [mode]);
 
   const messages = (
     <>
@@ -368,7 +378,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         onBack={toFirst}
         footer={
           <>
-            {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
+            {missing && !emailBad && !loading && <Text style={styles.missing}>{missing}</Text>}
             <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Create account"}
             </Big>
@@ -401,6 +411,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           placeholder="you@example.com"
           value={email}
           onChange={setEmail}
+          onBlur={() => setEmailLeft(true)}
+          error={emailBad ? EMAIL_PROBLEM : null}
           ok={looksLikeEmail(email)}
         />
         <Field
@@ -499,7 +511,6 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             <Big disabled={loading || !password} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Sign in"}
             </Big>
-            <TextLink onPress={() => openSheet("reset")}>Forgot password?</TextLink>
           </>
         }
       >
@@ -536,6 +547,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             if (password && !loading) void submit();
           }}
         />
+        {/* Beside the field, so it is right there when the password is wrong. */}
+        <View style={styles.forgot}>
+          <TextLink strong="Forgot password?" onPress={() => openSheet("reset")} />
+        </View>
         <Big kind="quiet" icon={<Mail size={20} color={palette.foreground} />} onPress={() => openSheet("code")}>
           Email me a code instead
         </Big>
@@ -598,5 +613,6 @@ const styles = StyleSheet.create({
   cardWho: { flex: 1, minWidth: 0, color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
   change: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   changeText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
+  forgot: { alignSelf: "flex-start", marginVertical: -8 },
   sheet: { gap: 16, paddingTop: 8, paddingBottom: 8 },
 });
