@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ReportsQueue, type ReportRow } from "@/components/admin/ReportsQueue";
 import { one } from "@/lib/supabase/typed";
 import { tolerate } from "@hypefy/core/query";
+import type { Evidence } from "@/lib/report-evidence";
 
 /** Owner-only moderation queue. Everyone else gets a 404, not a hint. */
 export const dynamic = "force-dynamic";
@@ -56,6 +57,28 @@ export default async function AdminReportsPage() {
   }
 
   /**
+   * What was said, for the two kinds of report whose subject an admin cannot
+   * go and look at: a message in a chat they are not in, and a Spotlight page
+   * gone in a day. A copy taken when it was reported (0246), and only of that
+   * one message. A failed read is said on the page: a report with its words
+   * missing must not look like a report that had none.
+   */
+  const evidence = new Map<string, Evidence & { author_id: string }>();
+  const EVIDENCE = "report_id, message_report_id, author_id, kind, body, metadata, image_url, said_at";
+  const pageReportIds = (content ?? []).filter((r) => r.target_type === "spotlight_page").map((r) => r.id);
+  const messageReportIds = (messages ?? []).map((r) => r.id);
+  const none = { data: [], error: null };
+  const kept = await Promise.all([
+    pageReportIds.length ? supabase.from("report_evidence").select(EVIDENCE).in("report_id", pageReportIds) : none,
+    messageReportIds.length ? supabase.from("report_evidence").select(EVIDENCE).in("message_report_id", messageReportIds) : none,
+  ]);
+  const evidenceFailed = kept.some((k) => k.error);
+  for (const e of kept.flatMap((k) => k.data ?? [])) {
+    const { report_id, message_report_id, ...rest } = e;
+    evidence.set((report_id ?? message_report_id) as string, rest);
+  }
+
+  /**
    * Look up each reported item's author and whether it is already removed.
    *
    * Without the author there is nobody to suspend, which is the difference
@@ -77,7 +100,8 @@ export default async function AdminReportsPage() {
     list.push(r.target_id);
     byType.set(r.target_type, list);
   }
-  const messageIds = (messages ?? []).map((r: any) => r.message_id as string);
+  // Null once the message itself is gone, by its chat's timer or with the chat.
+  const messageIds = (messages ?? []).map((r) => r.message_id).filter((id): id is string => !!id);
   if (messageIds.length > 0) byType.set("message", [...(byType.get("message") ?? []), ...messageIds]);
 
   await Promise.all(
@@ -128,7 +152,7 @@ export default async function AdminReportsPage() {
 
   // One lookup for every author involved: their handle, and whether they are
   // already suspended, so the button reads Suspend or Unsuspend correctly.
-  const authorIds = [...new Set([...authorById.values()])];
+  const authorIds = [...new Set([...authorById.values(), ...[...evidence.values()].map((e) => e.author_id)])];
   const authorMeta = new Map<string, { username: string | null; suspended: boolean }>();
   if (authorIds.length > 0) {
     const { data } = await supabase
@@ -146,14 +170,24 @@ export default async function AdminReportsPage() {
     }
   }
 
-  const decorate = (targetId: string) => {
-    const authorId = authorById.get(targetId) ?? null;
+  // A page lasts a day. Whether it is still up is not readable here (it may be
+  // for close friends only), so Remove is offered for that day, and says so if
+  // the page has come down.
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+
+  const decorate = (reportId: string, targetId: string | null) => {
+    const said = evidence.get(reportId);
+    const authorId = said?.author_id ?? (targetId ? authorById.get(targetId) : null) ?? null;
     const meta = authorId ? authorMeta.get(authorId) : undefined;
     return {
       authorId,
       authorUsername: meta?.username ?? null,
       authorSuspended: meta?.suspended ?? false,
-      removed: removedIds.has(targetId),
+      removed: !!targetId && removedIds.has(targetId),
+      evidence: said ? { kind: said.kind, body: said.body, metadata: said.metadata, image_url: said.image_url, said_at: said.said_at } : null,
+      // Nothing left to take down: the page ended, or the message was deleted.
+      gone: said?.kind === "spotlight_page" ? now - new Date(said.said_at).getTime() > DAY : !targetId,
     };
   };
 
@@ -178,28 +212,27 @@ export default async function AdminReportsPage() {
         ? "unknown"
         : one(r.reporter)?.username ?? one(r.reporter)?.display_name ?? "unknown",
       acknowledgedAt: r.acknowledged_at ?? null,
-      ...decorate(r.target_id),
+      ...decorate(r.id, r.target_id),
     })),
     ...(messages ?? []).map((r: any) => ({
       id: r.id,
       table: "message_reports" as const,
       targetType: "message",
-      targetId: r.message_id as string,
-      conversationId: r.conversation_id as string,
+      targetId: (r.message_id ?? "") as string,
       reason: r.reason,
       details: r.details,
       status: r.status,
       at: r.created_at,
       reporter: one(r.reporter)?.username ?? one(r.reporter)?.display_name ?? "unknown",
       acknowledgedAt: r.acknowledged_at ?? null,
-      ...decorate(r.message_id),
+      ...decorate(r.id, r.message_id),
     })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
 
   return (
     <>
       <PageHeader title="Reports queue" showBack />
-      <ReportsQueue rows={rows} sla={Array.isArray(sla) ? sla[0] ?? null : sla ?? null} />
+      <ReportsQueue rows={rows} sla={Array.isArray(sla) ? sla[0] ?? null : sla ?? null} evidenceFailed={evidenceFailed} />
     </>
   );
 }

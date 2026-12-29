@@ -38,6 +38,11 @@ function pushCopy(type: string, actor: string, body: string | null) {
         title: "🔒 Hypefy security",
         body: body ?? "New sign-in to your account",
       };
+    // No actor either: Hypefy decided. The body says what, why and what next.
+    case type === "content_removed":
+      return { title: "Hypefy", body: body ?? "Something of yours was removed" };
+    case type === "content_restored":
+      return { title: "Hypefy", body: body ?? "Something of yours is back up" };
     case type.startsWith("hype_"):
       return { title: `⭐ ${actor}`, body: body ?? "hyped your post" };
     case type === "repost":

@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Archive, ChevronDown, PenLine } from "lucide-react-native";
-import { startFrom, storyOrder, unseen } from "@hypefy/core/spotlight";
+import { startFrom, storyOrder, unseen, type DiaryEntry } from "@hypefy/core/spotlight";
 import { Avatar } from "@/avatar";
 import { SettingsHeader } from "@/settings/Header";
 import { NoticeStrip } from "@/settings/controls";
@@ -20,6 +20,7 @@ import { FriendPageCard, YourPageCard } from "@/spotlight/PageCard";
 import { PageEditor } from "@/spotlight/PageEditor";
 import { ArchiveSheet } from "@/spotlight/ArchiveSheet";
 import { Stories } from "@/spotlight/Stories";
+import { SafetyMenu } from "@/safety/SafetyMenu";
 import { PAGE_WORDS } from "@/spotlight/page";
 import { useMyUpdate } from "@/spotlight/useMyUpdate";
 
@@ -52,6 +53,8 @@ export default function SpotlightScreen() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   /** Which page is open full-screen, as a place in `others`. */
   const [storyAt, setStoryAt] = useState<number | null>(null);
+  /** The page being reported. Full screen steps aside for it, then comes back. */
+  const [reporting, setReporting] = useState<DiaryEntry | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -211,12 +214,31 @@ export default function SpotlightScreen() {
         me={data?.me ?? null}
         userId={userId}
       />
-      {storyAt !== null && others.length > 0 && (
+      {storyAt !== null && !reporting && others.length > 0 && (
         <Stories
           list={others}
           start={Math.min(storyAt, others.length - 1)}
           onClose={() => setStoryAt(null)}
           answeringFor={(id) => answeringFor(id, reacted, hyped, onReacted, onHyped)}
+          onReport={(i) => {
+            setStoryAt(i);
+            setReporting(others[i]);
+          }}
+        />
+      )}
+      {reporting && (
+        <SafetyMenu
+          open
+          startAt="report"
+          onClose={() => setReporting(null)}
+          target={{
+            type: "spotlight_page",
+            id: reporting.userId,
+            authorId: reporting.userId,
+            username: reporting.username,
+            writtenAt: reporting.createdAt,
+          }}
+          viewerId={userId}
         />
       )}
       <ArchiveSheet

@@ -377,6 +377,7 @@ describe("the screens", () => {
     const opens = screen.match(/onOpen=\{[^\n]*/g) ?? [];
     expect(opens).toHaveLength(2);
     for (const o of opens) expect(o).toMatch(/setStoryAt\(/);
-    expect(screen).toMatch(/storyAt !== null && others\.length > 0 && \(\s*<Stories/);
+    // Not while its page is being reported: one Modal at a time.
+    expect(screen).toMatch(/storyAt !== null && !reporting && others\.length > 0 && \(\s*<Stories/);
   });
 });

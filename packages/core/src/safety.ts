@@ -32,7 +32,9 @@ export type ReportTarget =
   | "message"
   | "profile"
   | "conversation"
-  | "sticker_pack";
+  | "sticker_pack"
+  /** A Spotlight page. Its id is whose page it is; `writtenAt` says which one. */
+  | "spotlight_page";
 
 /** How each target is named in the sheet's title and copy. */
 export const REPORT_LABELS: Record<ReportTarget, string> = {
@@ -44,6 +46,7 @@ export const REPORT_LABELS: Record<ReportTarget, string> = {
   profile: "account",
   conversation: "group",
   sticker_pack: "sticker pack",
+  spotlight_page: "Spotlight page",
 };
 
 /** Details are optional; past this length the rest is cut, not refused. */
@@ -91,12 +94,26 @@ export async function submitReport(
     targetId: string;
     reason: string;
     details?: string | null;
+    /** For a Spotlight page only: when it went up, exactly as the server gave it. */
+    writtenAt?: string | null;
   },
 ): Promise<SafetyOutcome> {
   if (!input.reporterId) return { ok: false, error: "Sign in to report." };
   if (!input.targetId) return { ok: false, error: "Nothing to report." };
   if (!input.reason.trim()) return { ok: false, error: "Pick a reason." };
   const details = (input.details ?? "").trim().slice(0, MAX_REPORT_DETAILS);
+  if (input.targetType === "spotlight_page") {
+    // Not a plain insert: a page has no id and is gone in a day, so the server
+    // checks it is the one still up and keeps a copy of it (0246).
+    if (!input.writtenAt) return { ok: false, error: "Nothing to report." };
+    const { error } = await supabase.rpc("report_spotlight_page", {
+      p_owner: input.targetId,
+      p_written_at: input.writtenAt,
+      p_reason: input.reason,
+      p_details: details || null,
+    });
+    return error ? { ok: false, error: error.message || "Couldn't send the report." } : { ok: true };
+  }
   const { error } = await supabase.from("reports").insert({
     reporter_id: input.reporterId,
     target_type: input.targetType,

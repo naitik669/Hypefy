@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -10,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { CheckCheck, ChevronLeft, Flag, ShieldAlert, Sparkles, Trophy } from "lucide-react-native";
+import { CheckCheck, ChevronLeft, Flag, ShieldAlert, ShieldCheck, Sparkles, Trophy } from "lucide-react-native";
 import { timeAgoShort } from "@hypefy/core/time";
 import {
   actorSummary,
@@ -25,10 +26,11 @@ import { parsePrivateProfile } from "@hypefy/core/profile";
 import { followRowActors, lookupFollowStates, mergeFollowStates, type FollowStates } from "@hypefy/core/activity-follow";
 import { followAction, followLabel, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
 import { supabase } from "@/supabase";
+import { siteOrigin } from "@/site";
 import { signedIn } from "@/auth/who";
 import { loadNotifs, markRead, PAGE, readAll, resolveRequest, type NotifRow } from "@/notifications/load";
 import { setFollow } from "@/profile/load";
-import { elsewhere, mobileRoute, phoneBody } from "@/notifications/route";
+import { elsewhere, mobileRoute, phoneBody, webPage } from "@/notifications/route";
 import { PushNudge } from "@/notifications/PushNudge";
 import { Avatar } from "@/avatar";
 import { usePullToRefresh } from "@/ui/PullToRefresh";
@@ -373,6 +375,7 @@ function Row({
 }) {
   const route = mobileRoute(g.target);
   const onWeb = elsewhere(g.target);
+  const page = webPage(g.target);
   const words = phoneBody(g.type, g.body);
   const name = actorSummary(g);
   const noActor = hasNoActor(g.type);
@@ -396,6 +399,15 @@ function Row({
           // No actor on purpose: the reporter is not named on this row.
           <View style={styles.badgeTile}>
             <Flag size={21} color={palette.accent} />
+          </View>
+        ) : g.type === "content_removed" || g.type === "content_restored" ? (
+          // No actor: Hypefy decided, and the moderator is not named.
+          <View style={g.type === "content_removed" ? styles.alertTile : styles.badgeTile}>
+            {g.type === "content_removed" ? (
+              <ShieldAlert size={22} color={palette.danger} />
+            ) : (
+              <ShieldCheck size={22} color={palette.accent} />
+            )}
           </View>
         ) : g.type === "security_alert" ? (
           // Nobody did this to you; it happened to your account. A face here
@@ -471,7 +483,7 @@ function Row({
     (card === "only" || card === "last") && g.type !== "follow_request" ? styles.cardBottom : null,
   ];
 
-  const main = !route ? (
+  const main = !route && !page ? (
     // Not a Pressable at all. A disabled button still reports itself as a
     // button to a screen reader and still flashes under a finger.
     <View style={[styles.row, ...shape.slice(1)]}>{inner}</View>
@@ -479,7 +491,7 @@ function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${noActor ? "" : `${name} `}${words ?? ""}`.trim()}
-      onPress={() => router.push(route as never)}
+      onPress={() => (page ? void Linking.openURL(`${siteOrigin()}${page}`) : router.push(route as never))}
       style={({ pressed }) => [...shape, pressed && styles.pressed]}
     >
       {inner}

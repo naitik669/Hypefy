@@ -302,6 +302,7 @@ export function DiaryHome({
           onReacted={onReacted}
           hyped={hyped}
           onHyped={onHyped}
+          currentUserId={currentUserId}
         />
       )}
     </>
