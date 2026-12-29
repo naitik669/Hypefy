@@ -10,14 +10,23 @@ import { palette, family } from "@/theme";
  * the 17px extrabold title beside it, and the border/60 rule beneath — the
  * same header Discover, Search and Activity draw.
  */
-export function SettingsHeader({ title, right }: { title: string; right?: React.ReactNode }) {
+export function SettingsHeader({
+  title,
+  right,
+  onBack = () => (router.canGoBack() ? router.back() : router.replace("/home")),
+}: {
+  title: string;
+  right?: React.ReactNode;
+  /** For a screen with something to ask first (Edit profile). */
+  onBack?: () => void;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingTop: insets.top, height: 56 + insets.top }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
-        onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
+        onPress={onBack}
         style={styles.action}
       >
         <ChevronLeft size={24} color={palette.foreground} />

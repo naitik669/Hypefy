@@ -21,6 +21,7 @@ import { inkAlpha } from "@/shows/look-style";
 import { PollFace } from "@/shows/PollSticker";
 import { StyleCarousel } from "@/create/StyleCarousel";
 import { CountdownWhen } from "@/create/CountdownWhen";
+import { useBack } from "@/nav/use-back";
 import { family } from "@/theme";
 
 /**
@@ -133,6 +134,14 @@ export function ShowCardEditor({
   const problem = cardProblem(layer);
   const blank = cardIsBlank(layer);
   const [when, setWhen] = useState(false);
+  const stuck = !!problem && !blank;
+  // Android's own Back: the clock first, then Done. A card Done would refuse
+  // stays open, with what is wrong with it said under it.
+  useBack(() => {
+    if (when) setWhen(false);
+    else if (!stuck) onDone();
+    return true;
+  });
 
   let card: ReactNode;
   if (layer.type === "poll") {
@@ -222,9 +231,9 @@ export function ShowCardEditor({
         <Text style={styles.hint}>Tap any line to change it</Text>
         <Pressable
           accessibilityRole="button"
-          disabled={!!problem && !blank}
+          disabled={stuck}
           onPress={onDone}
-          style={({ pressed }) => [styles.done, !!problem && !blank && styles.dim, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.done, stuck && styles.dim, pressed && styles.pressed]}
         >
           <Text style={styles.doneText}>Done</Text>
         </Pressable>

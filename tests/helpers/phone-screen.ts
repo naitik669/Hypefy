@@ -50,7 +50,8 @@ export const phone = {
 function box({ children, accessibilityLabel, onLayout }: Props) {
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
-    (onLayout as ((e: unknown) => void) | undefined)?.({ nativeEvent: { layout: { width: 390, height: 300 } } });
+    // Told after the whole screen is drawn, as a phone tells it.
+    if (onLayout) queueMicrotask(() => (onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width: 390, height: 300 } } }));
     // Measured once, as it is drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

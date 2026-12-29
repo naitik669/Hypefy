@@ -49,8 +49,10 @@ import {
   MAX_CAPTION,
   MAX_POLL_OPTION,
   STEPS,
+  STILL_SHARING,
   canPost as canPostOf,
   fitPhoto,
+  hasWork,
   heroSize,
   leaveCopy,
   postAspect,
@@ -58,6 +60,8 @@ import {
 } from "@/create/compose";
 import { loadTopics } from "@/create/topics";
 import { LeaveSheet } from "@/create/LeaveSheet";
+import { useBack } from "@/nav/use-back";
+import { toast } from "@/ui/toast";
 import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { family, palette, type } from "@/theme";
 
@@ -73,8 +77,9 @@ import { family, palette, type } from "@/theme";
  *     counter and topic chips, "Add more" for the body, the parsed tags, the
  *     poll and the comments switch; the back square and Post.
  *
- * The header arrow steps back a page before it leaves, as the web's does,
- * and asks before photos are left behind.
+ * The header arrow and Android's own Back step back a page before leaving,
+ * as the web's does, and ask before work is left behind. While the post is
+ * going up neither leaves: nothing would be left to say if it failed.
  *
  * It used to be a camera that took a photo. The web's composer has no camera
  * (the Create screen holds it), so this one does not either; photos come
@@ -246,13 +251,18 @@ export default function NewPost() {
 
   const back = useCallback(() => {
     if (leaving) return setLeaving(false);
+    if (submitted) return void toast(STILL_SHARING);
     if (step !== 0) return setStep(0);
     // The web asks only with photos, because it drafts the words. The phone
     // keeps no draft, so words are worth asking about too.
-    if (canPostOf(pics.length, caption, body)) return setLeaving(true);
+    if (hasWork(pics.length, caption, body, pollOptions)) return setLeaving(true);
     if (router.canGoBack()) router.back();
     else router.replace("/home");
-  }, [leaving, step, pics.length, caption, body]);
+  }, [leaving, submitted, step, pics.length, caption, body, pollOptions]);
+  useBack(() => {
+    back();
+    return true;
+  });
 
   const post = useCallback(async () => {
     if (submitted || !canPost) return;
@@ -647,7 +657,7 @@ export default function NewPost() {
             {error && <Text style={styles.postError}>{error}</Text>}
 
             <View style={styles.postRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back to photos" onPress={() => setStep(0)} style={styles.backSquare}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back to photos" onPress={back} style={styles.backSquare}>
                 <ChevronLeft size={18} color={palette.muted} />
               </Pressable>
               <Pressable

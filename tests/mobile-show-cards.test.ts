@@ -107,7 +107,8 @@ describe("the editor screen is wired", () => {
 
   it("Done is held while something is missing, unless nothing was written", () => {
     expect(WEB_EDITOR).toContain("disabled={!!problem && !blank}");
-    expect(EDITOR).toContain("disabled={!!problem && !blank}");
+    expect(EDITOR).toContain("const stuck = !!problem && !blank;");
+    expect(EDITOR).toContain("disabled={stuck}");
     expect(EDITOR).toContain("{problem && !blank ? problem : \"\"}");
     expect(EDITOR).toMatch(/const problem = cardProblem\(layer\);\s*const blank = cardIsBlank\(layer\);/);
   });

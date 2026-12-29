@@ -410,11 +410,13 @@ describe("the screens", () => {
   const arrange = code("apps/mobile/src/create/ShowArrange.tsx");
 
   it("a photo Show is arranged before it is captioned, and its layers are what is published", () => {
-    expect(show).toMatch(/if \(!picked\.isVideo && arranged === null\) \{\s*return \(\s*<ShowArrange/);
+    expect(show).toMatch(/const arranging = !!picked && !picked\.isVideo && arranged === null;/);
+    expect(show).toMatch(/if \(arranging\) \{\s*return \(\s*<>\s*<ShowArrange/);
     expect(show).toContain("initial={kept ?? carried}");
     expect(show).toContain("layers: picked.isVideo ? [] : (arranged ?? []),");
     // Back from the caption opens the arranging again, as on the web.
-    expect(show).toContain("onPress={() => (picked.isVideo ? setEditing(true) : setArranged(null))}");
+    expect(show).toContain("const backToEditing = () => (picked?.isVideo ? setEditing(true) : setArranged(null));");
+    expect(show).toContain("onPress={backToEditing}");
     // 18 Dec 2026: Next also hands over what was drawn; with nothing drawn
     // it goes straight on, as before (a drawing is painted in first).
     expect(show).toMatch(/onDone=\{\(layers, drawing\) => \{\s*setKept\(layers\);\s*setStrokes\(drawing\?\.strokes \?\? \[\]\);\s*if \(!drawing\) \{\s*setDrawn\(null\);\s*setArranged\(layers\);/);
