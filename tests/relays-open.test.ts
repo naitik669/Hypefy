@@ -144,7 +144,7 @@ describe("every unauthenticated relay is open on the invite gate", () => {
     // site: a list is how a fifth path gets added without anyone noticing.
     const sources = mobileSources();
     const templated = sources.flatMap((p) =>
-      [...read(p).matchAll(/\$\{siteOrigin\(\)\}(\/[^`?"']*)/g)].map((m) => m[1]),
+      [...read(p).matchAll(/\$\{siteOrigin\(\)\}(\/[^`?#"']*)/g)].map((m) => m[1]),
     );
     const viaHelper = new URL(nativeReturnUrl("https://app.hypefy.chat")).pathname;
     // Account deletion builds its URL inside @hypefy/core from a constant,

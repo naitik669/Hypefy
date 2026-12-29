@@ -44,7 +44,7 @@ describe("native parts newer than the app on people's phones", () => {
     for (const p of users) {
       const src = code(p);
       expect(eager(src, lib), `${p} would stop older apps opening`).toBe(false);
-      const late = src.indexOf(`import("${lib}")`);
+      const late = src.indexOf(`await import("${lib}")`);
       if (late < 0) continue;
       const asked = src.search(/if \(!(?:requireOptionalNativeModule|TurboModuleRegistry\.get)\(/);
       expect(asked, `${p} loads it without asking whether it is there`).toBeGreaterThan(-1);

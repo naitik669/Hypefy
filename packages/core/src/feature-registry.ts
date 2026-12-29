@@ -82,6 +82,22 @@ export const FEATURES = {
   },
 
   /**
+   * Ads in the Android app's feed, through AdMob.
+   *
+   * Decided on 29 Dec 2026, and separate from `ads` above, which is AdSense
+   * and may never run in an app. The flag is only half of it: our server names
+   * an ad unit for confirmed adults alone, and none at all while ads are off
+   * (src/lib/admob.ts). iOS needs Apple's tracking question first.
+   */
+  "ads.app": {
+    id: "ads.app",
+    platforms: { iosNative: "unavailable", mobileWeb: "unavailable", tabletWeb: "unavailable", desktopWeb: "unavailable" },
+    flag: "admob",
+    reason: { default: "Ads are not shown in the app" },
+    enforce: "server",
+  },
+
+  /**
    * Blocking screenshots and screen recording of a chat.
    *
    * Android only, through FLAG_SECURE. Browsers expose no capture API at all,

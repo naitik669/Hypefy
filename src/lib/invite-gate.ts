@@ -181,6 +181,8 @@ const OPEN_PATHS = [
   "/api/billing/google",
   "/api/billing/google/confirm",
   "/api/billing/google/notify",
+  // Whether the Android app may show this person an ad. Token only.
+  "/api/ads/context",
 
   // The legal pages are public by obligation, not convenience. Google's
   // OAuth consent screen, both app stores, and the DPDP Act all require a

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { undoable } from "../comments/actions";
 import { deleteWithUndo } from "../shots/owner";
 import { clearToast, toast } from "../ui/toast";
@@ -36,7 +36,7 @@ export function takeAway(kind: OwnKind, id: string): void {
   set(keyOf(kind, id), true);
 }
 
-/** Redraws when something goes or comes back; returns the test for one. */
+/** Redraws when something goes or comes back; returns the test for one, the same until then. */
 export function useGone(): (kind: OwnKind, id: string) => boolean {
   const now = useSyncExternalStore(
     (l) => {
@@ -45,7 +45,7 @@ export function useGone(): (kind: OwnKind, id: string) => boolean {
     },
     () => gone,
   );
-  return (kind, id) => now.has(keyOf(kind, id));
+  return useCallback((kind: OwnKind, id: string) => now.has(keyOf(kind, id)), [now]);
 }
 
 /** Runs `then` each time something goes or comes back. */

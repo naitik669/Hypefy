@@ -8,4 +8,4 @@
  * name here. When the version moves, the names move to NATIVE_BUILD in
  * tests/mobile-notifications.test.ts.
  */
-export const AHEAD_OF_BUILD = ["expo-iap"];
+export const AHEAD_OF_BUILD = ["expo-iap", "react-native-google-mobile-ads"];

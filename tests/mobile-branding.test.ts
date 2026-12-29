@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { colors } from "@hypefy/tokens";
 import appConfig, {
+  SAMPLE_ADMOB_ANDROID,
   googleServicesFile,
   withGoogleServices,
   GOOGLE_SERVICES_FALLBACK,
@@ -74,8 +75,16 @@ describe("google-services.json comes from the EAS file variable", () => {
       // Spreading must keep every android key app.json sets.
       expect(out.android?.package).toBe("chat.hypefy.app");
       expect(out.android?.adaptiveIcon).toEqual(before.android.adaptiveIcon);
-      expect(out.plugins).toEqual(before.plugins);
+      // And adds only AdMob, whose id has to be in the build or it won't open.
+      expect(out.plugins).toEqual([
+        ...before.plugins,
+        ["react-native-google-mobile-ads", expect.objectContaining({ androidAppId: SAMPLE_ADMOB_ANDROID, delayAppMeasurementInit: true })],
+      ]);
+      process.env.ADMOB_ANDROID_APP_ID = "ca-app-pub-1~2";
+      const real = appConfig({ config: before } as unknown as Parameters<typeof appConfig>[0]);
+      expect(JSON.stringify(real.plugins)).toContain("ca-app-pub-1~2");
     } finally {
+      delete process.env.ADMOB_ANDROID_APP_ID;
       if (prev === undefined) delete process.env.GOOGLE_SERVICES_JSON;
       else process.env.GOOGLE_SERVICES_JSON = prev;
     }
