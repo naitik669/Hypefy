@@ -548,6 +548,15 @@ export function ProfileBody({
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>{emptyCopy.title}</Text>
               <Text style={styles.emptyText}>{emptyCopy.text}</Text>
+              {view.isOwn && tab === "Posts" && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/create/post")}
+                  style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
+                >
+                  <Text style={styles.emptyCtaText}>Create a post</Text>
+                </Pressable>
+              )}
             </View>
           )
         }
@@ -953,6 +962,10 @@ const styles = StyleSheet.create({
     fontSize: type.sm,
     textAlign: "center",
   },
+  // The web's ctaClass: rounded-[14px] px-5 py-2.5 text-sm, active:scale-95; 44 tall to be easy to hit.
+  emptyCta: { marginTop: 16, minHeight: 44, justifyContent: "center", borderRadius: 14, backgroundColor: palette.accent, paddingHorizontal: 20 },
+  emptyCtaPressed: { transform: [{ scale: 0.95 }] },
+  emptyCtaText: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: type.sm },
   tabBar: {
     marginTop: 8,
     flexDirection: "row",

@@ -16,6 +16,7 @@ const live = vi.hoisted(() => ({
   fail: null as string | null,
   words: "first",
   username: "ana",
+  isOwn: false,
   reload: async () => {},
   /** Home's reads after the posts, in the order they are asked. */
   asked: [] as string[],
@@ -78,7 +79,7 @@ const STUBS: Record<string, Record<string, unknown>> = {
     setFollow: async () => ({ raw: null }),
     loadProfile: async (_: unknown, username: string) => (
       answer(),
-      { profile: { id: username, username, display_name: `${username} ${live.words}` }, stats: { posts: 0, followers: 0, following: 0 }, state: "none", isOwn: false, locked: false, hue: 1 }
+      { profile: { id: username, username, display_name: `${username} ${live.words}` }, stats: { posts: 0, followers: 0, following: 0 }, state: "none", isOwn: live.isOwn, locked: false, hue: 1 }
     ),
   },
   "profile/card": { loadEntryShow: async () => null },
@@ -98,6 +99,7 @@ const STUBS: Record<string, Record<string, unknown>> = {
   },
 };
 for (const [m, exports] of Object.entries(STUBS)) vi.doMock(`../apps/mobile/src/${m}`, () => exports);
+vi.doMock("../apps/mobile/src/profile/grids", async (real) => ({ ...(await real<object>()), loadUserShots: async () => [], loadUserRehypes: async () => [] }));
 
 const at = (path: string) => import(/* @vite-ignore */ `../apps/mobile/app/${path}`);
 const Home = (await at("(tabs)/home.tsx")).default;
@@ -113,7 +115,7 @@ const said = () => currentToast()?.text ?? null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  Object.assign(live, { user: "me", fail: null, words: "first", username: "ana", asked: [], held: null, refuse: [] });
+  Object.assign(live, { user: "me", fail: null, words: "first", username: "ana", isOwn: false, asked: [], held: null, refuse: [] });
   phone.reset();
   clearToast();
   host = document.createElement("div");
@@ -297,6 +299,19 @@ describe("a profile", () => {
     expect(host.textContent).toContain(title);
     expect(host.textContent).not.toContain("ana first");
     expect(said()).toBeNull();
+  });
+
+  it("your own with no posts offers to make one; nobody else's does, nor the other tabs", async () => {
+    await draw(profile.default);
+    expect(() => button(host, "Create a post")).toThrow();
+    live.isOwn = true;
+    await draw(profile.ProfileBody, { username: "ana", inTab: true });
+    expect(host.textContent).toContain("Hang your first post.");
+    await act(async () => button(host, "Create a post").click());
+    expect(phone.went).toEqual([["push", "/create/post"]]);
+    await act(async () => button(host, "Shots").click());
+    expect(host.textContent).toContain("Lights, camera, you.");
+    expect(() => button(host, "Create a post")).toThrow();
   });
 
   it("another account never keeps what the last one could see", async () => {
