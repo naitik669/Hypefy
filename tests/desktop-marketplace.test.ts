@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
 import { buildItems, CATEGORY_PAGES, NOTHING_WORN, showcaseOf } from "@/lib/marketplace";
 
 /**
@@ -51,7 +52,7 @@ async function render(isWide: boolean, browse = true) {
   await act(async () =>
     root.render(
       createElement(MarketBrowse, {
-        items: ALL, columns: 3, browse, configured: true, isPremium: false, owned: [], prices: PRICES,
+        items: ALL, browse, configured: true, isPremium: false, owned: [], prices: PRICES,
         me: ME, userId: "me", worn: NOTHING_WORN,
       }),
     ),
@@ -68,7 +69,10 @@ describe("the Marketplace front on a desktop", () => {
     expect(featured.textContent).toContain("Featured");
     expect(featured.textContent).toContain(pick.label);
     expect(featured.querySelector("[data-preview]")?.getAttribute("data-preview")).toBe(pick.id);
-    expect(featured.querySelector('a[href="/marketplace/nameplates"]')?.textContent).toBe("See the set");
+    // It carries the item's own button and a way to preview it.
+    expect(featured.querySelectorAll("button, a")).toHaveLength(2);
+    await act(async () => ([...featured.querySelectorAll("button")].find((b) => b.textContent === "Preview") as HTMLElement).click());
+    expect(document.querySelector(`[role="dialog"][aria-label="Preview of ${pick.label}"]`)).not.toBeNull();
 
     const shelves = [...host.querySelectorAll("[data-market-shelf]")];
     expect(shelves.map((s) => s.getAttribute("data-market-shelf"))).toEqual(
@@ -82,8 +86,21 @@ describe("the Marketplace front on a desktop", () => {
       const ofKind = ALL.filter((i) => i.category === page.category).length;
       expect(tiles.length, slug).toBe(Math.min(ofKind, page.columns === 3 ? 6 : 4));
     }
+    // Its own heading, since the page's bar is put away (globals.css).
+    expect(host.querySelector("h1")?.textContent).toBe("Marketplace");
     // The shelves replace the kinds at the foot.
     expect(host.textContent).not.toContain("Browse by kind");
+  });
+
+  it("puts the page's own bar away while the front draws its heading", () => {
+    // A stylesheet and a server page: neither runs here, so both are read,
+    // comments stripped, and the rule and its hook are checked as a pair.
+    const bare = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /:root:has\(\[data-desktop-wide\]\) \[data-market-bar\] \{\s*display: none;\s*\}/g;
+    expect(bare("src/app/globals.css").match(rule)).toHaveLength(1);
+    expect(bare("src/app/(app)/marketplace/page.tsx")).toMatch(
+      /<div data-market-bar className="contents">\s*<PageHeader title="Marketplace" showBack \/>\s*<\/div>/,
+    );
   });
 
   it("turns back into one grid, five across, for a chip", async () => {
@@ -107,6 +124,8 @@ describe("the Marketplace front on a desktop", () => {
     await render(false);
     expect(host.querySelector("[data-desktop-wide]")).toBeNull();
     expect(host.querySelector("[data-shop-window]")).toBeNull();
+    // The page's own bar has the title here; two would be one too many.
+    expect(host.querySelector("h1")).toBeNull();
     expect(host.textContent).toContain("Browse by kind");
     expect(host.querySelectorAll("li")).toHaveLength(ALL.length);
   });

@@ -13,22 +13,14 @@ import { formatInr } from "@/lib/billing/plans";
 import { shieldProps, useOverlayShield } from "@/lib/overlay-shield";
 import {
   PLACE_LABEL,
+  WHERE,
   blockedReason,
   itemAction,
   neighbours,
   placesFor,
-  type Category,
   type MarketItem,
   type Place,
 } from "@/lib/marketplace";
-
-/** One true line about where the item goes, under the picture of it. */
-const WHERE: Record<Category, string> = {
-  frame: "On your photo everywhere: posts, comments and chats.",
-  name: "On your name, wherever it is written.",
-  bubble: "On every message you send.",
-  nameplate: "Behind your row in people's messages.",
-};
 
 /**
  * Your preview: the item on you, before you take it.
@@ -36,9 +28,12 @@ const WHERE: Record<Category, string> = {
  * A sheet over the category page rather than a page of its own, so closing
  * it puts you back exactly where you were in the grid. Where the item shows
  * in more than one place — a frame on your profile and beside your messages —
- * a switch at the top moves between them. Under the sheet is the rest of the
+ * a switch at the top moves between them. At its foot is the rest of the
  * category in a row: tap one and the same sheet shows that instead, so ten
  * things can be tried without going back ten times.
+ *
+ * Its one big button is a soft white, not lime and not pure white (29 Dec):
+ * the only bright thing in the sheet besides the item.
  */
 export function MarketPreviewSheet({
   item,
@@ -82,11 +77,11 @@ export function MarketPreviewSheet({
   if (typeof document === "undefined") return null;
 
   const cta =
-    "flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-extrabold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-60";
+    "flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#dcdcd7] text-[15px] font-extrabold text-[#161616] transition hover:bg-[#e9e9e4] active:scale-[0.98] disabled:opacity-60";
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-end"
+      className="fixed inset-0 z-[120] flex flex-col items-center justify-end lg:justify-center"
       role="dialog"
       aria-modal="true"
       aria-label={`Preview of ${item.label}`}
@@ -94,27 +89,29 @@ export function MarketPreviewSheet({
     >
       <button type="button" aria-label="Close preview" onClick={onClose} className="absolute inset-0 bg-black/60" />
 
-      <div className="animate-rise relative flex w-full app-column flex-col gap-3 px-3 pb-[calc(var(--sab,0px)+14px)]">
-        <div className="flex flex-col gap-3 rounded-[28px] bg-elevated p-3 ring-1 ring-white/10">
+      {/* Its own width, not the app column's: the desktop front opens that
+          column to the whole window, and the sheet went with it. */}
+      <div data-preview-sheet className="animate-rise relative flex w-full max-w-[460px] flex-col gap-3 px-3 pb-[calc(var(--sab,0px)+14px)]">
+        <div className="flex flex-col gap-3.5 rounded-[28px] bg-elevated p-3.5 ring-1 ring-white/10">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-foreground"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-foreground"
             >
               <ChevronDown size={18} strokeWidth={2.6} />
             </button>
             {places.length > 1 ? (
-              <div className="flex flex-1 rounded-xl bg-white/[0.07] p-[3px]" role="group" aria-label="Where it shows">
+              <div className="flex flex-1 rounded-[14px] bg-white/[0.07] p-1" role="group" aria-label="Where it shows">
                 {places.map((p) => (
                   <button
                     key={p}
                     type="button"
                     aria-pressed={p === at}
                     onClick={() => setPlace(p)}
-                    className={`h-8 flex-1 rounded-[9px] text-xs font-bold transition-colors ${
-                      p === at ? "bg-accent text-accent-ink" : "text-muted"
+                    className={`h-9 flex-1 rounded-[10px] text-[13px] font-bold transition-colors ${
+                      p === at ? "bg-white/[0.16] text-foreground" : "text-muted"
                     }`}
                   >
                     {PLACE_LABEL[p]}
@@ -122,32 +119,31 @@ export function MarketPreviewSheet({
                 ))}
               </div>
             ) : (
-              <p className="flex-1 pr-9 text-center text-xs font-bold text-muted">Your preview</p>
+              <p className="flex-1 pr-11 text-center text-[13px] font-semibold text-muted">{`In ${PLACE_LABEL[at].replace(/^In /, "")}`}</p>
             )}
           </div>
 
           <Scene item={item} place={at} me={me} />
 
-          <p className="rounded-2xl bg-black/25 px-3 py-2.5 text-[12.5px] leading-snug text-foreground/80">
-            {WHERE[item.category]}
-          </p>
-
-          <div className="flex items-center justify-between gap-3 px-1">
-            <p className="min-w-0 truncate text-[15px] font-bold">{item.label}</p>
-            <MarketTag item={item} owned={owned} />
+          <div className="px-1">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate text-2xl font-extrabold tracking-tight">{item.label}</p>
+              <MarketTag item={item} owned={owned} />
+            </div>
+            <p className="mt-0.5 text-sm leading-snug text-muted">{WHERE[item.category]}</p>
           </div>
 
           {action.kind === "wear" ? (
             <button type="button" onClick={() => onWear(true)} className={cta}>
-              Wear it
+              Equip
             </button>
           ) : action.kind === "wearing" ? (
             <button
               type="button"
               onClick={() => onWear(false)}
-              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-white/10 text-[15px] font-extrabold text-foreground transition-transform active:scale-[0.98]"
+              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-border bg-transparent text-[15px] font-extrabold text-muted hover:text-foreground transition-transform active:scale-[0.98]"
             >
-              <Check size={17} strokeWidth={3} className="text-accent" /> You&rsquo;re wearing it · Take it off
+              Equipped · Take it off
             </button>
           ) : action.kind === "use" ? (
             <Link href={action.href} className={cta}>
@@ -155,50 +151,45 @@ export function MarketPreviewSheet({
             </Link>
           ) : action.kind === "premium" ? (
             <Link href={action.href} className={cta}>
-              <Sparkles size={16} /> Hell yeah, claim it
+              Get it with Premium
             </Link>
           ) : action.kind === "buy" ? (
             <button type="button" onClick={onBuy} disabled={busy} className={cta}>
               {busy && <Loader2 size={16} className="animate-spin" />}
-              Hell yeah, claim it · {formatInr(action.pricePaise)}
+              Buy for {formatInr(action.pricePaise)}
             </button>
           ) : (
             <p className="flex h-[52px] items-center justify-center rounded-2xl bg-white/[0.06] text-sm font-semibold text-muted">
               {blockedReason(action.why)}
             </p>
           )}
-        </div>
 
-        {/* The rest of the category, to flick through without going back. */}
-        {siblings.length > 1 && (
-          <div className="flex items-center justify-center gap-2.5" role="group" aria-label="More like this">
-            {neighbours(siblings, index).map((s) => {
-              const on = s.id === item.id;
-              const size = on ? 56 : 42;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onPick(s)}
-                  aria-label={s.label}
-                  aria-current={on || undefined}
-                  className={`shrink-0 overflow-hidden rounded-full bg-[#0f0f10] transition-all ${
-                    on ? "ring-2 ring-accent" : "opacity-60"
-                  }`}
-                  style={{ width: size, height: size }}
-                >
-                  {/* The same small preview the grid draws, shrunk to fit a dot. */}
-                  <span
-                    className="pointer-events-none block origin-top-left"
-                    style={{ width: 96, height: 96, transform: `scale(${size / 96})` }}
+          {/* The rest of the category, to flick through without going back. */}
+          {siblings.length > 1 && (
+            <div className="grid auto-cols-fr grid-flow-col gap-2 px-1 pb-0.5" role="group" aria-label="More like this">
+              {neighbours(siblings, index).map((s) => {
+                const on = s.id === item.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onPick(s)}
+                    aria-label={s.label}
+                    aria-current={on || undefined}
+                    className={`relative h-12 min-w-0 overflow-hidden rounded-[14px] bg-[#131315] transition ${
+                      on ? "ring-2 ring-[#dcdcd7]" : "opacity-60 hover:opacity-100"
+                    }`}
                   >
-                    <MarketItemPreview item={s} me={me} />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                    {/* The tile's own picture, shrunk: drawn at 150x112, centred, at 43%. */}
+                    <span className="pointer-events-none absolute left-1/2 top-1/2 block h-28 w-[150px] -translate-x-1/2 -translate-y-1/2 scale-[0.43]">
+                      <MarketItemPreview item={s} me={me} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>,
     document.body,
@@ -239,7 +230,7 @@ function Scene({ item, place, me }: { item: MarketItem; place: Place; me: Me }) 
         </div>
         <div className="flex flex-col gap-2.5 p-3">
           <div className="flex gap-2 text-xs font-bold">
-            <span className="flex h-8 flex-1 items-center justify-center rounded-xl bg-accent text-accent-ink">Follow</span>
+            <span className="flex h-8 flex-1 items-center justify-center rounded-xl bg-white/[0.16]">Follow</span>
             <span className="flex h-8 flex-1 items-center justify-center rounded-xl bg-surface">Message</span>
           </div>
           <div className="grid grid-cols-3 gap-1">
@@ -293,18 +284,18 @@ function Scene({ item, place, me }: { item: MarketItem; place: Place; me: Me }) 
   );
 }
 
-/** Yours, Premium, or what it costs. */
+/** Owned, Premium, or what it costs. */
 export function MarketTag({ item, owned }: { item: MarketItem; owned: boolean }) {
   if (owned) {
     return (
-      <span className="flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-accent">
-        <Check size={12} strokeWidth={3} /> Yours
+      <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
+        <Check size={13} strokeWidth={3} className="text-accent" /> Owned
       </span>
     );
   }
   if (item.tier === "premium") {
     return (
-      <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-verified">
+      <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
         <Sparkles size={11} /> Premium
       </span>
     );
