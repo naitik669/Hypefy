@@ -23,7 +23,7 @@ alter table public.collection_items
   add column if not exists added_by uuid references public.profiles(id) on delete set null;
 
 -- The old rule was "a post or a Shot", under whatever name it was given.
-do $
+do $$
 declare r record;
 begin
   for r in select conname from pg_constraint
@@ -31,7 +31,7 @@ begin
               and pg_get_constraintdef(oid) ilike '%num_nonnulls%' loop
     execute format('alter table public.collection_items drop constraint %I', r.conname);
   end loop;
-end $;
+end $$;
 alter table public.collection_items
   add constraint collection_items_one_thing check (num_nonnulls(post_id, shot_id, track_id) = 1);
 alter table public.collection_items drop constraint if exists collection_items_track_shape;

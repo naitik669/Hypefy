@@ -8,6 +8,8 @@
 --
 -- One jsonb object instead of two output columns. There is nothing left to
 -- shadow, and the caller reads one thing rather than a one-row set.
+-- The return type changes, which Postgres will not do in place.
+drop function if exists public.join_by_invite(text);
 create or replace function public.join_by_invite(p_code text)
 returns jsonb
 language plpgsql
