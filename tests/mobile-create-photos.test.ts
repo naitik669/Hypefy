@@ -380,7 +380,7 @@ describe("a photo post, start to finish", () => {
   it("a failed upload writes no post", async () => {
     const f = fakeClient({ failUpload: (p) => p.includes("-1") && !p.endsWith("-t.jpg") });
     const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo(), photo(), photo()], now: clock() });
-    expect("error" in out).toBe(true);
+    expect(out).toEqual({ error: "Couldn't share your post" });
     expect(f.inserted).toHaveLength(0);
   });
 
@@ -417,7 +417,8 @@ describe("a photo post, start to finish", () => {
   it("a refused insert is reported, not swallowed", async () => {
     const f = fakeClient({ insertError: { message: "new row violates row-level security policy" } });
     const out = await publishPost(f.client, { userId: "me", caption: "", photos: [photo()], now: clock() });
-    expect(out).toEqual({ error: "new row violates row-level security policy" });
+    // 29 Dec 2026: in the web's words, not the database's.
+    expect(out).toEqual({ error: "Couldn't share your post. That wasn't allowed. Try signing out and back in." });
     expect(f.rpcs.filter((r) => r.fn === "claim_media")).toHaveLength(0);
   });
 
