@@ -156,6 +156,13 @@ const OPEN_PATHS = [
   "/onboarding",
   "/explore",
 
+  // Signing in is for people who are already in. Asked for a code here, a
+  // member on a new phone was shut out of their own account. /signup keeps the
+  // wall. A new Google account can start at /signin too, but an unfinished one
+  // gets no pass (src/app/api/gate/member), so setting it up still needs a code.
+  "/signin",
+  "/verify-2step",
+
   // Account recovery has to survive the wall. The callback forwards here
   // after spending the recovery code, so gating it would strand anyone
   // resetting a password on a device that has no gate cookie. The page is

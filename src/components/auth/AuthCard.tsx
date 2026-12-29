@@ -18,7 +18,7 @@ import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayT
 import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
 import { PhotoWall } from "@/components/auth/flow/PhotoWall";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
-import { keepClaimedName, readClaimedName } from "@/lib/claimed-name";
+import { keepClaimedName, keepSignupForm, readClaimedName, readSignupForm } from "@/lib/claimed-name";
 import { useFlowStep } from "@/lib/useFlowStep";
 import { useUsernameCheck } from "@/lib/useUsernameCheck";
 import { isNative } from "@/lib/native";
@@ -28,8 +28,8 @@ import { confirmRecovery, ensureEncryption } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
-import { readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
-import { MIN_AGE, MIN_PASSWORD, ageFromDob, signupMissing } from "@/lib/signup-check";
+import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
+import { MIN_AGE, MIN_PASSWORD, ageFromDob, googleMissing, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
 
@@ -112,6 +112,15 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     if (mode === "signup") {
       const kept = readClaimedName();
       if (kept) claim.change(kept, 0);
+      // Back from "Check your email" to fix the address: everything but the
+      // password is as they left it, on the screen that asks for it.
+      const form = params.get("fix") === "1" ? readSignupForm() : null;
+      if (form && kept) {
+        setEmail(form.email);
+        setDob(form.dob);
+        setConsent(true);
+        goTo("second");
+      }
     }
     if (mode === "signin" && params.get("exists") === "1") {
       setNotice("That email is already registered. Sign in to continue.");
@@ -195,7 +204,20 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           name: email,
           password,
         });
-        if (error) throw error;
+        if (error) {
+          // A sign-up left before its code was typed. The password was right,
+          // so send a new code and carry on from there.
+          const address = typedEmail(email);
+          if (address && owesConfirming(error)) {
+            await supabase.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+            router.push(`/check-email?email=${encodeURIComponent(address)}`);
+            return;
+          }
+          throw error;
+        }
+
+        // Past the invite wall, on a browser that never had the code.
+        await fetch("/api/gate/member", { method: "POST" }).catch(() => null);
 
         // The old opt-in "two-step" gate used to live here: read a boolean,
         // email a code, sign out, redirect. It is gone, and not because
@@ -255,6 +277,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           setLoading(false);
           return;
         }
+        keepSignupForm({ email, dob });
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -440,14 +463,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     setError(null);
     // Same age + consent gate applies to Google sign-up.
     if (mode === "signup") {
-      if (age === null || age < MIN_AGE) {
-        setError(`You must be at least ${MIN_AGE} years old to use Hypefy.`);
-        return;
-      }
-      if (!consent) {
-        setError(
-          "Please accept the Terms, Privacy Policy, and Community Guidelines."
-        );
+      const waiting = googleMissing({ age, consent });
+      if (waiting) {
+        setError(waiting);
         return;
       }
     }
@@ -659,7 +677,13 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           <div className="flex flex-col gap-2">
             <p className="text-[15px] font-bold">Your birthday</p>
             <p className="-mt-1 text-[13px] text-[#b4b4b4]">Only you can see it. It can&apos;t be changed later.</p>
-            <DateOfBirthPicker value={dob} onChange={setDob} />
+            <DateOfBirthPicker
+              value={dob}
+              onChange={(v) => {
+                setDob(v);
+                setError(null);
+              }}
+            />
             {age !== null && age < MIN_AGE && (
               <p role="alert" className="text-sm font-semibold text-[#fca5a5]">
                 You must be at least {MIN_AGE} years old to use Hypefy.
@@ -670,7 +694,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             <input
               type="checkbox"
               checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
+              onChange={(e) => {
+                setConsent(e.target.checked);
+                setError(null);
+              }}
               className="h-5 w-5 shrink-0 accent-accent"
             />
             <span>

@@ -58,6 +58,17 @@ describe("short codes (0236)", () => {
   });
 });
 
+describe("the shared code, typed on a phone", () => {
+  it("works in capitals or not, and still has to be the code", async () => {
+    vi.stubEnv("APP_INVITE_CODE", "HypeTest");
+    const { POST } = await import("@/app/api/gate/route");
+    const send = (code: string) => POST(new Request("https://app.hypefy.chat/api/gate", { method: "POST", body: JSON.stringify({ code }) }));
+    for (const typed of ["HypeTest", "Hypetest", " hypetest ", "HYPETEST"]) expect((await send(typed)).status, typed).toBe(200);
+    expect((await send("hypetes")).status).toBe(401);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("gateAnswer: typing a code on the invite wall", () => {
   const shared = (t: string) => t === "beta-code";
   it("takes the shared code as before, without asking the database", async () => {

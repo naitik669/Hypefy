@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Field } from "@/components/auth/flow/Field";
 
 /**
@@ -22,6 +22,20 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Signed in already, on a browser that never had the code: Google comes
+  // back this way. Only a member is let through, and only then does it reload.
+  useEffect(() => {
+    let gone = false;
+    void fetch("/api/gate/member", { method: "POST" })
+      .then((res) => {
+        if (res.ok && !gone && !window.location.pathname.startsWith("/gate")) window.location.reload();
+      })
+      .catch(() => null);
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -19,14 +19,15 @@ export type FirstPerson = {
 const SHOWN = 12;
 
 /**
- * Who a brand new account is offered: people like them, or, before there is
- * anything to go on, whoever finished a profile most recently.
+ * Who a brand new account is offered: people like them first, then whoever
+ * finished a profile most recently until there are a dozen. Recent people used
+ * to come only when nobody matched, so picking interests could leave one face.
  */
 export async function loadFirstPeople(supabase: SupabaseClient, me: string): Promise<FirstPerson[]> {
   type Row = Omit<FirstPerson, "photos">;
   let people = tolerate(await suggestedPeople<Row>(supabase as never, 20), "people like a new account") ?? [];
 
-  if (people.length === 0) {
+  if (people.length < SHOWN) {
     const follows = (tolerate(
       await supabase.from("follows").select("following_id").eq("follower_id", me),
       "who a new account follows",
@@ -39,7 +40,9 @@ export async function loadFirstPeople(supabase: SupabaseClient, me: string): Pro
       .order("created_at", { ascending: false })
       .limit(20);
     if (follows.length > 0) query = query.not("id", "in", `(${follows.map((f) => f.following_id).join(",")})`);
-    people = withoutExcludedPeople((tolerate(await query, "recent profiles") ?? []) as Row[], (p) => p.id);
+    const recent = withoutExcludedPeople((tolerate(await query, "recent profiles") ?? []) as Row[], (p) => p.id);
+    const already = new Set(people.map((p) => p.id));
+    people = [...people, ...recent.filter((p) => !already.has(p.id))];
   }
 
   people = people.slice(0, SHOWN);

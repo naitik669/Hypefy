@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
+import { googleMissing, looksLikeEmail, MIN_PASSWORD, signupMissing } from "@/lib/signup-check";
 
 /**
  * The sign-up form: a button that says why it is not ready, one password
@@ -47,6 +47,21 @@ describe("why Create account is not ready", () => {
     expect(signupMissing(FILLED)).toBeNull();
   });
 
+  it("asks again about an address that cannot be one", () => {
+    for (const bad of ["maya", "maya@", "maya@gmail", "maya@gmail.", "@gmail.com", "ma ya@gmail.com", "maya@@gmail.com"]) {
+      expect(looksLikeEmail(bad), bad).toBe(false);
+    }
+    for (const good of ["maya@gmail.com", " maya.r+x@mail.co.uk "]) expect(looksLikeEmail(good), good).toBe(true);
+    expect(signupMissing({ ...FILLED, email: "maya@gmail" })).toMatch(/Check your email address/);
+  });
+
+  it("tells Google sign-up a birthday is missing, not that it is too young", () => {
+    expect(googleMissing({ age: null, consent: true })).toMatch(/Add your birthday/);
+    expect(googleMissing({ age: 12, consent: true })).toMatch(/at least 13/);
+    expect(googleMissing({ age: 20, consent: false })).toMatch(/Tick the box/);
+    expect(googleMissing({ age: 20, consent: true })).toBeNull();
+  });
+
   it("leaves being under 13 to the line that already says it", () => {
     expect(signupMissing({ ...FILLED, age: 11, consent: false })).toBeNull();
   });
@@ -67,6 +82,9 @@ describe("the sign-up form", () => {
     nav.pushed.length = 0;
     auth.signUps.length = 0;
     window.history.replaceState(null, "", "/signup");
+    window.scrollTo = () => {};
+    localStorage.clear();
+    sessionStorage.clear();
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -124,6 +142,34 @@ describe("the sign-up form", () => {
     await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     expect(hint()).toBeNull();
     expect(submit().disabled).toBe(false);
+  });
+
+  it("drops the word about a missing birthday once there is one", async () => {
+    await claim();
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Continue with Google")!.click());
+    expect(host.textContent).toContain("Add your birthday first");
+    await birthday();
+    expect(host.textContent).not.toContain("Add your birthday first");
+  });
+
+  it("coming back to fix the address keeps the email and birthday, never the password", async () => {
+    await claim();
+    await fill('input[type="email"]', "mya@example.test");
+    await fill('input[type="password"]', "longenough");
+    await birthday();
+    await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+    await act(async () => {
+      submit().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("longenough");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    window.history.replaceState(null, "", "/signup?fix=1&email=mya%40example.test");
+    await open();
+    expect((host.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("mya@example.test");
+    expect((host.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
+    expect(host.textContent).toContain("August 14, 2000");
+    expect(hint()).toMatch(/password/);
   });
 
   it("asks new accounts for eight characters", async () => {

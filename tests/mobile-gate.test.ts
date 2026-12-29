@@ -126,12 +126,23 @@ function body(path: string): string {
 }
 
 describe("the wall stands where the web's does", () => {
-  it("in front of sign-in and sign-up", () => {
-    for (const mode of ["signin", "signup"]) {
-      const src = body(`apps/mobile/app/${mode}.tsx`);
-      expect(src).toMatch(new RegExp(`<Gate>[^;]*<AuthCard mode="${mode}" />[^;]*</Gate>`));
-      expect(src.match(/return/g)).toHaveLength(1);
-    }
+  it("in front of joining, and not of signing in", () => {
+    const signup = body("apps/mobile/app/signup.tsx");
+    expect(signup).toMatch(/<Gate>[^;]*<AuthCard mode="signup" \/>[^;]*<\/Gate>/);
+    expect(signup.match(/return/g)).toHaveLength(1);
+    expect(isOpenPath("/signup")).toBe(false);
+    expect(isOpenPath("/setup-profile")).toBe(false);
+
+    // A member is already in: a new phone must not ask them for a code.
+    expect(isOpenPath("/signin")).toBe(true);
+    expect(isOpenPath("/verify-2step")).toBe(true);
+    expect(body("apps/mobile/app/signin.tsx")).not.toContain("Gate");
+  });
+
+  it("in front of setting up a profile, where a new Google account from sign-in lands", () => {
+    expect(body("apps/mobile/app/setup-profile.tsx")).toMatch(
+      /export default function \w+\(\) \{\s*return \(\s*<Gate>\s*<SetupProfile \/>\s*<\/Gate>\s*\);/,
+    );
   });
 
   it("opens only on a pass or an accepted code, and remembers the code's pass", () => {

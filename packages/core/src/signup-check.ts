@@ -37,6 +37,22 @@ export function ageFromDob(dob: string, now: Date = new Date()): number | null {
   return age;
 }
 
+/** Whether it could be an address: something, an @, and a domain with a dot in it. */
+export function looksLikeEmail(typed: string): boolean {
+  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(typed.trim());
+}
+
+/**
+ * What Google sign-up is still waiting for, or null. An empty birthday is not
+ * the same as a young one: it used to be told "You must be at least 13".
+ */
+export function googleMissing(form: { age: number | null; consent: boolean }): string | null {
+  if (form.age === null) return "Add your birthday first, then continue with Google.";
+  if (form.age < MIN_AGE) return `You must be at least ${MIN_AGE} years old to use Hypefy.`;
+  if (!form.consent) return "Tick the box to agree to the terms, then continue with Google.";
+  return null;
+}
+
 /**
  * Why Create account is not available yet, in words, or null when it is.
  *
@@ -53,6 +69,7 @@ export function signupMissing(form: {
   consent: boolean;
 }): string | null {
   if (!form.email.trim()) return "Add your email to continue.";
+  if (!looksLikeEmail(form.email)) return "Check your email address. Something is missing.";
   if (form.password.length < MIN_PASSWORD) return `Choose a password of at least ${MIN_PASSWORD} characters.`;
   if (!form.dob || form.age === null) return "Add your date of birth to continue.";
   if (form.age < MIN_AGE) return null;
