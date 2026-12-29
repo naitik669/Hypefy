@@ -219,7 +219,7 @@ describe("being in one", () => {
     // search_path pinned like every other function here: the
     // advisor flags any that is not, and a constant-returning one is
     // no reason to be the exception.
-    expect(sql).toContain("returns int language sql immutable set search_path = public as $ select 20 $");
+    expect(sql).toContain("returns int language sql immutable set search_path = public as $$ select 20 $$");
     expect(COLLAB_CAP).toBe(20);
   });
 });

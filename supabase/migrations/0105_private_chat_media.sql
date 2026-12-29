@@ -63,6 +63,21 @@ create policy "chat_media_select" on storage.objects
   for select to authenticated
   using (bucket_id = 'chat-media' and public.can_read_chat_media(name));
 
+-- The voice-notes bucket was made in the dashboard, so nothing here made it.
+-- Added on 29 Dec 2026, as it is on the live database; does nothing there.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('voice-notes', 'voice-notes', false, 10485760,
+        array['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav'])
+on conflict (id) do nothing;
+drop policy if exists "voice_notes_insert" on storage.objects;
+create policy "voice_notes_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'voice-notes' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "voice_notes_delete" on storage.objects;
+create policy "voice_notes_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'voice-notes' and (storage.foldername(name))[1] = auth.uid()::text);
+
 drop policy if exists "voice_notes_select" on storage.objects;
 create policy "voice_notes_select" on storage.objects
   for select to authenticated

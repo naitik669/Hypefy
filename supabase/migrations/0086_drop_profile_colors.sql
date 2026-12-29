@@ -3,8 +3,16 @@
 -- perk is the animated GIF, which 0082 already covers.
 --
 -- Nobody had picked a pair of colours (0 of 18 profiles), so nothing is lost.
-drop trigger if exists profiles_gradient_premium on public.profiles;
-drop function if exists public.tg_profiles_gradient_premium();
-
-alter table public.profiles drop constraint if exists profiles_profile_colors_check;
-alter table public.profiles drop column if exists profile_colors;
+--
+-- NEVER RUN on the live database (checked 29 Dec 2026: the column, its check
+-- and its trigger are all still there), and 0130 grants the column by name, so
+-- running this stopped a rebuild there. Kept as a record, switched off, so a
+-- rebuilt database is the one the app talks to. Dropping the column for good
+-- is a new migration, not this one.
+--
+-- drop trigger if exists profiles_gradient_premium on public.profiles;
+-- drop function if exists public.tg_profiles_gradient_premium();
+--
+-- alter table public.profiles drop constraint if exists profiles_profile_colors_check;
+-- alter table public.profiles drop column if exists profile_colors;
+select 1;

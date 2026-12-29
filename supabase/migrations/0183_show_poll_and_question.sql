@@ -35,7 +35,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1 from public.shows s
      where s.id = p_show
@@ -66,7 +66,7 @@ as $
          )
        )
   );
-$;
+$$;
 
 revoke all on function public.can_see_show(uuid) from public;
 grant execute on function public.can_see_show(uuid) to anon, authenticated;

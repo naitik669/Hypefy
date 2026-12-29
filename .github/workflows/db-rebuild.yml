@@ -1,0 +1,21 @@
+name: Database rebuild
+
+# The migrations folder must always be able to build the database from
+# nothing. Only runs when it, or the script, changes: about two minutes.
+on:
+  pull_request:
+    paths: ["supabase/migrations/**", "scripts/rebuild-db.sh", ".github/workflows/db-rebuild.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: bash scripts/rebuild-db.sh
