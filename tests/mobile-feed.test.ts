@@ -410,7 +410,7 @@ describe("what the card's actions do", () => {
 
   it("a row with neither media nor caption is skipped, not rendered empty", () => {
     const src = body(SCREEN);
-    expect(src).toMatch(/posts\.filter\(\(p\) => isRenderable\(p\) && !isGone\("post", p\.id\)\)/);
+    expect(src).toMatch(/\(posts \?\? \[\]\)\.filter\(\(p\) => isRenderable\(p\) && !isGone\("post", p\.id\)\)/);
   });
 });
 
@@ -496,7 +496,7 @@ describe("the list is built for a phone", () => {
     expect(src).toMatch(/<FlatList/);
     expect(src, "the feed is a mapped ScrollView").not.toMatch(/ScrollView/);
     // Posts and Shots share the list now (tests/mobile-feed-shots): a post keys by its id.
-    expect(src).toMatch(/keyExtractor=\{\(i\) => \(i\.kind === "post" \? i\.post\.id : `shot:\$\{i\.shot\.id\}`\)\}/);
+    expect(src).toMatch(/keyExtractor=\{\(i\) => \(i\.kind === "post" \? i\.post\.id : i\.kind === "ad" \? `ad:\$\{i\.ad\.id\}` : `shot:\$\{i\.shot\.id\}`\)\}/);
   });
 
   it("and leaves the tab bar's room by the shared arithmetic", () => {

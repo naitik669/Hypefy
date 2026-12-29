@@ -43,6 +43,7 @@ import { Image as Photo } from "expo-image";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
+import { GetVerified } from "@/billing/entries";
 import { VerifiedStar } from "@/glyphs";
 import { Gradient } from "@/onboarding/motion";
 import { ShowcaseRail } from "@/showcase/ShowcaseRail";
@@ -409,6 +410,7 @@ export function ProfileBody({
               <View style={styles.nameRow}>
                 <DisplayName name={name} profile={p} size={type.base} style={styles.name} />
                 {p.is_verified && <VerifiedStar size={16} />}
+                {view.isOwn && !p.is_verified && <GetVerified />}
               </View>
               {(p.username || pronouns) && (
                 <Text style={styles.handle}>

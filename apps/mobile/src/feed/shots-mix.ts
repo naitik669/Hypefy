@@ -1,4 +1,4 @@
-import { placeShots, spliceShots, type FeedItem, type PlacedShot } from "@hypefy/core/feed-mix";
+import { placeShots, spliceFeed, type FeedItemOrAd, type PlacedShot } from "@hypefy/core/feed-mix";
 import { refreshJitter, shotFeedScore } from "@hypefy/core/feed-rank";
 import { SHOT_COLUMNS, normaliseShot, type Shot } from "../shots/load";
 import type { FeedContext } from "./load";
@@ -75,7 +75,11 @@ export async function feedShots(
     .map((x) => x.s);
 }
 
-/** Posts and Shots as one list, the Shots where core placeShots puts them. */
-export function mixFeed<P extends { user_id: string }>(posts: P[], shots: Shot[]): FeedItem<P, PlacedShot<Shot>>[] {
-  return spliceShots(posts, placeShots(posts, shots));
+/** Posts, Shots and ads as one list, the Shots where core placeShots puts them. */
+export function mixFeed<P extends { user_id: string }, A extends { slot: number } = never>(
+  posts: P[],
+  shots: Shot[],
+  ads: readonly A[] = [],
+): FeedItemOrAd<P, PlacedShot<Shot>, A>[] {
+  return spliceFeed(posts, placeShots(posts, shots), ads);
 }

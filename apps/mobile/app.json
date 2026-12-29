@@ -60,7 +60,15 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-system-ui"
+      "expo-system-ui",
+      [
+        "expo-iap",
+        {
+          "android": {
+            "store": "play"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

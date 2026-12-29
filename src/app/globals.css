@@ -352,6 +352,10 @@
   :root:has([data-desktop-wide]) [data-desktop-aside] {
     display: none;
   }
+  /* The Marketplace front draws its own heading here, chips and search beside it. */
+  :root:has([data-desktop-wide]) [data-market-bar] {
+    display: none;
+  }
 }
 @media (min-width: 1280px) {
   :root:has([data-sidenav-rail]):has([data-desktop-wide]) {

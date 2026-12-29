@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { admobUnit } from "@/lib/admob";
+import { playEnv } from "@/lib/billing/play-store";
 import { razorpayEnv } from "@/lib/billing/razorpay";
 import { buildIceServers } from "@/lib/ice";
 
@@ -65,6 +67,16 @@ export async function GET() {
       required: false,
       on: razorpayEnv() !== null,
       note: "Razorpay keys and both plan ids",
+    },
+    billing_android: {
+      required: false,
+      on: playEnv()?.selling === true,
+      note: "Google Play service account, notification key and GOOGLE_PLAY_BILLING=on",
+    },
+    ads_android: {
+      required: false,
+      on: admobUnit() !== null,
+      note: "ADMOB_MODE and ADMOB_ANDROID_FEED_UNIT",
     },
     push_web: {
       required: true,

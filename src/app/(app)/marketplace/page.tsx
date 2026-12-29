@@ -21,8 +21,12 @@ export default async function MarketplacePage() {
   const data = await loadMarketplace();
   return (
     <>
-      <PageHeader title="Marketplace" showBack />
-      <MarketBrowse items={buildItems(data.prices, data.uploadedFrames)} columns={2} browse {...data} />
+      {/* contents, so the bar keeps sticking to the page; globals.css puts it
+          away on the desktop front, which draws its own heading. */}
+      <div data-market-bar className="contents">
+        <PageHeader title="Marketplace" showBack />
+      </div>
+      <MarketBrowse items={buildItems(data.prices, data.uploadedFrames)} browse {...data} />
     </>
   );
 }

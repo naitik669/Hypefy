@@ -1,8 +1,9 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 /**
- * app.json stays the configuration. This file exists for one value that a
- * static JSON file cannot hold: where google-services.json is.
+ * app.json stays the configuration. This file exists for two values that
+ * a static JSON file cannot hold: AdMob's app id (below), and where
+ * google-services.json is.
  *
  * The file is not committed. It is an EAS environment variable of type
  * "file" named GOOGLE_SERVICES_JSON; on an EAS build that variable holds the
@@ -36,4 +37,37 @@ export function withGoogleServices(
   } as ExpoConfig;
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => withGoogleServices(config, process.env);
+/**
+ * AdMob's id for this app, which must be in the build itself.
+ *
+ * It is not a secret (it can be read out of any installed app), but there is
+ * none until an AdMob account exists. Google's ads library stops the app at
+ * launch when no id is there at all, so until ADMOB_ANDROID_APP_ID is set on
+ * the build this is Google's own published sample id, which only ever serves
+ * test ads. iOS is not built; its sample id is here for the same crash.
+ *
+ * delayAppMeasurementInit: nothing is measured until the person has been
+ * through src/ads/sdk.ts, which most people never are.
+ */
+export const SAMPLE_ADMOB_ANDROID = "ca-app-pub-3940256099942544~3347511713";
+export const SAMPLE_ADMOB_IOS = "ca-app-pub-3940256099942544~1458002511";
+
+export function withAds(config: ExpoConfig, env: Record<string, string | undefined>): ExpoConfig {
+  return {
+    ...config,
+    plugins: [
+      ...(config.plugins ?? []),
+      [
+        "react-native-google-mobile-ads",
+        {
+          androidAppId: env.ADMOB_ANDROID_APP_ID || SAMPLE_ADMOB_ANDROID,
+          iosAppId: SAMPLE_ADMOB_IOS,
+          delayAppMeasurementInit: true,
+        },
+      ],
+    ],
+  };
+}
+
+export default ({ config }: ConfigContext): ExpoConfig =>
+  withAds(withGoogleServices(config, process.env), process.env);

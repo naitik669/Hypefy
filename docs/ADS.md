@@ -253,3 +253,37 @@ first-party banner is not one. To serve ads to those readers:
    so those readers are served once Google's message has their consent.
 
 Until both are done they get the house card, which is the safe default.
+
+---
+
+## The Android app
+
+AdSense may never run in an app, so the app has its own path through AdMob.
+Built 29 Dec 2026, switched off, never yet seen on a phone.
+
+| File | What it does |
+|---|---|
+| `src/lib/admob.ts`, `src/app/api/ads/context` | The switch, and who may see an ad: confirmed 18+, outside the EEA, UK and Switzerland |
+| `apps/mobile/src/ads/ads.ts` | Where ads go and how many (the website's cadence, 8 a sitting) |
+| `apps/mobile/src/ads/sdk.ts` | Google's library: consent first, teen-safe rating, never personalised |
+| `apps/mobile/src/ads/AdCard.tsx` | The card |
+
+To turn it on, in order. The first two wait for a published app:
+
+1. AdMob account under the same Google account as AdSense. Add the app, link it
+   to its Play listing, and wait for AdMob's review.
+2. Create one **Native** unit.
+3. EAS, production environment: `ADMOB_ANDROID_APP_ID` = the app id (has a `~`).
+   This one is baked into the build, so it needs a new build. Without it the
+   build carries Google's sample id and can only show test ads.
+4. `app-ads.txt` on **hypefy.chat** (the website named on the Play listing), with
+   the same line as `ads.txt`.
+5. Play Console: "Contains ads" = Yes, the advertising ID declaration = Yes, and
+   the Data safety form's advertising answers.
+6. The privacy policy's section 11 says the app shows no ads today. Change that
+   sentence first.
+7. Vercel: `ADMOB_MODE=test`, look at it on a phone, then `ADMOB_ANDROID_FEED_UNIT`
+   and `ADMOB_MODE=on`. Never tap a real ad in our own app.
+
+Setting `ADMOB_MODE` to anything else stops new ads on every phone. An app
+already open keeps the ads of that sitting.

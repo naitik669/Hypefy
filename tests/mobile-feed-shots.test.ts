@@ -197,7 +197,7 @@ describe("the screens", () => {
   const TAB = code("apps/mobile/app/(tabs)/shots.tsx");
 
   it("Home mixes them in and plays only the one most in view, only while in front", () => {
-    expect(HOME).toMatch(/const items = mixFeed\(rows, shots\);/);
+    expect(HOME).toMatch(/const items = mixFeed\(rows, shots, ads\);/);
     expect(HOME).toMatch(/data=\{items\}/);
     expect(HOME).toMatch(/itemVisiblePercentThreshold: 60/);
     expect(HOME).toMatch(/active=\{focused && playingShot === item\.shot\.id\}/);

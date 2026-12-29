@@ -70,6 +70,8 @@ const STUBS: Record<string, Record<string, unknown>> = {
   "feed/FeedCard": { FeedCard: ({ post: p, ...marks }: { post: { caption: string }; hyped: boolean; saved: boolean; rehyped: boolean }) =>
       createElement("p", null, p.caption, (["hyped", "saved", "rehyped"] as const).filter((m) => marks[m]).map((m) => ` ${m}.`).join("")),
   },
+  "ads/useFeedAds": { useFeedAds: () => ({ ads: [], onSeen() {} }) },
+  "ads/AdCard": { AdCard: drawsNothing },
   "feed/ShotFeedCard": { ShotFeedCard: drawsNothing },
   "feed/peek-hold": { peekHold: () => ({}) },
   "shots/viewer": { loadShotViewer: read("shots hyped", { hyped: new Set() }) },
@@ -86,6 +88,7 @@ const STUBS: Record<string, Record<string, unknown>> = {
   "profile/posts": { firstMedia: () => null, loadUserPosts: async () => [] },
   "messages/new-chat": {},
   avatar: { Avatar: drawsNothing },
+  "billing/entries": { GetVerified: drawsNothing },
   "cosmetics/AvatarFrame": { AvatarFrame: drawsNothing },
   "cosmetics/DisplayName": { DisplayName: ({ name }: { name: string }) => createElement("p", null, name) },
   glyphs: { VerifiedStar: drawsNothing, CommentIcon: drawsNothing, HypeIcon: drawsNothing },

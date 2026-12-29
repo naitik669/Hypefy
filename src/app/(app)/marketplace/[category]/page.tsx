@@ -17,7 +17,7 @@ export default async function MarketCategoryPage({ params }: { params: Promise<{
   return (
     <>
       <PageHeader title={page.label} showBack />
-      <MarketBrowse items={items} columns={page.columns} {...data} />
+      <MarketBrowse items={items} {...data} />
     </>
   );
 }
