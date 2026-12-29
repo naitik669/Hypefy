@@ -14,6 +14,7 @@ import { palette, base } from "@/theme";
 import { VaultAutoLock } from "@/vault/VaultAutoLock";
 import { AppLockGate } from "@/applock/AppLockGate";
 import { PeekHost } from "@/feed/PeekHost";
+import { AboveHost } from "@/nav/Above";
 import { ToastHost } from "@/ui/ToastHost";
 
 /**
@@ -200,6 +201,7 @@ export default function RootLayout() {
           animation: "slide_from_right",
         }}
       />
+      <AboveHost />
       <ToastHost />
       <PeekHost />
       <AppLockGate />

@@ -372,14 +372,18 @@ describe("what the card's actions do", () => {
      */
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
-    expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(5);
-    expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(5);
+    // 29 Dec 2026: Share and the bookmark answer a hold too, so they are
+    // HoldButtons; what each does is driven in tests/mobile-feed-marks.test.ts.
+    expect([...actions.matchAll(/onPress/g)].length, "an action gained a handler without being announced").toBe(3);
+    expect([...actions.matchAll(/<Pressable/g)].length, "an action became pressable without being announced").toBe(3);
+    expect([...actions.matchAll(/<HoldButton/g)].length, "an action became holdable without being announced").toBe(2);
     expect(actions, "rehype is no longer wired").toMatch(/onPress=\{toggleRehype\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{pressHype\}/);
     expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
     // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
-    expect(actions, "share is no longer wired").toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
-    expect(actions, "save is no longer wired").toMatch(/onPress=\{toggleSave\}/);
+    expect(actions, "share is no longer wired").toMatch(/\{\.\.\.quickShare\.press\}/);
+    expect(src).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
+    expect(actions, "save is no longer wired").toMatch(/\{\.\.\.saveMenus\.press\}/);
   });
 
   it("and the counts shown are the post's own, not invented", () => {

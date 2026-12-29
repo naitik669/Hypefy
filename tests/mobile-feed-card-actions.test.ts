@@ -138,7 +138,8 @@ describe("sharing", () => {
   // its "More", where only a completed share is recorded (mobile-share-sheet).
   it("share opens the Send to sheet with every still and the one on screen", () => {
     const card = code("apps/mobile/src/feed/FeedCard.tsx");
-    expect(card).toMatch(/onPress=\{\(\) => setShareOpen\(true\)\}/);
+    // 29 Dec 2026: from a HoldButton, whose tap opens it.
+    expect(card).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
     expect(card).toMatch(/kind="post"\s*id=\{post\.id\}\s*imageUrls=\{slots\.map\(\(slot\) => stillOf\(slot\) \?\? ""\)\}\s*initialSlide=\{page\}/);
   });
 });

@@ -14,6 +14,11 @@ import { useFollowMark, useHypeMark, useMark, useRehypeMark, useSaveMark } from 
 import { buzz, useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { pairOfTaps } from "@/feed/hype-press";
+import { Above } from "@/nav/Above";
+import { HoldButton } from "@/nav/HoldButton";
+import { useSaveMenus } from "@/library/useSaveMenus";
+import { useQuickShare } from "@/share/useQuickShare";
+import { toast } from "@/ui/toast";
 import { PollBlock } from "@/feed/PollBlock";
 import { RichWords } from "@/feed/RichWords";
 import { TapStar } from "@/feed/TapStar";
@@ -45,7 +50,8 @@ import * as Haptics from "expo-haptics";
  * icons at 23/22/21 as the web draws them.
  *
  * **All four actions work.** Hype, comments (their screen),
- * save (saved_posts, as the web's persistSave) and share. Share opens the
+ * save (saved_posts, as the web's persistSave) and share. A hold on Share or
+ * on the bookmark raises the web's menus. Share opens the
  * web's Send to sheet (src/share/ShareSheet), with every still of the post
  * and the one on screen, as the web's FeedCard passes them (15 Dec 2026).
  *
@@ -74,6 +80,8 @@ const COMMENT = 22;
 const SHARE = 21;
 const SAVE = 21;
 const AVATAR = 40;
+
+const ignore = () => {};
 
 /** Opens a profile, when there is a username to open. */
 function openProfile(username: string | null | undefined) {
@@ -126,7 +134,8 @@ export function FeedCard({
   const screen = useWindowDimensions();
   const [width, setWidth] = useState(screen.width - styles.media.marginHorizontal * 2);
   const [page, setPage] = useState(0);
-  const { on: saved, pending: savePending, toggle: toggleSaved } = useSaveMark(post.id, viewerId, savedAtFirst);
+  const save = useSaveMark(post.id, viewerId, savedAtFirst);
+  const saved = save.on;
   const { on: rehyped, count: rehypeCount, pending: rehypePending, toggle: toggleRehyped } = useRehypeMark(post.id, viewerId, {
     on: rehypedAtFirst,
     count: post.repost_count ?? 0,
@@ -139,10 +148,43 @@ export function FeedCard({
   }
 
   function toggleSave() {
-    if (toggleSaved()) void Haptics.selectionAsync();
+    if (save.toggle()) void Haptics.selectionAsync();
   }
 
   const [shareOpen, setShareOpen] = useState(false);
+
+  /*
+   * What a hold on Share and on the bookmark raises, as on the Shots rail: a
+   * row of faces to send to, and your playlists. They are drawn over the
+   * whole app (nav/Above). The list under them needs no telling to hold
+   * still: a press on either button never scrolls it (HoldButton `still`).
+   */
+  const say = (text: string, kind?: "success" | "error") => void toast(text, kind);
+  const saveMenus = useSaveMenus({
+    target: { post: post.id },
+    userId: viewerId,
+    saved,
+    setSaved: save.note,
+    persist: (next) => {
+      void Haptics.selectionAsync();
+      return save.persist(next);
+    },
+    onHold: ignore,
+    say,
+    iconSize: SAVE,
+  });
+  const quickShare = useQuickShare({
+    viewerId,
+    kind: "post",
+    id: post.id,
+    near: true,
+    align: "start",
+    imageCount: slots.length,
+    slide: page,
+    onOpenSheet: () => setShareOpen(true),
+    onHold: ignore,
+    say,
+  });
   /** The picture a hold lifted out of the card (web peekSrc). It shares the card's own state. */
   const [peeked, setPeeked] = useState<string | null>(null);
 
@@ -344,16 +386,10 @@ export function FeedCard({
             <CommentIcon size={COMMENT} color={palette.foreground} strokeWidth={2.2} />
             <Text style={styles.count}>{formatCount(commentCount)}</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share"
-            hitSlop={8}
-            onPress={() => setShareOpen(true)}
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-          >
+          <HoldButton label="Share" hint="Hold to send to a friend" still hitSlop={8} {...quickShare.press} style={styles.action}>
             <ShareIcon size={SHARE} color={palette.foreground} />
             {(post.share_count ?? 0) > 0 && <Text style={styles.count}>{formatCount(post.share_count ?? 0)}</Text>}
-          </Pressable>
+          </HoldButton>
         </View>
         <View style={styles.group}>
           {/* Rehype sits with Save, as on the web: both pass the post on or keep it. */}
@@ -369,19 +405,19 @@ export function FeedCard({
             <RehypeIcon size={REHYPE} active={rehyped} color={palette.foreground} />
             {rehypeCount > 0 && <RollingCount value={rehypeCount} style={[styles.count, rehyped && styles.countRehyped]} />}
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={saved ? "Remove from Library" : "Save to Library"}
-            accessibilityState={{ selected: saved, busy: savePending }}
-            disabled={!viewerId}
+          <HoldButton
+            label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"}
+            hint="Hold for your playlists"
+            selected={saved}
+            still
             hitSlop={8}
-            onPress={toggleSave}
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            {...saveMenus.press}
+            style={styles.action}
           >
             <Pulse on={saved} as="fill">
               <Bookmark size={SAVE} strokeWidth={2.2} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
             </Pulse>
-          </Pressable>
+          </HoldButton>
         </View>
       </View>
 
@@ -416,6 +452,9 @@ export function FeedCard({
         </PostPeek>
       )}
       {!peeked && share}
+      {quickShare.overlay && <Above>{quickShare.overlay}</Above>}
+      {saveMenus.layer && <Above>{saveMenus.layer}</Above>}
+      {saveMenus.editor}
     </View>
   );
 }

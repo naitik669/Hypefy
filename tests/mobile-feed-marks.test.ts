@@ -1,6 +1,8 @@
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, useImperativeHandle, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
+import { rowBox } from "@hypefy/core/hold-row";
+import { centreOf, OFF, rowHeight, SHARE_HOLD_MS } from "../apps/mobile/src/share/quick";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -17,12 +19,23 @@ const live = vi.hoisted(() => ({
   calls: [] as { fn: string; args: Record<string, unknown>; answer: (a: { data?: unknown; error?: unknown }) => void }[],
   went: [] as unknown[],
   layouts: [] as ((e: unknown) => void)[],
+  /** The buttons that answer a hold, by name: a finger landing, and what follows it. */
+  fingers: {} as Record<string, { lands: () => void; finger: Record<string, (e?: unknown) => unknown> }>,
+  people: [] as unknown[],
 }));
 
 vi.mock("react-native", () => {
   const flat = (s: unknown): Record<string, unknown> => Object.assign({}, ...[s].flat(9).filter(Boolean).map((x) => x as object));
-  const box = ({ children, accessibilityLabel, style, onLayout }: Props) => {
+  const box = ({ children, accessibilityLabel, accessibilityState, style, onLayout, finger, onTouchStart, ref }: Props) => {
+    useImperativeHandle(ref as never, () => ({ measureInWindow: (f: (...at: number[]) => void) => f(200, 600, 40, 40) }));
     if (onLayout) live.layouts.push(onLayout as never);
+    if (finger) {
+      const held = { lands: onTouchStart as () => void, finger: finger as Record<string, (e?: unknown) => unknown> };
+      live.fingers[accessibilityLabel as string] = held;
+      const spot = { nativeEvent: { pageX: 210, pageY: 610 } };
+      const tap = () => (held.lands(), held.finger.onPanResponderGrant(spot), held.finger.onPanResponderRelease(spot));
+      return createElement("div", { role: "button", onClick: tap, "aria-label": accessibilityLabel as string, "aria-selected": (accessibilityState as { selected?: boolean }).selected }, children);
+    }
     const s = typeof style === "function" ? {} : flat(style);
     return createElement("div", { "aria-label": accessibilityLabel as string, "data-w": s.width as string, "data-h": s.height as string }, children);
   };
@@ -60,7 +73,9 @@ vi.mock("react-native", () => {
     FlatList: ({ data, renderItem }: { data: unknown[]; renderItem: (i: { item: unknown; index: number }) => ReactNode }) =>
       createElement("section", null, data.map((item, index) => createElement("div", { key: index }, renderItem({ item, index })))),
     Image: () => createElement("img"),
+    PanResponder: { create: (finger: unknown) => ({ panHandlers: { finger } }) },
     Pressable,
+    ScrollView: box,
     StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, flatten: flat },
     Text,
     View: box,
@@ -81,7 +96,7 @@ vi.mock("expo-video", () => ({
 }));
 vi.mock("lucide-react-native", () => {
   const none = () => null;
-  return { MoreHorizontal: none, Bookmark: none, Play: none, Volume2: none, VolumeX: none, ChevronDown: none };
+  return { MoreHorizontal: none, Bookmark: none, Play: none, Volume2: none, VolumeX: none, ChevronDown: none, Check: none, Plus: none, Share2: none };
 });
 vi.mock("../apps/mobile/node_modules/react/index.js", () => import("react"));
 vi.mock("../apps/mobile/node_modules/react/jsx-runtime.js", () => import("react/jsx-runtime"));
@@ -92,6 +107,10 @@ vi.mock("../apps/mobile/src/glyphs", () => ({ CommentIcon: none, ShareIcon: none
 vi.mock("../apps/mobile/src/theme", () => ({ palette: {}, type: {}, family: {} }));
 vi.mock("../apps/mobile/src/avatar", () => ({ Avatar: none }));
 vi.mock("../apps/mobile/src/cosmetics/AvatarFrame", () => ({ AvatarFrame: none }));
+vi.mock("../apps/mobile/src/motion/Appear", () => ({ Appear: ({ children }: Props) => createElement("div", null, children) }));
+vi.mock("../apps/mobile/src/library/FolderArt", () => ({ FolderArt: none }));
+vi.mock("../apps/mobile/src/library/FolderEditor", () => ({ FolderEditor: none }));
+vi.mock("../apps/mobile/src/spotlight/files", () => ({ deviceFiles: { read: async () => "true", write: async () => {} } }));
 vi.mock("../apps/mobile/src/safety/SafetyMenu", () => ({ SafetyMenu: none }));
 vi.mock("../apps/mobile/src/own/PostMenu", () => ({ PostMenu: none }));
 vi.mock("../apps/mobile/src/share/ShareSheet", () => ({ ShareSheet: none }));
@@ -99,8 +118,10 @@ vi.mock("../apps/mobile/src/feed/PostPeek", () => ({ PostPeek: none }));
 vi.mock("../apps/mobile/src/feed/PeekFor", () => ({ PeekFor: none, openComments: none }));
 vi.mock("../apps/mobile/src/music/preview", () => ({ preview: { claim: () => () => {} } }));
 vi.mock("../apps/mobile/src/supabase", () => {
-  const ask = (fn: string, args: Record<string, unknown>) =>
-    new Promise((ok) => live.calls.push({ fn, args, answer: (a) => ok({ data: null, error: null, ...a }) }));
+  /** The menus' own reads, answered at once and not counted: the tests here are about what is written. */
+  const FOLDERS = [{ id: "f1", name: "Food", color: null, emoji: null, item_count: 2 }];
+  const ask = (fn: string, args: Record<string, unknown>): Promise<unknown> =>
+    fn === "share_suggestions" ? Promise.resolve({ data: live.people, error: null }) : fn === "get_folders" ? Promise.resolve({ data: FOLDERS, error: null }) : new Promise((ok) => live.calls.push({ fn, args, answer: (a) => ok({ data: null, error: null, ...a }) }));
   return {
     supabase: {
       rpc: ask,
@@ -108,7 +129,12 @@ vi.mock("../apps/mobile/src/supabase", () => {
         insert: (row: Record<string, unknown>) => ask(`insert ${table}`, row),
         delete: () => ({ eq: () => ({ eq: (_c: string, id: string) => ask(`delete ${table}`, { id }) }) }),
         upsert: (row: Record<string, unknown>) => ask(`upsert ${table}`, row),
-        select: () => ({ eq: () => ({ maybeSingle: () => ask(`select ${table}`, {}) }) }),
+        select: () => ({
+          eq: (column: string, id: string) => ({
+            maybeSingle: () => ask(`select ${table}`, {}),
+            then: (ok: (a: unknown) => void) => (live.went.push(`${table} ${column}=${id}`), ok({ data: [], error: null })),
+          }),
+        }),
       }),
     },
   };
@@ -123,6 +149,11 @@ const { loadFeed, loadHyped, POST_COLUMNS } = await at("feed/load.ts");
 const { loadSaved } = await at("feed/post-view.ts");
 const { loadShotViewer } = await at("shots/viewer.ts");
 const { currentToast, clearToast } = await at("ui/toast.ts");
+
+const { AboveHost } = await at("nav/Above.tsx");
+const { forgetFolders } = await at("library/filing.ts");
+const { forgetQuickTargets } = await at("share/quick.ts");
+const SAVED = "In your Library. Tap for playlists, hold to file";
 
 const post = (id: string, over: object = {}) => ({
   id,
@@ -146,7 +177,7 @@ const post = (id: string, over: object = {}) => ({
 
 let root: Root;
 let box: HTMLElement;
-const draw = (...cards: ReactNode[]) => act(async () => root.render(createElement("main", null, ...cards.map((c, i) => createElement("article", { key: i }, c)))));
+const draw = (...cards: ReactNode[]) => act(async () => root.render(createElement("main", null, ...cards.map((c, i) => createElement("article", { key: i }, c)), createElement("aside", { key: "above" }, createElement(AboveHost)))));
 const card = (over: object = {}, props: object = {}) => createElement(FeedCard, { post: post("p1", over), viewerId: "me", ...props });
 const by = (label: string) => box.querySelector<HTMLElement>(`[role="button"][aria-label="${label}"]`);
 const press = (label: string) => act(async () => by(label)!.click());
@@ -162,6 +193,9 @@ beforeEach(async () => {
   live.calls.length = 0;
   live.went.length = 0;
   live.layouts.length = 0;
+  live.people = [];
+  forgetFolders();
+  forgetQuickTargets();
   marks.belongTo(null);
   marks.belongTo("me");
   clearToast();
@@ -186,12 +220,12 @@ describe("scrolled off and back", () => {
 
   it("a save and a rehype stay", async () => {
     await draw(card());
-    await press("Save to Library");
+    await press("Save");
     await answer({});
     await press("Rehype");
     await answer({});
     await away(card());
-    expect(by("Remove from Library")).toBeTruthy();
+    expect(by(SAVED)).toBeTruthy();
     expect(by("Rehyped. Tap to undo")!.textContent).toBe("3");
   });
 
@@ -207,13 +241,14 @@ describe("scrolled off and back", () => {
 
   it("a refused hype, save and rehype go back, on a card drawn since", async () => {
     await draw(card());
-    for (const label of ["Hype this post", "Save to Library", "Rehype"]) await press(label);
+    for (const label of ["Hype this post", "Save", "Rehype"]) await press(label);
     await away(card());
-    for (const i of [0, 1, 2]) await answer({ error: { message: "no" } }, i);
-    expect(by("Hype this post")!.textContent).toBe("4");
-    expect(by("Save to Library")).toBeTruthy();
-    expect(by("Rehype")!.textContent).toBe("2");
+    await answer({ error: { message: "no" } }, 0);
     expect(currentToast()?.text).toBe("Couldn't hype. Try again.");
+    for (const i of [1, 2]) await answer({ error: { message: "no" } }, i);
+    expect(by("Hype this post")!.textContent).toBe("4");
+    expect(by("Save")).toBeTruthy();
+    expect(by("Rehype")!.textContent).toBe("2");
   });
 
   it("a Shot's hype on Home stays, apart from a post with the same id", async () => {
@@ -290,14 +325,14 @@ describe("a load and a tap", () => {
     const early = held();
     const reading = loadSaved(early.db, "me", ["p1"]);
     await Promise.resolve();
-    await press("Save to Library");
+    await press("Save");
     await act(async () => {
       early.waiting[0].ok({ data: [], error: null });
       await reading;
     });
-    expect(by("Remove from Library")).toBeTruthy();
+    expect(by(SAVED)).toBeTruthy();
     await answer({ error: { message: "no" } });
-    expect(by("Save to Library")).toBeTruthy();
+    expect(by("Save")).toBeTruthy();
   });
 
   it("a later load wins, on the card that is already there", async () => {
@@ -567,5 +602,90 @@ describe("a card's picture", () => {
     await draw(card(photo));
     await act(async () => live.layouts[0]({ nativeEvent: { layout: { width: 300 } } }));
     expect([tile()?.dataset.w, tile()?.dataset.h]).toEqual(["300", "375"]);
+  });
+});
+
+describe("holding Share and the bookmark", () => {
+  const at = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y } });
+  const above = () => box.querySelector("aside")!;
+  /** Lands on a button and stays there until its hold does. */
+  const hold = async (label: string, ms: number) => {
+    await act(async () => {
+      live.fingers[label].lands();
+      live.fingers[label].finger.onPanResponderGrant(at(210, 610));
+    });
+    await act(async () => void (await new Promise((ok) => setTimeout(ok, ms + 40))));
+  };
+  const move = (label: string, x: number, y: number) => act(async () => void live.fingers[label].finger.onPanResponderMove(at(x, y)));
+  const lift = (label: string, x: number, y: number) => act(async () => void live.fingers[label].finger.onPanResponderRelease(at(x, y)));
+  const called = (fn: string) => live.calls.filter((c) => c.fn === fn).map((c) => c.args);
+  const two = { image_urls: ["https://x/a.jpg", "https://x/b.jpg"], aspect_ratio: 1 };
+
+  it("Share, held, offers faces over the page; let go on one, it is sent the post, not a Shot", async () => {
+    live.people = [{ kind: "person", id: "maya", name: "Maya", username: "maya", avatar_hue: 1, avatar_url: null }];
+    await draw(card(two));
+    await hold("Share", SHARE_HOLD_MS);
+    expect(above().textContent).toContain("Slide to a friend");
+    // The row runs out to the right of a button on the left of the card.
+    const { left, width, tile } = rowBox({ left: 200, right: 240 }, 2, 400, "start");
+    const row = { left, width, tile, top: 600 - OFF - rowHeight(tile) };
+    await move("Share", centreOf(row, 0), row.top + 20);
+    await lift("Share", centreOf(row, 0), row.top + 20);
+    expect(called("get_or_create_dm")).toEqual([{ p_other: "maya" }]);
+    await answer({ data: "chat" });
+    expect(called("send_message")).toEqual([{ p_conversation_id: "chat", p_kind: "post", p_post_id: "p1", p_metadata: { slide: 0 } }]);
+    await answer({ data: {} }, live.calls.findIndex((c) => c.fn === "send_message"));
+    expect(currentToast()?.text).toBe("Sent to Maya");
+  });
+
+  it("the bookmark, held, fans out your playlists; the post is filed as a post and shows as saved", async () => {
+    await draw(card());
+    await hold("Save", 420);
+    expect(live.went).toContain("collection_items post_id=p1");
+    expect(above().textContent).toContain("Food");
+    await lift("Save", 210, 610);
+    await act(async () => above().querySelector<HTMLElement>('[aria-label="Save to Food"]')!.click());
+    expect(called("set_item_folders")).toEqual([{ p_post: "p1", p_folders: ["f1"] }]);
+    expect(called("insert saved_posts")).toEqual([]);
+    expect(by(SAVED)).toBeTruthy();
+    await answer({});
+    expect(currentToast()?.text).toBe("Saved to Food");
+    await away(card());
+    expect(by(SAVED)).toBeTruthy();
+  });
+
+  it("a refused filing is not left looking saved", async () => {
+    await draw(card());
+    await hold("Save", 420);
+    await lift("Save", 210, 610);
+    await act(async () => above().querySelector<HTMLElement>('[aria-label="Save to Food"]')!.click());
+    await answer({ error: { message: "no" } });
+    expect(by("Save")).toBeTruthy();
+    expect(currentToast()?.text).toBe("Couldn't update playlists");
+  });
+
+  it("a tap saves and opens the playlists, where Library takes it back out; a refused save says so and opens nothing", async () => {
+    await draw(card());
+    await press("Save");
+    expect(called("insert saved_posts")).toEqual([{ user_id: "me", post_id: "p1" }]);
+    await answer({ error: { message: "no" } });
+    expect(currentToast()?.text).toBe("Couldn't save");
+    expect(above().textContent).toBe("");
+    await press("Save");
+    await answer({});
+    expect(above().textContent).toContain("Everything you keep");
+    await act(async () => above().querySelector<HTMLElement>('[aria-label="Library"]')!.click());
+    expect(called("delete saved_posts")).toEqual([{ id: "p1" }]);
+    await answer({});
+    expect(by("Save")).toBeTruthy();
+  });
+
+  it("the page under them cannot scroll the finger away, and a card that goes takes its menu with it", async () => {
+    await draw(card());
+    for (const label of ["Share", "Save"]) expect(live.fingers[label].finger.onShouldBlockNativeResponder()).toBe(true);
+    await hold("Save", 420);
+    expect(above().textContent).toContain("Food");
+    await draw();
+    expect(box.textContent).toBe("");
   });
 });

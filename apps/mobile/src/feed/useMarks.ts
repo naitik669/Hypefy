@@ -5,7 +5,7 @@ import { setRehype } from "@hypefy/core/rehype";
 import { supabase } from "../supabase";
 import { toast } from "../ui/toast";
 import { setSaved } from "./post-view";
-import { markBusy, onMarks, readMark, tap, type MarkKind, type Marks } from "./marks";
+import { markBusy, noteDone, onMarks, readMark, tap, type MarkKind, type Marks } from "./marks";
 
 /**
  * A card's hype, save, rehype and follow, read from and written through
@@ -66,22 +66,29 @@ export function useRehypeMark(postId: string, viewerId: string | null, initial: 
   return { on, count, pending, toggle };
 }
 
-/** The web's persistSave. `toggle` answers whether it did anything. */
+/** The web's persistSave. `toggle` answers whether it did anything; `persist` whether it was written. */
 export function useSaveMark(postId: string, viewerId: string | null, initial: boolean) {
   const on = useMark("post", postId, "saved", initial);
   const pending = useBusy("post", postId, "saved");
-  function toggle(): boolean {
-    if (!viewerId) return false;
-    const mine = tap("post", postId, { saved: !on }, { saved: on });
-    if (!mine) return false;
-    void (async () => {
-      const ok = await setSaved(supabase as never, viewerId, postId, !on).catch(() => false);
+  function write(next: boolean): Promise<boolean> | null {
+    if (!viewerId) return null;
+    const mine = tap("post", postId, { saved: next }, { saved: on });
+    if (!mine) return null;
+    return (async () => {
+      const ok = await setSaved(supabase as never, viewerId, postId, next).catch(() => false);
       if (ok) mine.settle();
-      else mine.fail();
+      else if (mine.fail()) toast(next ? "Couldn't save" : "Couldn't unsave", "error");
+      return ok;
     })();
-    return true;
   }
-  return { on, pending, toggle };
+  return {
+    on,
+    pending,
+    toggle: () => write(!on) !== null,
+    persist: (next: boolean) => write(next) ?? Promise.resolve(false),
+    /** Filing it in a playlist saved it, or was refused: no request of its own. */
+    note: (saved: boolean) => noteDone("post", postId, { saved }),
+  };
 }
 
 /** Following an author, one state for all their cards (rules in core/follow). */
