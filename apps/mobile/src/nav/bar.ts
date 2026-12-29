@@ -55,9 +55,8 @@ export async function loadBarProfile(client: Client): Promise<BarProfile | null>
   };
 }
 
-/** The web's badge count: unread_dm_count, conversations not messages. 0 when it fails. */
-export async function loadUnread(client: Client): Promise<number> {
+/** The web's badge count: unread_dm_count, conversations not messages. Null when it could not be asked. */
+export async function askUnread(client: Client): Promise<number | null> {
   const { data, error } = await client.rpc("unread_dm_count");
-  if (error || typeof data !== "number") return 0;
-  return data;
+  return error || typeof data !== "number" ? null : data;
 }

@@ -414,7 +414,7 @@ describe("the screens", () => {
     expect(load.indexOf('if (!(await askVault())) return { kind: "shut" }')).toBeGreaterThan(-1);
     expect(load.indexOf("askVault()")).toBeLessThan(load.indexOf("read(level)"));
     expect(INBOX.indexOf("if (shut) {")).toBeLessThan(INBOX.indexOf("<FlatList"));
-    expect(INBOX).toMatch(/vaultLock\.subscribe\(\(\) => apply\(\{ kind: "shut" \}\)\)/);
+    expect(INBOX).toMatch(/vaultLock\.subscribe\(\(\) => \{\s*drawn\.current = \+\+asked\.current;\s*apply\(\{ kind: "shut" \}\);/);
   });
   it("a failed overview leaves the Locked chats row as it was", () => {
     expect(INBOX).toMatch(/loadOverview\(supabase as never\)\.catch\(\(\) => null\)/);

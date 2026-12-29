@@ -46,6 +46,7 @@ import {
   type InboxTab,
   type RowFilter,
 } from "@/messages/inbox-view";
+import { chatStream } from "@/messages/stream";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { DisplayName } from "@/cosmetics/DisplayName";
@@ -57,7 +58,9 @@ import { usePullToRefresh } from "@/ui/PullToRefresh";
 import { Sheet } from "@/library/Sheet";
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
+import { toast } from "@/ui/toast";
 import { loadOverview, movedWords, setChatLevel } from "@/vault/api";
+import { onLevels, openOnly } from "@/vault/level-news";
 import { LockedRow, useLockedRow } from "@/vault/LockedRow";
 import { MenuRow } from "@/vault/MenuRow";
 import { PinSetup } from "@/vault/PinSetup";
@@ -80,9 +83,15 @@ import { base, palette, type, family, radius } from "@/theme";
  * Requests, pinned chats first, and each row's photo, name, last line,
  * time and count where the web puts them.
  *
- * Reloaded on focus as well as on mount: coming back from a thread you
- * have just read should not still show it unread, and a tab navigator
- * keeps the scene mounted so a plain effect never fires again.
+ * Read each time it comes to the front, the first included: coming back from
+ * a thread you have just read should not still show it unread, and a tab
+ * navigator keeps the scene mounted so a plain effect never fires again.
+ * While it is in front it is read again as messages come (messages/stream).
+ * A refresh that fails keeps the chats on screen and says so in a toast.
+ *
+ * The locked lists do neither. Asking for one counts as using it, and would
+ * keep the Vault open for as long as people wrote to you; and one that could
+ * not be read shows the error page, not names nobody checked the PIN for.
  *
  * Where the phone differs, and why:
  * - No arrow beside the title. On the web it switches between accounts
@@ -193,13 +202,20 @@ export function Inbox({ level }: { level: ChatLevel }) {
     }
   }, [loadRow, level]);
 
+  /** There is a list on screen to keep. */
+  const listed = useRef(false);
+  /** Reads are numbered as they are asked, so a slow one cannot undo what a later one drew. */
+  const asked = useRef(0);
+  const drawn = useRef(0);
+
   const apply = useCallback((result: Awaited<ReturnType<typeof fetchAll>>) => {
     if (result.kind === "signed-out") {
       router.replace("/");
       return;
     }
     if (result.kind === "failed") {
-      setError(result.message);
+      if (level === "normal" && listed.current) toast("Couldn't refresh your chats.", "error");
+      else setError(result.message);
       return;
     }
     setError(null);
@@ -210,19 +226,38 @@ export function Inbox({ level }: { level: ChatLevel }) {
       return;
     }
     setShut(false);
+    listed.current = true;
     setThreads(result.threads);
     setOutside(result.outside);
     // Not known this time: keep the row, and the way into the Vault, as they were.
     if (result.vault) setVault(result.vault);
-  }, []);
+  }, [level]);
   // Locked while this list is still here, on screen or under a chat: shut now.
   useEffect(() => {
     if (level === "normal") return;
-    return vaultLock.subscribe(() => apply({ kind: "shut" }));
+    return vaultLock.subscribe(() => {
+      // Whatever was asked before this is not to open it again.
+      drawn.current = ++asked.current;
+      apply({ kind: "shut" });
+    });
   }, [level, apply]);
+  // Locked from its own page, or on another device: its row goes at once,
+  // not when the next read works.
+  useEffect(() => {
+    if (level !== "normal") return;
+    return onLevels(({ levels, moved }) => {
+      if (moved && listed.current) drawn.current = ++asked.current;
+      setThreads((now) => now && openOnly(now, (r) => r.id, levels));
+      setHeld((now) => (now && openOnly([now], (r) => r.id, levels)[0]) ?? null);
+    });
+  }, [level]);
 
   const reload = useCallback(async () => {
-    apply(await fetchAll());
+    const turn = ++asked.current;
+    const result = await fetchAll();
+    if (turn < drawn.current) return;
+    drawn.current = turn;
+    apply(result);
   }, [fetchAll, apply]);
   // The web's pull to refresh, not Android's spinner (ui/PullToRefresh).
   // Held at full stretch it opens the Vault, when there is something in it.
@@ -237,23 +272,15 @@ export function Inbox({ level }: { level: ChatLevel }) {
         : undefined,
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const result = await fetchAll();
-      if (!cancelled) apply(result);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchAll, apply]);
-
   const showLockedRow = lockedRow.show;
   useFocusEffect(
     useCallback(() => {
       void reload();
       showLockedRow();
     }, [reload, showLockedRow]),
+  );
+  useFocusEffect(
+    useCallback(() => (level === "normal" ? chatStream.on(() => void reload()) : undefined), [level, reload]),
   );
 
   /**

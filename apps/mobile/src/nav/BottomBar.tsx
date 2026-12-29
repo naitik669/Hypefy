@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, type Tabs } from "expo-router";
@@ -15,9 +15,12 @@ import { tolerate } from "@hypefy/core/query";
 import { secureSessionStore } from "@/session-store";
 import { keepSession, otherAccounts, readSaved, switchTo } from "@/accounts/saved";
 import { loadInbox } from "@/messages/load";
+import { chatStream } from "@/messages/stream";
+import { chatLevels } from "@/vault/api";
+import { onLevels, openOnly } from "@/vault/level-news";
 import { HOLD_MS, holdMenu, tileAt, tilePoints, type Layout } from "@/nav/hold";
 import { CREATE_ITEMS, HOME_ITEMS, accountItems, recentChats, type Choice } from "@/nav/hold-items";
-import { BAR_ORDER, loadBarProfile, loadUnread, routeOf, unreadLabel, type BarProfile } from "./bar";
+import { BAR_ORDER, askUnread, loadBarProfile, routeOf, unreadLabel, type BarProfile } from "./bar";
 
 /**
  * The bottom bar, drawn as the web's BottomNav draws it on a phone: Home,
@@ -84,6 +87,8 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
   const [me, setMe] = useState<BarProfile | null>(null);
   const [unread, setUnread] = useState(0);
   const [recents, setRecents] = useState<Choice[]>([]);
+  /** Chats you locked or unlocked while this was up: each reads the recents again. */
+  const [moves, setMoves] = useState(0);
   const [userId, setUserId] = useState<string | null>(null);
   const here = state.routes[state.index]?.name;
   const { width } = useWindowDimensions();
@@ -123,7 +128,22 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
     return () => {
       live = false;
     };
-  }, [userId, here]);
+  }, [userId, here, moves]);
+
+  /*
+   * A chat that is locked or hidden leaves the hold menu at once, by the
+   * levels alone, and the menu is read again to fill its place. The server
+   * is asked for them when one of your own chat rows changes, which is how a
+   * chat locked on another device is heard of.
+   */
+  useEffect(
+    () =>
+      onLevels(({ levels, moved }) => {
+        setRecents((now) => openOnly(now, (c) => c.chat, levels));
+        if (moved) setMoves((n) => n + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     let live = true;
@@ -133,15 +153,22 @@ export function BottomBar({ state, emitter, navigateToTab, insets }: BarProps) {
     };
   }, []);
 
-  // Asked again whenever the tab changes, so opening a chat and coming
-  // back is reflected. Standing on Messages shows no badge, as on the web.
+  // Asked again whenever the tab changes, so opening a chat and coming back
+  // is reflected, and as messages come. Standing on Messages shows no badge,
+  // as on the web. A count that could not be asked for stays as it was.
+  const asks = useRef(0);
+  const countUnread = useCallback(async () => {
+    const turn = ++asks.current;
+    const n = await askUnread(supabase as never);
+    if (n !== null && turn === asks.current) setUnread(n);
+  }, []);
   useEffect(() => {
-    let live = true;
-    if (here !== "messages") void loadUnread(supabase as never).then((n) => live && setUnread(n));
-    return () => {
-      live = false;
-    };
-  }, [here]);
+    if (here !== "messages") void countUnread();
+    return chatStream.on(({ chats }) => {
+      if (here !== "messages") void countUnread();
+      if (chats) void chatLevels(supabase as never).catch(() => {});
+    });
+  }, [here, countUnread]);
 
   function go(name: string) {
     const route = state.routes.find((r) => r.name === name);

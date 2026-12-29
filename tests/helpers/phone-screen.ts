@@ -25,6 +25,7 @@ esbuild.build({
   entryPoints: [entry], bundle: true, write: false, format: "cjs", jsx: "automatic", logLevel: "silent",
   plugins: [{ name: "phone", setup(b) {
     b.onResolve({ filter: /^@\\/|^\\./ }, (a) => {
+      if (a.kind === "entry-point") return;
       if (a.path.startsWith("@/")) return mine(a.path.slice(2));
       const at = path.relative(src, path.resolve(a.resolveDir, a.path));
       if (!at.startsWith("..")) return mine(at);
@@ -64,6 +65,9 @@ export function phoneScreen(entry: string, real: string[], stubs: Record<string,
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 const h = React.createElement;
 
+/** Where the finger is, for a hold that asks. */
+const HELD = { nativeEvent: { pageX: 0, pageY: 0, locationX: 0, locationY: 0 } };
+
 /**
  * React Native's parts as plain elements. A Pressable is a button whose hold
  * is a right-click; a FlatList draws its rows in the order given, each marked
@@ -79,7 +83,7 @@ export function reactNative() {
         "aria-label": accessibilityLabel as string,
         disabled: !!disabled,
         onClick: (e: React.MouseEvent) => (e.stopPropagation(), (onPress as (() => void) | undefined)?.()),
-        onContextMenu: (e: React.MouseEvent) => (e.stopPropagation(), (onLongPress as (() => void) | undefined)?.()),
+        onContextMenu: (e: React.MouseEvent) => (e.stopPropagation(), (onLongPress as ((e: unknown) => void) | undefined)?.(HELD)),
       },
       typeof children === "function" ? (children as (s: unknown) => React.ReactNode)({ pressed: false }) : children,
     );
