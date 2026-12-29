@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THREAD_PAGE, loadNewer, type ChatMessage } from "../apps/mobile/src/messages/load";
+import { THREAD_PAGE, loadNewer } from "../apps/mobile/src/messages/load";
 import { oneAtATime } from "../apps/mobile/src/messages/outgoing";
-import { channels, phoneScreen, reactNative } from "./helpers/phone-screen";
+import { at, begin, door, end, host, later, leave, live, msg, open, put, restart, rn, rpcs, server, settle, table, vaultLocks, words, draw } from "./helpers/phone-chat";
 
 /**
  * An open chat on the phone reads what it missed: after the channel dropped,
@@ -14,103 +13,8 @@ import { channels, phoneScreen, reactNative } from "./helpers/phone-screen";
  *
  * The real screen, run whole, over a server kept in memory.
  */
-const rn = reactNative();
-let live = channels();
-
-type Row = Partial<ChatMessage> & { id: string };
-const server = { rows: [] as ChatMessage[], asked: [] as string[], fails: false, slow: null as Promise<void> | null };
-const door = { level: "normal", shut: false, asked: 0 };
-let vaultLocks: () => void = () => {};
-
-const at = (n: number) => `2026-12-25T10:${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}.000000+00:00`;
-const msg = (n: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
-  id: `m${n}`, conversation_id: "c1", sender_id: "ana", body: `words ${n}.`, kind: "text", created_at: at(n),
-  is_unsent: false, removed_at: null, metadata: null, reply_to_id: null, ...over,
-});
-const put = (...rows: Row[]) => void server.rows.push(...(rows as ChatMessage[]));
-
-function table(name: string) {
-  const f: { gte?: string; lt?: string; ids?: string[]; asc?: boolean; limit?: number } = {};
-  const q: Record<string, unknown> = {
-    select: () => q,
-    eq: () => q,
-    in: (_c: string, ids: string[]) => ((f.ids = ids), q),
-    gte: (_c: string, v: string) => ((f.gte = v), q),
-    lt: (_c: string, v: string) => ((f.lt = v), q),
-    order: (_c: string, o: { ascending: boolean }) => ((f.asc = o.ascending), q),
-    limit: (n: number) => ((f.limit = n), q),
-    then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
-      (async () => {
-        server.asked.push(name === "messages" ? `messages${f.gte ? ` from ${f.gte}` : ""}` : `${name} ${f.ids?.join(",")}`);
-        if (server.fails) return { data: null, error: { message: "no signal" } };
-        if (name !== "messages") return { data: [], error: null };
-        const found = server.rows
-          .filter((r) => (!f.gte || r.created_at >= f.gte) && (!f.lt || r.created_at < f.lt))
-          .sort((a, b) => (a.created_at < b.created_at ? -1 : 1) * (f.asc ? 1 : -1))
-          .slice(0, f.limit);
-        await server.slow;
-        return { data: found, error: null };
-      })().then(ok, bad),
-  };
-  return q;
-}
-const rpcs: string[] = [];
-const supabase = {
-  auth: { getUser: async () => ({ data: { user: { id: "me" } }, error: null }) },
-  from: table,
-  rpc: async (fn: string) => (rpcs.push(fn), { data: null, error: null }),
-  channel: (n: string) => live.client.channel(n),
-  removeChannel: (c: never) => live.client.removeChannel(c),
-};
-const header = {
-  title: "Ana", other: null, wearer: null, isGroup: false, memberCount: 2, members: {}, readers: [],
-  lastSeenAt: null, muted: false, themeId: null, bubbleStyles: {},
-};
-const load = await import("../apps/mobile/src/messages/load");
-const { default: Thread } = phoneScreen("apps/mobile/app/messages/[id].tsx", ["messages/outgoing", "messages/thread", "messages/media", "messages/cards", "messages/bubbles", "messages/dm-stickers"], {
-  "react-native": rn.module,
-  "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-  "expo-router": { router: { back() {}, push() {}, replace() {} }, useLocalSearchParams: () => ({ id: "c1" }) },
-  "lucide-react-native": {},
-  "@/supabase": { supabase },
-  "@/auth/who": { signedIn: (r: { data: { user: unknown } }) => r.data.user },
-  "@/messages/load": { ...load, loadThreadHeader: async () => header },
-  "@/vault/session": {
-    askDoor: async () => ((door.asked += 1), { level: door.level, shut: door.shut }),
-    vaultLock: { subscribe: (fn: () => void) => ((vaultLocks = fn), () => {}) },
-  },
-  "@/vault/VaultGate": { VaultGate: ({ onOpen }: { onOpen: () => void }) => createElement("button", { "aria-label": "PIN", onClick: onOpen }) },
-  "@/settings/notice": { useNotice: () => [null, () => {}] },
-  "@/theme": { base: {}, palette: {}, family: {}, type: {} },
-}) as { default: () => null };
-
-let host: HTMLDivElement;
-let root: Root;
-const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const open = async () => {
-  await act(async () => root.render(createElement(Thread)));
-  await settle();
-};
-/** Long enough after opening that a catch-up asks everything again. */
-const later = () => settle(11_000);
-const words = () => [...host.querySelectorAll("article")].map((a) => a.textContent!.match(/(words \d+)\./)?.[1]).reverse();
-
-beforeEach(() => {
-  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.useFakeTimers();
-  Object.assign(server, { rows: [], asked: [], fails: false, slow: null });
-  Object.assign(door, { level: "normal", shut: false, asked: 0 });
-  rpcs.length = 0;
-  live = channels();
-  rn.state("active");
-  host = document.body.appendChild(document.createElement("div"));
-  root = createRoot(host);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  vi.useRealTimers();
-});
+beforeEach(begin);
+afterEach(end);
 
 describe("an open chat catches up", () => {
   it("when the channel joins again after a drop", async () => {
@@ -185,7 +89,7 @@ describe("an open chat catches up", () => {
     put(msg(1));
     let go = () => {};
     server.slow = new Promise((r) => (go = r));
-    await act(async () => root.render(createElement(Thread)));
+    await draw();
     await settle();
     put(msg(2));
     await act(async () => live.say("INSERT", "messages", msg(2) as never));
@@ -274,9 +178,9 @@ describe("the channels stay up", () => {
   it("both close with the screen", async () => {
     await open();
     expect(live.open()).toHaveLength(2);
-    await act(async () => root.unmount());
+    await leave();
     expect(live.open()).toEqual([]);
-    root = createRoot(host);
+    restart();
   });
 });
 

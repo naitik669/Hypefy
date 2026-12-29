@@ -86,6 +86,7 @@ import {
   type HeldAction,
   type ReactionChip,
 } from "@/messages/thread";
+import { drafts } from "@/messages/saved-drafts";
 import { isStandIn, newestAt, oneAtATime, rowKey, settleRows } from "@/messages/outgoing";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { canReportMessage, type SafetyTarget } from "@/safety/menu";
@@ -210,6 +211,10 @@ export default function Thread() {
   /** A locked or hidden chat, and the PIN has not been entered: nothing of it is drawn. */
   const [shut, setShut] = useState(false);
   const [draft, setDraft] = useState("");
+  /** What was in the box before an edit took it over: put back when the edit ends. */
+  const aside = useRef("");
+  /** The saved draft has been read, so the box is now what to save. */
+  const [draftRead, setDraftRead] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -427,6 +432,30 @@ export default function Thread() {
 
   /** Bumped when the PIN opens the door, to read the chat again. */
   const [opened, setOpened] = useState(0);
+  /*
+   * Your draft: back in the box when the chat opens, saved as it changes, and
+   * gone the moment the box is empty (the web's MessageInput). An edit
+   * borrows the box, and its words are never a draft. A locked chat has none:
+   * the drafts file is not behind the PIN.
+   */
+  useEffect(() => {
+    if (!me || kept.current) return;
+    let live = true;
+    void drafts.read(me, id).then((was) => {
+      if (!live) return;
+      if (was) setDraft((now) => now || was);
+      setDraftRead(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [me, id]);
+  useEffect(() => {
+    if (!me || !draftRead || editing || kept.current) return;
+    void drafts.write(me, id, draft);
+  }, [me, id, draft, draftRead, editing]);
+  useEffect(() => () => void drafts.flush(), []);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -569,7 +598,7 @@ export default function Thread() {
       p ? p.map((x) => (x.id === before.id ? { ...x, body: newBody, edited_at: new Date().toISOString() } : x)) : p,
     );
     setEditing(null);
-    setDraft("");
+    setDraft(aside.current);
     if (!(await editMessage(supabase as never, before.id, newBody))) {
       setMessages((p) => (p ? p.map((x) => (x.id === before.id ? before : x)) : p));
       say("Couldn't edit message", "error");
@@ -720,6 +749,7 @@ export default function Thread() {
     (m: ChatMessage, action: HeldAction) => {
       setHeld(null);
       if (action === "reply") {
+        if (editing) setDraft(aside.current);
         setEditing(null);
         setReplyTo(m);
       } else if (action === "copy") {
@@ -736,6 +766,7 @@ export default function Thread() {
         }
         setReplyTo(null);
         setPicks([]);
+        if (!editing) aside.current = draft;
         setEditing(m);
         setDraft(m.body ?? "");
       } else if (action === "unsend") {
@@ -749,7 +780,7 @@ export default function Thread() {
         });
       }
     },
-    [me, header, say, askUnsend],
+    [me, header, say, askUnsend, editing, draft],
   );
 
   const toggleMute = useCallback(async () => {
@@ -1081,7 +1112,7 @@ export default function Thread() {
               hitSlop={8}
               onPress={() => {
                 setEditing(null);
-                setDraft("");
+                setDraft(aside.current);
               }}
             >
               <X size={14} color={palette.faint} />
