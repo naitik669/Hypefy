@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { AHEAD_OF_BUILD } from "./helpers/ahead-of-build";
 
 /**
  * Native parts added after 1.3.0 are never imported at the top of a file.
@@ -9,8 +10,6 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
  * the app does not open. So each is reached only through `await import(...)`,
  * after its native half has been asked for by name.
  */
-const LATER = ["expo-iap"];
-
 const files: string[] = [];
 const walk = (dir: string) => {
   for (const name of readdirSync(dir)) {
@@ -39,7 +38,7 @@ describe("native parts newer than the app on people's phones", () => {
     expect(eager('const a = await import("expo-iap");', "expo-iap")).toBe(false);
   });
 
-  it.each(LATER)("%s is only ever loaded late, behind a check that it is there", (lib) => {
+  it.each(AHEAD_OF_BUILD)("%s is only ever loaded late, behind a check that it is there", (lib) => {
     const users = files.filter((p) => new RegExp(`["']${lib}`).test(code(p)));
     expect(users.length, "nothing uses it").toBeGreaterThan(0);
     for (const p of users) {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { playEnv } from "@/lib/billing/google-play";
+import { playEnv } from "@/lib/billing/play-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

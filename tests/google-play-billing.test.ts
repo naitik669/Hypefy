@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync, createVerify } from "node:crypto";
 import { PLAY_PRODUCTS, playManageUrl, readPlaySubscription, type PlaySubscription } from "@hypefy/core/billing/google-play";
-import { applyPlayPurchase, playApi, playEnv, PlayError, tokenInNotification, type PlayApi } from "@/lib/billing/google-play";
+import { applyPlayPurchase, playApi, playEnv, PlayError, tokenInNotification, type PlayApi } from "@/lib/billing/play-store";
 import { planStatusLine } from "@/components/billing/SubscriptionList";
 
 /**

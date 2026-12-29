@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { isLive } from "@/lib/billing/plans";
 import { readPlaySubscription } from "@hypefy/core/billing/google-play";
-import { playApi, playEnv, PlayError } from "@/lib/billing/google-play";
+import { playApi, playEnv, PlayError } from "@/lib/billing/play-store";
 import { razorpayEnv, rzp } from "@/lib/billing/razorpay";
 
 /** Tells one provider to stop charging for one purchase, or throws. */

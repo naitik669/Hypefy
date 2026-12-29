@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { playEnv } from "@/lib/billing/google-play";
+import { playEnv } from "@/lib/billing/play-store";
 import { razorpayEnv } from "@/lib/billing/razorpay";
 import { buildIceServers } from "@/lib/ice";
 

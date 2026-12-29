@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { secretMatches } from "@/lib/api-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { applyPlayPurchase, playApi, playEnv, PlayError, tokenInNotification } from "@/lib/billing/google-play";
+import { applyPlayPurchase, playApi, playEnv, PlayError, tokenInNotification } from "@/lib/billing/play-store";
 
 export const runtime = "nodejs";
 

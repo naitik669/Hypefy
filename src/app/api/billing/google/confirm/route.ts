@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { bearerToken } from "@hypefy/core/account-delete";
 import { guardApi } from "@/lib/api-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { applyPlayPurchase, playApi, playEnv, PlayError } from "@/lib/billing/google-play";
+import { applyPlayPurchase, playApi, playEnv, PlayError } from "@/lib/billing/play-store";
 
 export const runtime = "nodejs";
 
@@ -33,8 +33,8 @@ export async function POST(req: NextRequest) {
   const asCaller = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false },
   });
-  const { data: { user } } = await asCaller.auth.getUser(token);
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data: { user }, error: refused } = await asCaller.auth.getUser(token);
+  if (refused || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const outcome = await applyPlayPurchase({ admin: createAdminClient(), api: playApi(env) }, purchaseToken, user.id);

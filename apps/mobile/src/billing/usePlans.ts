@@ -5,7 +5,7 @@ import { must } from "@/query";
 import { featureHere } from "@/features";
 import { siteOrigin } from "@/site";
 import { supabase } from "@/supabase";
-import { createBilling, type BuyResult, type Loaded, type Plans } from "./play";
+import { COULD_NOT_BUY, COULD_NOT_RESTORE, createBilling, type BuyResult, type Loaded, type Plans } from "./play";
 import { askConfirm, askSelling } from "./server";
 import { playStore } from "./store";
 
@@ -26,8 +26,10 @@ export function usePlans() {
   const working = useRef(false);
 
   const load = useCallback(async () => {
-    const billing = await here();
-    const next: Loaded = billing ? await billing.load() : { state: "off" };
+    const next = await here().then(
+      (billing): Loaded | Promise<Loaded> => billing?.load() ?? { state: "off" },
+      (): Loaded => ({ state: "failed" }),
+    );
     if (alive.current) setLoaded(next);
   }, []);
 
@@ -56,8 +58,8 @@ export function usePlans() {
     (plan: PlanId) =>
       run<BuyResult>(plan, { ok: false, reason: "cancelled" }, async () => {
         const offer = loaded.state === "ready" ? loaded.offers[plan] : null;
-        const billing = await here();
-        if (!offer || !billing) return { ok: false, reason: "failed" };
+        const billing = await here().catch(() => null);
+        if (!offer || !billing) return { ok: false, reason: "failed", message: COULD_NOT_BUY };
         const result = await billing.buy(plan, offer);
         // Also after "already" and "pending": both mean what is on screen is
         // out of date.
@@ -70,8 +72,8 @@ export function usePlans() {
   const restore = useCallback(
     () =>
       run<{ ok: boolean; message?: string }>("restore", { ok: false }, async () => {
-        const billing = await here();
-        if (!billing) return { ok: false };
+        const billing = await here().catch(() => null);
+        if (!billing) return { ok: false, message: COULD_NOT_RESTORE };
         const result = await billing.restore();
         if (result.ok) await load();
         return result;
@@ -102,8 +104,7 @@ async function here() {
   if (Platform.OS !== "android" && Platform.OS !== "ios") return null;
   // The store's own rule first, whatever the server says.
   if (featureHere("purchase.play", Platform.OS, { flags: { playBilling: true } }).state === "unavailable") return null;
-  const { data } = await supabase.auth.getSession();
-  const userId = data.session?.user.id;
+  const userId = must(await supabase.auth.getSession(), "who is signed in").session?.user.id;
   if (!userId) return null;
   return createBilling({
     userId,

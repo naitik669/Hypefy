@@ -1091,12 +1091,15 @@ describe("a third native module means a new build, and a version that says so", 
      * version would be served over the air to a binary that lacks it and
      * crash on launch. So the set is pinned to the version: adding or
      * removing one fails here until both this list and the version move.
+     *
+     * 29 Dec 2026: or until it is named in AHEAD_OF_BUILD, whose members
+     * are proven never to load in an app that lacks them.
      */
     const pkg = JSON.parse(read("apps/mobile/package.json")) as { dependencies: Record<string, string> };
     const native = Object.keys(pkg.dependencies)
       .filter((d) => /^(expo-|react-native-)/.test(d) && d !== "react-native-url-polyfill")
       .sort();
-    expect(native).toEqual([...NATIVE_BUILD.modules].sort());
+    expect(native).toEqual([...NATIVE_BUILD.modules, ...AHEAD_OF_BUILD].sort());
   });
 });
 
@@ -1104,6 +1107,7 @@ describe("a third native module means a new build, and a version that says so", 
  * Registering, run (14 Dec 2026)                                     *
  * ------------------------------------------------------------------ */
 
+import { AHEAD_OF_BUILD } from "./helpers/ahead-of-build";
 import { registerPush, type PushDeps } from "../apps/mobile/src/notifications/register";
 import { reportProblem, REPORT_PATH } from "../apps/mobile/src/report";
 
