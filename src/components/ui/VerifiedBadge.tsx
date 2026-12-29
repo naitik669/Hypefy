@@ -198,7 +198,7 @@ export function VerifiedBadge({
     : viewer?.premium
       ? { text: "Same as you", href: null }
       : selling && viewer?.id
-        ? { text: "Want one?", href: "/premium" }
+        ? { text: "Want one?", href: "/premium/badge" }
         : null;
 
   return (

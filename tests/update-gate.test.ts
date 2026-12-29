@@ -179,7 +179,7 @@ describe("the invitation to buy", () => {
 
   it("wraps Get verified on your own profile, and names the rule it obeys", () => {
     const src = readFileSync("src/components/profile/ProfileHeader.tsx", "utf8");
-    expect(src).toMatch(/<FeatureOnly id="purchase">\s*<Link\s+href="\/premium"/);
+    expect(src).toMatch(/<FeatureOnly id="purchase">\s*<Link\s+href="\/premium\/badge"/);
     expect(src, "a platform check came back").not.toMatch(/WebOnly|isNative/);
   });
 });
