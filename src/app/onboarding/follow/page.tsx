@@ -13,8 +13,8 @@ export default async function OnboardingFollowPage() {
   if (!user) redirect("/signin");
 
   const people = await loadFirstPeople(supabase, user.id);
-  // Nobody to suggest — skip straight to the feed
-  if (people.length === 0) redirect("/home");
+  // Nobody to suggest — on to the last screen.
+  if (people.length === 0) redirect("/onboarding/arrive");
 
   // This route sits outside the (app) group, so it inherits the root layout
   // and has no ToastProvider of its own. Without one, useToast resolves to

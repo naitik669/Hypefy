@@ -16,6 +16,7 @@ import {
   stepNumber,
   togglePick,
   usernameIdeas,
+  inboxFor,
 } from "@hypefy/core/signup-flow";
 
 /** The new sign-up (23 Dec 2026): its rules, then its pages, driven. */
@@ -258,12 +259,38 @@ describe("the code page", () => {
   it("sends the digits, and says so when they are wrong", async () => {
     live.codeError = { code: "otp_expired", message: "Token has expired or is invalid" };
     await open();
-    expect(button("Verify").disabled).toBe(true);
+    expect(button("Verify")).toBeUndefined();
+    // Nothing to press: the sixth digit sends them.
     await type(field(), "123 456");
     expect([...host.querySelectorAll("[data-code-box]")].map((b) => b.textContent).join("")).toBe("123456");
-    await submit();
     expect(live.calls).toEqual([["verify", { email: "maya@example.test", token: "123456", type: "email" }]]);
     expect(host.querySelector('[role="alert"]')!.textContent).toBe("That code isn't right. Try the newest email.");
+  });
+
+  it("a refused code can be sent again from the button", async () => {
+    live.codeError = { message: "Failed to fetch" };
+    await open();
+    await type(field(), "123456");
+    await press("Verify");
+    expect(live.calls.map((c) => c[0])).toEqual(["verify", "verify"]);
+  });
+
+  it("a right code in sign-up is stamped, once, before going on", async () => {
+    await open();
+    expect(host.querySelectorAll(".postcard-tick")).toHaveLength(0);
+    await type(field(), "123456");
+    expect(host.querySelectorAll(".postcard-tick")).toHaveLength(6);
+    expect(text()).toContain("That's it. Email confirmed.");
+    expect(button("Make your profile")).toBeTruthy();
+    await type(field(), "654321");
+    expect(live.calls).toHaveLength(1);
+  });
+
+  it("offers the inbox of the big mail services only", () => {
+    expect(inboxFor("a@Gmail.com")).toBe("https://mail.google.com/mail/");
+    expect(inboxFor("a@hotmail.co.uk")).toBe("https://outlook.live.com/mail/");
+    expect(inboxFor("a@yahoo.co.in")).toBe("https://mail.yahoo.com/");
+    for (const other of ["a@school.edu", "a@notgmail.com", "a@gmail.com.evil.test", "gmail.com", ""]) expect(inboxFor(other), other).toBeNull();
   });
 
   it("does not send half a code", async () => {
@@ -366,7 +393,7 @@ describe("finding people", () => {
     await press("Follow");
     expect(live.calls).toEqual([["follow_user", { p_target: "b" }]]);
     expect(button("Following")).toBeTruthy();
-    expect(button("Open Hypefy")).toBeTruthy();
+    expect(button("Next")).toBeTruthy();
     await press("Next person");
     expect(shown()).toBe("a");
   });
@@ -382,6 +409,6 @@ describe("finding people", () => {
   it("can be skipped", async () => {
     await open();
     await press("Skip for now");
-    expect(live.calls).toEqual([["push", "/home"]]);
+    expect(live.calls).toEqual([["push", "/onboarding/arrive"]]);
   });
 });

@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { cleanCode, codeBoxes, NOTHING_TO_PASTE, pastedCode } from "@hypefy/core/signup-flow";
 import { family } from "@/theme";
 
-/** A code, a glass box for each digit: the web's flow/CodeBoxes.tsx. */
+/** A code, a flat grey box for each digit: the web's flow/CodeBoxes.tsx. */
 export function CodeBoxes({
   label,
   value,
@@ -12,6 +12,7 @@ export function CodeBoxes({
   onEnter,
   error,
   autoFocus = true,
+  aside,
 }: {
   label: string;
   value: string;
@@ -19,6 +20,8 @@ export function CodeBoxes({
   onEnter: () => void;
   error?: string | null;
   autoFocus?: boolean;
+  /** Shown across from "Paste code", where the page's own title already says what the code is. */
+  aside?: ReactNode;
 }) {
   const [hint, setHint] = useState<string | null>(null);
   const cells = codeBoxes(value);
@@ -36,19 +39,16 @@ export function CodeBoxes({
 
   return (
     <View>
-      <View style={styles.head}>
+      {!aside && (
         <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.label}>
           {label}
         </Text>
-        <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.paste}>
-          <Text style={styles.pasteText}>Paste</Text>
-        </Pressable>
-      </View>
+      )}
       <View style={styles.row}>
         {cells.map((digit, i) => (
           <View
             key={i}
-            style={[styles.box, !!digit && styles.filled, i === 3 && styles.half, i === value.length && styles.next, !!error && styles.bad]}
+            style={[styles.box, i === value.length && styles.next, !!error && styles.bad]}
           >
             <Text style={styles.digit}>{digit}</Text>
           </View>
@@ -82,28 +82,32 @@ export function CodeBoxes({
           {hint}
         </Text>
       )}
+      <View style={styles.tools}>
+        <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.paste}>
+          <Text style={styles.pasteText}>Paste code</Text>
+        </Pressable>
+        {aside}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { marginTop: -12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  paste: { height: 44, marginRight: -12, paddingHorizontal: 12, justifyContent: "center" },
+  tools: { paddingTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  paste: { height: 44, paddingHorizontal: 16, justifyContent: "center", borderRadius: 13, backgroundColor: "#1e1e1e" },
   pasteText: { color: "#ffffff", fontFamily: family.semibold, fontSize: 14 },
-  label: { color: "#e0e0e0", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: "row", gap: 6 },
+  label: { paddingBottom: 8, color: "#e0e0e0", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },
+  row: { flexDirection: "row", gap: 8 },
   box: {
     flex: 1,
-    height: 60,
+    height: 64,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: "transparent",
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "#272727",
   },
-  filled: { backgroundColor: "rgba(255,255,255,0.24)" },
-  half: { marginLeft: 6 },
   next: { borderColor: "#ffffff" },
   bad: { borderColor: "#f87171" },
   digit: { color: "#ffffff", fontFamily: family.extrabold, fontSize: 26 },

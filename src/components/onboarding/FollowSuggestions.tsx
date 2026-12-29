@@ -93,11 +93,11 @@ export function FollowSuggestions({ people }: { people: FirstPerson[] }) {
           disabled={leaving}
           onClick={() => {
             setLeaving(true);
-            router.push("/home");
+            router.push("/onboarding/arrive");
           }}
           className={PLAIN}
         >
-          {leaving ? <Loader2 size={18} className="animate-spin" /> : followed.size > 0 ? "Open Hypefy" : "Skip for now"}
+          {leaving ? <Loader2 size={18} className="animate-spin" /> : followed.size > 0 ? "Next" : "Skip for now"}
         </button>
       }
     >

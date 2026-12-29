@@ -15,7 +15,7 @@ import { base, palette, family } from "@/theme";
  * The last step of sign-up: people to follow, one at a time and large. The
  * web's /onboarding/follow. Any of them can be passed over, and so can the
  * page, and it is never the reason someone cannot get in: a list that fails
- * to load goes on to the feed.
+ * to load goes on to the last screen.
  */
 export default function FindPeople() {
   const [people, setPeople] = useState<FirstPerson[] | null>(null);
@@ -35,7 +35,7 @@ export default function FindPeople() {
         // Nobody to show, which the line below already handles.
       }
       if (gone) return;
-      if (found.length === 0) router.replace("/home");
+      if (found.length === 0) router.replace("/arrive");
       else setPeople(found);
     })();
     return () => {
@@ -90,8 +90,8 @@ export default function FindPeople() {
     <FlowScreen
       step="people"
       footer={
-        <Big kind="plain" onPress={() => router.replace("/home")}>
-          {followed.size > 0 ? "Open Hypefy" : "Skip for now"}
+        <Big kind="plain" onPress={() => router.replace("/arrive")}>
+          {followed.size > 0 ? "Next" : "Skip for now"}
         </Big>
       }
     >

@@ -99,18 +99,21 @@ describe("check your email", () => {
       "Start again",
       "We've lost track of which email this was for.",
     ]);
-    expect(diff.phone).toEqual(["If the email only has a button, tap it, then come back and", "Something went wrong."]);
+    // The website's is a link, which the browser opens by itself.
+    expect(diff.phone).toEqual(["Couldn't open that. Open your email app instead.", "If the email only has a button, tap it, then come back and", "Something went wrong."]);
   });
 
   it("trades the code for a session and goes where the router says, never on a refusal", () => {
-    const verify = page.slice(page.indexOf("async function verify()"), page.indexOf("async function resend()"));
+    const verify = page.slice(page.indexOf("async function verify("), page.indexOf("async function resend()"));
     expect(verify).toContain('verifyOtp({ email, token: code, type: "email" })');
-    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*router\.dismissAll\(\);\s*router\.replace\(routeAfterSignIn\(data\.session\)\);/);
+    expect(page).toMatch(/function onward\(to: [^)]*\) \{\s*router\.dismissAll\(\);\s*router\.replace\(to\);/);
+    expect(page).toContain("onPress={() => onward(next)}>Make your profile<");
+    expect(verify).toMatch(/if \(err\) \{[\s\S]*?return;\s*\}\s*const to = routeAfterSignIn\(data\.session\);\s*if \(kind === "signin"\) onward\(to\);\s*else setNext\(to\);/);
   });
 
   it("a sign-in code never makes an account, and a second one waits its turn", () => {
     const resend = page.slice(page.indexOf("async function resend()"), page.indexOf("return (\n    <FlowScreen"));
-    expect(resend).toMatch(/if \(wait > 0\) return;/);
+    expect(resend).toMatch(/if \(wait > 0 \|\| done\) return;/);
     expect(resend).toMatch(/resend\(\{ type: "signup", email,/);
     expect(resend).toMatch(/signInWithOtp\(\{ email, options: \{ shouldCreateUser: false \} \}\)/);
   });
@@ -168,9 +171,9 @@ describe("the first people to follow", () => {
     expect(await loadFirstPeople(client, "me")).toHaveLength(12);
   });
 
-  it("a list that fails goes on to the feed, and a refused follow is taken back", () => {
+  it("a list that fails goes on to the last screen, and a refused follow is taken back", () => {
     const page = strip("apps/mobile/app/find-people.tsx");
-    expect(page).toMatch(/if \(found\.length === 0\) router\.replace\("\/home"\);/);
+    expect(page).toMatch(/if \(found\.length === 0\) router\.replace\("\/arrive"\);/);
     expect(page).toMatch(/if \(err\) \{\s*mark\(id, following\);\s*setError\(/);
   });
 });
