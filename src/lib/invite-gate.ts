@@ -44,6 +44,8 @@ export const GATE_MAX_AGE = 60 * 60 * 24 * 30;
 const OPEN_PATHS = [
   "/gate",
   "/api/gate",
+  // A member on a browser without the code: answers only a live session.
+  "/api/gate/member",
   "/api/version",
   "/auth/callback",
 

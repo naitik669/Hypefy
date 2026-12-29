@@ -2,7 +2,8 @@ import { useCallback, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Check } from "lucide-react-native";
-import { askAgainWords, justSentWait } from "@hypefy/core/step-up";
+import { sendResetLink } from "@hypefy/core/password-reset";
+import { justSentWait } from "@hypefy/core/step-up";
 import {
   MIN_AGE,
   MIN_PASSWORD,
@@ -15,6 +16,7 @@ import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { routeAfterSignIn } from "@/auth/entry";
+import { createSideClient } from "@/auth/side";
 import { siteOrigin } from "@/site";
 import { palette, family } from "@/theme";
 import { GoogleGlyph } from "@/auth/GoogleGlyph";
@@ -220,12 +222,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     setError(null);
     setOtpLoading(true);
     try {
-      const { error: err } = await supabase.auth.resetPasswordForEmail(address, {
-        redirectTo: `${siteOrigin()}/auth/callback?next=/reset-password`,
-      });
-      if (err) {
-        const wait = justSentWait(err);
-        setError(wait === null ? err.message : askAgainWords(wait));
+      // The link opens the website, so the new password is set there.
+      const problem = await sendResetLink(createSideClient().auth, siteOrigin(), address);
+      if (problem) {
+        setError(problem);
         return;
       }
       setSheet(null);
