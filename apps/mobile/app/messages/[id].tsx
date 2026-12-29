@@ -114,6 +114,7 @@ import { askDoor, vaultLock } from "@/vault/session";
 import { cardOf, cardRoute, withCard } from "@/messages/cards";
 import { PageReplyCard, SharedPostCard, SharedShotCard } from "@/messages/SharedCards";
 import { albumOf, voiceOf } from "@/messages/bubbles";
+import { LinkedText } from "@/messages/LinkedText";
 import { VoiceBubble } from "@/messages/VoiceBubble";
 import { AlbumFolder } from "@/messages/AlbumFolder";
 import { StickerDrawer } from "@/stickers/StickerDrawer";
@@ -1751,9 +1752,11 @@ function Bubble({
       {dressed && <Paint css={dressed.bubble.background} clip={corners} />}
       {decorated && dressed?.decor && <ChatDecor decor={dressed.decor} mine={mine} />}
       <Text style={[styles.body, mine ? styles.bodyMine : null, ink, face, unsupported && styles.quiet, failed && styles.failedText]}>
-        {unsupported
-          ? `Sent a ${message.kind} — open it on the web`
-          : (forwardedBody(message.body) ?? message.body ?? "")}
+        {unsupported ? (
+          `Sent a ${message.kind} — open it on the web`
+        ) : (
+          <LinkedText body={forwardedBody(message.body) ?? message.body ?? ""} onHold={onHold} />
+        )}
       </Text>
       <View style={styles.timeRow}>
         {message.edited_at && <Text style={[styles.time, styles.edited, mine && styles.timeMine, meta]}>edited ·</Text>}

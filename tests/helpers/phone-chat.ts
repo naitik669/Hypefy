@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import * as load from "../../apps/mobile/src/messages/load";
 import type { ChatMessage } from "../../apps/mobile/src/messages/load";
 import { createDrafts } from "../../apps/mobile/src/messages/drafts";
+import * as toasts from "../../apps/mobile/src/ui/toast";
 import { channels, phoneScreen, reactNative, type } from "./phone-screen";
 
 /**
@@ -78,7 +79,7 @@ const header = {
   title: "Ana", other: null, wearer: null, isGroup: false, memberCount: 2, members: {}, readers: [],
   lastSeenAt: null, muted: false, themeId: null, bubbleStyles: {},
 };
-const { default: Thread } = phoneScreen("apps/mobile/app/messages/[id].tsx", ["messages/outgoing", "messages/thread", "messages/media", "messages/cards", "messages/bubbles", "messages/dm-stickers"], {
+const { default: Thread } = phoneScreen("apps/mobile/app/messages/[id].tsx", ["messages/LinkedText", "messages/outgoing", "messages/thread", "messages/media", "messages/cards", "messages/bubbles", "messages/dm-stickers"], {
   "react-native": rn.module,
   "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
   "expo-router": { router: { back() {}, push() {}, replace() {} }, useLocalSearchParams: () => ({ id: "c1" }) },
@@ -94,6 +95,7 @@ const { default: Thread } = phoneScreen("apps/mobile/app/messages/[id].tsx", ["m
   "@/settings/notice": { useNotice: () => [null, () => {}] },
   "@/messages/saved-drafts": { get drafts() { return drafts; } },
   "expo": { uuid: { v4: () => `u${(ids += 1)}` } },
+  "@/ui/toast": toasts,
   "@/theme": { base: {}, palette: {}, family: {}, type: {} },
 }) as { default: () => null };
 
@@ -116,7 +118,7 @@ export const enter = async () => {
   await settle();
 };
 export const button = (label: string) =>
-  [...host.querySelectorAll("button")].filter((b) => b.getAttribute("aria-label") === label || b.textContent === label).at(-1);
+  [...host.querySelectorAll<HTMLElement>("button, a")].filter((b) => b.getAttribute("aria-label") === label || b.textContent === label).at(-1);
 export const tap = async (label: string) => {
   await act(async () => button(label)!.click());
   await settle();

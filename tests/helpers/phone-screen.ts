@@ -70,15 +70,16 @@ const HELD = { nativeEvent: { pageX: 0, pageY: 0, locationX: 0, locationY: 0 } }
 
 /**
  * React Native's parts as plain elements. A Pressable is a button whose hold
- * is a right-click; a FlatList draws its rows in the order given, each marked
+ * is a right-click, and words with a tap of their own are an <a>; a FlatList draws its rows in the order given, each marked
  * with its key.
  */
 export function reactNative() {
   const app = new Set<(state: string) => void>();
   const box = ({ children, accessibilityLabel }: Props) => h("div", { "aria-label": accessibilityLabel as string }, children);
-  const press = ({ children, onPress, onLongPress, accessibilityLabel, disabled }: Props) =>
+  // Words that can be tapped are inside a bubble that can: a button may not hold a button.
+  const press = ({ children, onPress, onLongPress, accessibilityLabel, disabled }: Props, as = "button") =>
     h(
-      "button",
+      as,
       {
         "aria-label": accessibilityLabel as string,
         disabled: !!disabled,
@@ -115,10 +116,10 @@ export function reactNative() {
     Linking: { openURL: async (url: string) => void opened.push(url) },
     Modal: box,
     Platform: { OS: "android" },
-    Pressable: press,
+    Pressable: (p: Props) => press(p),
     ScrollView: box,
     StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, hairlineWidth: 1 },
-    Text: (p: Props) => (p.onPress ? press(p) : h("span", { "aria-label": p.accessibilityLabel as string }, p.children)),
+    Text: (p: Props) => (p.onPress ? press(p, "a") : h("span", { "aria-label": p.accessibilityLabel as string }, p.children)),
     TextInput: ({ value, onChangeText, onSubmitEditing, editable, placeholder }: Props) =>
       h("input", {
         value: value as string,
