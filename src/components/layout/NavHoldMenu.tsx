@@ -105,6 +105,7 @@ export function NavHoldMenu({
   label,
   layout = "stack",
   align = "start",
+  bare = false,
   touchAction = "none",
   onArm,
   holdMs = HOLD_MS,
@@ -139,6 +140,16 @@ export function NavHoldMenu({
    * already against the right of the screen.
    */
   align?: "start" | "end";
+  /**
+   * Row only: the faces float on the dimmed page with no card behind them.
+   *
+   * The card made sense in the nav bar, where the row rises off a solid bar
+   * and needs an edge of its own. Over a photo it read as a panel that had
+   * opened on top of the post — a second surface between you and the thing
+   * you are sharing — so here the page goes dark instead and the faces are
+   * the only lit thing on it.
+   */
+  bare?: boolean;
   /**
    * What the browser may do with a touch that starts on the trigger.
    *
@@ -538,7 +549,11 @@ export function NavHoldMenu({
                 screen rather than something the button opened. */}
             <div
               data-hold-veil=""
-              className="animate-switch-veil fixed inset-0 z-[200] bg-black/25"
+              className={`animate-switch-veil fixed inset-0 z-[200] ${
+                // With no card, the faces are lit only by the dark around
+                // them, so it is deeper than the card version's wash.
+                bare ? "bg-black/[0.72]" : "bg-black/25"
+              }`}
               aria-hidden
               style={{ touchAction: "none" }}
               onPointerDown={close}
@@ -565,6 +580,7 @@ export function NavHoldMenu({
                 sentIdx={sentIdx}
                 rowX={rowX}
                 tile={rowPos?.tile ?? ROW_TILE}
+                bare={bare}
                 detached={detached}
                 onHover={(i) => setActiveIdx(i)}
                 onTap={(action, i) => {
@@ -908,6 +924,7 @@ function RowCard({
   sentIdx,
   rowX,
   tile,
+  bare,
   detached,
   onHover,
   onTap,
@@ -920,6 +937,8 @@ function RowCard({
   rowX: number | null;
   /** Tile size, shrunk from ROW_TILE when the screen is too narrow. */
   tile: number;
+  /** No card behind the faces: they sit on the dimmed page. */
+  bare?: boolean;
   detached: boolean;
   onHover: (i: number) => void;
   onTap: (action: HoldAction, i: number) => void;
@@ -964,7 +983,9 @@ function RowCard({
         ref={stackRef}
         role="listbox"
         aria-label={label}
-        className="flex items-end rounded-[20px] border border-white/10 bg-elevated/95 shadow-2xl backdrop-blur-xl"
+        className={`flex items-end ${
+          bare ? "" : "rounded-[20px] border border-white/10 bg-elevated/95 shadow-2xl backdrop-blur-xl"
+        }`}
         style={{ gap: ROW_GAP, padding: ROW_PAD }}
       >
         {options.map((action, i) => {
@@ -1006,7 +1027,13 @@ function RowCard({
               >
                 <span
                   className={`flex h-full w-full items-center justify-center overflow-hidden rounded-[16px] border-2 transition-[border-color,background-color] duration-150 ${
-                    isActive || isSent ? "border-accent bg-accent/15 text-accent" : "border-transparent bg-surface text-foreground"
+                    isActive || isSent
+                      ? "border-accent bg-accent/15 text-accent"
+                      : bare && action.avatar
+                        // Nothing behind a face on the bare row: a filled tile
+                        // under a photo is a card again, one per person.
+                        ? "border-transparent bg-transparent text-foreground"
+                        : "border-transparent bg-surface text-foreground"
                   }`}
                 >
                   {action.avatar ? (

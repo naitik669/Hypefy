@@ -14,10 +14,23 @@ import { Check, AlertCircle, Trash2 } from "lucide-react";
 import { UNDO_MS } from "@/lib/undoable";
 
 type ToastKind = "success" | "error" | "plain";
-/** An offer attached to the toast — in practice, Undo. */
+/** An offer attached to the toast: Undo, or somewhere to go next. */
 export type ToastAction = {
   label: string;
   onClick: () => void;
+  /**
+   * Which of the two offers this is.
+   *
+   * "undo" takes something back, and is the only one that races a timer: the
+   * delete it is holding runs when the toast goes, so the bar draining along
+   * the bottom is telling you how long you have.
+   *
+   * "offer" is somewhere to go now that the thing has happened — See chat
+   * after a send, Playlists after a save, Try again after a failure. Nothing
+   * is pending behind it, so a draining bar would be a countdown on nothing,
+   * and that is exactly how the first version of the send toast read.
+   */
+  variant?: "undo" | "offer";
   /** What was deleted, under the message: "sunset run", "Chat with sana". */
   detail?: string;
   /** Its picture, so Undo plainly brings back that one. */
@@ -46,6 +59,11 @@ const DURATION: Record<ToastKind, number> = { success: 2200, error: 3000, plain:
  * be live with nothing on screen to take it.
  */
 const ACTION_DURATION = UNDO_MS;
+/**
+ * An offer holds nothing, so it lives by how long it takes to read it and
+ * reach for it — longer than a plain pill, and not tied to UNDO_MS.
+ */
+const OFFER_DURATION = 6000;
 
 /**
  * Single bottom-center pill toast for action feedback ("Saved", "Couldn't
@@ -79,7 +97,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       timers.current = [];
       setLeaving(false);
       setToast({ id: Date.now(), kind, message, action });
-      const life = action ? ACTION_DURATION : DURATION[kind];
+      const life = action
+        ? action.variant === "offer"
+          ? OFFER_DURATION
+          : ACTION_DURATION
+        : DURATION[kind];
       timers.current.push(
         setTimeout(() => setLeaving(true), life),
         setTimeout(() => {
@@ -116,12 +138,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <div
                 key={toast.id}
                 role="status"
-                data-undo-toast=""
+                data-undo-toast={toast.action.variant === "offer" ? undefined : ""}
+                data-offer-toast={toast.action.variant === "offer" ? "" : undefined}
                 className={`relative flex w-full max-w-[460px] items-center gap-2.5 overflow-hidden rounded-[18px] bg-elevated/[0.97] p-2 shadow-[0_12px_36px_rgba(0,0,0,0.5)] ring-1 ring-border backdrop-blur-xl transition-all duration-200 ${
                   leaving ? "translate-y-2 opacity-0" : "animate-toast-drop"
                 }`}
               >
-                <UndoThumb thumb={toast.action.thumb} />
+                <UndoThumb thumb={toast.action.thumb} offer={toast.action.variant === "offer"} />
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate text-sm font-bold">{toast.message}</span>
                   {toast.action.detail && (
@@ -141,11 +164,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 >
                   {toast.action.label}
                 </button>
-                <span
-                  aria-hidden
-                  className="undo-drain absolute inset-x-0 bottom-0 h-[3px] origin-left bg-accent"
-                  style={{ animationDuration: `${UNDO_MS}ms` }}
-                />
+                {toast.action.variant !== "offer" && (
+                  <span
+                    aria-hidden
+                    className="undo-drain absolute inset-x-0 bottom-0 h-[3px] origin-left bg-accent"
+                    style={{ animationDuration: `${UNDO_MS}ms` }}
+                  />
+                )}
               </div>
             </div>
           ) : (
@@ -169,8 +194,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The deleted thing's picture; a letter on its colour; or a bin. */
-function UndoThumb({ thumb }: { thumb?: ToastThumb }) {
+/**
+ * The deleted thing's picture; a letter on its colour; or a bin.
+ *
+ * An offer has no bin: nothing was deleted, and a plain "Sent to Leo" with a
+ * rubbish bin beside it said the opposite of what had happened.
+ */
+function UndoThumb({ thumb, offer = false }: { thumb?: ToastThumb; offer?: boolean }) {
   if (thumb?.src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -187,6 +217,7 @@ function UndoThumb({ thumb }: { thumb?: ToastThumb }) {
       </span>
     );
   }
+  if (offer) return null;
   return (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface text-muted">
       <Trash2 size={16} />

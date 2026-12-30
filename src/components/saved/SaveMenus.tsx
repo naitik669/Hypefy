@@ -10,6 +10,8 @@ import { haptics } from "@/lib/haptics";
 import type { Folder } from "@/lib/folders";
 import { FolderSheet, type SavedTarget } from "@/components/saved/FolderSheet";
 import { FolderDropdown, placeOver } from "@/components/saved/FolderDropdown";
+import { FolderPickSheet } from "@/components/saved/FolderPickSheet";
+import { listNames } from "@hypefy/core/share-report";
 import { FAN_REACH, FolderFan, fanItems, fanSpots, type FanItem } from "@/components/saved/FolderFan";
 import { bumpFolderCounts, fileInto, forgetFolders, loadFolders, loadInside } from "@/components/saved/folder-store";
 
@@ -83,6 +85,17 @@ export function useSaveMenus({
   const [active, setActive] = useState<number | null>(null);
   const [detached, setDetached] = useState(false);
   const [sheet, setSheet] = useState(false);
+  /** "Save it to", opened from the Saved again toast. */
+  const [pick, setPick] = useState(false);
+  /**
+   * Where it was filed when it was last taken out of the Library.
+   *
+   * Taking something out and putting it back is the one save that is not the
+   * first: it already had a place, and the playlists it was in are gone the
+   * moment it leaves. Remembered here so the second save can put it back
+   * where it was and say so, rather than silently saving it to nowhere.
+   */
+  const removed = useRef<{ ids: string[]; names: string[] } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const start = useRef({ x: 0, y: 0 });
   const held = useRef(false);
@@ -161,10 +174,55 @@ export function useSaveMenus({
 
   async function toggleSaved() {
     haptics.select();
-    const next = !saved;
-    const ok = await persist(next);
-    // Unsaving takes it out of every folder too (a trigger does that).
-    if (ok && !next) setInside(new Set());
+    if (saved) await unsave();
+    else await save();
+  }
+
+  /** Out of the Library, and out of every playlist with it (a trigger does that). */
+  async function unsave(): Promise<boolean> {
+    const was = {
+      ids: [...inside],
+      names: (folders ?? []).filter((f) => inside.has(f.id)).map((f) => f.name),
+    };
+    if (!(await persist(false))) return false;
+    setInside(new Set());
+    removed.current = was;
+    toast("Removed from your Library", "plain", {
+      label: "Undo",
+      detail: was.names.length ? `It was in ${listNames(was.names)}` : undefined,
+      onClick: () => void restore(was),
+    });
+    return true;
+  }
+
+  /** Undo on that: back in the Library, and back in the playlists it left. */
+  async function restore(was: { ids: string[]; names: string[] }) {
+    if (!(await persist(true))) return;
+    removed.current = null;
+    if (was.ids.length) file(new Set(was.ids));
+  }
+
+  /**
+   * Into the Library. A second save goes back where it was, and says so —
+   * the toast is the only place that can, because the bookmark looks the
+   * same whether this is its first save or its fifth.
+   */
+  async function save(): Promise<boolean> {
+    const back = removed.current;
+    if (!(await persist(true))) return false;
+    if (!back) return true;
+    removed.current = null;
+    if (back.ids.length) file(new Set(back.ids));
+    toast("Saved again", "success", {
+      label: "Playlists",
+      variant: "offer",
+      detail: back.names.length ? `Back in ${listNames(back.names)}` : undefined,
+      onClick: () => {
+        load();
+        setPick(true);
+      },
+    });
+    return true;
   }
 
   function toggleFolder(f: Folder) {
@@ -213,7 +271,7 @@ export function useSaveMenus({
   async function tap() {
     if (!userId) return onSignedOut();
     if (!saved) {
-      const ok = await persist(true);
+      const ok = await save();
       if (!ok) return;
       if (!hintSeen()) {
         markHintSeen();
@@ -343,6 +401,23 @@ export function useSaveMenus({
     overlays: (
       <>
         {overlays}
+        {userId && (
+          <FolderPickSheet
+            open={pick}
+            onClose={() => setPick(false)}
+            title="Save it to"
+            folders={folders ?? []}
+            onPick={(f) => {
+              setPick(false);
+              if (inside.has(f.id)) return toast(`Already in ${f.name}`);
+              file(new Set(inside).add(f.id), `Saved to ${f.name}`);
+            }}
+            onNew={() => {
+              setPick(false);
+              setSheet(true);
+            }}
+          />
+        )}
         {userId && (
           <FolderSheet
             open={sheet}

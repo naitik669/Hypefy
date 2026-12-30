@@ -3,12 +3,15 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import * as Haptics from "expo-haptics";
 import { Bookmark, Check, MoreHorizontal, Plus } from "lucide-react-native";
 import { nextFolderColor, type Folder } from "@hypefy/core/folders";
+import { listNames } from "@hypefy/core/share-report";
 import { FAN_REACH, FAN_TILE, fanItems, fanSpots, type FanItem } from "@hypefy/core/folder-fan";
 import { supabase } from "../supabase";
+import { toast } from "../ui/toast";
 import { Appear } from "../motion/Appear";
 import type { Box } from "../nav/HoldButton";
 import { FolderArt } from "./FolderArt";
 import { FolderEditor } from "./FolderEditor";
+import { PickSheet } from "./PickSheet";
 import { createPlaylist, words, type FolderDraft } from "./edit";
 import { fileExactly, firstSave, forgetFolders, keepFolders, loadFiling, recount, type FilingTarget } from "./filing";
 import { deviceFiles } from "../spotlight/files";
@@ -68,6 +71,13 @@ export function useSaveMenus({
   /** Let go in place: the fan stays, to be tapped. */
   const [tapping, setTapping] = useState(false);
   const [making, setMaking] = useState(false);
+  /** "Save it to", opened from the Saved again toast. */
+  const [picking, setPicking] = useState(false);
+  /**
+   * Where it was filed when it was last taken out of the Library, so a
+   * second save puts it back there and says so: the web's `removed`.
+   */
+  const removed = useRef<{ ids: string[]; names: string[] } | null>(null);
   /** The playlists could not be read, which is not having none. */
   const [failed, setFailed] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -124,13 +134,56 @@ export function useSaveMenus({
   }
 
   async function toggleSaved() {
-    const next = !saved;
-    // Unsaving takes it out of every playlist too (a trigger does that).
-    if ((await persist(next)) && !next) {
-      setFolders((all) => all && recount(all, inside, new Set()));
-      setInside(new Set());
-      forgetFolders();
-    }
+    if (saved) await unsave();
+    else await save();
+  }
+
+  /** Out of the Library, and out of every playlist with it (a trigger does that). */
+  async function unsave(): Promise<boolean> {
+    const was = {
+      ids: [...inside],
+      names: (folders ?? []).filter((f) => inside.has(f.id)).map((f) => f.name),
+    };
+    if (!(await persist(false))) return false;
+    setFolders((all) => all && recount(all, inside, new Set()));
+    setInside(new Set());
+    forgetFolders();
+    removed.current = was;
+    toast("Removed from your Library", "plain", {
+      label: "Undo",
+      detail: was.names.length ? `It was in ${listNames(was.names)}` : undefined,
+      run: () => void restore(was),
+    });
+    return true;
+  }
+
+  /** Undo on that: back in the Library, and back in the playlists it left. */
+  async function restore(was: { ids: string[]; names: string[] }) {
+    if (!(await persist(true))) return;
+    removed.current = null;
+    if (was.ids.length) file(new Set(was.ids), folders ?? []);
+  }
+
+  /**
+   * Into the Library. A second save goes back where it was and says so: the
+   * bookmark looks the same whether this is its first save or its fifth.
+   */
+  async function save(): Promise<boolean> {
+    const back = removed.current;
+    if (!(await persist(true))) return false;
+    if (!back) return true;
+    removed.current = null;
+    if (back.ids.length) file(new Set(back.ids), folders ?? []);
+    toast("Saved again", "success", {
+      label: "Playlists",
+      offer: true,
+      detail: back.names.length ? `Back in ${listNames(back.names)}` : undefined,
+      run: () => {
+        load();
+        setPicking(true);
+      },
+    });
+    return true;
   }
 
   const items = fanItems(folders ?? []);
@@ -162,7 +215,7 @@ export function useSaveMenus({
     if (!userId) return;
     setBox(button);
     if (!saved) {
-      if (!(await persist(true))) return;
+      if (!(await save())) return;
       if (await firstSave(deviceFiles)) return show("hint");
     }
     load();
@@ -301,13 +354,31 @@ export function useSaveMenus({
       onSubmit={make}
     />
   );
+  const pick = (
+    <PickSheet
+      open={picking}
+      onClose={() => setPicking(false)}
+      title="Save it to"
+      folders={folders ?? []}
+      onPick={(f) => {
+        setPicking(false);
+        if (inside.has(f.id)) return say(`Already in ${f.name}`);
+        file(new Set(inside).add(f.id), folders ?? [], `Saved to ${f.name}`);
+      }}
+      onNew={() => {
+        setPicking(false);
+        setMaking(true);
+      }}
+    />
+  );
   const overlay = (
     <>
       {layer}
       {editor}
+      {pick}
     </>
   );
-  return { press, overlay, layer, editor };
+  return { press, overlay, layer, editor: (<>{editor}{pick}</>) };
 }
 
 /** Over the bookmark when there is room, else under it, with a corner pointing at it: the web's placeOver. */

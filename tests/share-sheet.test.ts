@@ -9,8 +9,11 @@ import { createRoot, type Root } from "react-dom/client";
  */
 
 const rpc = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
 
-vi.mock("@/components/ui/ToastProvider", () => ({ useToast: () => () => {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/components/ui/ToastProvider", () => ({ useToast: () => toast }));
 vi.mock("@/lib/useFocusTrap", () => ({ useFocusTrap: () => ({ current: null }) }));
 
 const PEOPLE = ["Maya", "Leo", "Ada"].map((name, i) => ({
@@ -64,6 +67,8 @@ let host: HTMLDivElement;
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   rpc.mockReset();
+  toast.mockReset();
+  push.mockReset();
   rpc.mockImplementation(async (fn: string) =>
     fn === "get_or_create_dm" ? { data: "c1", error: null } : { data: null, error: null },
   );
@@ -117,7 +122,12 @@ describe("Send to", () => {
     await tap(face("Ada"));
     expect(face("Maya").getAttribute("aria-pressed")).toBe("true");
     const text = footer().textContent ?? "";
-    expect(footer().querySelector('[aria-label="Send to 2"]')).toBeTruthy();
+    const send = footer().querySelector('[aria-label="Send to 2"]') as HTMLElement;
+    expect(send).toBeTruthy();
+    // The number is ON the button, not only in its label: it is the thing
+    // you check before pressing it.
+    expect(send.textContent).toBe("2");
+    expect(send.querySelector("svg")).toBeTruthy();
     expect(text).toContain("Maya, Ada");
     // The options step aside rather than sharing the space.
     expect(text).not.toContain("Copy link");
@@ -160,6 +170,83 @@ describe("Send to", () => {
     await tap(send);
     const kinds = rpc.mock.calls.filter(([fn]) => fn === "send_message").map(([, a]) => a.p_kind);
     expect(kinds).toEqual(["post"]);
+  });
+});
+
+describe("Send to: what it says afterwards", () => {
+  /** Opens the sheet again with a close of our own to watch. */
+  async function openWatching(onClose: () => void) {
+    const { ShareSheet } = await import("@/components/feed/ShareSheet");
+    await act(async () => root.render(createElement(ShareSheet, { open: true, onClose, postId: "p1" })));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  }
+
+  it("closes the sheet and then names who got it, with a way into the chat", async () => {
+    const onClose = vi.fn();
+    await openWatching(onClose);
+    await tap(face("Maya"));
+    await tap(footer().querySelector('[aria-label^="Send to"]') as HTMLElement);
+    // Nothing is said while the sheet is still up.
+    expect(toast).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 700));
+    });
+    expect(onClose).toHaveBeenCalled();
+    // The last one: a send from an earlier test can land its own toast while
+    // this one is waiting out the close.
+    const [message, kind, action] = toast.mock.calls.at(-1)!;
+    expect(message).toBe("Sent to Maya");
+    expect(kind).toBe("success");
+    expect(action.label).toBe("See chat");
+    expect(action.variant).toBe("offer");
+    action.onClick();
+    expect(push).toHaveBeenCalledWith("/messages/c1");
+  });
+
+  it("names who it missed, and offers to send to just those again", async () => {
+    // Maya's chat is found; Leo's is not, so his is the one that missed.
+    rpc.mockImplementation(async (fn: string, args: Record<string, unknown>) =>
+      fn === "get_or_create_dm"
+        ? args.p_other === "u3"
+          ? { data: null, error: { message: "no" } }
+          : { data: "c1", error: null }
+        : { data: null, error: null },
+    );
+    await openWatching(() => {});
+    await tap(face("Maya"));
+    await tap(face("Leo"));
+    await tap(footer().querySelector('[aria-label^="Send to"]') as HTMLElement);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 700));
+    });
+    const [message, kind, action] = toast.mock.calls.at(-1)!;
+    expect(message).toBe("Didn't reach Leo");
+    expect(kind).toBe("error");
+    expect(action.detail).toBe("Maya got it");
+    expect(action.label).toBe("Try again");
+
+    // Try again sends to Leo alone, not to Maya a second time.
+    rpc.mockClear();
+    await act(async () => {
+      action.onClick();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(rpc.mock.calls.filter(([fn]) => fn === "get_or_create_dm").map(([, a]) => a.p_other)).toEqual(["u3"]);
+  });
+
+  it("keeps whoever is picked at the front of a search", async () => {
+    await tap(face("Ada"));
+    const search = document.querySelector('[data-sheet] input[placeholder="Search"]') as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(search, "maya");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const names = [...document.querySelectorAll("[data-sheet] button[aria-pressed]")].map((b) => b.textContent);
+    expect(names[0]).toContain("Ada");
+    expect(names.some((n) => n?.includes("Maya"))).toBe(true);
   });
 });
 

@@ -53,6 +53,11 @@ vi.mock("../apps/mobile/src/avatar", () => ({ Avatar: () => null }));
 vi.mock("../apps/mobile/src/motion/Appear", () => ({ Appear: ({ children }: Props) => createElement("div", null, children) }));
 vi.mock("../apps/mobile/src/library/FolderArt", () => ({ FolderArt: () => null }));
 vi.mock("../apps/mobile/src/library/FolderEditor", () => ({ FolderEditor: ({ open }: Props) => (open ? createElement("b", null, "editor") : null) }));
+vi.mock("../apps/mobile/src/library/PickSheet", () => ({
+  // "Save it to", opened from the Saved again toast; its real sheet pulls in
+  // the whole modal stack, which is not what these tests are driving.
+  PickSheet: ({ open }: Props) => (open ? createElement("b", null, "pick") : null),
+}));
 vi.mock("../apps/mobile/src/nav/HoldButton", () => ({}));
 vi.mock("../apps/mobile/src/spotlight/files", () => ({
   deviceFiles: { read: async () => live.hint, write: async (_: string, t: string) => void (live.hint = t) },
@@ -368,6 +373,54 @@ describe("the bookmark's menus, run", () => {
     expect(savedNow).toBe(false);
   });
 
+  it("taking it out of the Library offers Undo, and the next save puts it back where it was", async () => {
+    const { clearToast, currentToast } = await import("../apps/mobile/src/ui/toast");
+    clearToast();
+    // Saved, and filed in Food.
+    savedNow = true;
+    live.inside = ["Food"];
+    await redraw();
+    await act(async () => hook.press.tap(button));
+    await click("Library");
+
+    expect(persisted.at(-1)).toBe(false);
+    expect(currentToast()?.text).toBe("Removed from your Library");
+    expect(currentToast()?.action?.detail).toBe("It was in Food");
+
+    // Undo: back in the Library and back in Food.
+    await act(async () => currentToast()!.action!.run());
+    expect(persisted.at(-1)).toBe(true);
+    expect(called("set_item_folders").at(-1)).toEqual(["set_item_folders", { p_shot: "s1", p_folders: ["Food"] }]);
+    clearToast();
+  });
+
+  it("a second save after taking it out says so, and offers the playlists", async () => {
+    const { clearToast, currentToast } = await import("../apps/mobile/src/ui/toast");
+    clearToast();
+    savedNow = true;
+    live.inside = ["Food"];
+    await redraw();
+    await act(async () => hook.press.tap(button));
+    await click("Library");
+    await click("Close");
+    // The bookmark is drawn empty again before the second save.
+    await redraw();
+    clearToast();
+
+    // Saving it again: not a first save, so it goes back where it was.
+    await act(async () => hook.press.tap(button));
+    expect(currentToast()?.text).toBe("Saved again");
+    expect(currentToast()?.action?.label).toBe("Playlists");
+    expect(currentToast()?.action?.detail).toBe("Back in Food");
+    expect(called("set_item_folders").at(-1)).toEqual(["set_item_folders", { p_shot: "s1", p_folders: ["Food"] }]);
+
+    // Playlists opens "Save it to".
+    await act(async () => currentToast()!.action!.run());
+    await redraw();
+    expect(text()).toContain("pick");
+    clearToast();
+  });
+
   it("New opens the playlist editor", async () => {
     await hold();
     await act(async () => hook.press.drop(true));
@@ -455,6 +508,18 @@ describe("the row of faces, run", () => {
     await beat();
     await pick(0, 2);
     expect(called("send_message")).toHaveLength(1);
+  });
+
+  it("the faces float on a dimmed page here too, with More on the end", () => {
+    // The web's bare row (NavHoldMenu `bare`), which the phone has no card
+    // for either: same veil, same last tile.
+    const phone = readFileSync("apps/mobile/src/share/useQuickShare.tsx", "utf8");
+    expect(phone).toContain('backgroundColor: "rgba(0, 0, 0, 0.72)"');
+    expect(phone).not.toMatch(/\n  card: \{/);
+    expect(phone).toContain("<MoreHorizontal size={22}");
+    const web = readFileSync("src/components/feed/QuickShare.tsx", "utf8");
+    expect(web).toContain('label: "More", icon: MoreHorizontal');
+    expect(web).toMatch(/\n      bare\n/);
   });
 
   it("the Shots rail draws both, over everything else", () => {

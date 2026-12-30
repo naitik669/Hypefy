@@ -15,25 +15,26 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
-import Svg, { Path } from "react-native-svg";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleFadingPlus, Link2, Search, Share2, Users, X } from "lucide-react-native";
 import type { Target } from "@hypefy/core/share-targets";
 import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { Avatar } from "@/avatar";
-import { CommentIcon } from "@/glyphs";
+import { CommentIcon, ShareIcon } from "@/glyphs";
 import { NoticeStrip } from "@/settings/controls";
 import { useNotice } from "@/settings/notice";
 import { SheetModal, useSheet } from "@/motion/SheetModal";
 import { palette, family, type } from "@/theme";
+import { shareReport, type ShareLanding } from "@hypefy/core/share-report";
+import { toast } from "@/ui/toast";
 import {
   addToShow,
   loadSharePreview,
   loadShareTargets,
   noteShare,
-  sendOutcome,
   sendShare,
   shareChoices,
   shareLink,
@@ -142,6 +143,7 @@ export function ShareSheet({
   }
 
   const sheet = useSheet(open, close);
+  const router = useRouter();
 
   async function copyLink() {
     await Clipboard.setStringAsync(shareLink(kind, id));
@@ -188,29 +190,59 @@ export function ShareSheet({
     void toShow();
   }
 
-  async function send() {
-    if (sending || chosen.length === 0) return;
-    setSending(true);
+  /** Send to exactly these, as the web's sendTo: also the path a Try again takes. */
+  async function sendTo(picked: Target[]): Promise<ShareLanding[]> {
     const result = await sendShare(supabase as never, {
       kind,
       id,
-      picked: chosen,
+      picked,
       note,
       imageCount: imageUrls.length,
       slide,
     });
+    return result.landings;
+  }
+
+  /**
+   * What the send is told to you, after the sheet has gone: the web's
+   * report(). Nothing is said inside the sheet any more — it closes either
+   * way, and the toast carries who it reached, who it missed, and the one
+   * thing you would do next.
+   */
+  function report(landings: ShareLanding[]) {
+    const said = shareReport(landings);
+    if (!said) return;
+    const missed = landings.filter((l) => !l.conversationId).map((l) => l.name);
+    const named = said.offer === "retry" ? (missed.length === 1 ? missed[0] : null) : landings.find((l) => l.conversationId)?.name ?? null;
+    const face = named ? everyone.find((t) => t.name === named) : undefined;
+    toast(said.text, said.kind, {
+      label: said.label,
+      offer: true,
+      detail: said.detail,
+      face: face ? { name: face.name, hue: face.avatar_hue, src: face.avatar_url } : undefined,
+      run: () => {
+        if (said.offer === "retry") {
+          const again = everyone.filter((t) => missed.includes(t.name));
+          void sendTo(again).then(report);
+          return;
+        }
+        router.push(said.conversationId ? `/messages/${said.conversationId}` : "/messages");
+      },
+    });
+  }
+
+  async function send() {
+    if (sending || chosen.length === 0) return;
+    setSending(true);
+    const landings = await sendTo(chosen);
     setSending(false);
-    const words = sendOutcome(result);
-    if (result.sent === 0) {
-      if (words) say(words, "error");
-      return;
-    }
-    if (words) say(words);
+    // The tick, then the sheet goes and the toast takes over.
     setSentAll(true);
     setTimeout(() => {
       setSentAll(false);
       close();
-    }, 900);
+      report(landings);
+    }, 520);
   }
 
   const safe = Math.max(0, Math.min(slide, imageUrls.length - 1));
@@ -273,7 +305,13 @@ export function ShareSheet({
           ) : sentAll ? (
             <Check size={19} strokeWidth={3} color={palette.accentInk} />
           ) : (
-            <SendGlyph size={18} color={palette.accentInk} />
+            <>
+              {/* The mark for passing something on, and how many it is going
+                  to: the web's send button, where the count used to be in
+                  the label and nowhere on the button. */}
+              <ShareIcon size={18} color={palette.accentInk} strokeWidth={2.6} />
+              <Text style={styles.sendCount}>{picked.size}</Text>
+            </>
           )}
         </Pressable>
       </View>
@@ -475,16 +513,6 @@ function Action({
   );
 }
 
-/** The web's SendIcon at its fill weight (stroke 2.6), for inside a lime button. */
-function SendGlyph({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M12 20V4.5" />
-      <Path d="m5 11.5 7-7 7 7" />
-    </Svg>
-  );
-}
-
 /** The cell width: three across the body's width, the web's gap-x-2. */
 const FACE = 76;
 
@@ -607,7 +635,9 @@ const styles = StyleSheet.create({
     fontFamily: family.normal,
   },
   // h-11 w-11 rounded-[30%] bg-accent
-  sendButton: { width: 44, height: 44, borderRadius: 13.2, backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" },
+  // h-11 gap-1.5 rounded-[22px] px-3.5, wide enough for the icon and the count.
+  sendButton: { height: 44, borderRadius: 22, backgroundColor: palette.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 14 },
+  sendCount: { color: palette.accentInk, fontFamily: family.extrabold, fontSize: 14, fontVariant: ["tabular-nums"] },
   dim: { opacity: 0.6 },
   photoStep: { paddingBottom: 8 },
   photoAsk: { marginBottom: 12, textAlign: "center", color: palette.muted, fontSize: 13, fontFamily: family.normal },
