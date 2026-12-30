@@ -1,4 +1,4 @@
-import { reelPageAfter, reelPageBefore, REEL_PAGE, type ShotsSource } from "@hypefy/core/shot-queue";
+import { nextReelPage, reelFrom, reelPageAfter, type ShotsSource } from "@hypefy/core/shot-queue";
 import { orderReel, type ReelOrder, type SeenAtOpen } from "@hypefy/core/shots-seen";
 import { rows } from "../query";
 import { normaliseShot, SHOT_COLUMNS, type Shot } from "./load";
@@ -39,26 +39,37 @@ export function orderSlides<T extends { id: string; _later?: boolean }>(shots: T
 
 export const slideKey = <T extends { id: string }>(s: Slide<T>): string => (s.kind === "shot" ? s.shot.id : s.kind);
 
+/** Muted, blocked or hidden: true for a Shot the reel must not show. */
+export type LeaveOut = (s: Shot) => boolean;
+const nobody: LeaveOut = () => false;
+
 /**
- * The page older than everything held. `last` is a short page, which is the
- * only thing that means the table has run out; a refused read throws, and
- * so never ends the reel.
+ * The page older than what is held by date (core reelFrom), or than `from`,
+ * where the last page stopped. `last` is a short page, which is the only
+ * thing that means the table has run out; a refused read throws, and so
+ * never ends the reel.
  */
-export async function olderShots(db: ShotsSource, held: readonly Shot[]): Promise<{ shots: Shot[]; last: boolean }> {
-  const oldest = held.reduce<string | null>((min, s) => (min === null || s.created_at < min ? s.created_at : min), null);
-  if (!oldest) return { shots: [], last: true };
-  const got = rows<Record<string, unknown>>(await reelPageBefore(db, SHOT_COLUMNS, oldest, null), "older Shots");
-  return { shots: notHeld(got, held).map((s) => ({ ...s, _later: true })), last: got.length < REEL_PAGE };
+export async function olderShots(
+  db: ShotsSource,
+  held: readonly Shot[],
+  { from, leaveOut = nobody }: { from?: string | null; leaveOut?: LeaveOut } = {},
+): Promise<{ shots: Shot[]; from: string | null; last: boolean }> {
+  const start = from ?? reelFrom(held);
+  if (!start) return { shots: [], from: null, last: true };
+  const have = new Set(held.map((s) => s.id));
+  const page = await nextReelPage<Shot>(db, SHOT_COLUMNS, start, null, (s) => !have.has(s.id) && !leaveOut(s));
+  rows({ data: page.rows, error: page.error }, "older Shots");
+  return { shots: page.rows.map((s) => ({ ...normaliseShot(s as never), _later: true })), from: page.from, last: page.last };
 }
 
 /** Anything posted since the newest Shot held. */
-export async function newerShots(db: ShotsSource, held: readonly Shot[]): Promise<Shot[]> {
+export async function newerShots(db: ShotsSource, held: readonly Shot[], leaveOut: LeaveOut = nobody): Promise<Shot[]> {
   const newest = held.reduce((max, s) => (s.created_at > max ? s.created_at : max), "");
   const got = rows<Record<string, unknown>>(
     await reelPageAfter(db, SHOT_COLUMNS, newest || new Date(0).toISOString(), null),
     "newer Shots",
   );
-  return notHeld(got, held);
+  return notHeld(got, held).filter((s) => !leaveOut(s));
 }
 
 function notHeld(got: Record<string, unknown>[], held: readonly Shot[]): Shot[] {

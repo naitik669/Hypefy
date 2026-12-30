@@ -166,8 +166,9 @@ describe("where it is reached from", () => {
     expect(reels).toContain("Edit caption");
     expect(reels).toContain("void archiveShot()");
     expect(reels).toContain("void toggleShotComments()");
-    // Archiving takes it off this screen the way deleting does.
-    expect(reels).toContain("setDeleted(true);\n    showToast(\"Moved to your archive\");\n    onBack();");
+    // Archiving takes it off this reel the way deleting does, and stays in
+    // Shots (tests/reel-people drives both).
+    expect(reels).toContain("onDrop(reel.id);\n    showToast(\"Moved to your archive\");");
   });
 
   it("a comment can be rewritten, and says so afterwards", () => {

@@ -513,6 +513,6 @@ describe("where it is wired", () => {
   it("pulling up on the end card asks whether there is more", () => {
     expect(reel).toContain('slides[activeIdx]?.kind === "end") void checkForNew();');
     // The query itself is reelPageAfter in src/lib/shot-queue.ts.
-    expect(reel).toContain("await reelPageAfter(");
+    expect(reel.slice(reel.indexOf("async function checkForNew()"))).toContain("reelPageAfter(");
   });
 });

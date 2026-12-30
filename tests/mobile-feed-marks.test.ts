@@ -258,7 +258,7 @@ describe("scrolled off and back", () => {
   });
 
   it("a Shot's hype on Home stays, apart from a post with the same id", async () => {
-    const shot = { id: "p1", user_id: "ann", hype_count: 1, media_url: "v", poster_url: null, caption: null, created_at: new Date().toISOString(), profiles: null };
+    const shot = { id: "p1", user_id: "ann", hype_count: 1, media_url: "v", poster_url: null, caption: null, created_at: new Date().toISOString(), profiles: null, hide_hype_count: false, allow_rehype: true };
     const shots = createElement(ShotFeedCard, { shot, active: false, hyped: false });
     await draw(shots, card());
     await press("Hype this Shot");

@@ -16,6 +16,7 @@ import { GridPeek } from "@/components/feed/GridPeek";
 import { UserSuggestionCard } from "@/components/discover/UserSuggestionCard";
 import { PinFeed, type Pin } from "@/components/discover/PinFeed";
 import { formatCount } from "@/lib/format";
+import { shotShows } from "@/lib/shot-settings";
 import { reshuffle } from "@/lib/discover-mix";
 import { HypedByYourPeople } from "@/components/discover/HypedByYourPeople";
 import { CommentIcon } from "@/components/ui/CommentIcon";
@@ -28,6 +29,7 @@ type Shot = {
   caption: string | null;
   hype_count: number;
   comment_count: number;
+  hide_hype_count?: boolean | null;
   /**
    * The author's id and face, which the query has always returned and this
    * type did not admit to. Holding a tile needs both: a hype is written
@@ -366,7 +368,9 @@ function ShotTile({ shot, currentUserId }: { shot: Shot; currentUserId: string }
         <Play size={9} className="fill-white" /> Shot
       </span>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/70 to-transparent p-2.5 pt-6">
-        <Stat icon={<Zap size={12} className="fill-accent text-accent" />} value={shot.hype_count} />
+        {shotShows(shot, currentUserId).hypes && (
+          <Stat icon={<Zap size={12} className="fill-accent text-accent" />} value={shot.hype_count} />
+        )}
         <Stat icon={<CommentIcon size={12} />} value={shot.comment_count} />
       </div>
     </Link>

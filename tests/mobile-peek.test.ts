@@ -54,6 +54,7 @@ describe("what the peek reads", () => {
       rehypeCount: 1,
       saved: true,
       rehyped: false,
+      shows: { hypes: true, rehype: true },
     });
     const hypes = h.calls.find((c) => c.table === "hypes");
     expect(hypes?.ops).toEqual([["select", "target_id"], ["eq", "user_id", "me"], ["eq", "target_type", "post"], ["in", "target_id", ["p1"]]]);

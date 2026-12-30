@@ -4,10 +4,13 @@ import { createClient } from "@/lib/supabase/server";
 import { ReelsFeed } from "@/components/shots/ReelsFeed";
 import { GoneScreen } from "@/components/empty/GoneScreen";
 import { getAdContext } from "@/lib/ads-server";
+import { getBlockedIds } from "@/lib/blocked";
+import { getFeedExclusions, isQuieted, NO_EXCLUSIONS } from "@/lib/feed-quiet";
+import { reelExclusions } from "@hypefy/core/reel-people";
 import { reelAuthor, reelTail, type ShotsSource } from "@/lib/shot-queue";
 
 const SELECT =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 // Shared between generateMetadata and the page render (deduped per request).
 const getShot = cache(async (shotId: string) => {
@@ -80,17 +83,28 @@ export default async function ShotPage({
   const opened = target as unknown as { id: string; user_id: string; created_at: string };
   const authorId = reelAuthor(sp.from, opened.user_id);
 
-  const [{ data: rest }, adContext] = await Promise.all([
+  const [{ data: rest }, adContext, blocked, quiet] = await Promise.all([
     reelTail(supabase as unknown as ShotsSource, SELECT, opened, authorId),
     getAdContext(supabase, user?.id),
+    user ? getBlockedIds(supabase) : Promise.resolve(new Set<string>()),
+    user ? getFeedExclusions(supabase) : Promise.resolve(NO_EXCLUSIONS),
   ]);
+  // Blocked, either way round: a link is not a way past it. The same screen
+  // as a Shot that is gone, so it does not say who blocked whom.
+  if (blocked.has(opened.user_id)) return <GoneScreen kind="shot" />;
+  const leftOut = reelExclusions(blocked, quiet, authorId);
 
   const norm = (s: any) => ({
     ...s,
     profiles: Array.isArray(s.profiles) ? s.profiles[0] ?? null : s.profiles,
   });
 
-  const reels = [norm(target), ...(rest ?? []).map(norm)];
+  const reels = [
+    // In the everybody reel it is first because it was opened, not by date,
+    // so the next page must not start from it (reelFrom).
+    { ...norm(target), _placed: authorId === null },
+    ...(rest ?? []).map(norm).filter((s) => !isQuieted(s, "shot", leftOut)),
+  ];
 
   // A shared link lands here, often for someone with no account. They get the
   // same reel — and the same ads — as anyone else; the shot they came for is

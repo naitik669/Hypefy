@@ -143,7 +143,7 @@ describe("the reel is wired to it", () => {
 
   it("the client feed's later pages and its new-Shots check both carry the author", () => {
     const src = read("src/components/shots/ReelsFeed.tsx");
-    expect(src).toMatch(/reelPageBefore\([^;]*?oldest, authorId\)/);
+    expect(src).toMatch(/nextReelPage<Reel>\([^;]*?MORE_SHOT_COLS,\s*from,\s*authorId,/);
     expect(src).toMatch(/reelPageAfter\([\s\S]*?authorId,\s*\)/);
     // No second, unscoped query for more Shots anywhere in the feed.
     expect(src).not.toMatch(/\.from\("shots"\)\s*\.select\([^)]*\)\s*\.(lt|gt)\("created_at"/);

@@ -47,7 +47,7 @@ describe("the action rail", () => {
   });
 
   it("draws a count only when there is one, as the web's count > 0 ? … : undefined", () => {
-    expect(WEB).toContain(`count={hypeCount > 0 ? formatCount(hypeCount) : undefined}`);
+    expect(WEB).toContain(`count={shows.hypes && hypeCount > 0 ? formatCount(hypeCount) : undefined}`);
     expect(PHONE).toMatch(/const shown = count && count > 0 \? formatCount\(count\) : null;/);
     expect(PHONE).toMatch(/\{shown \? <Text style=\{styles\.railCount\}>\{shown\}<\/Text> : null\}/);
   });

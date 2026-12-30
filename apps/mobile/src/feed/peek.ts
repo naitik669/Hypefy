@@ -1,3 +1,4 @@
+import { shotShows, type ShotSettingsColumns } from "@hypefy/core/shot-settings";
 import type { HypeState } from "@hypefy/core/hype";
 import { must, rows } from "../query";
 import { loadRehyped, loadSaved, setSaved, type FeedClient } from "./post-view";
@@ -48,6 +49,8 @@ export type PeekState = {
   rehypeCount: number;
   saved: boolean;
   rehyped: boolean;
+  /** What a Shot's author lets this person see (0231). A post shows all. */
+  shows: { hypes: boolean; rehype: boolean };
 };
 
 /**
@@ -68,12 +71,14 @@ export async function loadPeek(client: FeedClient, target: Pick<PeekTarget, "kin
           new Set(rows<{ shot_id: string }>((await client.from(table).select("shot_id").eq("user_id", me).in("shot_id", [id])) as never, table).map((r) => r.shot_id)),
         );
   const [found, hypes, saved, rehyped] = await Promise.all([
-    client.from(kind === "post" ? "posts" : "shots").select("user_id, hype_count, comment_count, repost_count").in("id", [id]),
+    kind === "post"
+      ? client.from("posts").select("user_id, hype_count, comment_count, repost_count").in("id", [id])
+      : client.from("shots").select("user_id, hype_count, comment_count, repost_count, hide_hype_count, hide_share_count, allow_rehype").in("id", [id]),
     client.from("hypes").select("target_id").eq("user_id", me).eq("target_type", kind).in("target_id", [id]),
     marks[0].catch(none),
     marks[1].catch(none),
   ]);
-  type Row = { user_id: string; hype_count: number | null; comment_count: number | null; repost_count: number | null };
+  type Row = { user_id: string; hype_count: number | null; comment_count: number | null; repost_count: number | null } & ShotSettingsColumns;
   const row = must({ data: rows<Row>(found as never, kind)[0] ?? null, error: null }, `the ${kind} that was held`);
   return {
     ownerId: row.user_id,
@@ -82,6 +87,7 @@ export async function loadPeek(client: FeedClient, target: Pick<PeekTarget, "kin
     rehypeCount: row.repost_count ?? 0,
     saved: saved.has(id),
     rehyped: rehyped.has(id),
+    shows: kind === "shot" ? shotShows(row, me) : { hypes: true, rehype: true },
   };
 }
 

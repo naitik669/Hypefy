@@ -18,6 +18,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { ChevronLeft, ChevronRight, Compass, Play, Search } from "lucide-react-native";
 import { PEOPLE_WORDS } from "@/people/hidden";
 import { navSpace } from "@hypefy/tokens";
+import { shotShows } from "@hypefy/core/shot-settings";
 import { formatCount } from "@hypefy/core/format";
 import { reshuffle, type Mixed } from "@hypefy/core/discover-mix";
 import { supabase } from "@/supabase";
@@ -228,7 +229,7 @@ export default function Discover() {
               {cat === "Shots" &&
                 (data.trendingShots.length > 0 ? (
                   <Section title="Shots">
-                    <ShotGrid shots={data.trendingShots} />
+                    <ShotGrid shots={data.trendingShots} viewerId={viewerId} />
                   </Section>
                 ) : (
                   <Empty title="No Shots fired yet" text="Be the first one on the reel." />
@@ -439,7 +440,7 @@ function PinTile({ tile, width }: { tile: Mixed<RankedPost, DiscoverShot>; width
 }
 
 /** The Shots view: three across, 9:16, the "Shot" badge and the counts. */
-function ShotGrid({ shots }: { shots: DiscoverShot[] }) {
+function ShotGrid({ shots, viewerId }: { shots: DiscoverShot[]; viewerId: string | null }) {
   const { width } = useWindowDimensions();
   const w = (width - 8 - 8) / 3;
   return (
@@ -468,10 +469,12 @@ function ShotGrid({ shots }: { shots: DiscoverShot[] }) {
             <Rect x="0" y="0" width="100%" height="100%" fill={`url(#fade-${s.id})`} />
           </Svg>
           <View style={styles.stats} pointerEvents="none">
-            <View style={styles.stat}>
-              <HypeIcon size={12} color={palette.accent} fill={palette.accent} />
-              <Text style={styles.statText}>{formatCount(s.hype_count ?? 0)}</Text>
-            </View>
+            {shotShows(s, viewerId).hypes && (
+              <View style={styles.stat}>
+                <HypeIcon size={12} color={palette.accent} fill={palette.accent} />
+                <Text style={styles.statText}>{formatCount(s.hype_count ?? 0)}</Text>
+              </View>
+            )}
             <View style={styles.stat}>
               <CommentIcon size={12} color="#ffffff" />
               <Text style={styles.statText}>{formatCount(s.comment_count ?? 0)}</Text>

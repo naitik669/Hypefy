@@ -323,7 +323,9 @@ describe("every surface the phone shows content on has the menu, wired", () => {
     expect(shots).toMatch(/type: "shot" as const,\s*id: shot\.id,\s*authorId: shot\.user_id,/);
     expect(shots).toMatch(/onReport: \(\) => setSafety\(\{ start: "report", profile: false \}\)/);
     expect(shots).toMatch(/onBlock: \(\) => setSafety\(\{ start: "confirm", profile: true \}\)/);
-    expect(shots).toMatch(/prev\?\.filter\(\(s\) => s\.user_id !== userId\)/);
+    expect(shots).toMatch(/onBlocked=\{dropAuthor\}/);
+    expect(shots).toMatch(/setGoneAuthors\(\(g\) => new Set\(g\)\.add\(userId\)\)/);
+    expect(shots).toMatch(/withoutDismissed\(order\.items, dismissed\)\.filter\(\(s\) => !goneAuthors\.has\(s\.user_id\)\)/);
   });
 
   it("a profile has it in the bar, and a block leaves the profile", () => {

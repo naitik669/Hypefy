@@ -117,7 +117,8 @@ export function PostPeek({
   author?: PeekAuthor | null;
   currentUserId?: string;
   hyped: boolean;
-  hypeCount: number;
+  /** Left out when a Shot's author hid it. */
+  hypeCount?: number;
   commentCount: number;
   saved: boolean;
   /** Rehype, where the caller has it. No floating faces here: those belong on the card. */

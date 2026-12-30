@@ -39,8 +39,11 @@ import { SafetyMenu } from "@/safety/SafetyMenu";
 import * as Clipboard from "expo-clipboard";
 import { originalTrackFor, parseTrack } from "@hypefy/core/track";
 import { saveSound, soundSaveState, unsaveSound } from "@hypefy/core/sound-shelf";
-import { QUIET_COPY, hideContent, muteUser, unhideContent } from "@hypefy/core/feed-quiet";
-import { dismissShot, withoutDismissed } from "@hypefy/core/shot-dismiss";
+import { NO_EXCLUSIONS, QUIET_COPY, hideContent, isQuieted, muteUser, unhideContent, unmuteUser, type FeedExclusions } from "@hypefy/core/feed-quiet";
+import { loadReelExclusions } from "@hypefy/core/reel-people";
+import { getBlockedIds } from "@hypefy/core/blocked";
+import { shotShows } from "@hypefy/core/shot-settings";
+import { dismissShot, shotAfter, withoutDismissed } from "@hypefy/core/shot-dismiss";
 import { undoable } from "@/comments/actions";
 import { SoundRoll } from "@/shots/SoundRoll";
 import { CommentsSheet } from "@/shots/CommentsSheet";
@@ -91,6 +94,7 @@ import { siteOrigin } from "@/site";
 import { tolerate } from "@hypefy/core/query";
 import type { Session } from "@supabase/supabase-js";
 import { useNotice } from "@/settings/notice";
+import { failedLoad } from "@/ui/refresh-failure";
 import { base, palette, type, family, radius } from "@/theme";
 
 /**
@@ -113,6 +117,12 @@ import { base, palette, type, family, radius } from "@/theme";
  * ceiling at 6-16 concurrent decoders), and audio from a tab nobody is
  * looking at is worse than no audio.
  */
+/** Why the reel did not load, in words a person wrote. */
+function pageReason(e: unknown): string {
+  const why = failedLoad({ hasData: false, message: e instanceof Error ? e.message : "" });
+  return why.show === "page" ? why.message : why.text;
+}
+
 export default function Shots() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -136,6 +146,23 @@ export default function Shots() {
   /** A short page came back: there is nothing older. */
   const [noMore, setNoMore] = useState(false);
   const fetchingMore = useRef(false);
+  /** Where the next page starts, once one has been read. */
+  const pageFrom = useRef<string | null>(null);
+  /** Who and what every page after the first leaves out, asked for once a load. */
+  const quiet = useRef<Promise<FeedExclusions> | null>(null);
+  const leftOut = useCallback(
+    () =>
+      (quiet.current ??= loadReelExclusions(supabase as never, null).catch(() => {
+        // Not kept: the next page asks again.
+        quiet.current = null;
+        return NO_EXCLUSIONS;
+      })),
+    [],
+  );
+  /** Muted or blocked from this reel: every Shot of theirs is off it. */
+  const [goneAuthors, setGoneAuthors] = useState<ReadonlySet<string>>(() => new Set());
+  /** The Shot to stand on once the slides have changed: Shots before it may have gone, or it may have come back. */
+  const goTo = useRef<string | null>(null);
   const list = useRef<FlatList<Slide<Shot>>>(null);
   /** Sound on by default, one switch for the reel: the web's muted state. */
   const [muted, setMuted] = useState(false);
@@ -152,18 +179,23 @@ export default function Shots() {
   const [held] = useState(() => new Set<{ flush: () => void }>());
   useEffect(() => () => held.forEach((h) => h.flush()), [held]);
 
+  /** Undo put it back: in the reel, and on screen, as the web's restoreShot. */
+  const back = useCallback((id: string) => {
+    goTo.current = id;
+    setDismissed((d) => {
+      const next = new Set(d);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   /** The web's notInterested: off the reel now, the hide held for Undo's window. */
   const notInterested = useCallback(
     (id: string) => {
       if (!viewerId) return;
       dismissShot({
         drop: () => setDismissed((d) => new Set(d).add(id)),
-        restore: () =>
-          setDismissed((d) => {
-            const next = new Set(d);
-            next.delete(id);
-            return next;
-          }),
+        restore: () => back(id),
         hide: () => hideContent(supabase as never, "shot", id),
         unhide: () => unhideContent(supabase as never, viewerId, "shot", id),
         schedule: (commit) => {
@@ -189,7 +221,7 @@ export default function Shots() {
         failed: () => say(QUIET_COPY.shotHideFailed, "error"),
       });
     },
-    [viewerId, held, say],
+    [viewerId, held, say, back],
   );
 
   /** Off the reel for good: your own, archived (the web's setDeleted, off every feed). */
@@ -200,12 +232,7 @@ export default function Shots() {
     (shot: Shot) => {
       deleteWithUndo({
         drop: () => gone(shot.id),
-        restore: () =>
-          setDismissed((d) => {
-            const next = new Set(d);
-            next.delete(shot.id);
-            return next;
-          }),
+        restore: () => back(shot.id),
         remove: () => deleteShotRow(supabase as never, shot.id),
         // The clip and poster, through the site: the row is already gone,
         // and this never blocks or undoes it.
@@ -241,7 +268,7 @@ export default function Shots() {
         failed: (problem) => say(problem, "error"),
       });
     },
-    [gone, held, say],
+    [gone, held, say, back],
   );
 
   /*
@@ -264,7 +291,8 @@ export default function Shots() {
     } catch (e) {
       return {
         kind: "failed",
-        message: e instanceof Error ? e.message : "Could not load Shots.",
+        // Never the server's own words, or "TypeError: Failed to fetch".
+        message: pageReason(e),
       };
     }
   }, []);
@@ -282,6 +310,8 @@ export default function Shots() {
     setViewerId(result.viewerId);
     setViewer(result.viewer);
     setShots(result.shots);
+    pageFrom.current = null;
+    quiet.current = null;
     forgetSeenAtOpen();
     setSeen(seenAtOpen(result.shots.filter((s) => s._watched).map((s) => s.id)));
   }, []);
@@ -346,7 +376,10 @@ export default function Shots() {
     let live = true;
     void (async () => {
       const found = await loadShot(supabase as never, start).catch(() => null);
-      const mine = found ? await loadShotViewer(supabase as never, viewerId, [found.id]).catch(() => null) : null;
+      // Blocked, either way round: a link is not a way past it, and the words
+      // are the ones for a Shot that is gone.
+      const blocked = found ? await getBlockedIds(supabase as never).catch(() => null) : null;
+      const mine = found && blocked && !blocked.has(found.user_id) ? await loadShotViewer(supabase as never, viewerId, [found.id]).catch(() => null) : null;
       if (!live) return;
       // Without what you have done to it, a tap could take your hype away.
       if (!found || !mine) {
@@ -430,11 +463,57 @@ export default function Shots() {
     if (!remember || !seen) return { items: startAt(shots, start), caughtUpBefore: null };
     return orderSlides(shots, seen, round);
   }, [shots, remember, seen, round, start]);
-  const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
+  const shown = useMemo(() => withoutDismissed(order.items, dismissed).filter((s) => !goneAuthors.has(s.user_id)), [order.items, dismissed, goneAuthors]);
   const caughtUpBefore = useMemo(() => cardBefore(order.items, shown, order.caughtUpBefore), [order, shown]);
   const slides = useMemo(() => reelSlides(shown, { caughtUpBefore, ends: remember && noMore }), [shown, caughtUpBefore, remember, noMore]);
   const chapter = useMemo(() => chapterBreak(shown, caughtUpBefore), [shown, caughtUpBefore]);
   const ends = useMemo(() => reelEnds(shown), [shown]);
+  useEffect(() => {
+    const at = goTo.current ? slides.findIndex((s) => s.kind === "shot" && s.shot.id === goTo.current) : -1;
+    if (at < 0) return;
+    goTo.current = null;
+    list.current?.scrollToIndex({ index: at, animated: false });
+  }, [slides]);
+
+  /** Off with everything of theirs, and on to the next Shot that stays: the web's dropAuthor. */
+  const dropAuthor = (userId: string) => {
+    goTo.current = shotAfter(
+      slides.map((s) => (s.kind === "shot" ? { kind: "post", post: s.shot } : { kind: s.kind })),
+      current,
+      (s) => s.user_id === userId,
+    );
+    setGoneAuthors((g) => new Set(g).add(userId));
+  };
+  /** The mute is already written; Undo takes it back, and lands on the Shot it was pressed on. */
+  const mutedAuthor = (shot: Shot, who: string) => {
+    if (!viewerId) return;
+    dropAuthor(shot.user_id);
+    const h = undoable(() => {
+      held.delete(h);
+      setUndo(null);
+    });
+    held.add(h);
+    setUndo({
+      text: QUIET_COPY.muted(who),
+      run: () => {
+        held.delete(h);
+        h.cancel();
+        setUndo(null);
+        void unmuteUser(supabase as never, viewerId, shot.user_id).then((ok) => {
+          if (!ok) {
+            say("Couldn't unmute. Try again.", "error");
+            return;
+          }
+          goTo.current = shot.id;
+          setGoneAuthors((g) => {
+            const next = new Set(g);
+            next.delete(shot.user_id);
+            return next;
+          });
+        });
+      },
+    });
+  };
 
   /** Shots with what you have done to them, or nothing: without the marks a tap could take your hype away. */
   const withMarks = useCallback(
@@ -452,8 +531,14 @@ export default function Shots() {
     fetchingMore.current = true;
     void (async () => {
       try {
-        const page = await olderShots(supabase as never, shots);
+        const out = await leftOut();
+        const page = await olderShots(supabase as never, shots, {
+          from: pageFrom.current,
+          leaveOut: (s) => isQuieted(s, "shot", out) || goneAuthors.has(s.user_id),
+        });
         const more = await withMarks(page.shots);
+        // Only now: a page whose marks were refused is asked for again.
+        pageFrom.current = page.from;
         if (more.length > 0) setShots((s) => s && [...s, ...more.filter((m) => !s.some((x) => x.id === m.id))]);
         if (page.last) setNoMore(true);
       } catch (e) {
@@ -462,7 +547,7 @@ export default function Shots() {
         fetchingMore.current = false;
       }
     })();
-  }, [current, slides.length, shots, viewerId, noMore, withMarks]);
+  }, [current, slides.length, shots, viewerId, noMore, withMarks, leftOut, goneAuthors]);
 
   const on = slides[current];
   const watchingId = focused && on?.kind === "shot" ? on.shot.id : null;
@@ -489,7 +574,8 @@ export default function Shots() {
     if (check === "checking" || !shots) return;
     setCheck("checking");
     try {
-      const fresh = await withMarks(await newerShots(supabase as never, shots));
+      const out = await leftOut();
+      const fresh = await withMarks(await newerShots(supabase as never, shots, (s) => isQuieted(s, "shot", out) || goneAuthors.has(s.user_id)));
       if (fresh.length === 0) {
         setCheck("none");
         return;
@@ -531,7 +617,7 @@ export default function Shots() {
     );
   }
 
-  if (shots.length === 0) {
+  if (shots.length === 0 || (noMore && shown.length === 0)) {
     return (
       <View style={[base.screen, base.centre, { paddingTop: insets.top }]}>
         <EmptyReel />
@@ -554,7 +640,7 @@ export default function Shots() {
               <EndCard
                 variant={slide.kind}
                 thin={shots.length < THIN_REEL}
-                total={shots.length}
+                total={shown.length}
                 check={check}
                 height={pageHeight}
                 topInset={insets.top}
@@ -588,12 +674,9 @@ export default function Shots() {
             rehypedAtFirst={viewer.rehyped.has(item.id)}
             onTogglePause={() => setPausedId((p) => (p === item.id ? null : item.id))}
             onToggleMute={() => setMuted((m) => !m)}
-            // A block or a mute takes their Shots out of the reel at once
-            // (the web redraws the reel from the server, which leaves them out).
-            onBlocked={(userId) => {
-              setAsked(start ?? null);
-              setShots((prev) => prev?.filter((s) => s.user_id !== userId) ?? prev);
-            }}
+            // A block or a mute takes their Shots out of the reel at once, as on the web.
+            onBlocked={dropAuthor}
+            onMuted={mutedAuthor}
             onNotInterested={notInterested}
             onDelete={deleteShot}
             onGone={gone}
@@ -658,6 +741,7 @@ function Reel({
   onTogglePause,
   onToggleMute,
   onBlocked,
+  onMuted,
   onNotInterested,
   onDelete,
   onGone,
@@ -688,6 +772,8 @@ function Reel({
   onTogglePause: () => void;
   onToggleMute: () => void;
   onBlocked: (userId: string) => void;
+  /** Muted: off the reel like a block, with Undo in the strip. */
+  onMuted: (shot: Shot, who: string) => void;
   /** Off the reel, with Undo (the screen runs core shot-dismiss). */
   onNotInterested: (id: string) => void;
   /** Your own: deleted with Undo, or gone from the reel (archived). The screen runs both. */
@@ -949,6 +1035,8 @@ function Reel({
     username: profile?.username,
   };
   const isOwner = !!viewerId && viewerId === shot.user_id;
+  /** The author may have hidden a count or turned rehypes off (0231). */
+  const shows = shotShows(shot, viewerId);
   const who = profile?.username ? `@${profile.username}` : name;
   /** What it sounds like: its song, or its own audio as a sound (the web's `sound`). */
   const sound = parseTrack(shot.track) ?? originalTrackFor(shot);
@@ -1046,10 +1134,8 @@ function Reel({
   }
 
   async function muteAuthor() {
-    if (await muteUser(supabase as never, shot.user_id)) {
-      say(QUIET_COPY.muted(who), "success");
-      onBlocked(shot.user_id);
-    } else say(QUIET_COPY.muteFailed, "error");
+    if (await muteUser(supabase as never, shot.user_id)) onMuted(shot, who);
+    else say(QUIET_COPY.muteFailed, "error");
   }
   const half = height * TALK;
   const up = aboveComments(width, height);
@@ -1161,7 +1247,7 @@ function Reel({
       <View style={[styles.rail, talking && styles.away]}>
         <RailButton
           label={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
-          count={hype.state.count}
+          count={shows.hypes ? hype.state.count : undefined}
           selected={hype.state.hyped}
           busy={hype.pending}
           onPress={pressHype}
@@ -1181,15 +1267,17 @@ function Reel({
           <ShareIcon size={27} color="#ffffff" strokeWidth={2.5} />
         </HoldButton>
 
-        <RailButton
-          label={rehyped ? "Rehyped" : "Rehype"}
-          count={rehypeCount}
-          selected={rehyped}
-          busy={rehypePending}
-          onPress={() => void toggleRehype()}
-        >
-          <RehypeIcon size={28} active={rehyped} color="#ffffff" />
-        </RailButton>
+        {shows.rehype && (
+          <RailButton
+            label={rehyped ? "Rehyped" : "Rehype"}
+            count={rehypeCount}
+            selected={rehyped}
+            busy={rehypePending}
+            onPress={() => void toggleRehype()}
+          >
+            <RehypeIcon size={28} active={rehyped} color="#ffffff" />
+          </RailButton>
+        )}
 
         <HoldButton label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"} hint="Hold for your playlists" selected={saved} {...saveMenus.press} style={styles.railItem}>
           <Bookmark size={28} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
@@ -1306,7 +1394,7 @@ function Reel({
       {quickShare.overlay}
       {saveMenus.overlay}
       <ReplySheet person={replyTo} shotId={shot.id} onClose={() => setReplyTo(null)} />
-      <HypedBySheet open={hypedBy} shotId={shot.id} total={hype.state.count} friendCount={people.friendCount} onClose={() => setHypedBy(false)} />
+      <HypedBySheet open={hypedBy} shotId={shot.id} total={shows.hypes ? hype.state.count : null} friendCount={people.friendCount} onClose={() => setHypedBy(false)} />
       {shareOpen && <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} />}
 
       {/* The web's Edit caption sheet: the box, its count, Save caption. */}

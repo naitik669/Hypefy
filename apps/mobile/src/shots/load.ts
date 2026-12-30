@@ -49,6 +49,7 @@ export const SHOT_LIMIT = 80;
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
   "save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, " +
+  "hide_hype_count, hide_share_count, allow_rehype, " +
   "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
 export type ShotProfile = {
@@ -84,10 +85,16 @@ export type Shot = {
   layers?: unknown;
   /** How loud the clip plays under its song (0228), read through shotSound. */
   clip_volume?: unknown;
+  /** More settings (0231), read through core shotShows. */
+  hide_hype_count?: boolean | null;
+  hide_share_count?: boolean | null;
+  allow_rehype?: boolean | null;
   /** Your account has watched it (shot_views). */
   _watched?: boolean;
   /** Came with a later page, so it stays at the foot of the reel (reel.ts). */
   _later?: boolean;
+  /** In the reel for a reason other than its date, so pages do not start from it (core reelFrom). */
+  _placed?: boolean;
   profiles: ShotProfile | null;
   /** Here because someone you follow rehyped it: who, and when. Rehyping passes the id as via. */
   _rehypedById?: string;
@@ -223,10 +230,21 @@ export async function loadShots(supabase: Queryable, userId: string): Promise<Sh
     byId.set(s.id, s);
   }
   const rehypes = (tolerate(rehypesRes, "rehypes from people you follow") ?? []) as RehypeRow[];
+  // The rehype rows lack the song, the words and the author's settings, so
+  // those outside the window are read whole; what could not be is kept as it came.
+  const outside = rehypes.flatMap((r) => (r.shot && typeof r.shot.id === "string" && !byId.has(r.shot.id) ? [r.shot.id] : []));
+  const whole = new Map<string, Shot>();
+  if (outside.length > 0) {
+    const got = tolerate(
+      await supabase.from("shots").select(SHOT_COLUMNS).in("id", outside).is("removed_at", null),
+      "the Shots people you follow rehyped",
+    );
+    for (const s of ((got ?? []) as Record<string, unknown>[]).map(normaliseShot)) whole.set(s.id, s);
+  }
   for (const r of rehypes) {
     if (!r.shot || typeof r.shot.id !== "string") continue;
     byId.set(r.shot.id, {
-      ...(byId.get(r.shot.id) ?? normaliseShot(r.shot)),
+      ...(byId.get(r.shot.id) ?? { ...normaliseShot(r.shot), ...whole.get(r.shot.id), _placed: true }),
       _rehypedById: r.rehyper_id,
       _rehypedAt: r.rehyped_at,
     });
@@ -239,7 +257,7 @@ export async function loadShots(supabase: Queryable, userId: string): Promise<Sh
       await supabase.from("shots").select(SHOT_COLUMNS).eq("id", ghostId).is("removed_at", null).maybeSingle(),
       "the Ghost Shared Shot",
     ) as Record<string, unknown> | null;
-    if (placed) byId.set(ghostId, normaliseShot(placed));
+    if (placed) byId.set(ghostId, { ...normaliseShot(placed), _placed: true });
   }
 
   const ids = [...byId.keys()];
@@ -272,7 +290,7 @@ export async function loadShot(supabase: Pick<Queryable, "from">, id: string): P
     await supabase.from("shots").select(SHOT_COLUMNS).eq("id", id).is("removed_at", null).maybeSingle(),
     "the Shot that was opened",
   ) as Record<string, unknown> | null;
-  return row ? normaliseShot(row) : null;
+  return row ? { ...normaliseShot(row), _placed: true } : null;
 }
 
 /**

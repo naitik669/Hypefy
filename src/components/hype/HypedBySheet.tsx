@@ -73,15 +73,16 @@ export function HypedBySheet({
   onClose: () => void;
   targetType: HypeTarget;
   targetId: string;
-  /** The card's own count. Exact, and this is where a creator's real number lives. */
-  total: number;
+  /** The card's own count. Exact, and this is where a creator's real number lives. Null when its author hid it. */
+  total: number | null;
   friendCount: number;
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Hyped by" size="tall">
       <p className="px-1 pb-2 text-xs text-muted">
-        {formatCount(total)} {total === 1 ? "person" : "people"}
-        {friendCount > 0 && ` · ${formatCount(friendCount)} you follow`}
+        {total !== null && `${formatCount(total)} ${total === 1 ? "person" : "people"}`}
+        {total !== null && friendCount > 0 && " · "}
+        {friendCount > 0 && `${formatCount(friendCount)} you follow`}
       </p>
       {/* Mounted only while the sheet is up, and keyed by the target, so it
           starts empty by construction rather than being emptied on the way in

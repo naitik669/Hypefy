@@ -77,7 +77,7 @@ export type TrendingTag = { tag: string; count: number };
 /** The web's Shots window for Discover, and its columns verbatim. */
 export const DISCOVER_SHOT_LIMIT = 80;
 export const DISCOVER_SHOT_COLUMNS =
-  "id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, created_at, user_id, " +
+  "id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, hide_hype_count, hide_share_count, allow_rehype, created_at, user_id, " +
   "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)";
 
 export type DiscoverShot = {
@@ -91,6 +91,7 @@ export type DiscoverShot = {
   share_count: number | null;
   created_at: string;
   user_id: string;
+  hide_hype_count?: boolean | null;
   profiles: Omit<DiscoverProfile, "is_verified"> | null;
 };
 

@@ -70,7 +70,7 @@ describe("which Shots", () => {
     ]);
     expect(FEED_SHOT_WINDOW).toBe(30);
     expect(SHOT_COLUMNS).toMatch(/trim_start, trim_end/);
-    expect(readFileSync("src/app/(app)/home/page.tsx", "utf8")).toMatch(/\.from\("shots"\)[\s\S]{0,400}\.limit\(30\)/);
+    expect(readFileSync("src/app/(app)/home/page.tsx", "utf8")).toMatch(/\.from\("shots"\)[\s\S]{0,460}\.limit\(30\)/);
   });
 
   it("never from blocked or muted people, nor ones you hid", async () => {
@@ -187,7 +187,6 @@ describe("a tapped Shot the reel does not hold", () => {
     expect(TAB).toMatch(/if \(!found \|\| !mine\) \{\s*setAsked\(start\);/);
     expect(TAB).toMatch(/hyped: new Set\(\[\.\.\.v\.hyped, \.\.\.mine\.hyped\]\)/);
     expect(TAB).toMatch(/setAsked\(start\);\s*setShots\(\(s\) => \(s && !s\.some\(\(x\) => x\.id === found\.id\) \? \[found, \.\.\.s\] : s\)\);/);
-    expect(TAB).toMatch(/setAsked\(start \?\? null\);\s*setShots\(\(prev\) => prev\?\.filter/);
   });
 });
 

@@ -76,7 +76,7 @@ export default async function DiscoverPage() {
     supabase
       .from("shots")
       .select(
-        "id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, created_at, user_id, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)"
+        "id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, hide_hype_count, hide_share_count, allow_rehype, created_at, user_id, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)"
       )
       .neq("user_id", user.id)
       // As on the reel: never a removed Shot, whoever is looking.

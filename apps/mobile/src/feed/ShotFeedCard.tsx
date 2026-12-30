@@ -1,3 +1,4 @@
+import { shotShows } from "@hypefy/core/shot-settings";
 import { useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -99,6 +100,8 @@ export function ShotFeedCard({
   onBlocked?: (userId: string) => void;
 }) {
   const trim = trimOf(shot);
+  /** The author may have hidden a count or turned rehypes off (0231). */
+  const shows = shotShows(shot, viewerId);
   const [peek, setPeek] = useState<PeekTarget | null>(null);
   const active = inView && !peek;
   const [muted, setMuted] = useState(true);
@@ -271,7 +274,7 @@ export function ShotFeedCard({
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <HypeStar size={23} hyped={hype.state.hyped} color={palette.foreground} fx={fx} spray={9} />
-            <Text style={[styles.count, hype.state.hyped && styles.countOn]}>{formatCount(hype.state.count)}</Text>
+            {shows.hypes && <Text style={[styles.count, hype.state.hyped && styles.countOn]}>{formatCount(hype.state.count)}</Text>}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -289,21 +292,23 @@ export function ShotFeedCard({
           </HoldButton>
         </View>
         <View style={styles.group}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={rehyped ? "Rehyped. Tap to undo" : "Rehype"}
-            accessibilityState={{ selected: rehyped, busy: rehypePending }}
-            disabled={!viewerId}
-            hitSlop={8}
-            onPress={() => {
-              const went = toggleRehyped();
-              if (went) void Haptics.selectionAsync();
-            }}
-            style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
-          >
-            <RehypeIcon size={23} active={rehyped} color={palette.foreground} />
-            {rehypeCount > 0 && <Text style={[styles.count, rehyped && styles.countRehyped]}>{formatCount(rehypeCount)}</Text>}
-          </Pressable>
+          {shows.rehype && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={rehyped ? "Rehyped. Tap to undo" : "Rehype"}
+              accessibilityState={{ selected: rehyped, busy: rehypePending }}
+              disabled={!viewerId}
+              hitSlop={8}
+              onPress={() => {
+                const went = toggleRehyped();
+                if (went) void Haptics.selectionAsync();
+              }}
+              style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
+            >
+              <RehypeIcon size={23} active={rehyped} color={palette.foreground} />
+              {rehypeCount > 0 && <Text style={[styles.count, rehyped && styles.countRehyped]}>{formatCount(rehypeCount)}</Text>}
+            </Pressable>
+          )}
           <HoldButton
             label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"}
             hint="Hold for your playlists"

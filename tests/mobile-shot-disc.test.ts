@@ -148,7 +148,7 @@ describe("the rail and the card", () => {
 
   it("Copy link copies the open /shots/ link; Mute takes their Shots off the reel", () => {
     expect(REEL).toMatch(/await Clipboard\.setStringAsync\(shotLink\(shot\.id\)\);/);
-    expect(REEL).toMatch(/if \(await muteUser\(supabase as never, shot\.user_id\)\) \{\s*say\(QUIET_COPY\.muted\(who\), "success"\);\s*onBlocked\(shot\.user_id\);/);
+    expect(REEL).toMatch(/if \(await muteUser\(supabase as never, shot\.user_id\)\) onMuted\(shot, who\);/);
   });
 });
 

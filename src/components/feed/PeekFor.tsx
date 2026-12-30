@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
+import { shotShows, type ShotSettingsColumns } from "@/lib/shot-settings";
 import { hypeResult } from "@/lib/supabase/typed";
 import { PostPeek } from "@/components/feed/PostPeek";
 import { CommentsSheet } from "@/components/feed/CommentsSheet";
@@ -54,6 +55,9 @@ export function PeekFor({
   const [hypeCount, setHypeCount] = useState(target.hype_count ?? 0);
   const [commentCount, setCommentCount] = useState(target.comment_count ?? 0);
   const [rehypeCount, setRehypeCount] = useState(0);
+  /** A Shot's More settings (0231). Until they are read its hype count is not drawn. */
+  const [settings, setSettings] = useState<ShotSettingsColumns>({});
+  const shows = kind === "shot" ? shotShows(settings, currentUserId) : { hypes: true, rehype: true };
   const [pending, setPending] = useState(false);
   const [rehypePending, setRehypePending] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -65,10 +69,11 @@ export function PeekFor({
     (async () => {
       const row =
         kind === "shot"
-          ? await supabase.from("shots").select("user_id, hype_count, comment_count, repost_count").eq("id", target.id).maybeSingle()
+          ? await supabase.from("shots").select("user_id, hype_count, comment_count, repost_count, hide_hype_count, hide_share_count, allow_rehype").eq("id", target.id).maybeSingle()
           : await supabase.from("posts").select("user_id, hype_count, comment_count, repost_count").eq("id", target.id).maybeSingle();
       if (live && row.data) {
         setOwnerId(row.data.user_id);
+        if (kind === "shot") setSettings(row.data as ShotSettingsColumns);
         setHypeCount(row.data.hype_count ?? 0);
         setCommentCount(row.data.comment_count ?? 0);
         setRehypeCount(row.data.repost_count ?? 0);
@@ -181,12 +186,12 @@ export function PeekFor({
         targetType={kind}
         caption={target.caption ?? null}
         hyped={hyped}
-        hypeCount={hypeCount}
+        hypeCount={shows.hypes ? hypeCount : undefined}
         commentCount={commentCount}
         saved={saved}
         rehyped={rehyped}
         rehypeCount={rehypeCount}
-        onRehype={() => void toggleRehype()}
+        onRehype={shows.rehype ? () => void toggleRehype() : undefined}
         onHype={() => void toggleHype()}
         onComment={() => setCommentsOpen(true)}
         onShare={() => setShareOpen(true)}

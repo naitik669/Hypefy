@@ -4,7 +4,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ReelsFeed, type Reel } from "@/components/shots/ReelsFeed";
 import { diversify } from "@/lib/feed-rank";
 import { placeGhost } from "@/lib/ghost-place";
-import { getFeedExclusions, isQuieted, NO_EXCLUSIONS } from "@/lib/feed-quiet";
+import { isQuieted, NO_EXCLUSIONS } from "@/lib/feed-quiet";
+import { loadReelExclusions } from "@hypefy/core/reel-people";
 import { one, jsonRecord } from "@/lib/supabase/typed";
 import { getAdContext } from "@/lib/ads-server";
 import { rows, tolerate } from "@hypefy/core/query";
@@ -12,7 +13,7 @@ import { REHYPE_BOOST, shotScore } from "@hypefy/core/shot-reel";
 
 /** What a Shot in the feed is made of. One list, so every Shot in it has the same fields. */
 const SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, avatar_url, username)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(display_name, avatar_hue, avatar_url, username)";
 
 type RehypeRow = { rehyped_at: string; rehyper_id: string; rehyper_name: string | null; shot: unknown };
 
@@ -24,6 +25,7 @@ type FeedShot = Record<string, unknown> & {
   profiles: unknown;
   _rehypedById?: string;
   _rehypedAt?: string;
+  _placed?: boolean;
 };
 
 export default async function ShotsPage() {
@@ -58,8 +60,9 @@ export default async function ShotsPage() {
     // them (Ghost Share, 0119). At most one, and only its id: who chose it is
     // not something this page is ever told. See src/lib/ghost-place.ts.
     user ? supabase.rpc("claim_ghost_share", { p_kind: "shot" }) : Promise.resolve({ data: null, error: null }),
-    // People this person muted, and Shots they chose not to see again.
-    user ? getFeedExclusions(supabase) : Promise.resolve(NO_EXCLUSIONS),
+    // People this person muted or blocked, or who blocked them, and Shots
+    // they chose not to see again. The select policy knows of none of it.
+    user ? loadReelExclusions(supabase, null) : Promise.resolve(NO_EXCLUSIONS),
   ]);
   /*
    * The reel itself throws. A reel that cannot be read is not an empty
@@ -84,11 +87,28 @@ export default async function ShotsPage() {
   // and gains the label, rather than appearing twice.
   const byId = new Map<string, FeedShot>();
   for (const s of shots) byId.set(s.id, { ...s, profiles: one(s.profiles as never) });
-  for (const r of ((tolerate(rehypesRes, "rehypes from people you follow") ?? []) as RehypeRow[])) {
+  const rehypes = (tolerate(rehypesRes, "rehypes from people you follow") ?? []) as RehypeRow[];
+  // The rehype rows lack the song, the words and the author's settings, so
+  // those outside the window are read whole; what could not be is kept as it came.
+  const outside = rehypes.flatMap((r) => {
+    const id = (r.shot as FeedShot | null)?.id;
+    return id && !byId.has(id) ? [id] : [];
+  });
+  const whole = new Map<string, FeedShot>();
+  if (outside.length > 0) {
+    const got = tolerate(
+      await supabase.from("shots").select(SHOT_COLS).in("id", outside).is("removed_at", null),
+      "the Shots people you follow rehyped",
+    );
+    for (const s of (got ?? []) as unknown as FeedShot[]) whole.set(s.id, { ...s, profiles: one(s.profiles as never) });
+  }
+  for (const r of rehypes) {
     const shot = r.shot as FeedShot | null;
     if (!shot?.id) continue;
     byId.set(shot.id, {
-      ...(byId.get(shot.id) ?? shot),
+      // Outside the newest eighty it is here for the rehype, not its date, and
+      // the next page must not start from it (reelFrom).
+      ...(byId.get(shot.id) ?? { ...shot, ...whole.get(shot.id), _placed: true }),
       _rehypedById: r.rehyper_id,
       _rehypedAt: r.rehyped_at,
     });
@@ -103,7 +123,7 @@ export default async function ShotsPage() {
     );
     if (placed) {
       const row = placed as unknown as FeedShot;
-      byId.set(row.id, { ...row, profiles: one(row.profiles as never) });
+      byId.set(row.id, { ...row, profiles: one(row.profiles as never), _placed: true });
     }
   }
 

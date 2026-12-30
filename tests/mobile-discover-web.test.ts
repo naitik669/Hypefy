@@ -210,7 +210,7 @@ describe("loadDiscover reads what the web's page reads", () => {
     });
     const d = await loadDiscover(f.client as never, "me");
     expect(f.asked).toContain(
-      `shots.select(["id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, created_at, user_id, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)"]).neq(["user_id","me"]).is(["removed_at",null]).order(["created_at",{"ascending":false}]).limit([80])`,
+      `shots.select(["id, media_url, poster_url, caption, hype_count, comment_count, save_count, share_count, hide_hype_count, hide_share_count, allow_rehype, created_at, user_id, profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url)"]).neq(["user_id","me"]).is(["removed_at",null]).order(["created_at",{"ascending":false}]).limit([80])`,
     );
     expect(d.trendingPosts).toEqual(d.posts.slice(0, TRENDING));
     expect(TRENDING).toBe(12);
