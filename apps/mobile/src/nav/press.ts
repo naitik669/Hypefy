@@ -20,6 +20,33 @@ export type PressAnswers = {
   cancel: () => void;
 };
 
+/**
+ * Where the button stands, which is measured as the finger lands and can come
+ * back after a quick tap has ended. A menu opened before then had nowhere to
+ * be drawn, yet the page under it was already told to hold still, and stayed
+ * so. The tap waits for the answer instead.
+ */
+export function standing<T>() {
+  let at: T | null = null;
+  let waiting: ((at: T) => void) | null = null;
+  return {
+    at: () => at,
+    stands(next: T) {
+      at = next;
+      const run = waiting;
+      waiting = null;
+      run?.(next);
+    },
+    whenKnown(run: (at: T) => void) {
+      if (at !== null) run(at);
+      else waiting = run;
+    },
+    away() {
+      waiting = null;
+    },
+  };
+}
+
 export function holdPress(ms: number, slop: number, first: PressAnswers) {
   let on = first;
   let timer: ReturnType<typeof setTimeout> | null = null;

@@ -211,7 +211,7 @@ export function useSaveMenus({
     return true;
   }
 
-  async function tap(button: Box | null) {
+  async function tap(button: Box) {
     if (!userId) return;
     setBox(button);
     if (!saved) {
@@ -226,7 +226,7 @@ export function useSaveMenus({
     ms: HOLD_MS,
     slop: SLOP,
     arm: load,
-    tap: (button: Box | null) => void tap(button),
+    tap: (button: Box) => void tap(button),
     open: (button: Box) => {
       if (!userId || menu || folders === null) return false;
       setBox(button);
