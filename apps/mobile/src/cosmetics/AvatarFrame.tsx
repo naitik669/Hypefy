@@ -57,6 +57,11 @@ export function AvatarFrame({
   }
 
   if (asset.id !== "deco-bolt") return <>{children}</>;
+  return <Bolt size={size}>{children}</Bolt>;
+}
+
+/** Bolt, the one frame still drawn in code. By itself for a preview, which shows a frame whoever is underneath. */
+export function Bolt({ size, children }: { size: number; children: ReactNode }) {
   const reach = FRAME_REACH * 100;
   const pad = (size * reach) / 100;
   return (

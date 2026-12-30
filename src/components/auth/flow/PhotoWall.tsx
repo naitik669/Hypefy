@@ -2,9 +2,9 @@ import { Photo } from "@/components/onboarding/LandingMocks";
 
 type Tile = [src: string, h: number, pos?: string];
 
-/** The leaning wall of photos behind Welcome and the first steps. No cats: his call, 23 Dec. */
+/** The leaning wall of photos behind Welcome and the first steps. No cats: his call, 23 Dec. Maya is on the card in front of it. */
 const COLUMNS: { drop: number; tiles: Tile[] }[] = [
-  { drop: 0, tiles: [["jay-post.jpg", 150], ["maya.webp", 220, "50% 25%"], ["disc5.webp", 170], ["disc3.webp", 160]] },
+  { drop: 0, tiles: [["jay-post.jpg", 150], ["jay-pfp.webp", 220, "50% 25%"], ["disc5.webp", 170], ["disc3.webp", 160]] },
   { drop: -50, tiles: [["nia-post.jpg", 190], ["disc7.webp", 230], ["leo-post.jpg", 170], ["disc3.webp", 160]] },
   { drop: 20, tiles: [["disc9.webp", 160], ["post-sample.jpg", 170], ["ada-pfp.webp", 220, "50% 30%"], ["disc5.webp", 190]] },
 ];

@@ -1,0 +1,20 @@
+/*
+ * The profile on Welcome, changing its look. Three looks, three seconds each,
+ * the last 450ms of which is the next one coming in (LOOK_MS and LOOK_FADE_MS
+ * in packages/core/src/signup-looks.ts; a test holds them equal).
+ *
+ * --k fits the card into the room the words leave above them.
+ */
+.look-room { --k: 1; }
+@media (max-height: 859px) { .look-room { --k: .85; } }
+@media (max-height: 779px) { .look-room { --k: .66; } }
+@media (max-height: 699px) { .look-room { --k: .48; } }
+@media (max-height: 659px) { .look-room { --k: .4; } }
+
+.look-card { width: 232px; height: 312px; transform: rotate(-5deg) scale(var(--k)); }
+.look { position: absolute; inset: 0; opacity: 0; animation: look 9s linear infinite; }
+.look:nth-child(1) { opacity: 1; }
+.look:nth-child(2) { animation-delay: -6s; }
+.look:nth-child(3) { animation-delay: -3s; }
+@keyframes look { 0%, 28.333% { opacity: 1; } 33.333%, 95% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .look { animation: none; } }

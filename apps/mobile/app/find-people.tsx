@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { loadFirstPeople, type FirstPerson } from "@hypefy/core/first-people";
 import { followedWords, nextPerson } from "@hypefy/core/signup-flow";
+import { cardKind } from "@hypefy/core/signup-looks";
 import { supabase } from "@/supabase";
-import { hslToHex } from "@/avatar-color";
 import { Big, FlowScreen, Message, Sub, Title } from "@/auth/flow/FlowScreen";
-import { Gradient } from "@/onboarding/motion";
+import { paperInk, PersonPicture, PersonWords, Why } from "@/onboarding/PersonPicture";
 import { base, palette, family } from "@/theme";
 
 const nameOf = (p: FirstPerson) => p.display_name ?? p.username ?? "User";
@@ -132,7 +131,7 @@ export default function FindPeople() {
   }
 
   const name = nameOf(person);
-  const words = (person.profile_tags ?? []).join(", ") || person.bio || (person.username ? `@${person.username}` : "");
+  const kind = cardKind(person);
 
   return (
     <FlowScreen
@@ -146,7 +145,7 @@ export default function FindPeople() {
       <Title>Find your people.</Title>
       <Sub>{followedWords(followed.size)}</Sub>
       <View style={styles.card}>
-        <Portrait key={person.id} person={person} name={name} />
+        <PersonPicture key={person.id} person={person} />
         {just && (
           <View accessibilityLiveRegion="polite" style={styles.undoBar}>
             <Text numberOfLines={1} style={styles.undoText}>Following {nameOf(just)}</Text>
@@ -155,13 +154,12 @@ export default function FindPeople() {
             </Pressable>
           </View>
         )}
+        {kind === "paper" && <View style={[styles.onPaper, just && styles.underUndo]}><Why person={person} /></View>}
         <View style={styles.foot}>
-          <View>
-            {person.why && <Text style={styles.why}>{person.why}</Text>}
-            <Text numberOfLines={1} style={styles.name}>{name}</Text>
-            <Text numberOfLines={2} style={styles.words}>{words}</Text>
-          </View>
-          {person.photos.length > 0 && (
+          {kind !== "paper" && <Why person={person} />}
+          <PersonWords person={person} name={name} />
+          {/* Without a photo of them, their posts are the card already. */}
+          {kind === "photo" && person.photos.length > 0 && (
             <View style={styles.photos}>
               {person.photos.map((src) => (
                 <Image key={src} source={{ uri: src }} contentFit="cover" cachePolicy="memory-disk" style={styles.photo} />
@@ -169,7 +167,7 @@ export default function FindPeople() {
             </View>
           )}
           <View style={styles.answers}>
-            <Pressable accessibilityRole="button" disabled={leaving} onPress={pass} style={({ pressed }) => [styles.pass, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" disabled={leaving} onPress={pass} style={({ pressed }) => [styles.pass, kind === "paper" && { backgroundColor: paperInk(person) }, pressed && styles.pressed]}>
               <Text style={styles.passText}>Not now</Text>
             </Pressable>
             <View style={styles.follow}>
@@ -190,52 +188,13 @@ export default function FindPeople() {
   );
 }
 
-/** Their photo across the whole card, or their colour and initial without one. */
-function Portrait({ person, name }: { person: FirstPerson; name: string }) {
-  const src = avatarFullUrl(person.avatar_url);
-  const hue = person.avatar_hue ?? 280;
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      {src ? (
-        <Image source={{ uri: src }} contentFit="cover" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
-      ) : (
-        <>
-          <Gradient
-            x2={1}
-            y2={1}
-            stops={[
-              { offset: 0, color: hslToHex(hue, 45, 46), opacity: 1 },
-              { offset: 1, color: hslToHex((hue + 36) % 360, 45, 34), opacity: 1 },
-            ]}
-          />
-          <View style={styles.initialBox}>
-            <Text style={styles.initial}>{name.trim()[0]?.toUpperCase()}</Text>
-          </View>
-        </>
-      )}
-      <Gradient
-        x2={0}
-        y2={1}
-        stops={[
-          { offset: 0.35, color: "#0a0a0a", opacity: 0 },
-          { offset: 0.8, color: "#0a0a0a", opacity: 0.92 },
-          { offset: 1, color: "#0a0a0a", opacity: 0.92 },
-        ]}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: { flex: 1, minHeight: 420, marginHorizontal: -8, justifyContent: "flex-end", overflow: "hidden", borderRadius: 30, backgroundColor: "#1a1a1a" },
   foot: { gap: 12, padding: 18 },
-  name: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 34, lineHeight: 40, letterSpacing: -1.36 },
-  words: { marginTop: 2, color: "#e4e4e4", fontFamily: family.normal, fontSize: 15, lineHeight: 21 },
+  onPaper: { position: "absolute", left: 20, top: 20 },
+  underUndo: { top: 80 },
   photos: { flexDirection: "row", gap: 8 },
   photo: { flex: 1, height: 84, borderRadius: 14, backgroundColor: "#1a1a1a" },
-  initialBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 208 },
-  initial: { color: "rgba(255, 255, 255, 0.9)", fontFamily: family.extrabold, fontSize: 160, lineHeight: 190 },
-  why: { alignSelf: "flex-start", overflow: "hidden", marginBottom: 10, borderRadius: 10, backgroundColor: palette.accent, paddingHorizontal: 12, paddingVertical: 6, color: palette.accentInk, fontFamily: family.bold, fontSize: 13 },
   undoBar: { position: "absolute", left: 14, right: 14, top: 14, height: 52, flexDirection: "row", alignItems: "center", borderRadius: 16, backgroundColor: "#0a0a0acc", paddingLeft: 16, paddingRight: 6 },
   undoText: { flex: 1, minWidth: 0, color: palette.foreground, fontFamily: family.bold, fontSize: 15 },
   undo: { height: 44, justifyContent: "center", paddingHorizontal: 12 },
