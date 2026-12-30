@@ -74,6 +74,13 @@ describe("people with no photo", () => {
     expect(cardKind({ avatar_url: null, photos: [] })).toBe("paper");
   });
 
+  it("the paper card has their profile picture, on both clients", () => {
+    for (const [picture, page] of [["src/components/onboarding/PersonPicture.tsx", "src/components/onboarding/FollowSuggestions.tsx"], ["apps/mobile/src/onboarding/PersonPicture.tsx", "apps/mobile/app/find-people.tsx"]]) {
+      expect(strip(picture).split("export function PaperTop")[1].split("\n}\n")[0], picture).toMatch(/<Avatar name=\{name\} hue=\{hueOf\(person\)\}/);
+      expect(strip(page), page).toMatch(/kind === "paper" && <\w+ [^>]*><PaperTop person=\{person\} name=\{name\} \/>/);
+    }
+  });
+
   it("a name is two lines at most, and the widest one sets the size", () => {
     expect(nameLines(" Riya  Sen ")).toEqual(["Riya", "Sen"]);
     expect(nameLines("Ana de Souza")).toEqual(["Ana", "de Souza"]);

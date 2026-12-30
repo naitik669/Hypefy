@@ -71,6 +71,17 @@ export function Why({ person }: { person: FirstPerson }) {
   return <Text style={[styles.why, onPaper && { backgroundColor: paperInk(person), color: "#ffffff" }]}>{person.why}</Text>;
 }
 
+/** At the top of a paper card: their profile picture, smaller on a short screen, and the why. */
+export function PaperTop({ person, name }: { person: FirstPerson; name: string }) {
+  const { height } = useWindowDimensions();
+  return (
+    <View style={styles.top}>
+      <View importantForAccessibility="no-hide-descendants"><Avatar name={name} hue={hueOf(person)} src={person.avatar_url} size={height < 740 ? 48 : 96} /></View>
+      <Why person={person} />
+    </View>
+  );
+}
+
 /** Who they are. */
 export function PersonWords({ person, name }: { person: FirstPerson; name: string }) {
   const { width, height } = useWindowDimensions();
@@ -81,7 +92,7 @@ export function PersonWords({ person, name }: { person: FirstPerson; name: strin
     const lines = nameLines(name);
     const ink = paperInk(person);
     // The card is the screen less 32, and its words are in 18 on each side.
-    const size = Math.min(92, height * 0.11, (width - 68) / linesWidth(lines));
+    const size = Math.min(92, height * 0.1, (width - 68) / linesWidth(lines));
     return (
       <View style={styles.onPaper}>
         <View accessible accessibilityLabel={name}>
@@ -91,7 +102,7 @@ export function PersonWords({ person, name }: { person: FirstPerson; name: strin
         </View>
         <Text numberOfLines={2} style={[styles.bio, { color: ink }]}>{person.bio || handle}</Text>
         {tags.length > 0 && (
-          <View style={styles.tags}>
+          <View style={[styles.tags, height < 740 && styles.oneRow]}>
             {tags.map((t) => (
               <View key={t} style={[styles.tag, { backgroundColor: `${ink}1f` }]}>
                 <TagIcon tag={t} size={17} strokeWidth={2.2} color={ink} />
@@ -125,10 +136,13 @@ const styles = StyleSheet.create({
   otherPosts: { flex: 1, gap: 6 },
   post: { flex: 1 },
   why: { alignSelf: "flex-start", overflow: "hidden", borderRadius: 10, backgroundColor: palette.accent, paddingHorizontal: 12, paddingVertical: 6, color: palette.accentInk, fontFamily: family.bold, fontSize: 13 },
+  top: { flexDirection: "row", alignItems: "center", gap: 12 },
   onPaper: { gap: 14 },
   big: { fontFamily: family.extrabold },
   bio: { fontFamily: family.semibold, fontSize: 18, lineHeight: 25 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // One row on a short screen, so the name stays clear of the picture.
+  oneRow: { maxHeight: 36, overflow: "hidden" },
   tag: { height: 36, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 12 },
   tagText: { fontFamily: family.bold, fontSize: 14 },
   beside: { flexDirection: "row", alignItems: "center", gap: 14 },

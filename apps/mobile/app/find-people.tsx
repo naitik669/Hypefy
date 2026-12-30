@@ -7,7 +7,7 @@ import { followedWords, nextPerson } from "@hypefy/core/signup-flow";
 import { cardKind } from "@hypefy/core/signup-looks";
 import { supabase } from "@/supabase";
 import { Big, FlowScreen, Message, Sub, Title } from "@/auth/flow/FlowScreen";
-import { paperInk, PersonPicture, PersonWords, Why } from "@/onboarding/PersonPicture";
+import { paperInk, PaperTop, PersonPicture, PersonWords, Why } from "@/onboarding/PersonPicture";
 import { base, palette, family } from "@/theme";
 
 const nameOf = (p: FirstPerson) => p.display_name ?? p.username ?? "User";
@@ -154,7 +154,7 @@ export default function FindPeople() {
             </Pressable>
           </View>
         )}
-        {kind === "paper" && <View style={[styles.onPaper, just && styles.underUndo]}><Why person={person} /></View>}
+        {kind === "paper" && <View style={[styles.onPaper, just && styles.underUndo]}><PaperTop person={person} name={name} /></View>}
         <View style={styles.foot}>
           {kind !== "paper" && <Why person={person} />}
           <PersonWords person={person} name={name} />

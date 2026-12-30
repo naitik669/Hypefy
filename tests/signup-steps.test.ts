@@ -569,6 +569,8 @@ describe("finding people", () => {
     await press("Not now");
     expect(drawn()).toEqual(["paper", []]);
     for (const words of ["Jay", "Dsouza", "loud", "Musician"]) expect(card().textContent).toContain(words);
+    // Their profile picture too: with no photo of them, the one Hypefy gives them.
+    expect(card().querySelector("[data-pfp]")!.textContent).toBe("J");
     await press("Not now");
     expect(drawn()).toEqual(["photo", ["https://x.co/n.jpg", "https://x.co/3.jpg"]]);
   });

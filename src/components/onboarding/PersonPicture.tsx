@@ -67,6 +67,16 @@ export function Why({ person }: { person: FirstPerson }) {
   );
 }
 
+/** At the top of a paper card: their profile picture, smaller on a short screen, and the why. */
+export function PaperTop({ person, name }: Shown) {
+  return (
+    <div className="flex items-center gap-3">
+      <div data-pfp aria-hidden className="[@media(max-height:739px)]:[zoom:0.5]"><Avatar name={name} hue={hueOf(person)} size={96} /></div>
+      <Why person={person} />
+    </div>
+  );
+}
+
 /** Who they are. `wide` is the desktop's panel. */
 export function PersonWords({ person, name, wide = false }: Shown & { wide?: boolean }) {
   const kind = cardKind(person);
@@ -77,12 +87,13 @@ export function PersonWords({ person, name, wide = false }: Shown & { wide?: boo
     const fits = `calc(100cqw / ${linesWidth(lines).toFixed(2)})`;
     return (
       <div className="flex flex-col gap-3.5 [container-type:inline-size]" style={{ color: paperInk(person) }}>
-        <p className="font-extrabold leading-[0.94] tracking-[-0.05em]" style={{ fontSize: `min(${wide ? "190px, 22dvh" : "92px, 11dvh"}, ${fits})` }}>
+        {wide && <div aria-hidden><Avatar name={name} hue={hueOf(person)} size={132} /></div>}
+        <p className="font-extrabold leading-[0.94] tracking-[-0.05em]" style={{ fontSize: `min(${wide ? "190px, 22dvh" : "92px, 10dvh"}, ${fits})` }}>
           {lines.map((l, i) => <span key={i} className="block whitespace-nowrap">{l}{" "}</span>)}
         </p>
         <p className={`line-clamp-2 font-semibold leading-snug ${wide ? "text-2xl" : "text-lg"}`}>{person.bio || handle}</p>
         {tags.length > 0 && (
-          <p className="flex flex-wrap gap-2">
+          <p className="flex flex-wrap gap-2 overflow-hidden [@media(max-height:739px)]:max-h-9">
             {tags.map((t) => (
               <span key={t} className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-bold" style={{ background: hsl(person, PAPER.ink, 0.12) }}>
                 <TagIcon tag={t} aria-hidden size={17} strokeWidth={2.2} />

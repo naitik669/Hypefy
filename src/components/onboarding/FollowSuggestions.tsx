@@ -7,7 +7,7 @@ import type { FirstPerson } from "@hypefy/core/first-people";
 import { followedWords, nextPerson } from "@hypefy/core/signup-flow";
 import { cardKind } from "@hypefy/core/signup-looks";
 import { FlowScreen, PLAIN, PRIMARY, QUIET, Title } from "@/components/auth/flow/FlowScreen";
-import { paperInk, PersonPicture, PersonWords, Why } from "@/components/onboarding/PersonPicture";
+import { PaperTop, paperInk, PersonPicture, PersonWords, Why } from "@/components/onboarding/PersonPicture";
 import { useToast } from "@/components/ui/ToastProvider";
 import { createClient } from "@/lib/supabase/client";
 
@@ -149,7 +149,7 @@ export function FollowSuggestions({ people }: { people: FirstPerson[] }) {
       <div data-person={person.id} className="relative -mx-2 min-h-[420px] flex-1 overflow-hidden rounded-[30px] lg:hidden">
         <PersonPicture person={person} />
         <div className="absolute inset-x-3.5 top-3.5">{undoBar}</div>
-        {kind === "paper" && <div className={`absolute left-5 ${undoBar ? "top-20" : "top-5"}`}><Why person={person} /></div>}
+        {kind === "paper" && <div className={`absolute left-5 ${undoBar ? "top-20" : "top-5"}`}><PaperTop person={person} name={name} /></div>}
         <div className="absolute inset-x-[18px] bottom-[18px] flex flex-col gap-3">
           {kind !== "paper" && <Why person={person} />}
           <PersonWords person={person} name={name} />
