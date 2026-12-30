@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 import { setCommentPinned, wasEdited } from "@/lib/post-controls";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { HeldCommentMenu, type HeldAction } from "@/components/feed/HeldCommentMenu";
+import { CommentStage, P_VAR, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
 import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import Link from "next/link";
@@ -136,6 +137,7 @@ export function CommentsSheet({
   reportTop,
   dim,
   beside,
+  stage,
 }: {
   open: boolean;
   onClose: () => void;
@@ -156,6 +158,14 @@ export function CommentsSheet({
   dim?: boolean;
   /** Desktop Shots: open beside the clip rather than over it (BottomSheet). */
   beside?: boolean;
+  /**
+   * The post these comments are about, shown above the sheet and shrinking
+   * into its header as the sheet is pulled up (his notes 3 and 7).
+   *
+   * The feed passes it; Shots do not — there the clip itself is already
+   * above the sheet and makes its own room (ReelsFeed's reportTop).
+   */
+  stage?: StagePost | null;
   /**
    * A specific comment to land on, from ?comment= in the URL. A "replied to
    * your comment" notification had nowhere to point before this — a comment
@@ -701,13 +711,20 @@ export function CommentsSheet({
 
   return (
     <>
+      {stage && open && <CommentStage post={stage} />}
       <BottomSheet
         open={open}
         onClose={onClose}
         // Half the screen to read in, the top of it when pulled up — a thread
         // is something you settle into, not a menu.
         size="half"
-        reportTop={reportTop}
+        // With the post standing above it, the sheet rests lower: enough room
+        // for a photo and its name row, or for a few lines of words. The
+        // numbers are the drawing's, as fractions of the screen it was drawn
+        // on (412 x 892): a top edge at 412 for a photo, 250 for words only.
+        rest={stage ? (stage.thumb ? 0.538 : 0.72) : undefined}
+        reportTop={stage ? TOP_VAR : reportTop}
+        reportProgress={stage ? P_VAR : undefined}
         dim={dim}
         beside={beside}
         footer={
@@ -735,7 +752,16 @@ export function CommentsSheet({
             Quiet so far. Drop the first take.
           </p>
         ) : (
-          <div className="flex flex-col gap-5 pb-3 pt-1">
+          // The band the post ends on covers the top of the sheet, so the
+          // thread steps out from under it exactly as far as it arrives: 128
+          // of band less the 62 that the handle and title take. The note is
+          // out here rather than inside the tag because a // comment with an
+          // apostrophe in it, inside a JSX opening tag, is what
+          // keyboard-reach's scanner chokes on.
+          <div
+            className="flex flex-col gap-5 pb-3 pt-1"
+            style={stage ? { paddingTop: `calc(66px * (1 - var(${P_VAR}, 1)))` } : undefined}
+          >
             {threads.map(({ root, replies }) => (
               <Thread
                 key={root.id}

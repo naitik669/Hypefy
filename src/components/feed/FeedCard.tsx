@@ -1542,6 +1542,17 @@ function FeedCardInner({
         currentUserId={uid}
         onCountChange={(n) => setCommentCount(n)}
         focusCommentId={focusId}
+        // The post stands above the thread and shrinks into its header as the
+        // sheet is pulled up, rather than being covered by it (his notes 3
+        // and 7). The photo is the one that was on screen, not the first.
+        stage={{
+          thumb: images[imgIdx] ?? images[0] ?? null,
+          name,
+          username: username ?? null,
+          caption: (liveCaption || liveBody) ?? null,
+          avatarHue: hue,
+          avatarSrc: profile?.avatar_url ?? null,
+        }}
       />
       )}
 

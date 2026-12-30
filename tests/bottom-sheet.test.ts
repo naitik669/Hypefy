@@ -205,6 +205,57 @@ describe("a sheet with a footer", () => {
  * three comments and again at the height of its thirty is a different
  * surface every time you tap.
  */
+describe("what it tells whatever is behind it", () => {
+  /**
+   * 30 Dec 2026: as well as where its top edge is, a sheet can report how
+   * far through the pull it is, as a number from 1 to 0. Only a number can
+   * be multiplied in a calc(), and that is what lets the post above the
+   * comments change shape with the drag rather than only move.
+   */
+  async function reporting() {
+    const { BottomSheet } = await import("@/components/ui/BottomSheet");
+    await act(async () =>
+      root.render(
+        createElement(BottomSheet, {
+          open: true,
+          onClose,
+          size: "half",
+          title: "Comments",
+          reportTop: "--t",
+          reportProgress: "--p",
+        }, createElement("p", null, "a thread")),
+      ),
+    );
+    Object.defineProperty(sheet()!, "offsetHeight", { value: window.innerHeight * 0.5, configurable: true });
+  }
+  const said = (name: string) => document.documentElement.style.getPropertyValue(name);
+
+  it("says where it rests, and that it is resting", async () => {
+    await reporting();
+    await drag(handle(), 0);
+    expect(said("--t")).toBe(`${window.innerHeight * 0.5}px`);
+    expect(said("--p")).toBe("1.000");
+  });
+
+  it("counts down to nothing as it is pulled to the top", async () => {
+    await reporting();
+    await touch(handle(), "touchstart", 300);
+    await touch(handle(), "touchmove", 200);
+    // A hundred pixels of a 337px travel: most of the way still to go.
+    const part = Number(said("--p"));
+    expect(part).toBeGreaterThan(0.6);
+    expect(part).toBeLessThan(0.8);
+    await touch(handle(), "touchend", 200);
+  });
+
+  it("takes both properties away when it goes, so nothing keeps making room", async () => {
+    await reporting();
+    await act(async () => root.render(createElement("i", null)));
+    expect(said("--t")).toBe("");
+    expect(said("--p")).toBe("");
+  });
+});
+
 describe("a sheet you read in", () => {
   async function half() {
     const { BottomSheet } = await import("@/components/ui/BottomSheet");

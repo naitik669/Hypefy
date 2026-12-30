@@ -27,7 +27,9 @@ describe("the picture above the comments", () => {
 
   it("the sheet stands at the website's two heights", () => {
     const web = code("src/components/ui/BottomSheet.tsx");
-    expect(web).toContain(`const rest = size === "tall" ? 0.8 : ${TALK};`);
+    // 30 Dec: a caller can ask for its own resting height (the comments
+    // make room for the post above them); without one it is still these two.
+    expect(web).toContain(`const rest = restProp ?? (size === "tall" ? 0.8 : ${TALK});`);
     expect(web).toContain(`top: screen * ${TALK_TALL}`);
     expect(SHEET).toContain("height: height * (tall ? TALK_TALL : TALK)");
   });
