@@ -97,7 +97,7 @@ describe("Home's desktop shape", () => {
   });
 
   it("draws no line under the Shows or the desktop tabs (K2, 10 Dec)", () => {
-    expect(page).toMatch(/<div data-home-shows>\s*<ShowsRow /);
+    expect(page).toMatch(/<div data-home-shows>[\s\S]{0,240}?<SinceLastNight /);
     const tabs = page.match(/<HideOnScroll className="([^"]+)">\s*<FeedTabs \/>/)?.[1] ?? "";
     expect(tabs).not.toMatch(/border/);
   });

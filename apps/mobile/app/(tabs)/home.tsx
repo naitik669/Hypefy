@@ -22,6 +22,7 @@ import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
 import { AdCard } from "@/ads/AdCard";
 import { useFeedComments } from "@/feed/useFeedComments";
+import { NightLine, useNight } from "@/shows/SinceLastNight";
 import { useFeedAds } from "@/ads/useFeedAds";
 import { placeShots } from "@hypefy/core/feed-mix";
 import type { FeedContext } from "@/feed/load";
@@ -111,6 +112,9 @@ export default function Home() {
   // rather than twice for every card. Up here with the other page-wide reads,
   // because everything below it can return early.
   const topComments = useFeedComments(rowIds, following, viewerId);
+  // His note 6: the Shows fold into a line as you read on, and leave the
+  // screen if you keep going (shows/SinceLastNight).
+  const night = useNight(ring?.bubbles ?? []);
   const [onViewable] = useState<Viewable>(
     (): Viewable =>
       ({ viewableItems }) => {
@@ -329,10 +333,20 @@ export default function Home() {
   return (
     <View style={base.screen} {...pull.panHandlers}>
       {pull.indicator}
+      {night.phase === "folded" && (
+        <NightLine
+          fresh={night.fresh}
+          onSee={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          onClose={night.close}
+        />
+      )}
       <FlatList
         ref={list}
         data={items}
-        onScroll={pull.track}
+        onScroll={(e) => {
+          pull.track(e);
+          night.onScroll(e);
+        }}
         scrollEventThrottle={16}
         overScrollMode="never"
         keyExtractor={(i) => (i.kind === "post" ? i.post.id : i.kind === "ad" ? `ad:${i.ad.id}` : `shot:${i.shot.id}`)}

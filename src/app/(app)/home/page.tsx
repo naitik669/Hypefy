@@ -8,8 +8,8 @@ import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { isRestricted } from "@/lib/show-audience";
 import { loadFirstState, wantsFirstThings } from "@hypefy/core/first-things";
 import { FirstThings } from "@/components/home/FirstThings";
-import { ShowsRow } from "@/components/home/ShowsRow";
 import { FeedList } from "@/components/feed/FeedList";
+import { SinceLastNight } from "@/components/home/SinceLastNight";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import {
   feedScore,
@@ -657,7 +657,9 @@ export default async function HomePage() {
             from the feed (his pick K2, 10 Dec). The strip's width is in
             globals.css. */}
         <div data-home-shows>
-          <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
+          {/* His note 6: the Shows fold into a slim line as you read on, and
+              leave the screen if you keep going (home/SinceLastNight). */}
+          <SinceLastNight shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
         </div>
         {firstState && <FirstThings userId={user.id} name={currentUserForRow?.name ?? "you"} initial={firstState} />}
 
