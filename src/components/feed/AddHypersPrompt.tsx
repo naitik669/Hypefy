@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
+import { AddTick } from "@/components/ui/AddTick";
 import { haptics } from "@/lib/haptics";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 
@@ -134,22 +134,9 @@ export function AddHypersPrompt({ currentUserId }: { currentUserId: string }) {
                   <Link href={href} className="block truncate text-sm font-semibold hover:underline">{name}</Link>
                   {p.username && <p className="truncate text-xs text-muted">@{p.username}</p>}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => addHyper(p.id)}
-                  disabled={isAdded || pendingId === p.id}
-                  className={`flex h-9 min-w-[84px] items-center justify-center gap-1 rounded-xl text-xs font-bold transition-transform active:scale-95 disabled:opacity-60 ${
-                    isAdded ? "border border-border bg-elevated text-foreground" : "bg-accent text-accent-ink"
-                  }`}
-                >
-                  {pendingId === p.id ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : isAdded ? (
-                    <><Check size={13} /> Added</>
-                  ) : (
-                    "Add"
-                  )}
-                </button>
+                {/* His note 12: a plus, then a tick. The words live in the
+                    label, which is where a screen reader reads them. */}
+                <AddTick name={name} added={isAdded} busy={pendingId === p.id} onAdd={() => addHyper(p.id)} />
               </div>
             );
           })}
