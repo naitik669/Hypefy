@@ -38,13 +38,23 @@ export function dropClaimedName() {
   } catch {
     /* nothing to do */
   }
+  password = "";
 }
 
 /**
  * The email and birthday typed at sign-up, for coming back to fix the address.
- * This tab only, and never the password.
+ * This tab only, and never the password: that one is kept in memory below.
  */
 const FORM_KEY = "hypefy_signup_form";
+
+/** Never written to storage: any full page load forgets it, as does confirming the email. */
+let password = "";
+export function keepSignupPassword(typed: string) {
+  password = typed;
+}
+export function readSignupPassword(): string {
+  return password;
+}
 
 export function keepSignupForm(form: { email: string; dob: string }) {
   try {
@@ -60,5 +70,29 @@ export function readSignupForm(): { email: string; dob: string } | null {
     return typeof form?.email === "string" && typeof form.dob === "string" ? { email: form.email, dob: form.dob } : null;
   } catch {
     return null;
+  }
+}
+
+/** "Make your profile" while it is not saved yet: see @hypefy/core/profile-draft. */
+const DRAFT_KEY = "hypefy_profile_draft";
+export function keepProfileDraft(draft: string) {
+  try {
+    localStorage.setItem(DRAFT_KEY, draft);
+  } catch {
+    /* private mode: they type it again */
+  }
+}
+export function readProfileDraft(): string | null {
+  try {
+    return localStorage.getItem(DRAFT_KEY);
+  } catch {
+    return null;
+  }
+}
+export function dropProfileDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* nothing to do */
   }
 }

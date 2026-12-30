@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check } from "lucide-react-native";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
+import { fitName, nameWidth } from "@hypefy/core/name-width";
 import { ARRIVAL_MS, arrivalTiles, SIGNUP_STEPS } from "@hypefy/core/signup-flow";
 import { hslToHex } from "@/avatar-color";
 import { Big } from "@/auth/flow/FlowScreen";
@@ -74,7 +75,7 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
   const s = h <= 640 ? 0.62 : h <= 760 ? 0.8 : 1;
   const cy = 226 * s;
   const letters = [...`@${me.username}`];
-  const type = Math.min(78, (Math.min(w, 460) - 24) / letters.length / 0.6);
+  const type = fitName(letters.join(""), Math.min(w, 460) - 48, 78);
   const photo = avatarFullUrl(me.avatarUrl);
   const slab = { width: 231 * s, height: 312 * s };
   const lean = during(clock, 1400, 1250, [[0, 0], [0.84, -6], [1, -6]], SHRINK).interpolate({ inputRange: [-6, 0], outputRange: [LEAN, "0deg"] });
@@ -291,7 +292,7 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
               styles.under,
               {
                 top: type * 1.23,
-                width: Math.min(w * 0.8, letters.length * type * 0.54),
+                width: Math.min(w * 0.8, nameWidth(letters.join("")) * type * 0.9),
                 opacity: during(clock, 1400, 20, [[0, 1], [1, 0]]),
                 transform: [{ scaleX: during(clock, 950, 400, [[0, 0], [1, 1]], EASE_OUT) }],
               },

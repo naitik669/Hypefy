@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { fitName } from "@hypefy/core/name-width";
 import { CODE_LENGTH } from "@hypefy/core/signup-flow";
 import { Photo } from "@/components/onboarding/LandingMocks";
 import "./postcard.css";
@@ -23,7 +24,7 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
               <div className="postcard-stamp"><Photo src="disc7.webp" pos="50% 32%" eager /></div>
               <p className="relative text-sm font-extrabold leading-[18px]">
                 Hypefy
-                <span className="block font-semibold">Your code is inside</span>
+                <span className={`block font-semibold ${done ? "invisible" : ""}`}>Your code is inside</span>
               </p>
               <p className="relative mt-[26px] text-sm font-semibold">{name ? "Saved for you" : "On its way to"}</p>
               <p className="relative truncate font-extrabold leading-[42px] tracking-[-0.04em]" style={{ fontSize: fit(name || "you") }}>
@@ -49,7 +50,7 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
   );
 }
 
-/** 35px for a name of up to nine letters, smaller for a longer one so all of it shows. */
+/** 35px, or smaller for a wide name so all of it shows. */
 function fit(name: string): number {
-  return Math.min(35, Math.floor(232 / ((name.length + 1) * 0.62)));
+  return fitName(`@${name}`, 222, 35);
 }

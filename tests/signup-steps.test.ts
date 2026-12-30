@@ -182,7 +182,7 @@ describe("the rules", () => {
   it("shows a few chips and whatever is picked, until all are asked for", () => {
     expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], [], false)).toEqual(["c", "a"]);
     expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["a", "d"], false)).toEqual(["c", "a", "d"]);
-    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["d"], true)).toEqual(["a", "b", "c", "d"]);
+    expect(chipsToShow(["a", "b", "c", "d"], ["c", "a"], ["d"], true)).toEqual(["c", "a", "b", "d"]);
     // The ones it opens with are real answers, spelled as the database takes them.
     for (const t of FIRST_TAGS) expect(PROFILE_TAGS).toContain(t);
     for (const t of FIRST_INTERESTS) expect(INTERESTS).toContain(t);
@@ -217,6 +217,29 @@ describe("claiming a name", () => {
     await act(async () => root.render(createElement(AuthCard, { mode: "signup" } as never)));
   }
   const name = () => host.querySelector("input") as HTMLInputElement;
+
+  it("does not offer names near the last one typed", async () => {
+    live.taken.add("maya");
+    await open();
+    await type(name(), "maya");
+    await vi.waitFor(() => expect(button("@heymaya")).toBeTruthy());
+    await type(name(), "zq");
+    expect(host.querySelector("[data-ideas]")).toBeNull();
+  });
+
+  it("says what a name can be when something typed was left out", async () => {
+    await open();
+    await type(name(), "@Maya");
+    await vi.waitFor(() => expect(text()).toContain("It's yours if you want it."));
+    await type(name(), "Maya Rao!");
+    expect(name().value).toBe("@mayarao");
+    expect(text()).toContain("Letters, numbers, dots and underscores.");
+    // The next letter does not take the words away.
+    await type(name(), "mayaraoo");
+    expect(text()).toContain("Letters, numbers, dots and underscores.");
+    await type(name(), "");
+    expect(text()).not.toContain("Letters, numbers, dots and underscores.");
+  });
 
   it("does not go on with a taken name, and offers free ones that work", async () => {
     live.taken.add("maya");
@@ -274,15 +297,43 @@ describe("the code page", () => {
   const field = () => host.querySelector("input") as HTMLInputElement;
   const submit = () => act(async () => field().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 
+  it("signs a member in, when the email had an account all along", async () => {
+    vi.resetModules();
+    const { mailMember, isMember } = await import("@hypefy/core/member-code");
+    await mailMember({ signInWithOtp: async () => Promise.reject(new Error("offline")) }, " Maya@example.test ");
+    expect(isMember("maya@example.test")).toBe(true);
+    expect(isMember("else@example.test")).toBe(false);
+    vi.useFakeTimers();
+    await open();
+    for (let i = 0; i <= 30; i++) await act(async () => vi.advanceTimersByTime(1000));
+    await press("Send again");
+    // The sign-up kind sends a member nothing.
+    expect(live.calls).toEqual([["otp", { email: "maya@example.test", options: { shouldCreateUser: false } }]]);
+    await type(field(), "123456");
+    // Never offered a new profile over the one they have.
+    expect(text()).not.toContain("Make your profile");
+    expect(text()).toContain("This email already has an account. You're back in it.");
+    expect(button("Go to Home")).toBeTruthy();
+    // Not theirs, so the card stops saying it is saved for them.
+    expect(text()).not.toContain("Saved for you");
+    vi.resetModules();
+  });
+
   it("sends the digits, and says so when they are wrong", async () => {
     live.codeError = { code: "otp_expired", message: "Token has expired or is invalid" };
     await open();
     expect(button("Verify")).toBeUndefined();
     // Nothing to press: the sixth digit sends them.
     await type(field(), "123 456");
-    expect([...host.querySelectorAll("[data-code-box]")].map((b) => b.textContent).join("")).toBe("123456");
     expect(live.calls).toEqual([["verify", { email: "maya@example.test", token: "123456", type: "email" }]]);
     expect(host.querySelector('[role="alert"]')!.textContent).toBe("That code isn't right. Try the newest email.");
+    // Emptied: no ticks for a wrong code, and the right one can just be typed.
+    expect(field().value).toBe("");
+    expect(host.querySelectorAll(".postcard-tick")).toHaveLength(0);
+    live.codeError = null;
+    await type(field(), "654321");
+    expect(live.calls[1]).toEqual(["verify", { email: "maya@example.test", token: "654321", type: "email" }]);
+    expect(text()).toContain("Email confirmed.");
   });
 
   it("a refused code can be sent again from the button", async () => {
@@ -403,6 +454,20 @@ describe("making the profile on its card", () => {
     [...host.querySelectorAll("input, textarea")].find(
       (el) => el.getAttribute("aria-label") === label || host.querySelector(`label[for="${el.id}"]`)?.textContent === label,
     ) as HTMLInputElement;
+
+  it("keeps what was typed through a reload, for the same account, until it is saved", async () => {
+    await open({ displayName: "" });
+    await type(field("Name"), "Maya Rao");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open({ displayName: "" });
+    expect(field("Name").value).toBe("Maya Rao");
+    localStorage.setItem("hypefy_profile_draft", localStorage.getItem("hypefy_profile_draft")!.replace('"me"', '"else"'));
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open({ displayName: "" });
+    expect(field("Name").value).toBe("");
+  });
 
   it("changes the username in place, or keeps the one they had", async () => {
     await open();

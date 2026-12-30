@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "r
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { Check } from "lucide-react-native";
+import { fitName } from "@hypefy/core/name-width";
 import { CODE_LENGTH } from "@hypefy/core/signup-flow";
 import { during, useClock } from "@/motion/clock";
 import { EASE_OUT, type Curve } from "@/motion/figures";
@@ -114,7 +115,7 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
                   <Image source={flower} contentFit="cover" contentPosition={{ left: "50%", top: "32%" }} style={styles.stampPhoto} />
                 </View>
                 <Text allowFontScaling={false} style={styles.from}>Hypefy</Text>
-                <Text allowFontScaling={false} style={styles.small}>Your code is inside</Text>
+                <Text allowFontScaling={false} style={[styles.small, done && styles.read]}>Your code is inside</Text>
                 <Text allowFontScaling={false} style={[styles.small, styles.saved]}>{name ? "Saved for you" : "On its way to"}</Text>
                 <Text allowFontScaling={false} numberOfLines={1} style={[styles.name, { fontSize: fit(name || "you") }]}>
                   {name ? `@${name}` : "you"}
@@ -157,9 +158,9 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
   );
 }
 
-/** 35 for a name of up to nine letters, smaller for a longer one so all of it shows. */
+/** 35, or smaller for a wide name so all of it shows. */
 function fit(name: string): number {
-  return Math.min(35, Math.floor(232 / ((name.length + 1) * 0.62)));
+  return fitName(`@${name}`, 222, 35);
 }
 
 /** Arrives from another size, overshooting a little: the web's postcard-tick and postcard-stamped. */
@@ -197,7 +198,8 @@ const styles = StyleSheet.create({
   name: { height: 42, color: "#ffffff", fontFamily: family.extrabold, lineHeight: 42, letterSpacing: -1.2 },
   slots: { marginTop: 11, flexDirection: "row", gap: 6 },
   slot: { flex: 1, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "rgba(255, 255, 255, 0.24)" },
-  yours: { position: "absolute", right: 14, top: 88, transform: [{ rotate: "-12deg" }] },
+  read: { opacity: 0 },
+  yours: { position: "absolute", right: 75, top: 51, transform: [{ rotate: "-12deg" }] },
   yoursText: { overflow: "hidden", borderRadius: 11, borderWidth: 3, borderColor: "#ffffff", paddingHorizontal: 9, paddingVertical: 1, color: "#ffffff", fontFamily: family.extrabold, fontSize: 19, lineHeight: 27 },
   front: { position: "absolute", left: 32, top: 176 },
 });

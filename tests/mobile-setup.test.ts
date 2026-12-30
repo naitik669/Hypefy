@@ -385,7 +385,13 @@ describe("the screens are wired", () => {
     const refused = finish.slice(finish.indexOf("if (!result.ok) {"), finish.indexOf("router.replace"));
     expect(refused).toMatch(/setError\(result\.error\);/);
     expect(refused).toMatch(/return;/);
-    expect(finish.trimEnd()).toMatch(/dropClaimedName\(\);\s*router\.replace\("\/find-people"\);\s*\}$/);
+    expect(finish.trimEnd()).toMatch(/dropClaimedName\(\);\s*await dropProfileDraft\(\);\s*router\.replace\("\/find-people"\);\s*\}$/);
+  });
+
+  it("what is typed is kept on the phone until then, and never before it was read", () => {
+    const src = body("apps/mobile/app/setup-profile.tsx");
+    expect(src).toMatch(/if \(userId\) void keepProfileDraft\(packDraft\(userId, form\)\);\s*\}, \[userId, form\]\);/);
+    expect(src).toMatch(/const kept = readDraft\(await readProfileDraft\(\), user\.id\);[\s\S]*setUserId\(user\.id\);[\s\S]*\.\.\.kept,/);
   });
 
   it("the first page is held by the shared rule, and a bad link", () => {

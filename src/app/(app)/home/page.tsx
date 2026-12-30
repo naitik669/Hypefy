@@ -6,6 +6,8 @@ import { TopBar } from "@/components/layout/TopBar";
 import { HideOnScroll } from "@/components/layout/HideOnScroll";
 import { FeedTabs } from "@/components/layout/FeedTabDropdown";
 import { isRestricted } from "@/lib/show-audience";
+import { loadFirstState, wantsFirstThings } from "@hypefy/core/first-things";
+import { FirstThings } from "@/components/home/FirstThings";
 import { ShowsRow } from "@/components/home/ShowsRow";
 import { FeedList } from "@/components/feed/FeedList";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
@@ -56,6 +58,9 @@ export default async function HomePage() {
   // Asked for now, read where the ad decision is made: it is not on the
   // profiles table for anyone to read, its owner included.
   const privateProfile = getPrivateProfile(supabase);
+
+  // The first things to do, for an account under a week old.
+  const firstRead = wantsFirstThings(user) ? loadFirstState(supabase, user.id) : null;
 
   const [followRes, requestRes, blockedIds, quiet] = await Promise.all([
     // Capped, like close_friends below, and for a harder reason
@@ -539,6 +544,8 @@ export default async function HomePage() {
   // rather than serving into the EEA.
   const adCountry = (await headers()).get("x-vercel-ip-country");
 
+  const firstState = await firstRead;
+
   const currentUserForRow = myProfile
     ? {
         name: myProfile.display_name ?? myProfile.username ?? "You",
@@ -652,6 +659,7 @@ export default async function HomePage() {
         <div data-home-shows>
           <ShowsRow shows={shows} currentUser={currentUserForRow} viewerId={user.id} />
         </div>
+        {firstState && <FirstThings userId={user.id} name={currentUserForRow?.name ?? "you"} initial={firstState} />}
 
         {/* Always the feed — FeedList renders the warm-up prompt at the END
             when there's nothing (more) to scroll, so it never opens on a

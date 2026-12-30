@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Image from "next/image";
 import { ImageOff } from "lucide-react";
 import { canOptimize } from "@/lib/image-hosts";
@@ -31,6 +31,14 @@ export function OptimizedImage({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  /*
+   * A picture can be here before React is: the server's HTML starts it
+   * loading, and a cached or quick one has fired its load event by the time
+   * anything listens. That left Home's photos blank on some first loads.
+   */
+  const already = useCallback((img: HTMLImageElement | null) => {
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+  }, []);
   const loadCls = loaded ? "animate-img-in" : "opacity-0";
 
   /*
@@ -65,6 +73,7 @@ export function OptimizedImage({
       {!loaded && <span aria-hidden className="absolute inset-0 bg-surface" />}
       {canOptimize(src) ? (
         <Image
+          ref={already}
           src={src}
           alt={alt}
           fill
@@ -78,6 +87,7 @@ export function OptimizedImage({
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={already}
           src={src}
           alt={alt}
           className={`absolute inset-0 h-full w-full ${className} ${loadCls}`}

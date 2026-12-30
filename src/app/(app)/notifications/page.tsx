@@ -18,6 +18,7 @@ import type { FollowState } from "@/lib/follow";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/ToastProvider";
 import { scheduleUndoable } from "@/lib/undoable";
+import { WelcomeRow } from "@/components/notifications/WelcomeRow";
 import { TuneSheet } from "@/components/notifications/TuneSheet";
 import { InterestCard } from "@/components/notifications/InterestCard";
 import { ActivityDetailPane } from "@/components/notifications/ActivityDetailPane";
@@ -532,6 +533,7 @@ export default function NotificationsPage() {
       />
 
       <PushNudge />
+      <WelcomeRow />
 
       {wide && (
         <div role="group" aria-label="Filter Activity" data-activity-chips className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 pt-1">

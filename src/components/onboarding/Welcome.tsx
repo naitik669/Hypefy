@@ -20,8 +20,12 @@ export function Welcome() {
           <br />
           as you.
         </h1>
-        <p className="mb-2.5 text-[15px] leading-normal text-[#b4b4b4]">
+        <p className="text-[15px] leading-normal text-[#b4b4b4]">
           Posts, short videos and a profile that looks like nobody else&apos;s.
+        </p>
+        <p className="mb-1 flex min-h-11 flex-wrap items-center gap-x-1.5 text-[15px] font-semibold text-foreground">
+          Invite only for now. No code?
+          <a href="https://hypefy.chat" className="flex h-11 items-center underline underline-offset-4">Join the waitlist</a>
         </p>
         <Link href="/signup" className={PRIMARY}>Create your account</Link>
         {/* Google needs the birthday and the terms first, and those are asked
@@ -30,8 +34,7 @@ export function Welcome() {
           <GoogleGlyph className="h-[18px] w-[18px]" />
           Continue with Google
         </Link>
-        <p className="pt-1 text-center text-sm text-[#b4b4b4]">Invite only for now. You&apos;ll need a friend&apos;s code.</p>
-        <Link href="/signin" className={`-mt-2 ${TEXT_LINK} text-[#b4b4b4]`}>
+        <Link href="/signin" className={`-mt-1 ${TEXT_LINK} text-[#b4b4b4]`}>
           <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
         </Link>
       </div>

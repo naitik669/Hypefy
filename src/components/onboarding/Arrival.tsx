@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
+import { nameWidth } from "@hypefy/core/name-width";
 import { ARRIVAL_MS, arrivalTiles, SIGNUP_STEPS } from "@hypefy/core/signup-flow";
 import { QUIET, Wordmark } from "@/components/auth/flow/FlowScreen";
 import { shareProfile } from "@/components/growth/InviteButton";
@@ -60,7 +61,7 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
   return (
     <main
       className={`arrival ${playing ? "" : "arrival-still"}`}
-      style={{ "--letters": letters.length } as React.CSSProperties}
+      style={{ "--wide": nameWidth(letters.join("")).toFixed(2) } as React.CSSProperties}
       // The buttons are there before they can be seen, so a tap while it
       // plays only skips to the end.
       onClickCapture={(e) => {

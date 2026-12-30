@@ -54,6 +54,16 @@ export async function rememberPass(store: PassStore, now = Date.now()): Promise<
   }
 }
 
+/**
+ * Whether whoever is signed in has met the wall already, on this phone or
+ * another: the web's /api/gate/member. An email sign-up starts behind it.
+ * Google at sign-in makes an account for anybody, so that one still owes a code
+ * until its profile is made, and only unfinished accounts get here.
+ */
+export function passedBefore(user: { app_metadata?: { provider?: string } } | null): boolean {
+  return !!user && user.app_metadata?.provider !== "google";
+}
+
 type FetchLike = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
@@ -65,7 +75,7 @@ export async function checkInviteCode(
   site: string,
   code: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!code.trim()) return { ok: false, error: "We don't know that code. Check the spelling." };
+  if (!code.trim()) return { ok: false, error: "We don't know that code. Ask your friend, or join the waitlist." };
   try {
     const res = await fetchFn(`${site}/api/gate`, {
       method: "POST",
@@ -76,7 +86,7 @@ export async function checkInviteCode(
     const data = (await res.json().catch(() => ({}))) as { error?: unknown };
     return {
       ok: false,
-      error: typeof data.error === "string" && data.error ? data.error : "We don't know that code. Check the spelling.",
+      error: typeof data.error === "string" && data.error ? data.error : "We don't know that code. Ask your friend, or join the waitlist.",
     };
   } catch {
     return { ok: false, error: "Check your connection and try again." };

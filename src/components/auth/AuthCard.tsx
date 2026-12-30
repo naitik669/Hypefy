@@ -18,7 +18,7 @@ import { Field } from "@/components/auth/flow/Field";
 import { FlowScreen, PRIMARY, QUIET, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
 import { PersonCard, personPictures } from "@/components/auth/flow/Person";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
-import { keepClaimedName, keepSignupForm, readClaimedName, readSignupForm } from "@/lib/claimed-name";
+import { keepClaimedName, keepSignupForm, keepSignupPassword, readClaimedName, readSignupForm, readSignupPassword } from "@/lib/claimed-name";
 import { useFlowStep } from "@/lib/useFlowStep";
 import { useUsernameCheck } from "@/lib/useUsernameCheck";
 import { isNative } from "@/lib/native";
@@ -27,9 +27,12 @@ import { stashPendingOAuth } from "@/lib/pending-oauth";
 import { confirmRecovery, ensureEncryption } from "@/lib/e2ee/vault";
 import { E2EE_ENABLED } from "@/lib/e2ee/flag";
 import { RecoveryCodeScreen } from "@/components/e2ee/RecoveryCodeScreen";
+import { mailMember } from "@hypefy/core/member-code";
+import { nameWidth } from "@hypefy/core/name-width";
+import { NAME_RULES } from "@hypefy/core/signup-flow";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
-import { MIN_AGE, MIN_PASSWORD, ageFromDob, googleMissing, looksLikeEmail, signupMissing } from "@/lib/signup-check";
+import { EMAIL_PROBLEM, MIN_AGE, MIN_PASSWORD, SHORT_PASSWORD, addressProblem, ageFromDob, googleMissing, looksLikeEmail, signupMissing } from "@/lib/signup-check";
 
 type Mode = "signin" | "signup";
 
@@ -81,6 +84,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** They have been in the email field and left it, so what is wrong with it can be said there. */
+  const [emailLeft, setEmailLeft] = useState(false);
+  const [passwordLeft, setPasswordLeft] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,11 +117,12 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     if (mode === "signup") {
       const kept = readClaimedName();
       if (kept) claim.change(kept, 0);
-      // Back from "Check your email" to fix the address: everything but the
-      // password is as they left it, on the screen that asks for it.
-      const form = params.get("fix") === "1" ? readSignupForm() : null;
+      // Back from "Check your email", by its own link or the browser's: it is
+      // all as they left it, on the screen that asks for it.
+      const form = readSignupForm();
       if (form && kept) {
         setEmail(form.email);
+        setPassword(readSignupPassword());
         setDob(form.dob);
         setConsent(true);
         goTo("second");
@@ -169,6 +176,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     mode === "signup" && (!consent || age === null || age < MIN_AGE);
   /** Which part is missing, said under the button instead of only greying it. */
   const missing = mode === "signup" ? signupMissing({ email, password, dob, age, consent }) : null;
+  const emailBad = emailLeft && !!email.trim() && !looksLikeEmail(email);
 
   async function saveSessionAsAccount(session: {
     user: { id: string; email?: string | null };
@@ -277,6 +285,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           return;
         }
         keepSignupForm({ email, dob });
+        keepSignupPassword(password);
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -316,6 +325,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
               refresh_token: prevSession.refresh_token,
             });
           }
+          // Six digits really are sent, to the only person who can read
+          // them: a code that signs the member in. The screen says the same
+          // to everyone. Its answer is not shown, for the same reason.
+          await mailMember(supabase.auth, email);
           router.push(`/check-email?email=${encodeURIComponent(email)}`);
           return;
         }
@@ -373,8 +386,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   async function handleEmailCode() {
     setError(null);
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
 
@@ -398,8 +412,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   async function handleForgotPassword() {
     setError(null);
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
     setOtpLoading(true);
@@ -409,8 +424,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       setError(problem);
       return;
     }
+    // The one that did not work.
+    setPassword("");
     setSheet(null);
-    setNotice("Password reset link sent, check your inbox.");
+    setNotice(`Password reset link sent to ${address}. Nothing there? Look in spam.`);
   }
 
   function openSheet(which: "code" | "reset") {
@@ -548,6 +565,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   if (mode === "signup" && step === "first") {
     const taken = claim.status === "taken" || claim.status === "invalid";
+    const shown = `@${claim.username || "yourname"}`;
     return (
       <form onSubmit={nextToAccount}>
         <FlowScreen
@@ -571,9 +589,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           <div
             aria-hidden
             data-claimed={claim.username && !taken ? "" : undefined}
-            className={`truncate pt-4 text-[52px] font-extrabold leading-[1.3] tracking-[-0.05em] lg:hidden ${!claim.username ? "text-[#3f3f3f]" : taken ? "text-[#8a8a8a]" : "text-accent"}`}
+            className={`truncate pt-4 font-extrabold leading-[1.3] tracking-[-0.05em] lg:hidden ${!claim.username ? "text-[#3f3f3f]" : taken ? "text-[#8a8a8a]" : "text-accent"}`}
+            style={{ fontSize: `min(52px, calc((min(100vw, 460px) - 54px) / ${nameWidth(shown, -0.05).toFixed(2)}))` }}
           >
-            @{claim.username || "yourname"}
+            {shown}
           </div>
           <Field
             label="Username"
@@ -582,7 +601,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             onChange={(v) => claim.change(v)}
             placeholder="@yourname"
             error={claim.problem}
-            note={claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
+            note={claim.lost ? NAME_RULES : claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
             ok={claim.ready}
             autoComplete="username"
             autoCapitalize="none"
@@ -605,7 +624,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           footer={
             <>
               {missing && !loading && <p data-missing className="pb-1.5 text-center text-sm text-[#b4b4b4]">{missing}</p>}
-              <button type="submit" disabled={loading || signupBlocked} className={PRIMARY}>
+              <button type="submit" disabled={loading || signupBlocked || !!missing} className={PRIMARY}>
                 {loading ? "Please wait…" : "Create account"}
               </button>
               <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
@@ -637,6 +656,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             placeholder="you@example.com"
             value={email}
             onChange={setEmail}
+            onBlur={() => setEmailLeft(true)}
+            error={emailBad ? EMAIL_PROBLEM : null}
             ok={looksLikeEmail(email)}
           />
           <Field
@@ -647,6 +668,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             minLength={MIN_PASSWORD}
             value={password}
             onChange={setPassword}
+            onBlur={() => setPasswordLeft(true)}
+            error={passwordLeft && password.length > 0 && password.length < MIN_PASSWORD ? SHORT_PASSWORD : null}
             note={`${MIN_PASSWORD} or more characters`}
             met={password.length >= MIN_PASSWORD}
           />
@@ -739,7 +762,6 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
               <button type="submit" disabled={loading || !password} className={PRIMARY}>
                 {loading ? "Please wait…" : "Sign in"}
               </button>
-              <button type="button" onClick={() => openSheet("reset")} className={`${TEXT_LINK} text-[#b4b4b4]`}>Forgot password?</button>
             </>
           }
         >
@@ -768,6 +790,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             }}
             error={sheet ? null : error}
           />
+          {/* Beside the field, so it is right there when the password is wrong. */}
+          <button type="button" onClick={() => openSheet("reset")} className={`${TEXT_LINK} -my-2 self-start text-foreground`}>Forgot password?</button>
           <button type="button" onClick={() => openSheet("code")} className={QUIET}>
             <Mail size={20} aria-hidden />
             Email me a code instead
@@ -784,6 +808,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       >
         <form
           className="flex flex-col gap-4 pb-2"
+          // Ours says what is wrong, not the browser's own bubble.
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void (sheet === "reset" ? handleForgotPassword() : handleEmailCode());

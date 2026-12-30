@@ -47,6 +47,19 @@ async function mountAndFail(src: string) {
   return warn;
 }
 
+describe("a picture that was here before React", () => {
+  for (const [label, src] of [["plain <img> branch", OTHER], ["next/image branch", STORAGE]] as const) {
+    it(`${label}: shows, though its load event has been and gone`, async () => {
+      vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(600);
+      const { OptimizedImage } = await import("@/components/ui/OptimizedImage");
+      await act(async () => root.render(createElement(OptimizedImage, { src, alt: "a photo", sizes: "100vw" })));
+      expect(host.querySelector("img")!.className).toContain("animate-img-in");
+      expect(host.querySelector("img")!.className).not.toContain("opacity-0");
+    });
+  }
+});
+
 describe("a failed image is visible as failed", () => {
   for (const [label, src] of [["plain <img> branch", OTHER], ["next/image branch", STORAGE]] as const) {
     it(`${label}: shows a failed state with words, not an invisible tile`, async () => {

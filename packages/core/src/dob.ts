@@ -10,6 +10,8 @@
  * database then rejects, or worse, silently rolls forward into March.
  */
 
+import { MIN_AGE } from "./signup-check";
+
 /** How many days that month has, leap years included. */
 export function daysInMonth(year: number, monthIndex: number): number {
   // Day 0 of the next month is the last day of this one, and Date does the
@@ -72,6 +74,11 @@ function turning(born: { year: number; monthIndex: number; day: number }, today:
   return `You turn ${thisYear - born.year + (passed ? 1 : 0)} on ${DOB_MONTHS[born.monthIndex]} ${born.day}.`;
 }
 
+function ageOn(born: { year: number; monthIndex: number; day: number }, today: Date): number {
+  const before = today.getMonth() < born.monthIndex || (today.getMonth() === born.monthIndex && today.getDate() < born.day);
+  return today.getFullYear() - born.year - (before ? 1 : 0);
+}
+
 type DobRow = { value: number; label: string };
 
 /**
@@ -81,8 +88,12 @@ type DobRow = { value: number; label: string };
  *
  * The date is worked out rather than written back over the pick: turn 31 to
  * February and back to March and the 31 is still there to come back to.
+ *
+ * Until a wheel has been turned (`touched`) there is no date to use: the
+ * wheels have to open on some day, and one stray tap used to store it for good.
+ * Under 13 is refused here too, not after the sheet has closed on it.
  */
-export function dobWheels(pick: { year: number; monthIndex: number; day: number }, today: Date) {
+export function dobWheels(pick: { year: number; monthIndex: number; day: number }, today: Date, touched = true) {
   const thisYear = today.getFullYear();
   const years: DobRow[] = [];
   for (let y = thisYear; y >= MIN_DOB_YEAR; y--) years.push({ value: y, label: String(y) });
@@ -96,6 +107,8 @@ export function dobWheels(pick: { year: number; monthIndex: number; day: number 
   const days: DobRow[] = Array.from({ length: lastDay }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
   const day = Math.min(pick.day, lastDay);
 
+  const born = { year: pick.year, monthIndex, day };
+  const tooYoung = touched && ageOn(born, today) < MIN_AGE;
   return {
     years,
     months,
@@ -104,7 +117,9 @@ export function dobWheels(pick: { year: number; monthIndex: number; day: number 
     monthIndex,
     day,
     dob: composeDob(pick.year, monthIndex, day),
-    use: `Use ${DOB_MONTHS[monthIndex]} ${day}, ${pick.year}`,
-    turning: turning({ year: pick.year, monthIndex, day }, today),
+    use: touched ? `Use ${DOB_MONTHS[monthIndex]} ${day}, ${pick.year}` : "Pick your birthday",
+    turning: touched ? turning(born, today) : "Turn the wheels to your birthday.",
+    tooYoung,
+    ready: touched && !tooYoung,
   };
 }

@@ -27,6 +27,14 @@ export function cleanUsername(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 20);
 }
 
+/** Said under the field when something typed was left out, so a name never changes without a word. */
+export const NAME_RULES = "Letters, numbers, dots and underscores. 20 at most.";
+
+/** Whether cleaning dropped anything a person would miss. Capitals and an @ in front are not that. */
+export function lostInName(raw: string): boolean {
+  return raw.trim().replace(/^@/, "").toLowerCase() !== cleanUsername(raw);
+}
+
 /**
  * Other names near the one typed, to offer under the field. Each is a name
  * somebody could really have; whether it is free is asked separately.
@@ -112,12 +120,12 @@ export function signupLink(raw: string): { ok: true; link: { label: string; url:
 }
 
 /** The chips "More about you" opens with. "See all" shows the rest. */
-export const FIRST_TAGS = ["Creator", "Artist", "Student"] as const;
+export const FIRST_TAGS = ["Creator", "Artist", "Student", "Gamer", "Musician", "Photographer"] as const;
 export const FIRST_INTERESTS = ["Music", "Anime", "Gaming", "Art", "Movies", "Memes"] as const;
 
-/** The chips to draw: a few to start with, and whatever is picked, so a pick is never out of sight. */
+/** The chips to draw: a few to start with, and whatever is picked, so a pick is never out of sight. "See all" adds the rest after them, so none moves. */
 export function chipsToShow(options: readonly string[], first: readonly string[], picked: string[], all: boolean): string[] {
-  return all ? [...options] : [...first, ...picked.filter((p) => !first.includes(p))];
+  return [...first, ...(all ? options : picked).filter((p) => !first.includes(p))];
 }
 
 /**
@@ -144,7 +152,7 @@ export function inboxFor(email: string): string | null {
 /** What someone has done by the end of sign-up, for the tiles on the last screen. Only what is true. */
 export function arrivalTiles(followed: number): string[] {
   const tiles = ["Name claimed", "Profile made"];
-  if (followed > 0) tiles.push(followed === 1 ? "1 person followed" : `${followed} people followed`);
+  if (followed > 0) tiles.push(`${followed} followed`);
   return tiles;
 }
 

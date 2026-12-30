@@ -1,17 +1,23 @@
 import { useCallback, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { Check, Mail } from "lucide-react-native";
 import { sendResetLink } from "@hypefy/core/password-reset";
 import { justSentWait } from "@hypefy/core/step-up";
 import {
+  EMAIL_PROBLEM,
   MIN_AGE,
   MIN_PASSWORD,
+  SHORT_PASSWORD,
+  addressProblem,
   ageFromDob,
   googleMissing,
   looksLikeEmail,
   signupMissing,
 } from "@hypefy/core/signup-check";
+import { mailMember } from "@hypefy/core/member-code";
+import { fitName } from "@hypefy/core/name-width";
+import { NAME_RULES } from "@hypefy/core/signup-flow";
 import { readSignInPerson, type PersonDb, type SignInPerson } from "@hypefy/core/sign-in-person";
 import { owesConfirming, readSignInName, signInWithName, typedEmail } from "@hypefy/core/username-signin";
 import { nativeReturnUrl } from "@hypefy/core/native-auth-link";
@@ -57,6 +63,7 @@ type Mode = "signin" | "signup";
 export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const [step, setStep] = useState<"first" | "second">("first");
   const claim = useUsernameCheck();
+  const { width } = useWindowDimensions();
   const [person, setPerson] = useState<SignInPerson | null>(null);
   const [looking, setLooking] = useState(false);
   /** Asking for the email a code or a reset link goes to. */
@@ -66,6 +73,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   // On sign-in this holds whatever is in "Username or email".
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** They have been in the email field and left it, so what is wrong with it can be said there. */
+  const [emailLeft, setEmailLeft] = useState(false);
+  const [passwordLeft, setPasswordLeft] = useState(false);
   const [dob, setDob] = useState("");
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -77,6 +87,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const age = ageFromDob(dob);
   const signupBlocked = mode === "signup" && (!consent || age === null || age < MIN_AGE);
   const missing = mode === "signup" ? signupMissing({ email, password, dob, age, consent }) : null;
+  const emailBad = emailLeft && !!email.trim() && !looksLikeEmail(email);
 
   const submit = useCallback(async () => {
     setError(null);
@@ -143,8 +154,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         setError(err.message);
         return;
       }
-      setPassword("");
       /*
+       * The password stays in the field until this screen goes: "Wrong
+       * address? Change it" comes back here, and typing it again was a surprise.
+       *
        * Confirmations on: Supabase answers for an existing address exactly
        * as it would for a new one — a user with no identities and no email
        * sent — which is deliberate, so that typing an address cannot reveal
@@ -155,6 +168,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         router.replace(routeAfterSignIn(data.session));
         return;
       }
+      // Six digits really are sent, to the only person who can read them: a
+      // code that signs the member in. The screen says the same to everyone.
+      if (data.user && (data.user.identities?.length ?? 0) === 0) await mailMember(supabase.auth, email.trim());
       router.push({ pathname: "/check-email", params: { email: email.trim(), kind: "signup" } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -198,8 +214,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   const emailCode = useCallback(async () => {
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
     setError(null);
@@ -223,8 +240,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   const forgotPassword = useCallback(async () => {
     const address = typedEmail(mailTo);
-    if (!address) {
-      setError("Type the email on your account.");
+    const bad = addressProblem(address);
+    if (bad) {
+      setError(bad);
       return;
     }
     setError(null);
@@ -236,8 +254,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         setError(problem);
         return;
       }
+      // The one that did not work.
+      setPassword("");
       setSheet(null);
-      setNotice("Password reset link sent, check your inbox.");
+      setNotice(`Password reset link sent to ${address}. Nothing there? Look in spam.`);
     } finally {
       setOtpLoading(false);
     }
@@ -294,9 +314,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const toFirst = useCallback(() => {
     setError(null);
     setNotice(null);
-    setPassword("");
+    // Signing in as somebody else is another password. Signing up is not.
+    if (mode === "signin") setPassword("");
     setStep("first");
-  }, []);
+  }, [mode]);
 
   const messages = (
     <>
@@ -312,6 +333,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
 
   if (mode === "signup" && step === "first") {
     const offline = claim.status === "offline";
+    const shown = `@${claim.username || "yourname"}`;
     const taken = claim.status === "taken" || claim.status === "invalid";
     return (
       <FlowScreen
@@ -333,12 +355,11 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         {/* Lime is for a name they can have. */}
         <Text
           numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          allowFontScaling={false}
           importantForAccessibility="no"
-          style={[styles.claimed, !claim.username ? styles.unclaimed : taken && styles.taken]}
+          style={[styles.claimed, !claim.username ? styles.unclaimed : taken && styles.taken, { fontSize: fitName(shown, width - 54, 52, -0.05) }]}
         >
-          @{claim.username || "yourname"}
+          {shown}
         </Text>
         <Field
           label="Username"
@@ -347,7 +368,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           onChange={(v) => claim.change(v)}
           placeholder="@yourname"
           error={claim.problem}
-          note={claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
+          note={claim.lost ? NAME_RULES : claim.ready ? "It's yours if you want it." : claim.status === "checking" ? "Checking…" : null}
           ok={claim.ready}
           autoComplete="username-new"
           autoCapitalize="none"
@@ -369,7 +390,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         footer={
           <>
             {missing && !loading && <Text style={styles.missing}>{missing}</Text>}
-            <Big disabled={loading || signupBlocked} onPress={() => void submit()}>
+            <Big disabled={loading || signupBlocked || !!missing} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Create account"}
             </Big>
             <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
@@ -401,6 +422,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           placeholder="you@example.com"
           value={email}
           onChange={setEmail}
+          onBlur={() => setEmailLeft(true)}
+          error={emailBad ? EMAIL_PROBLEM : null}
           ok={looksLikeEmail(email)}
         />
         <Field
@@ -411,6 +434,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           editable={!loading}
           value={password}
           onChange={setPassword}
+          onBlur={() => setPasswordLeft(true)}
+          error={passwordLeft && password.length > 0 && password.length < MIN_PASSWORD ? SHORT_PASSWORD : null}
           note={`${MIN_PASSWORD} or more characters`}
           met={password.length >= MIN_PASSWORD}
         />
@@ -499,7 +524,6 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             <Big disabled={loading || !password} onPress={() => void submit()}>
               {loading ? "Please wait…" : "Sign in"}
             </Big>
-            <TextLink onPress={() => openSheet("reset")}>Forgot password?</TextLink>
           </>
         }
       >
@@ -536,6 +560,10 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             if (password && !loading) void submit();
           }}
         />
+        {/* Beside the field, so it is right there when the password is wrong. */}
+        <View style={styles.forgot}>
+          <TextLink strong="Forgot password?" onPress={() => openSheet("reset")} />
+        </View>
         <Big kind="quiet" icon={<Mail size={20} color={palette.foreground} />} onPress={() => openSheet("code")}>
           Email me a code instead
         </Big>
@@ -569,6 +597,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             value={mailTo}
             onChange={setMailTo}
             error={error}
+            returnKeyType="send"
+            onSubmitEditing={() => void (sheet === "reset" ? forgotPassword() : emailCode())}
           />
         </View>
       </Sheet>
@@ -598,5 +628,6 @@ const styles = StyleSheet.create({
   cardWho: { flex: 1, minWidth: 0, color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
   change: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   changeText: { color: palette.foreground, fontFamily: family.bold, fontSize: 14 },
+  forgot: { alignSelf: "flex-start", marginVertical: -8 },
   sheet: { gap: 16, paddingTop: 8, paddingBottom: 8 },
 });

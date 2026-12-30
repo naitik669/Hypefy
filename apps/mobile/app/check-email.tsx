@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Mail } from "lucide-react-native";
+import { isMember } from "@hypefy/core/member-code";
 import { justSentWait } from "@hypefy/core/step-up";
 import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { supabase } from "@/supabase";
@@ -62,11 +63,11 @@ export default function CheckEmail() {
     try {
       const { data, error: err } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
       if (err) {
-        setError(
-          err.code === "otp_expired" || /expired|invalid/i.test(err.message)
-            ? "That code isn't right. Try the newest email."
-            : err.message,
-        );
+        const wrong = err.code === "otp_expired" || /expired|invalid/i.test(err.message);
+        // Emptied, so the next digit starts the right one. After anything else
+        // the code may be fine, and stays for the button.
+        if (wrong) setCode("");
+        setError(wrong ? "That code isn't right. Try the newest email." : err.message);
         return;
       }
       const to = routeAfterSignIn(data.session);
@@ -85,7 +86,7 @@ export default function CheckEmail() {
     setError(null);
     setNotice(null);
     const { error: err } =
-      kind === "signup"
+      kind === "signup" && !isMember(email)
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${siteOrigin()}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     // One went out moments ago: it is in the inbox, so nothing failed.
@@ -104,6 +105,8 @@ export default function CheckEmail() {
     setWait(RESEND_SECONDS);
   }
 
+  // Only whoever could read the email gets this far, so now it can be said.
+  const confirmed = isMember(email) ? "This email already has an account. You're back in it." : "That's it. Email confirmed.";
   const inbox = inboxFor(email);
   return (
     <FlowScreen
@@ -112,11 +115,11 @@ export default function CheckEmail() {
       footer={
         next ? (
           <View style={styles.done}>
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel="That's it. Email confirmed." style={styles.confirmed}>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={confirmed} style={styles.confirmed}>
               <Check size={20} strokeWidth={3.4} color={palette.accent} />
-              <Text style={styles.confirmedText}>That{"'"}s it. Email confirmed.</Text>
+              <Text style={styles.confirmedText}>{confirmed}</Text>
             </View>
-            <Big onPress={() => onward(next)}>Make your profile</Big>
+            <Big onPress={() => onward(next)}>{isMember(email) ? "Go to Home" : "Make your profile"}</Big>
           </View>
         ) : (
           <>
@@ -171,6 +174,7 @@ export default function CheckEmail() {
         }}
         onEnter={() => void verify(code)}
         error={error}
+        done={done}
         aside={
           <TextLink strong={wait > 0 ? undefined : "Send again"} disabled={wait > 0 || done} onPress={() => void resend()}>
             {wait > 0 ? `Send again in ${countdown(wait)}` : undefined}
@@ -181,7 +185,7 @@ export default function CheckEmail() {
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
       )}
       <View style={styles.picture}>
-        <Postcard name={name} digits={code.length} done={done} />
+        <Postcard name={done && isMember(email) ? "" : name} digits={code.length} done={done} />
       </View>
     </FlowScreen>
   );
@@ -194,6 +198,6 @@ const styles = StyleSheet.create({
   picture: { alignItems: "center", paddingVertical: 24 },
   done: { gap: 12 },
   confirmed: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  confirmedText: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },
+  confirmedText: { flexShrink: 1, color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },
   help: { paddingBottom: 10, color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21, textAlign: "center" },
 });

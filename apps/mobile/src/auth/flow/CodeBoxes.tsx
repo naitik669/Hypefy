@@ -13,6 +13,7 @@ export function CodeBoxes({
   error,
   autoFocus = true,
   aside,
+  done,
 }: {
   label: string;
   value: string;
@@ -20,6 +21,8 @@ export function CodeBoxes({
   onEnter: () => void;
   error?: string | null;
   autoFocus?: boolean;
+  /** The code was right: nothing left to paste or send. */
+  done?: boolean;
   /** Shown across from "Paste code", where the page's own title already says what the code is. */
   aside?: ReactNode;
 }) {
@@ -83,17 +86,19 @@ export function CodeBoxes({
         </Text>
       )}
       <View style={styles.tools}>
-        <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.paste}>
-          <Text style={styles.pasteText}>Paste code</Text>
-        </Pressable>
-        {aside}
+        {!done && (
+          <Pressable accessibilityRole="button" onPress={() => void paste()} style={styles.paste}>
+            <Text style={styles.pasteText}>Paste code</Text>
+          </Pressable>
+        )}
+        {!done && aside}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tools: { paddingTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  tools: { minHeight: 54, paddingTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   paste: { height: 44, paddingHorizontal: 16, justifyContent: "center", borderRadius: 13, backgroundColor: "#1e1e1e" },
   pasteText: { color: "#ffffff", fontFamily: family.semibold, fontSize: 14 },
   label: { paddingBottom: 8, color: "#e0e0e0", fontFamily: family.semibold, fontSize: 13, lineHeight: 18 },

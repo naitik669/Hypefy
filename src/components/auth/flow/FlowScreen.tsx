@@ -22,6 +22,7 @@ export function FlowScreen({
   side,
   children,
   footer,
+  pinned,
 }: {
   /** Which of the six sign-up steps this is. Sign-in has no bar. */
   step?: SignupStep;
@@ -33,6 +34,8 @@ export function FlowScreen({
   side?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Keep the footer on the screen when the page above it is long. Not for a page with a keyboard. */
+  pinned?: boolean;
 }) {
   return (
     <div className="flex min-h-dvh w-full bg-background text-foreground">
@@ -42,12 +45,18 @@ export function FlowScreen({
       </div>
       <div className="relative mx-auto flex min-h-dvh w-full app-column flex-col overflow-x-clip lg:mx-0 lg:w-[460px] lg:shrink-0 lg:justify-center lg:px-7">
         {top && <div className="absolute inset-x-0 top-0 lg:hidden">{top}</div>}
-        <div className="relative flex items-center gap-3.5 pl-4 pr-5 pt-[calc(0.875rem+var(--sat))]">
+        {/* The cookie card sits at the top of a phone, so a screen with words
+            there starts below it until it is answered. A picture does not. */}
+        <div
+          className={`relative flex items-center gap-3.5 pl-4 pr-5 pt-[calc(0.875rem+var(--sat))] ${
+            top ? "" : "max-lg:[body:has([data-consent-card])_&]:pt-[calc(10.25rem+var(--sat))]"
+          }`}
+        >
           <Back onBack={onBack} href={backHref} />
           {step && <StepBar step={step} />}
         </div>
         <div className="relative flex flex-1 flex-col gap-4 px-6 pt-5 lg:flex-none">{children}</div>
-        {footer && <div className="relative flex flex-col gap-1.5 px-6 pb-[calc(1.25rem+var(--sab))] pt-5">{footer}</div>}
+        {footer && <div className={`flex flex-col gap-1.5 px-6 pb-[calc(1.25rem+var(--sab))] pt-5 ${pinned ? "sticky bottom-0 z-10 bg-background" : "relative"}`}>{footer}</div>}
       </div>
     </div>
   );

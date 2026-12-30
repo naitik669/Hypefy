@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Mail } from "lucide-react";
+import { isMember } from "@hypefy/core/member-code";
 import { justSentWait } from "@hypefy/core/step-up";
 import { CODE_LENGTH, countdown, inboxFor, RESEND_SECONDS } from "@hypefy/core/signup-flow";
 import { createClient } from "@/lib/supabase/client";
@@ -57,7 +58,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
   // A full load, not router.push: that can still carry the signed-out
   // answer for the next page, which sends a new account back to sign in.
   function onward() {
-    window.location.href = kind === "signup" ? "/setup-profile" : (takeReturnPath() ?? "/home");
+    window.location.href = kind === "signup" ? (isMember(email) ? "/home" : "/setup-profile") : (takeReturnPath() ?? "/home");
   }
 
   /** Runs by itself on the sixth digit, and from the button after a refusal. */
@@ -68,15 +69,16 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
     if (error) {
       setBusy(false);
-      setError(
-        error.code === "otp_expired" || /expired|invalid/i.test(error.message)
-          ? "That code isn't right. Try the newest email."
-          : error.message,
-      );
+      const wrong = error.code === "otp_expired" || /expired|invalid/i.test(error.message);
+      // Emptied, so the next digit starts the right one. After anything else
+      // the code may be fine, and stays for the button.
+      if (wrong) setCode("");
+      setError(wrong ? "That code isn't right. Try the newest email." : error.message);
       return;
     }
     // A sign-up gets to see its card stamped. Signing in just goes in.
     if (kind === "signin") return onward();
+
     setBusy(false);
     setDone(true);
   }
@@ -86,7 +88,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
     setError(null);
     setNotice(null);
     const { error } =
-      kind === "signup"
+      kind === "signup" && !isMember(email)
         ? await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } })
         : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     // One went out moments ago: it is in the inbox, so nothing failed.
@@ -131,10 +133,11 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
           done ? (
             <div className="flex flex-col justify-end gap-3 lg:min-h-[200px] lg:justify-start">
               <p role="status" className="flex items-center justify-center gap-2 text-[17px] font-extrabold">
-                <Check size={20} strokeWidth={3.4} aria-hidden className="text-accent" />
-                That&apos;s it. Email confirmed.
+                <Check size={20} strokeWidth={3.4} aria-hidden className="shrink-0 text-accent" />
+                {/* Only whoever could read the email gets this far, so now it can be said. */}
+                {isMember(email) ? "This email already has an account. You're back in it." : "That's it. Email confirmed."}
               </p>
-              <button key="on" type="submit" autoFocus className={PRIMARY}>Make your profile</button>
+              <button key="on" type="submit" autoFocus className={PRIMARY}>{isMember(email) ? "Go to Home" : "Make your profile"}</button>
             </div>
           ) : (
             <>
@@ -182,6 +185,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
             void verify(next);
           }}
           error={error}
+          done={done}
           aside={
             <button type="button" onClick={resend} disabled={wait > 0 || done} className={`${TEXT_LINK} shrink-0 disabled:text-[#b4b4b4]`}>
               {wait > 0 ? `Send again in ${countdown(wait)}` : "Send again"}
@@ -190,7 +194,7 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
         />
         {notice && !error && !done && <p role="status" className="-mt-1 text-sm font-semibold text-[#d4d4d4]">{notice}</p>}
         <div className="-mx-6 flex justify-center overflow-x-clip py-6">
-          <Postcard name={kind === "signup" ? name : ""} digits={code.length} done={done} />
+          <Postcard name={kind === "signup" && !(done && isMember(email)) ? name : ""} digits={code.length} done={done} />
         </div>
       </FlowScreen>
     </form>

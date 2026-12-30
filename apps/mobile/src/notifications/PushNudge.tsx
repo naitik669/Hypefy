@@ -108,7 +108,7 @@ export function PushNudge() {
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
-    marginTop: 12,
+    marginVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

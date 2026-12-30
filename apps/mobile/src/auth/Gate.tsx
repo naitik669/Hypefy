@@ -4,8 +4,9 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import * as SecureStore from "expo-secure-store";
 import { siteOrigin } from "@/site";
+import { supabase } from "@/supabase";
 import { Big, FlowScreen, Title } from "@/auth/flow/FlowScreen";
-import { checkInviteCode, hasPass, rememberPass, type PassStore } from "@/auth/gate";
+import { checkInviteCode, hasPass, passedBefore, rememberPass, type PassStore } from "@/auth/gate";
 import { base, palette, family } from "@/theme";
 
 /** How long the ticket says "You're in" before the screen opens. */
@@ -35,9 +36,15 @@ export function Gate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    void hasPass(store).then((pass) => {
+    void (async () => {
+      let pass = await hasPass(store);
+      if (!pass) {
+        const { data, error: unread } = await supabase.auth.getUser();
+        pass = !unread && passedBefore(data.user);
+        if (pass) await rememberPass(store);
+      }
       if (!cancelled) setState(pass ? "open" : "wall");
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -80,7 +87,7 @@ export function Gate({ children }: { children: ReactNode }) {
                 <Text style={styles.otherText}>Join the waitlist</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => router.replace("/signin")} style={styles.other}>
-                <Text style={styles.otherText}>I{"'"}m a member</Text>
+                <Text style={styles.otherText}>Sign in</Text>
               </Pressable>
             </View>
           )}
@@ -120,7 +127,7 @@ export function Gate({ children }: { children: ReactNode }) {
             onSubmitEditing={() => void submit()}
             returnKeyType="go"
             placeholder="Type it here"
-            placeholderTextColor="rgba(10, 10, 10, 0.5)"
+            placeholderTextColor="rgba(10, 10, 10, 0.69)"
             cursorColor="#0a0a0a"
             selectionColor="#0a0a0a"
             underlineColorAndroid="transparent"

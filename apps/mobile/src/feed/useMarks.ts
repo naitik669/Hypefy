@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { didFirstThing } from "@hypefy/core/first-things";
 import { optimistic, settle, type HypeState } from "@hypefy/core/hype";
 import { followAction, optimisticFollow, settleFollow, type FollowState } from "@hypefy/core/follow";
 import { setRehype } from "@hypefy/core/rehype";
@@ -39,6 +40,7 @@ export function useHypeMark(kind: "post" | "shot" | "show", id: string, ownerId:
         if (error) throw error;
         const now = settle(guess, data);
         mine.settle({ hyped: now.hyped, hypes: now.count });
+        if (now.hyped) didFirstThing();
       } catch {
         if (mine.fail()) toast("Couldn't hype. Try again.", "error");
       }
@@ -104,6 +106,7 @@ export function useFollowMark(authorId: string, initial: FollowState) {
         const { data, error } = await supabase.rpc(action, { p_target: authorId });
         if (error) throw error;
         mine.settle(action === "follow_user" ? { follow: settleFollow(data) } : undefined);
+        if (action === "follow_user") didFirstThing();
       } catch {
         mine.fail();
       }

@@ -58,7 +58,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "We don't know that code. Check the spelling.");
+        setError(data.error ?? "We don't know that code. Ask your friend, or join the waitlist.");
         setBusy(false);
         return;
       }
@@ -96,7 +96,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
             {!welcome && (
               <div className="flex gap-3 pb-1.5">
                 <a href="https://hypefy.chat" className={other}>Join the waitlist</a>
-                <Link href="/signin" className={other}>I&apos;m a member</Link>
+                <Link href="/signin" className={other}>Sign in</Link>
               </div>
             )}
             <button type="submit" disabled={(busy && !welcome) || !code.trim()} className={PRIMARY}>
@@ -142,7 +142,7 @@ export function GateCard({ notice }: { notice?: keyof typeof INVITE_NOTICE } = {
                   setError(null);
                 }}
                 placeholder="Type it here"
-                className={`block h-11 w-full bg-transparent font-extrabold uppercase text-[#0a0a0a] caret-[#0a0a0a] outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-[#0a0a0a80] ${code.length > 10 ? "text-[24px]" : "text-[34px] tracking-[2px]"}`}
+                className={`block h-11 w-full bg-transparent font-extrabold uppercase text-[#0a0a0a] caret-[#0a0a0a] outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-[#0a0a0ab0] ${code.length > 10 ? "text-[24px]" : "text-[34px] tracking-[2px]"}`}
               />
             </label>
             <p id="ticket-says" role={error ? "alert" : "status"} className="mt-1 text-sm font-semibold leading-5">

@@ -66,8 +66,9 @@ export function WheelColumn({
    *
    * `pos` is fractional, so rows interpolate as they travel rather than
    * snapping between fixed steps. At whole numbers the curve reproduces the
-   * intended values exactly: 1, 0.62, 0.38, then on down to a 0.2 floor. The
-   * rows next to the band used to be 0.4 and 0.16, too dim to aim at.
+   * intended values exactly: 1, 0.8, 0.64, then on down to a 0.4 floor. The
+   * rows next to the band were once 0.4 and 0.16, then 0.62 and 0.38: too dim
+   * to read, at 2.7 to 1 (testers, 29 Dec 2026).
    */
   const paint = useCallback((pos: number) => {
     const rows = rowRefs.current;
@@ -75,7 +76,7 @@ export function WheelColumn({
       const el = rows[i];
       if (!el) continue;
       const d = Math.abs(i - pos);
-      el.style.opacity = String(Math.max(0.2, Math.pow(0.62, d)));
+      el.style.opacity = String(Math.max(0.4, Math.pow(0.8, d)));
       el.style.scale = String(Math.max(0.82, 1 - 0.1 * d));
     }
   }, []);
@@ -179,7 +180,7 @@ export function WheelColumn({
             onClick={() => select(i)}
             style={{ height: ITEM_H }}
             className={`flex w-full snap-center items-center ${justify} whitespace-nowrap tabular-nums ${
-              on ? "text-[19px] font-extrabold text-foreground" : "text-[17px] font-semibold text-muted"
+              on ? "text-[19px] font-extrabold text-foreground" : "text-[17px] font-semibold text-[#b4b4b4]"
             }`}
           >
             {o.label}
@@ -211,7 +212,7 @@ export function WheelFrame({ children }: { children: React.ReactNode }) {
         className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
-            "linear-gradient(var(--color-elevated), transparent 22%, transparent 78%, var(--color-elevated))",
+            "linear-gradient(var(--color-elevated), transparent 14%, transparent 86%, var(--color-elevated))",
         }}
       />
       <div className="flex" data-sheet-no-drag>

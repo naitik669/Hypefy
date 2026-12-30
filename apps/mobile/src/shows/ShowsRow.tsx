@@ -21,7 +21,8 @@ const SEEN = "#3a3a3a";
 function Ring({ colour, children }: { colour: string | null; children: React.ReactNode }) {
   return (
     <View style={[styles.ring, { backgroundColor: colour ?? "transparent" }]}>
-      <View style={[styles.gap, colour ? styles.gapOn : null]}>{children}</View>
+      {/* The gap is there without a ring too, so the names line up. */}
+      <View style={styles.gap}>{children}</View>
     </View>
   );
 }
@@ -102,8 +103,7 @@ const styles = StyleSheet.create({
   // w-16, gap-1.5
   cell: { width: 64, alignItems: "center", gap: 6 },
   ring: { borderRadius: 22, padding: 2.5 },
-  gap: { borderRadius: 20, backgroundColor: palette.background },
-  gapOn: { padding: 2 },
+  gap: { borderRadius: 20, padding: 2, backgroundColor: palette.background },
   empty: {
     width: 60,
     height: 60,

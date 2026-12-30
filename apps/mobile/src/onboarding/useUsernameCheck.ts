@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cleanUsername, takenWords } from "@hypefy/core/signup-flow";
+import { cleanUsername, lostInName, takenWords } from "@hypefy/core/signup-flow";
 import { isOnlyDigits, isUsernameAllowed, USERNAME_ONLY_DIGITS } from "@hypefy/core/username";
 import { supabase } from "@/supabase";
 import { askAboutName, type NameAnswer } from "@/onboarding/name-check";
@@ -17,6 +17,8 @@ export function useUsernameCheck(userId: string | null = null) {
   const [username, setUsername] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [ideas, setIdeas] = useState<string[]>([]);
+  /** Something they typed was left out. */
+  const [lost, setLost] = useState(false);
   /** The name the field holds now, so a slow answer about an older one is dropped. */
   const latest = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -32,8 +34,12 @@ export function useUsernameCheck(userId: string | null = null) {
   function change(raw: string, wait = WAIT_MS, who = userId) {
     const name = cleanUsername(raw);
     latest.current = name;
+    // Stays until the field is emptied, or the next letter would take it away.
+    setLost((was) => name !== "" && (was || lostInName(raw)));
     setUsername(name);
     setStatus(before(name));
+    // They were near the last name, not this one.
+    setIdeas([]);
     if (timer.current) clearTimeout(timer.current);
     if (!isUsernameAllowed(name)) return;
     timer.current = setTimeout(() => {
@@ -56,5 +62,5 @@ export function useUsernameCheck(userId: string | null = null) {
           ? "Couldn't check that name. Check your connection."
           : null;
 
-  return { username, status, ideas, problem, ready: status === "available", change, recheck: () => change(username, 0) };
+  return { username, status, ideas, lost, problem, ready: status === "available", change, recheck: () => change(username, 0) };
 }

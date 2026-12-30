@@ -203,8 +203,20 @@ describe("opening and closing", () => {
     expect(trigger().textContent).toBe("Birthday");
     expect(trigger().hasAttribute("data-empty")).toBe(true);
     await openSheet();
+    // The day the wheels open on is nobody's answer.
+    const use = () => [...document.body.querySelectorAll("button")].find((b) => /^(Use|Pick your)/.test(b.textContent ?? ""))!;
+    expect([use().textContent, use().disabled]).toEqual(["Pick your birthday", true]);
     await pick("Month", "Mar");
+    expect(use().disabled).toBe(false);
     expect(trigger().textContent).toBe("Birthday");
+  });
+
+  it("refuses under 13 on the wheels, not after they have closed", async () => {
+    await act(async () => root.render(createElement(Harness, { initial: "" })));
+    await openSheet();
+    await pick("Year", String(new Date().getFullYear() - 5));
+    const use = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Use "))!;
+    expect(use.disabled).toBe(true);
   });
 
   it("opens on the date already given", async () => {
@@ -253,6 +265,14 @@ describe("the wheels on 5 March 2026", () => {
     expect(at(2004, 1, 14).turning).toBe("You turn 23 on February 14.");
     expect(at(2004, 7, 14).turning).toBe("You turn 22 on August 14.");
     expect(at(2004, 2, 5).turning).toBe("You turn 22 today.");
+  });
+
+  it("takes thirteen from the birthday on, and nothing until a wheel is turned", () => {
+    expect(at(2013, 2, 5)).toMatchObject({ tooYoung: false, ready: true });
+    expect(at(2013, 2, 6)).toMatchObject({ tooYoung: true, ready: false });
+    expect(at(2013, 1, 28).ready).toBe(true);
+    expect(at(2013, 3, 1).ready).toBe(false);
+    expect(dobWheels(dobStart("", today), today, false)).toMatchObject({ ready: false, tooYoung: false, use: "Pick your birthday" });
   });
 
   it("makes a real date wherever the wheels are left", () => {
