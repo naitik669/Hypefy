@@ -46,7 +46,8 @@ describe("the reel does not declare the end before asking", () => {
   });
 
   it("and only a short page sets it", () => {
-    expect(reels).toContain("if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);");
+    expect(reels).toContain("if (page.last) setNoMore(true);");
+    expect(reels.split("setNoMore(true)").length - 1).toBe(1);
   });
 });
 
@@ -68,7 +69,8 @@ describe("the end card cannot read as an empty reel", () => {
   });
 
   it("the count comes from the reel rather than being assumed", () => {
-    expect(reels).toContain("total={reels.length}");
+    // What is in the reel, without the people and Shots you took out of it.
+    expect(reels).toContain("total={shown.length}");
   });
 });
 
@@ -103,7 +105,8 @@ describe("a removed Shot is never served into a feed", () => {
     expect(at).toBeGreaterThan(-1);
     expect(shotQueue.slice(at, at + 260)).toContain('.is("removed_at", null)');
     // And the browser's later pages are the ones built there.
-    expect(reels).toMatch(/reelPageBefore\(/);
+    expect(reels).toMatch(/nextReelPage<Reel>\(/);
+    expect(shotQueue.slice(shotQueue.indexOf("export async function nextReelPage"))).toContain("await reelPageBefore(db, cols, at, authorId)");
   });
 });
 

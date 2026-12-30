@@ -20,6 +20,7 @@ import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ShareButton } from "@/components/feed/QuickShare";
 import { HypeBreak } from "@/components/feed/HypeBreak";
 import { GhostRise, useGhostRise } from "@/components/ghost/GhostRise";
+import { shotShows } from "@/lib/shot-settings";
 import { HypeProofLine } from "@/components/hype/HypeProofLine";
 import { HypedBySheet } from "@/components/hype/HypedBySheet";
 import type { HypeProof } from "@/lib/hype-proof";
@@ -153,6 +154,8 @@ function ShotFeedCardInner({
   const username = shot.profiles?.username;
 
   const [hypedBySheet, setHypedBySheet] = useState(false);
+  /** The author may have hidden a count or turned rehypes off (0231). */
+  const shows = shotShows(shot, currentUserId);
   const [hyped, setHyped] = useState(false);
   const [hypeCount, setHypeCount] = useState(shot.hype_count ?? 0);
   const [hypePending, setHypePending] = useState(false);
@@ -816,7 +819,7 @@ function ShotFeedCardInner({
               {ghostRise.rising && <GhostRise size={22} />}
             </span>
             <span className={hyped ? "text-hype" : "text-foreground"}>
-              {formatCount(hypeCount)}
+              {shows.hypes && formatCount(hypeCount)}
             </span>
           </button>
 
@@ -838,13 +841,14 @@ function ShotFeedCardInner({
             className="flex items-center gap-1.5 text-sm font-semibold tabular-nums text-foreground transition-transform duration-150 active:scale-90"
           >
             <ShareIcon size={21} weight="bold" />
-            {(shot.share_count ?? 0) > 0 && formatCount(shot.share_count ?? 0)}
+            {shows.shares && (shot.share_count ?? 0) > 0 && formatCount(shot.share_count ?? 0)}
           </ShareButton>
         </div>
 
         <div className="flex items-center gap-5">
         {/* Beside Save, as on the post card: both are about keeping or passing
             the Shot on, where the three on the left are reactions to it. */}
+        {shows.rehype && (
         <button
           type="button"
           onClick={toggleRehype}
@@ -860,6 +864,7 @@ function ShotFeedCardInner({
             <RehypeCount value={formatCount(rehypeCount)} pulse={rehypePulse} active={rehyped} />
           )}
         </button>
+        )}
 
         <button
           type="button"
@@ -888,7 +893,8 @@ function ShotFeedCardInner({
         <div className="px-4 pt-2">
           <HypeProofLine
             previewers={proof.previewers}
-            total={hypeCount}
+            // Hidden: only the people you follow, whom it names, are counted.
+            total={shows.hypes ? hypeCount : proof.previewers.length}
             onOpen={() => setHypedBySheet(true)}
           />
         </div>
@@ -899,7 +905,7 @@ function ShotFeedCardInner({
           onClose={() => setHypedBySheet(false)}
           targetType="shot"
           targetId={shot.id}
-          total={hypeCount}
+          total={shows.hypes ? hypeCount : null}
           friendCount={proof.friendCount}
         />
       )}
@@ -1116,12 +1122,12 @@ function ShotFeedCardInner({
           caption={shot.caption}
           currentUserId={currentUserId ?? ""}
           hyped={hyped}
-          hypeCount={hypeCount}
+          hypeCount={shows.hypes ? hypeCount : undefined}
           commentCount={commentCount}
           saved={saved}
           rehyped={rehyped}
           rehypeCount={rehypeCount}
-          onRehype={() => void toggleRehype()}
+          onRehype={shows.rehype ? () => void toggleRehype() : undefined}
           onHype={() => void toggleHype()}
           onComment={() => setCommentsOpen(true)}
           onShare={() => setShareOpen(true)}

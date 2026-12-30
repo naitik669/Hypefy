@@ -121,6 +121,7 @@ export function PeekFor({
       ratio={target.ratio}
       caption={target.caption}
       hype={held?.state ?? read?.hype ?? { hyped: false, count: target.hypeCount ?? 0 }}
+      showHypes={read ? read.shows.hypes : target.kind === "post"}
       onHype={held?.toggle ?? (() => void toggleHype())}
       hypeBusy={held ? held.pending : !read || busy.has("hype")}
       commentCount={read?.commentCount ?? target.commentCount ?? 0}
@@ -133,7 +134,7 @@ export function PeekFor({
       onShare={() => setSharing(true)}
       rehyped={read?.rehyped ?? false}
       rehypeCount={read?.rehypeCount ?? 0}
-      onRehype={() => void toggleRehype()}
+      onRehype={read && !read.shows.rehype ? undefined : () => void toggleRehype()}
       saved={read?.saved ?? false}
       onSave={() => void toggleSave()}
       onClose={onClose}

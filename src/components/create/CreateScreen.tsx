@@ -61,6 +61,7 @@ import {
   viewfinderFilter,
 } from "@/components/camera/FilterCarousel";
 import type { Track } from "@/lib/music";
+import { DEFAULT_SHOT_DETAILS, readShotDetails, type ShotDetails } from "@/lib/shot-details";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { MAX_SHOT_MB } from "@/lib/video-poster";
 import { MAX_SHOT_SECS, MAX_SHOW_SECS, type Trim } from "@/lib/shot-trim";
@@ -215,8 +216,8 @@ export function CreateScreen({
   const [arranged, setArranged] = useState<ShowLayer[] | null>(null);
   /**
    * Words and emoji placed over a Shot in the editor. Kept here rather than
-   * in the editor so stepping on to the caption and back keeps them. Not
-   * kept in a draft yet: a draft reopened comes back without them.
+   * in the editor so stepping on to the caption and back keeps them, and
+   * so a draft can.
    */
   const [decor, setDecor] = useState<ShowLayer[]>([]);
   /** The clip's level under its song, set on the caption screen. */
@@ -226,6 +227,8 @@ export function CreateScreen({
   /** The photo with what was drawn on it painted in, when anything was. */
   const [drawn, setDrawn] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
+  /** Who can watch and the rest of the details page, kept here for the same reason. */
+  const [details, setDetails] = useState<ShotDetails>(DEFAULT_SHOT_DETAILS);
   /** The edit as it stands in the editor right now, for a draft saved from there. */
   const liveEdit = useRef<DraftEdit | null>(null);
   /** Drafts kept on this device, and which one (if any) is open. */
@@ -309,6 +312,7 @@ export function CreateScreen({
     setDecor([]);
     setClipVolume(DEFAULT_CLIP_UNDER_SONG);
     setCaption("");
+    setDetails(DEFAULT_SHOT_DETAILS);
     setDraftId(null);
     setLeaving(false);
     liveEdit.current = null;
@@ -353,6 +357,9 @@ export function CreateScreen({
       track,
       edit,
       caption,
+      details,
+      layers: decor,
+      clipVolume,
       savedAt: Date.now(),
     };
     const result = await saveDraft(draft);
@@ -379,6 +386,12 @@ export function CreateScreen({
     setTrack(d.track);
     setEdited(d.edit);
     setCaption(d.caption);
+    setDetails(readShotDetails(d.details));
+    setDecor(d.layers ?? []);
+    setClipVolume(d.clipVolume ?? DEFAULT_CLIP_UNDER_SONG);
+    // Kept before drafts remembered who they were for, so it opens as
+    // Everyone whatever was picked. Said, because posting it is public.
+    if (!d.details) toast("This is an older draft. Check who can watch before you post.");
     // Back on the caption if it had got that far; otherwise the editor.
     setCaptioning(d.mode === "shot" && d.edit !== null);
     setDraftId(d.id);
@@ -582,6 +595,8 @@ export function CreateScreen({
           edit={edited ?? undefined}
           initialCaption={caption}
           onCaptionChange={setCaption}
+          initialDetails={details}
+          onDetailsChange={setDetails}
           onBack={back}
           onDone={finish}
           layers={mode === "shot" ? decor : (arranged ?? [])}

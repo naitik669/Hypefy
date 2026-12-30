@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { SHOW_LIFETIMES, readLifetime } from "@/lib/show-audience";
+import { DEFAULT_SHOT_DETAILS } from "@/lib/shot-details";
 
 /**
  * A Show can last 48 hours instead of 24.
@@ -96,6 +97,7 @@ describe("the composer offers it", () => {
   });
 
   it("defaulting to the short one", () => {
-    expect(preview).toContain("useState<ShowLifetime>(24)");
+    expect(DEFAULT_SHOT_DETAILS.lifetime).toBe(24);
+    expect(preview).toContain("useState<ShowLifetime>(initialDetails.lifetime)");
   });
 });

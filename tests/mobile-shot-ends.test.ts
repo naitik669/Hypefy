@@ -57,13 +57,13 @@ describe("the slides", () => {
 describe("older and newer Shots", () => {
   it("asks from the oldest held, whatever order they are in", async () => {
     const { asked, client } = db({ data: [], error: null });
-    expect(await olderShots(client, [shot("a", 9), shot("b", 3), shot("c", 5)])).toEqual({ shots: [], last: true });
+    expect(await olderShots(client, [shot("a", 9), shot("b", 3), shot("c", 5)])).toEqual({ shots: [], from: "2026-12-03T00:00:00Z", last: true });
     expect(asked).toContainEqual(["lt", "created_at", "2026-12-03T00:00:00Z"]);
     expect(asked).toContainEqual(["is", "removed_at", null]);
   });
   it("a full page is not the end, even when every Shot in it is held", async () => {
     const page = Array.from({ length: 10 }, (_, i) => shot(`s${i}`));
-    expect(await olderShots(db({ data: page, error: null }).client, page)).toEqual({ shots: [], last: false });
+    expect(await olderShots(db({ data: page, error: null }).client, page)).toEqual({ shots: [], from: "2026-12-01T00:00:00Z", last: false });
   });
   it("a refused page throws, so it never reads as the end", async () => {
     await expect(olderShots(db({ data: null, error: { message: "denied" } }).client, [shot("a")])).rejects.toThrow(/denied/);

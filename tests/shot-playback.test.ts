@@ -176,7 +176,7 @@ describe("the feeds play the stored mix by the same rule", () => {
     expect(card).toContain("useEffect(() => setClipVolume(videoRef.current, sound.clipVolume), [sound.clipVolume]);");
     expect(card).toContain("const wantSound = !clipMuted;");
     expect(card).toContain("muted={clipMuted}");
-    expect(code("src/app/(app)/home/page.tsx")).toContain("repost_count, track, clip_volume, profiles!shots_user_id_fkey(");
+    expect(code("src/app/(app)/home/page.tsx")).toContain("repost_count, track, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(");
   });
 
   it("and a new Shot sends its level with both inserts", () => {

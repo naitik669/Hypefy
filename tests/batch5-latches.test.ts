@@ -30,25 +30,29 @@ describe("a failed page is not the end of the reel", () => {
     // The old body was `.then(({ data }) => …)`: on failure `fresh.length`
     // was 0, `0 < 10` set noMore, the end card appeared, and no later swipe
     // ever fetched again.
-    expect(reels).toContain("({ data, error })");
-    const handler = reels.slice(reels.indexOf("({ data, error })"));
-    expect(handler.indexOf("if (error) {")).toBeLessThan(handler.indexOf("setNoMore(true)"));
+    // The page is read by core's nextReelPage since 30 Dec; tests/reel-people
+    // drives both, the refusal included.
+    const handler = reels.slice(reels.indexOf("const page = await nextReelPage<Reel>("));
+    expect(handler).toContain("if (page.error) return;");
+    expect(handler.indexOf("if (page.error) return;")).toBeLessThan(handler.indexOf("setNoMore(true)"));
   });
 
   it("decides on the rows that came back, not the ones that survived dedupe", () => {
-    // The page size lives in src/lib/shot-queue.ts since the profile reel.
-    expect(reels).toContain("if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);");
+    // Counted in core/shot-queue, on what was read (tests/reel-people drives it).
+    expect(reels).toContain("if (page.last) setNoMore(true);");
+    expect(read("packages/core/src/shot-queue.ts")).toContain("const last = read.length < REEL_PAGE;");
     expect(reels).not.toMatch(/if \(fresh\.length < \w+\) setNoMore\(true\);/);
   });
 
   it("releases the in-flight flag on a rejection too, not only on a result", () => {
     // Left raised, it blocks every subsequent page as hard as noMore does.
     const body = reels.slice(reels.indexOf("fetchingMore.current = true;"));
-    expect(body.split("fetchingMore.current = false;").length - 1).toBeGreaterThanOrEqual(4);
+    // One release that nothing can go round: finally.
+    expect(body).toMatch(/\} finally \{[^}]*fetchingMore\.current = false;\s*\}/);
   });
 
   it("takes the cursor from the oldest reel, not the last array slot", () => {
-    expect(reels).toContain("const oldest = reels.reduce<string | null>(");
+    expect(reels).toContain("const from = pageFrom.current ?? reelFrom(reels);");
     expect(reels).not.toContain("const oldest = reels[reels.length - 1]?.created_at;");
   });
 });

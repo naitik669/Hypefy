@@ -28,6 +28,10 @@ export type ShotCard = {
   comment_count?: number | null;
   share_count?: number | null;
   repost_count?: number | null;
+  /** More settings (0231), read through shotShows. */
+  hide_hype_count?: boolean | null;
+  hide_share_count?: boolean | null;
+  allow_rehype?: boolean | null;
   /** The same author fields a post carries, so a Shot's header can match it. */
   profiles: {
     id?: string | null;

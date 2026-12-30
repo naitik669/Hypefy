@@ -126,12 +126,14 @@ export function ReplySheet({ person, shotId, onClose }: { person: DeckPerson | n
 }
 
 /** Everyone who hyped it, your people first: the web's HypedBySheet. */
-export function HypedBySheet({ open, shotId, total, friendCount, onClose }: { open: boolean; shotId: string; total: number; friendCount: number; onClose: () => void }) {
+export function HypedBySheet({ open, shotId, total, friendCount, onClose }: { open: boolean; shotId: string; total: number | null; friendCount: number; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Hyped by">
       <Text style={styles.total}>
-        {formatCount(total)} {total === 1 ? "person" : "people"}
-        {friendCount > 0 ? ` · ${formatCount(friendCount)} you follow` : ""}
+        {/* No total when the author hid it (core shotShows). */}
+        {total === null ? "" : `${formatCount(total)} ${total === 1 ? "person" : "people"}`}
+        {total !== null && friendCount > 0 ? " · " : ""}
+        {friendCount > 0 ? `${formatCount(friendCount)} you follow` : ""}
       </Text>
       {open && <HypedByList key={shotId} shotId={shotId} onLeave={onClose} />}
     </Sheet>

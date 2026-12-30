@@ -82,3 +82,18 @@ export function dismissShot(d: DismissDeps): void {
     if (late) void late.then((saved) => (saved ? d.unhide() : false));
   });
 }
+
+/**
+ * Where to go when several Shots leave at once, as a person's do when you
+ * mute or block them: the first one still here after the one on screen, else
+ * the last one before it. Null when nothing is left.
+ */
+export function shotAfter<P extends { id: string }>(
+  slides: readonly { kind: string; post?: P }[],
+  activeIdx: number,
+  gone: (post: P) => boolean,
+): string | null {
+  const stays = (s: { kind: string; post?: P }) => s.kind === "post" && !!s.post && !gone(s.post);
+  const next = slides.slice(activeIdx).find(stays) ?? slides.slice(0, activeIdx).reverse().find(stays);
+  return next?.post?.id ?? null;
+}

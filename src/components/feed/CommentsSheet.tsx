@@ -15,6 +15,7 @@ import { setCommentPinned, wasEdited } from "@/lib/post-controls";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { HeldCommentMenu, type HeldAction } from "@/components/feed/HeldCommentMenu";
 import { CommentStage, P_VAR, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
+import { withReplyName, withoutReplyName } from "@hypefy/core/reply-text";
 import { STAGE_REST_PHOTO, STAGE_REST_WORDS } from "@hypefy/core/comment-stage";
 import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
@@ -953,11 +954,15 @@ function Composer({
     });
   }
 
+  /** Whose name was last put in the box, taken out when the reply moves. */
+  const namedInBox = useRef<string | null>(null);
   // Starting a reply seeds the mention and focuses, so the next thing typed
-  // is the reply itself.
+  // is the reply itself. Words already typed stay.
   useEffect(() => {
     if (!replyTo) return;
-    setText(`@${replyTo.username} `);
+    const before = namedInBox.current;
+    namedInBox.current = replyTo.username;
+    setText((t) => withReplyName(t, replyTo.username, before));
     const id = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(id);
   }, [replyTo]);
@@ -1019,7 +1024,7 @@ function Composer({
             type="button"
             onClick={() => {
               onCancelReply();
-              setText("");
+              setText((t) => withoutReplyName(t, replyTo.username));
             }}
             className="ml-auto text-faint hover:text-muted"
           >

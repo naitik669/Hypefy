@@ -44,6 +44,9 @@ const SHOT = {
   hype_count: 341,
   comment_count: 7,
   share_count: 4,
+  hide_hype_count: false,
+  hide_share_count: false,
+  allow_rehype: true,
   profiles: {
     id: "u2",
     display_name: "Maya",

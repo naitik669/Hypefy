@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native";
-import { holdPress, type PressAnswers } from "@/nav/press";
+import { holdPress, standing, type PressAnswers } from "@/nav/press";
 
 /** Where a button stands on the screen, as the web's getBoundingClientRect gives it. */
 export type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
@@ -38,8 +38,7 @@ export function HoldButton({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
   open: (at: Box) => boolean;
-  /** Where it stands is null only if the tap beat the measuring. */
-  tap: (at: Box | null) => void;
+  tap: (at: Box) => void;
 }) {
   const view = useRef<ViewInstance>(null);
   const [pressed, setPressed] = useState(false);
@@ -68,7 +67,7 @@ export function HoldButton({
 
 /** Outside the component: the finger reads what it holds, never a render. */
 function createFinger(ms: number, slop: number, still: boolean, press: (on: boolean) => void) {
-  let box: Box | null = null;
+  const box = standing<Box>();
   const nothing = () => {};
   const p = holdPress(ms, slop, { arm: nothing, tap: nothing, open: () => false, slide: nothing, drop: nothing, cancel: nothing });
   const pan = PanResponder.create({
@@ -92,12 +91,20 @@ function createFinger(ms: number, slop: number, still: boolean, press: (on: bool
   });
   return {
     handlers: pan.panHandlers,
-    stands(at: Box) {
-      box = at;
+    stands: box.stands,
+    answer(next: Omit<PressAnswers, "open" | "tap"> & { open: (at: Box) => boolean; tap: (at: Box) => void }) {
+      p.answer({
+        ...next,
+        tap: () => box.whenKnown((at) => next.tap(at)),
+        open: () => {
+          const at = box.at();
+          return at ? next.open(at) : false;
+        },
+      });
     },
-    answer(next: Omit<PressAnswers, "open" | "tap"> & { open: (at: Box) => boolean; tap: (at: Box | null) => void }) {
-      p.answer({ ...next, tap: () => next.tap(box), open: () => (box ? next.open(box) : false) });
+    away: () => {
+      box.away();
+      p.gone();
     },
-    away: () => p.gone(),
   };
 }

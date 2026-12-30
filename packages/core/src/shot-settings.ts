@@ -66,3 +66,33 @@ export async function shotSettingsReady(
     return false;
   }
 }
+
+/** A Shot's settings as a query hands them over. */
+export type ShotSettingsColumns = {
+  user_id?: string | null;
+  hide_hype_count?: boolean | null;
+  hide_share_count?: boolean | null;
+  allow_rehype?: boolean | null;
+};
+
+/** The columns shotShows reads. Any query whose Shots draw a number asks for them. */
+export const SHOT_SETTINGS_COLUMNS = "hide_hype_count, hide_share_count, allow_rehype";
+
+/**
+ * What of a Shot this person is shown.
+ *
+ * The author still sees their own counts. A setting that did not come with
+ * the row counts as hidden: a rehyped Shot arrives without them
+ * (followed_shot_rehypes), and drawing a number the author hid, even for a
+ * moment, is the thing they asked not to happen. Rehype is the other way
+ * round, because the database refuses it whatever the button does (0231);
+ * and off is off for the author too.
+ */
+export function shotShows(shot: ShotSettingsColumns, viewerId: string | null | undefined) {
+  const own = !!viewerId && viewerId === shot.user_id;
+  return {
+    hypes: own || shot.hide_hype_count === false,
+    shares: own || shot.hide_share_count === false,
+    rehype: shot.allow_rehype !== false,
+  };
+}

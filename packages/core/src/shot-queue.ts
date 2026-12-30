@@ -87,3 +87,62 @@ export function reelPageAfter(db: ShotsSource, cols: string, newest: string, aut
   const q = db.from("shots").select(cols).gt("created_at", newest);
   return scoped(q, authorId).order("created_at", { ascending: false }).limit(REEL_PAGE);
 }
+
+/**
+ * Where the next page starts: the oldest Shot the reel holds by date.
+ *
+ * Not simply the oldest it holds. An old Shot can be in the reel for another
+ * reason (someone you follow rehyped it, it was Ghost Shared to you, you
+ * opened it from a link), and those are marked `_placed`. Started from one of
+ * them, the next page skipped every Shot posted between it and the newest
+ * eighty, and the reel then said that was all of Hypefy.
+ */
+export function reelFrom(held: readonly { created_at: string; _placed?: boolean }[], now = new Date()): string | null {
+  if (held.length === 0) return null;
+  const byDate = held.filter((s) => !s._placed).map((s) => s.created_at);
+  // Only placed ones: nothing has been read by date yet, so from the newest.
+  if (byDate.length === 0) return now.toISOString();
+  return byDate.reduce((min, at) => (at < min ? at : min));
+}
+
+/** Pages read in one go while everything on them is left out. */
+const MAX_PAGES = 20;
+
+export type ReelPage<T> = {
+  rows: T[];
+  /** Where the page after this one starts. */
+  from: string;
+  /** A short page came back: there is nothing older. */
+  last: boolean;
+  error: unknown;
+};
+
+/**
+ * The next Shots worth showing, older than `from`.
+ *
+ * A page whose every Shot is left out is not an answer: the reel would stop
+ * on it with more behind. So it reads on until one is kept or none are left.
+ * `from` moves by what was read, not by what was kept, or the next call
+ * would read the same page again.
+ */
+export async function nextReelPage<T extends { created_at: string }>(
+  db: ShotsSource,
+  cols: string,
+  from: string,
+  authorId: string | null,
+  keep: (row: T) => boolean,
+): Promise<ReelPage<T>> {
+  let at = from;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await reelPageBefore(db, cols, at, authorId);
+    if (error) return { rows: [], from: at, last: false, error };
+    const read = (data ?? []) as T[];
+    const rows = read.filter(keep);
+    const last = read.length < REEL_PAGE;
+    const next = read.reduce((min, r) => (r.created_at < min ? r.created_at : min), at);
+    const moved = next !== at;
+    at = next;
+    if (rows.length > 0 || last || !moved) return { rows, from: at, last, error: null };
+  }
+  return { rows: [], from: at, last: false, error: null };
+}

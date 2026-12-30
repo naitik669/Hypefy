@@ -32,6 +32,7 @@ export function PostPeek({
   ratio,
   caption,
   hype,
+  showHypes = true,
   onHype,
   hypeBusy,
   commentCount,
@@ -51,6 +52,8 @@ export function PostPeek({
   ratio: number | null | undefined;
   caption?: string | null;
   hype: HypeState;
+  /** False when a Shot's author hid the number, or it is not known yet. */
+  showHypes?: boolean;
   onHype: () => void;
   /** A hype is being written, or not known yet: a press would do nothing, so it shows nothing. */
   hypeBusy: boolean;
@@ -59,7 +62,8 @@ export function PostPeek({
   onShare: () => void;
   rehyped: boolean;
   rehypeCount: number;
-  onRehype: () => void;
+  /** Left out when a Shot's author turned rehypes off. */
+  onRehype?: () => void;
   saved: boolean;
   onSave: () => void;
   onClose: () => void;
@@ -124,7 +128,7 @@ export function PostPeek({
           </Pressable>
 
           <View style={styles.row}>
-            <Action label={hype.hyped ? "Remove hype" : "Hype"} count={hype.count} tint={hype.hyped ? palette.hype : null} onPress={press}>
+            <Action label={hype.hyped ? "Remove hype" : "Hype"} count={showHypes ? hype.count : undefined} tint={hype.hyped ? palette.hype : null} onPress={press}>
               <HypeStar size={24} hyped={hype.hyped} color="#ffffff" fx={fx} spray={9} />
             </Action>
             <Action label="Comments" count={commentCount} onPress={onComment}>
@@ -133,9 +137,11 @@ export function PostPeek({
             <Action label="Share" onPress={onShare}>
               <ShareIcon size={22} color="#ffffff" />
             </Action>
-            <Action label={rehyped ? "Rehyped. Tap to undo" : "Rehype"} count={rehypeCount} tint={rehyped ? palette.accent : null} onPress={onRehype}>
-              <RehypeIcon size={24} active={rehyped} color="#ffffff" />
-            </Action>
+            {onRehype && (
+              <Action label={rehyped ? "Rehyped. Tap to undo" : "Rehype"} count={rehypeCount} tint={rehyped ? palette.accent : null} onPress={onRehype}>
+                <RehypeIcon size={24} active={rehyped} color="#ffffff" />
+              </Action>
+            )}
             <Action label={saved ? "Remove from Library" : "Save"} onPress={onSave}>
               <Pulse on={saved} as="fill">
                 <Bookmark size={22} strokeWidth={2.2} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />

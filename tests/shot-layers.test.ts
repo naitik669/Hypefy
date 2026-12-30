@@ -87,7 +87,7 @@ describe("and are drawn where people see the Shot", () => {
       "src/app/(app)/shots/[shotId]/page.tsx",
     ]) {
       // clip_volume since the sound mix (shot-playback.test.ts).
-      expect(code(p), p).toMatch(/trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey/);
+      expect(code(p), p).toMatch(/trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey/);
     }
   });
 

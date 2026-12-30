@@ -12,7 +12,8 @@ import { ShareIcon } from "@/components/ui/ShareIcon";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { setArchived, setCommentsOff } from "@/lib/post-controls";
 import { WATCH_MS, recordWatch } from "@/lib/watched";
-import { reelPageAfter, reelPageBefore, REEL_PAGE, type ShotsSource } from "@/lib/shot-queue";
+import { nextReelPage, reelFrom, reelPageAfter, type ShotsSource } from "@/lib/shot-queue";
+import { loadReelExclusions } from "@hypefy/core/reel-people";
 import {
   advanceWatch,
   completionOf,
@@ -137,9 +138,10 @@ import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shot
 import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
 import { ShotsEndCard, type NewCheck } from "@/components/shots/ShotsEndCard";
 import { cardBefore, chapterBreak, reelEnds, forgetSeenAtOpen, markShotSeen, orderReel, seenAtOpen, SEEN_AFTER_MS, THIN_REEL } from "@/lib/shots-seen";
-import { hideContent, muteUser, QUIET_COPY, unhideContent } from "@/lib/feed-quiet";
-import { activeAfterDrop, dismissShot, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
+import { hideContent, isQuieted, muteUser, NO_EXCLUSIONS, QUIET_COPY, unhideContent, unmuteUser, type FeedExclusions } from "@/lib/feed-quiet";
+import { activeAfterDrop, dismissShot, shotAfter, slideOf, withoutDismissed } from "@/lib/shot-dismiss";
 import { HypeIcon } from "@/components/ui/HypeIcon";
+import { shotShows, type ShotSettingsColumns } from "@/lib/shot-settings";
 import { reelPreload } from "@/lib/reel-preload";
 import { rememberHere, resumeHere } from "@/lib/came-back";
 import { releaseMedia } from "@/lib/media-release-client";
@@ -180,14 +182,26 @@ export type Reel = {
   layers?: unknown;
   /** How loud the clip plays under its song (0228), read through shotSound. */
   clip_volume?: unknown;
+  /** More settings (0231), read through shotShows. */
+  hide_hype_count?: boolean | null;
+  hide_share_count?: boolean | null;
+  allow_rehype?: boolean | null;
   profiles: ReelProfile;
   /** Set when a Shot reached the feed through someone's rehype: who, by id.
    *  Recorded as the link when you rehype it; the deck shows the faces. */
   _rehypedById?: string | null;
+  /** In the reel for a reason other than its date, so pages do not start from it: see reelFrom. */
+  _placed?: boolean;
 };
 
+/** A row as the feed holds it: PostgREST may hand the profile back as a list. */
+const oneProfile = (s: Reel): Reel => ({
+  ...s,
+  profiles: Array.isArray(s.profiles) ? ((s.profiles[0] as ReelProfile) ?? null) : s.profiles,
+});
+
 const MORE_SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 const noSubscribe = () => () => {};
 const noSeen = () => null;
@@ -257,6 +271,7 @@ export function ReelsFeed({
   authorId?: string | null;
 }) {
   const router = useRouter();
+  const showToast = useToast();
   const supabase = createClient();
   const [reels, setReels] = useState<Reel[]>(initialReels);
 
@@ -293,13 +308,19 @@ export function ReelsFeed({
    * back to after an Undo. See lib/shot-dismiss.
    */
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  /**
+   * People muted or blocked from this reel. Every Shot of theirs goes at
+   * once. The reel keeps its own list of Shots, so asking the server to
+   * redraw the page, which is all this did before, changed nothing on screen.
+   */
+  const [goneAuthors, setGoneAuthors] = useState<ReadonlySet<string>>(() => new Set());
   /*
    * Also where Back lands: leaving for a creator's profile and coming back
    * reopens the Shot you left, not the top of a reel the page has just
    * rebuilt (see lib/came-back). Null on any other arrival.
    */
   const [refocus, setRefocus] = useState<string | null>(() => resumeHere());
-  const shown = useMemo(() => withoutDismissed(order.items, dismissed), [order.items, dismissed]);
+  const shown = useMemo(() => withoutDismissed(order.items, dismissed).filter((r) => !goneAuthors.has(r.user_id)), [order.items, dismissed, goneAuthors]);
   const items = useMemo(() => spliceFeed(shown, NO_SHOTS, ads), [shown, ads]);
   /** Where "You're all caught up" goes, after Not interested; see cardBefore. */
   const caughtUpBefore = useMemo(
@@ -395,6 +416,21 @@ export function ReelsFeed({
   const stageRef = useRef<HTMLDivElement>(null);
   const [wheelPager] = useState(createWheelPager);
   const fetchingMore = useRef(false);
+  /** Where the next page starts, once one has been read. */
+  const pageFrom = useRef<string | null>(null);
+  /**
+   * Who and what to leave off every page after the first, asked for once.
+   * The first page came from the server with them already gone.
+   */
+  const quiet = useRef<Promise<FeedExclusions> | null>(null);
+  const leftOut = () =>
+    (quiet.current ??= currentUserId
+      ? loadReelExclusions(supabase, authorId).catch(() => {
+          // Not kept: the next page asks again.
+          quiet.current = null;
+          return NO_EXCLUSIONS;
+        })
+      : Promise.resolve(NO_EXCLUSIONS));
   /**
    * Whether the table is exhausted.
    *
@@ -413,57 +449,44 @@ export function ReelsFeed({
     if (noMore || fetchingMore.current) return;
     if (activeIdx < items.length - 2) return;
     fetchingMore.current = true;
-    // The oldest of all of them, not the last one in the array. Appending
-    // keeps the array in order today, but the new-shots check prepends, and a
-    // cursor that is merely "the last element" breaks the moment anything
-    // else reorders `reels`.
-    const oldest = reels.reduce<string | null>(
-      (min, r) => (min === null || r.created_at < min ? r.created_at : min),
-      null,
-    );
-    if (!oldest) {
+    // By date, and never from an old Shot that is here for another reason;
+    // see reelFrom. After the first page, from where the last one stopped.
+    const from = pageFrom.current ?? reelFrom(reels);
+    if (!from) {
       fetchingMore.current = false;
       return;
     }
-    // Without removed_at (inside) the second page onwards could serve an
-    // author their own removed Shots; without authorId a profile's reel
-    // would turn into everybody's here.
-    reelPageBefore(supabase as unknown as ShotsSource, MORE_SHOT_COLS, oldest, authorId)
-      .then(
-        ({ data, error }) => {
-          // A failed page is not the end of the reel. `error` was not read
-          // here, so on failure `data` was null, the length check read
-          // 0 < 10, and `noMore` latched: the end card appeared and no
-          // further page was ever fetched, for the rest of the session.
-          // The same fix went into the home feed's tail (FeedList).
-          if (error) {
-            fetchingMore.current = false;
-            return;
-          }
-          const fresh = (data ?? []).map((s: any) => ({
-            ...s,
-            profiles: Array.isArray(s.profiles)
-              ? s.profiles[0] ?? null
-              : s.profiles,
-          })) as Reel[];
-          // Against what came back, not against what survived the dedupe:
-          // a short page means the table is exhausted, whereas a full page
-          // of rows we already hold means keep going.
-          if ((data?.length ?? 0) < REEL_PAGE) setNoMore(true);
-          if (fresh.length > 0) {
-            setReels((prev) => [
-              ...prev,
-              ...fresh.filter((f) => !prev.some((p) => p.id === f.id)),
-            ]);
-          }
-          fetchingMore.current = false;
-        },
-        // A rejection — the request never completing — used to leave the
-        // flag raised, which blocks every later page just as hard.
-        () => {
-          fetchingMore.current = false;
-        },
-      );
+    void (async () => {
+      try {
+        const quiet = await leftOut();
+        // Without removed_at (inside) the second page onwards could serve an
+        // author their own removed Shots; without authorId a profile's reel
+        // would turn into everybody's here.
+        const page = await nextReelPage<Reel>(
+          supabase as unknown as ShotsSource,
+          MORE_SHOT_COLS,
+          from,
+          authorId,
+          (s) => !isQuieted(s, "shot", quiet) && !goneAuthors.has(s.user_id) && !reels.some((r) => r.id === s.id),
+        );
+        // A failed page is not the end of the reel: `noMore` stays off, and
+        // the next swipe asks again. Reading a failure as an empty page once
+        // latched the end card up for the rest of the session. The same fix
+        // went into the home feed's tail (FeedList).
+        if (page.error) return;
+        pageFrom.current = page.from;
+        if (page.last) setNoMore(true);
+        if (page.rows.length > 0) {
+          const fresh = page.rows.map(oneProfile);
+          setReels((prev) => [...prev, ...fresh.filter((f) => !prev.some((p) => p.id === f.id))]);
+        }
+      } catch {
+        // The request never completed. The same as a refusal: ask again.
+      } finally {
+        // Left raised, this blocks every later page.
+        fetchingMore.current = false;
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIdx, items.length, noMore]);
 
@@ -519,6 +542,51 @@ export function ReelsFeed({
     setRefocus(id);
   }, []);
 
+  /** Muted or blocked: all of theirs off, and on to the next Shot that stays. */
+  const dropAuthor = useCallback(
+    (userId: string) => {
+      const next = shotAfter(slides, activeIdx, (p) => p.user_id === userId);
+      setRefocus(next);
+      if (!next) setActiveIdx(0);
+      setGoneAuthors((prev) => new Set(prev).add(userId));
+    },
+    [slides, activeIdx],
+  );
+  /** Undo a mute: theirs back, and the Shot it was pressed on with them. */
+  const restoreAuthor = useCallback((userId: string, shotId: string) => {
+    setGoneAuthors((prev) => {
+      const next = new Set(prev);
+      next.delete(userId);
+      return next;
+    });
+    setRefocus(shotId);
+  }, []);
+
+  // Nothing left to watch and nothing older to fetch: the one Shot of a
+  // linked reel was deleted, or everything here was by someone just blocked.
+  const nothingLeft = noMore && slides.length === 0;
+  useEffect(() => {
+    if (nothingLeft) safeBack(router);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothingLeft]);
+
+  /*
+   * Pages are kept for 30 seconds (staleTimes in next.config), so Home and
+   * then back here showed the same person again. Asked for on the way out,
+   * not at the time: a refresh under the reel moves its ads about.
+   */
+  const someoneGone = useRef(false);
+  useEffect(() => {
+    if (goneAuthors.size > 0) someoneGone.current = true;
+  }, [goneAuthors]);
+  useEffect(
+    () => () => {
+      if (someoneGone.current) router.refresh();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   // A Shot that has been on screen a moment has been watched.
   const activeShotId = (() => {
     const s = slides[activeIdx];
@@ -547,15 +615,32 @@ export function ReelsFeed({
     if (check === "checking") return;
     setCheck("checking");
     const newest = reels.reduce((m, r) => (r.created_at > m ? r.created_at : m), "");
-    const { data } = await reelPageAfter(
-      supabase as unknown as ShotsSource,
-      MORE_SHOT_COLS,
-      newest || new Date(0).toISOString(),
-      authorId,
-    );
-    const fresh = ((data ?? []) as Record<string, unknown>[])
-      .map((s) => ({ ...s, profiles: Array.isArray(s.profiles) ? (s.profiles[0] ?? null) : s.profiles }) as unknown as Reel)
-      .filter((f) => !reels.some((p) => p.id === f.id));
+    let found: Reel[] | null = null;
+    let quietNow = NO_EXCLUSIONS;
+    try {
+      const [{ data, error }, q] = await Promise.all([
+        reelPageAfter(
+          supabase as unknown as ShotsSource,
+          MORE_SHOT_COLS,
+          newest || new Date(0).toISOString(),
+          authorId,
+        ),
+        leftOut(),
+      ]);
+      quietNow = q;
+      if (!error) found = (data ?? []) as Reel[];
+    } catch {
+      /* The request never completed: said below. */
+    }
+    if (!found) {
+      // Not "Nothing new yet": nobody knows.
+      setCheck("idle");
+      showToast("Couldn't check for new Shots. Try again.", "error");
+      return;
+    }
+    const fresh = found
+      .map(oneProfile)
+      .filter((f) => !isQuieted(f, "shot", quietNow) && !goneAuthors.has(f.user_id) && !reels.some((p) => p.id === f.id));
     if (fresh.length === 0) {
       setCheck("none");
       return;
@@ -803,7 +888,7 @@ export function ReelsFeed({
             <ShotsEndCard
               variant={item.kind}
               thin={reels.length < THIN_REEL}
-              total={reels.length}
+              total={shown.length}
               check={check}
               onAgain={watchAgain}
               onCheck={() => void checkForNew()}
@@ -844,6 +929,10 @@ export function ReelsFeed({
             preload={reelPreload(i, activeIdx)}
             onDrop={dropShot}
             onRestore={restoreShot}
+            // Their own reel, opened from their profile, keeps a muted person.
+            onMuted={authorId ? undefined : dropAuthor}
+            onUnmuted={restoreAuthor}
+            onBlocked={dropAuthor}
           />
           ) : null}
         </div>
@@ -867,6 +956,9 @@ function ReelCard({
   watchedBefore = false,
   onDrop,
   onRestore,
+  onMuted,
+  onUnmuted,
+  onBlocked,
 }: {
   reel: Reel;
   currentUserId: string | null;
@@ -888,6 +980,10 @@ function ReelCard({
   /** Not interested takes this Shot off the feed; Undo puts it back. */
   onDrop: (id: string) => void;
   onRestore: (id: string) => void;
+  /** Everything by this person leaves the reel; Undo on a mute brings it back. */
+  onMuted?: (userId: string) => void;
+  onUnmuted: (userId: string, shotId: string) => void;
+  onBlocked: (userId: string) => void;
 }) {
   const supabase = createClient();
   const showToast = useToast();
@@ -1117,6 +1213,14 @@ function ReelCard({
   const hue = reel.profiles?.avatar_hue ?? 280;
 
   const [hyped, setHyped] = useState(false);
+  /**
+   * Whether your own hype on this has been read. Until it has, an empty star
+   * may be one you hyped, and toggle_hype on it would take your hype away.
+   */
+  const hypeRead = useRef(false);
+  /** Settings read with the counts, for a Shot that came without them. */
+  const [settings, setSettings] = useState<ShotSettingsColumns | null>(null);
+  const shows = shotShows({ ...reel, ...settings, user_id: reel.user_id }, currentUserId);
   const [hypeCount, setHypeCount] = useState(reel.hype_count ?? 0);
   // Who of your people hyped this. A Shot is one screen at a time, so there
   // is no page to batch — it is fetched per reel, once, when it becomes the
@@ -1253,7 +1357,6 @@ function ReelCard({
 
   // Owner controls
   const isOwner = !!currentUserId && currentUserId === reel.user_id;
-  const cardRouter = useRouter();
   /** Counts turns of the sound card to its second page. An owner's comment
    *  setting is asked for on each, so it is never shown stale. */
   const [moreTurns, setMoreTurns] = useState(0);
@@ -1313,14 +1416,25 @@ function ReelCard({
     });
   }
 
-  // Redraws the reel from the server, which now leaves their Shots out, the
-  // same way blocking them does.
-
+  // Everything of theirs leaves the reel, and Undo takes the mute back.
   async function muteAuthor() {
-    if (await muteUser(supabase, reel.user_id)) {
-      showToast(QUIET_COPY.muted(handle ? `@${handle}` : name));
-      cardRouter.refresh();
-    } else showToast(QUIET_COPY.muteFailed);
+    if (!(await muteUser(supabase, reel.user_id))) {
+      showToast(QUIET_COPY.muteFailed, "error");
+      return;
+    }
+    onMuted?.(reel.user_id);
+    showToast(QUIET_COPY.muted(handle ? `@${handle}` : name), "plain", {
+      label: "Undo",
+      onClick: () => {
+        if (!currentUserId) return;
+        onUnmuted(reel.user_id, reel.id);
+        void unmuteUser(supabase, currentUserId, reel.user_id).then((ok) => {
+          if (ok) return;
+          onMuted?.(reel.user_id);
+          showToast("Couldn't unmute. Try again.", "error");
+        });
+      },
+    });
   }
 
   async function blockAuthor() {
@@ -1335,7 +1449,7 @@ function ReelCard({
     haptics.success();
     showToast("Blocked");
     // Their Shots should not still be on screen after blocking them.
-    cardRouter.refresh();
+    onBlocked(reel.user_id);
   }
   const [inShowcase, setInShowcase] = useState(false);
   /** Rewriting the caption, with the words so far. */
@@ -1345,7 +1459,6 @@ function ReelCard({
   const [ownerAction, setOwnerAction] = useState<"delete" | "showcase" | "archive" | "comments" | null>(
     null
   );
-  const [deleted, setDeleted] = useState(false);
 
   // Double-tap-to-Hype (animations mirror the feed: 380ms burst + 640ms particles)
   const [hypeBurst, setHypeBurst] = useState(false);
@@ -1452,16 +1565,10 @@ function ReelCard({
     async function load() {
       if (!currentUserId) return;
       const [mine, total, savedRow, rehypedNow] = await Promise.all([
-        supabase
-          .from("hypes")
-          .select("id")
-          .eq("user_id", currentUserId)
-          .eq("target_type", "shot")
-          .eq("target_id", reel.id)
-          .maybeSingle(),
+        readMyHype(currentUserId),
         supabase
           .from("shots")
-          .select("hype_count, comment_count, in_showcase, repost_count")
+          .select("hype_count, comment_count, in_showcase, repost_count, hide_hype_count, hide_share_count, allow_rehype")
           .eq("id", reel.id)
           .maybeSingle(),
         supabase
@@ -1473,8 +1580,11 @@ function ReelCard({
         isRehyped(supabase as never, currentUserId, "shot", reel.id),
       ]);
       if (!active) return;
-      setHyped(!!mine.data);
+      // A read that failed is not "you have not hyped it": toggleHype asks again.
+      hypeRead.current = !mine.error;
+      if (!mine.error) setHyped(!!mine.data);
       if (total.data) {
+        setSettings(total.data as ShotSettingsColumns);
         setHypeCount(total.data.hype_count ?? 0);
         setCommentCount(total.data.comment_count ?? 0);
         setInShowcase(!!(total.data as any).in_showcase);
@@ -1490,8 +1600,38 @@ function ReelCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reel.id, currentUserId]);
 
+  /** Your own hype on this Shot, if there is one. */
+  function readMyHype(me: string) {
+    return supabase
+      .from("hypes")
+      .select("id")
+      .eq("user_id", me)
+      .eq("target_type", "shot")
+      .eq("target_id", reel.id)
+      .maybeSingle();
+  }
+
   async function toggleHype() {
-    if (hypePending || !currentUserId) return;
+    if (hypePending) return;
+    if (!currentUserId) {
+      showToast("Sign in to hype");
+      return;
+    }
+    if (!hypeRead.current) {
+      setHypePending(true);
+      const mine = await readMyHype(currentUserId).then((r) => r, () => ({ data: null, error: true as const }));
+      setHypePending(false);
+      if (mine.error) {
+        showToast("Couldn't hype. Try again.", "error");
+        return;
+      }
+      hypeRead.current = true;
+      if (mine.data) {
+        // Hyped all along, which is what the press was for.
+        setHyped(true);
+        return;
+      }
+    }
     const prev = hyped,
       prevCount = hypeCount;
     setHypePending(true);
@@ -1525,6 +1665,7 @@ function ReelCard({
     } catch {
       setHyped(prev);
       setHypeCount(prevCount);
+      showToast("Couldn't hype. Try again.", "error");
     } finally {
       setHypePending(false);
     }
@@ -1606,7 +1747,10 @@ function ReelCard({
     // in storage; once either is gone there is nothing to restore, so the
     // only honest undo is one that stops it happening.
     setSoundMenuOpen(false);
-    setDeleted(true);
+    // Off the reel now, as on the phone. It used to stay under a "Shot
+    // deleted" cover and then leave Shots altogether five seconds later,
+    // wherever you had swiped to by then.
+    onDrop(reel.id);
 
     const cancel = scheduleUndoable(async () => {
       // Ask for the rows back. A delete filtered out by RLS succeeds with
@@ -1619,7 +1763,7 @@ function ReelCard({
         .select("id");
 
       if (error || !data?.length) {
-        setDeleted(false);
+        onRestore(reel.id);
         showToast(error?.message ?? "Couldn't delete that Shot.");
         return;
       }
@@ -1629,7 +1773,6 @@ function ReelCard({
       // away the read rule a browser delete needs), so deleted Shots stayed
       // public. The row is already gone; this never blocks or undoes it.
       void releaseMedia({ row: { media_url: reel.media_url, poster_url: reel.poster_url } });
-      onBack();
     });
 
     showToast("Shot deleted", "plain", {
@@ -1638,7 +1781,7 @@ function ReelCard({
       thumb: { src: reel.poster_url ?? null, name: reel.caption ?? "Shot" },
       onClick: () => {
         cancel();
-        setDeleted(false);
+        onRestore(reel.id);
       },
     });
   }
@@ -1704,10 +1847,9 @@ function ReelCard({
       return;
     }
     setSoundMenuOpen(false);
-    // Off every feed at once, this one included.
-    setDeleted(true);
+    // Off every feed at once, this one included, and on to the next Shot.
+    onDrop(reel.id);
     showToast("Moved to your archive");
-    onBack();
   }
 
   async function toggleShotComments() {
@@ -2065,7 +2207,7 @@ function ReelCard({
       >
         <RailButton
           label="Hype"
-          count={hypeCount > 0 ? formatCount(hypeCount) : undefined}
+          count={shows.hypes && hypeCount > 0 ? formatCount(hypeCount) : undefined}
           onClick={toggleHype}
           disabled={hypePending}
         >
@@ -2090,7 +2232,8 @@ function ReelCard({
         <RailButton
           label="Comments"
           count={commentCount > 0 ? formatCount(commentCount) : undefined}
-          onClick={() => setCommentsOpen(true)}
+          // Signed out there is no sheet to open, and saying it was open hid the buttons.
+          onClick={() => (currentUserId ? setCommentsOpen(true) : showToast("Sign in to comment"))}
         >
           <CommentIcon size={28} className="text-white" />
         </RailButton>
@@ -2099,7 +2242,7 @@ function ReelCard({
         <ShareButton
           postId={reel.id}
           targetType="shot"
-          onOpenSheet={() => setShareOpen(true)}
+          onOpenSheet={() => (currentUserId ? setShareOpen(true) : showToast("Sign in to share"))}
           // The rail is against the right edge, so the row of faces unrolls
           // to the left from the button rather than off the screen.
           align="end"
@@ -2108,14 +2251,16 @@ function ReelCard({
           <ShareIcon size={27} weight="bold" className="text-white" />
         </ShareButton>
 
-        <RailButton
-          label={rehyped ? "Rehyped" : "Rehype"}
-          count={rehypeCount > 0 ? formatCount(rehypeCount) : undefined}
-          onClick={toggleRehype}
-          disabled={rehypePending}
-        >
-          <RehypeIcon size={28} active={rehyped} pulse={rehypePulse} className={rehyped ? "" : "text-white"} />
-        </RailButton>
+        {shows.rehype && (
+          <RailButton
+            label={rehyped ? "Rehyped" : "Rehype"}
+            count={rehypeCount > 0 ? formatCount(rehypeCount) : undefined}
+            onClick={toggleRehype}
+            disabled={rehypePending}
+          >
+            <RehypeIcon size={28} active={rehyped} pulse={rehypePulse} className={rehyped ? "" : "text-white"} />
+          </RailButton>
+        )}
 
         <button
           type="button"
@@ -2214,7 +2359,7 @@ function ReelCard({
             className="text-sm text-white/90 drop-shadow"
             moreClassName="text-white/80"
           >
-            {reel.caption}
+            {caption}
           </ExpandableText>
         )}
         {/* A link in the caption: a chip naming the site (board 3, "On a
@@ -2233,7 +2378,7 @@ function ReelCard({
           onClose={() => setHypedBySheet(false)}
           targetType="shot"
           targetId={reel.id}
-          total={hypeCount}
+          total={shows.hypes ? hypeCount : null}
           friendCount={proof.friendCount}
         />
       )}
@@ -2294,13 +2439,6 @@ function ReelCard({
           />
         </div>
       </div>
-
-      {/* Deleted confirmation */}
-      {deleted && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80">
-          <p className="text-sm font-semibold text-white/80">Shot deleted</p>
-        </div>
-      )}
 
       {/* What the disc opens: the sound and the one-tap actions, and on its
           second page everything else, named. */}
