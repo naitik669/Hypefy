@@ -27,7 +27,9 @@ import type { FeedPost } from "@/feed/load";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
 import { PostMenu } from "@/own/PostMenu";
+import type { FeedComment } from "@hypefy/core/feed-comment";
 import { useWords } from "@/own/words";
+import { CommentLine } from "@/feed/CommentLine";
 import { PostCommentsSheet } from "@/feed/PostCommentsSheet";
 import { useSheet } from "@/motion/SheetModal";
 import type { Words } from "@/own/rows";
@@ -100,6 +102,7 @@ export function FeedCard({
   following: followingAtFirst = false,
   viewerId = null,
   onBlocked,
+  topComment,
 }: {
   post: FeedPost;
   hyped?: boolean;
@@ -113,6 +116,11 @@ export function FeedCard({
   viewerId?: string | null;
   /** A block was written; the list drops this author's posts. */
   onBlocked?: (userId: string) => void;
+  /**
+   * The one comment shown under the post (his note 7), read once for the
+   * whole page by the list. A card without one draws as it did before.
+   */
+  topComment?: FeedComment;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const hype = useHypeMark("post", post.id, post.user_id, {
@@ -447,6 +455,9 @@ export function FeedCard({
 
       {/* Caption */}
       {words.caption || words.body ? <Caption words={words} username={profile?.username} name={name} /> : null}
+
+      {/* What someone said about it, if anyone has (his note 7). */}
+      {topComment ? <CommentLine comment={topComment} onOpen={() => setTalkOpen(true)} /> : null}
 
       {poll && <PollBlock postId={post.id} poll={poll} viewerId={viewerId} isOwn={own} />}
 

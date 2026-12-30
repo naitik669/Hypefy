@@ -59,6 +59,8 @@ import { useSaveMenus } from "@/components/saved/SaveMenus";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 import { LinkRow } from "@/components/feed/LinkRow";
+import { CommentLine } from "@/components/feed/CommentLine";
+import type { FeedComment } from "@hypefy/core/feed-comment";
 import { firstPreviewable } from "@/lib/link-preview";
 import { noteOwn } from "@/lib/feed-snapshot";
 
@@ -188,6 +190,7 @@ function FeedCardInner({
   initialSlide = 0,
   showId,
   proof,
+  topComment,
   priority,
 }: {
   post: FeedPost;
@@ -202,6 +205,12 @@ function FeedCardInner({
   showId?: string;
   /** Who of your people hyped this, fetched once for the whole feed page. */
   proof?: HypeProof;
+  /**
+   * The one comment shown under the post (his note 7), fetched once for the
+   * whole feed page like `proof`. Undefined on a standalone card, which
+   * shows no line: on a post's own page the comments are already below it.
+   */
+  topComment?: FeedComment;
   /** Hyper status resolved by the parent (FeedList) — skips a per-card query.
    *  Undefined for standalone cards (post page, profile viewer), which self-fetch. */
   initialIsHyper?: boolean;
@@ -1500,6 +1509,9 @@ function FeedCardInner({
 
       {/* A link in the words: the slim row (design P1), first link only. */}
       {captionLink && <LinkRow url={captionLink} />}
+
+      {/* What someone said about it, if anyone has (his note 7). */}
+      {topComment && <CommentLine comment={topComment} onOpen={openComments} />}
 
       {/* The song, under the words.
 

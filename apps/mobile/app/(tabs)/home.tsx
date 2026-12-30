@@ -21,6 +21,7 @@ import { FeedCard } from "@/feed/FeedCard";
 import { ShotFeedCard } from "@/feed/ShotFeedCard";
 import { feedShots, mixFeed } from "@/feed/shots-mix";
 import { AdCard } from "@/ads/AdCard";
+import { useFeedComments } from "@/feed/useFeedComments";
 import { useFeedAds } from "@/ads/useFeedAds";
 import { placeShots } from "@hypefy/core/feed-mix";
 import type { FeedContext } from "@/feed/load";
@@ -106,6 +107,10 @@ export default function Home() {
   const rowIds = useMemo(() => rows.map((p) => p.id), [rows]);
   const shotSlots = useMemo(() => placeShots(rows, shots).map((s) => s.slot), [rows, shots]);
   const { ads, onSeen } = useFeedAds(viewerId, posts, rowIds, shotSlots);
+  // What one person said about each card (his note 7), read once for the page
+  // rather than twice for every card. Up here with the other page-wide reads,
+  // because everything below it can return early.
+  const topComments = useFeedComments(rowIds, following, viewerId);
   const [onViewable] = useState<Viewable>(
     (): Viewable =>
       ({ viewableItems }) => {
@@ -355,6 +360,7 @@ export default function Home() {
               saved={saved.has(item.post.id)}
               rehyped={rehyped.has(item.post.id)}
               following={following.has(item.post.user_id)}
+              topComment={topComments.get(item.post.id)}
               viewerId={viewerId}
               onBlocked={dropAuthor}
             />
