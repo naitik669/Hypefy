@@ -39,6 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import type { Session } from "@supabase/supabase-js";
+import { withReplyName, withoutReplyName } from "@hypefy/core/reply-text";
 import { commentProblem, mediaBody, MAX_COMMENT } from "@hypefy/core/comments";
 import { wasEdited } from "@hypefy/core/post-controls";
 import { HELD_INSET, heldPlacement, type HeldBox } from "@hypefy/core/held-comment";
@@ -828,10 +829,16 @@ function Composer({
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [lastReply, setLastReply] = useState<string | null>(null);
 
-  // A reply starts with the name it answers, as on the web.
+  /** Whose name was last put in the box, taken out when the reply moves. */
+  const [named, setNamed] = useState<string | null>(null);
+
+  // A reply starts with the name it answers, before any words already typed, as on the web.
   if ((replyTo?.id ?? null) !== lastReply) {
     setLastReply(replyTo?.id ?? null);
-    if (replyTo) setText(`@${replyTo.username} `);
+    if (replyTo) {
+      setText((t) => withReplyName(t, replyTo.username, named));
+      setNamed(replyTo.username);
+    }
   }
 
   useEffect(() => {
@@ -913,7 +920,7 @@ function Composer({
             hitSlop={8}
             onPress={() => {
               onCancelReply();
-              setText("");
+              setText((t) => withoutReplyName(t, replyTo.username));
             }}
             style={styles.replyingClose}
           >
