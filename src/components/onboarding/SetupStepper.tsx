@@ -5,6 +5,7 @@ import { FIRST_INTERESTS, FIRST_TAGS, profileMissing, SIGNUP_MAX_TAGS, signupLin
 import { packDraft, readDraft } from "@hypefy/core/profile-draft";
 import { saveProfile } from "@/app/setup-profile/actions";
 import { Chips } from "@/components/auth/flow/Chips";
+import { Tiles } from "@/components/auth/flow/Tiles";
 import { FlowScreen, PRIMARY, QUIET, Title } from "@/components/auth/flow/FlowScreen";
 import { BigProfile, EditCard, SmallProfile, type PictureKind, type ProfileForm } from "@/components/onboarding/ProfileCard";
 // The same editor Settings uses, so a photo is framed identically whether
@@ -168,8 +169,8 @@ export function SetupStepper({ userId, initial }: { userId: string; initial: Pro
           <SmallProfile form={form} username={name.username} />
           {problem}
           <div className="flex flex-col gap-6 pt-1">
+            <Tiles label="What are you into?" note="Shapes your feed" options={INTERESTS} first={FIRST_INTERESTS} picked={form.interests} onChange={(v) => set("interests", v)} />
             <Chips label="What do you do?" options={PROFILE_TAGS} first={FIRST_TAGS} picked={form.tags} onChange={(v) => set("tags", v)} max={SIGNUP_MAX_TAGS} />
-            <Chips label="What are you into?" note="Shapes your feed" options={INTERESTS} first={FIRST_INTERESTS} picked={form.interests} onChange={(v) => set("interests", v)} />
             <Chips label="Pronouns" note="Optional" options={PRONOUNS} picked={form.pronouns ? [form.pronouns] : []} onChange={(v) => set("pronouns", v[0] ?? null)} max={1} />
           </div>
         </FlowScreen>

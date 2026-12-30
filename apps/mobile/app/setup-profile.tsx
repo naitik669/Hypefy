@@ -9,6 +9,7 @@ import { isUsernameAllowed } from "@hypefy/core/username";
 import { supabase } from "@/supabase";
 import { Gate } from "@/auth/Gate";
 import { Chips } from "@/auth/flow/Chips";
+import { Tiles } from "@/auth/flow/Tiles";
 import { Big, FlowScreen, Message, Sub, Title } from "@/auth/flow/FlowScreen";
 import { dropClaimedName, readClaimedName } from "@/auth/signing-up";
 import { dropProfileDraft, keepProfileDraft, readProfileDraft } from "@/onboarding/draft-store";
@@ -230,8 +231,8 @@ function SetupProfile() {
         <Title>More about you.</Title>
         <SmallProfile form={form} username={name.username} />
         <View style={styles.questions}>
+          <Tiles label="What are you into?" note="Shapes your feed" options={INTERESTS} first={FIRST_INTERESTS} picked={form.interests} onChange={(v) => set("interests", v)} />
           <Chips label="What do you do?" options={PROFILE_TAGS} first={FIRST_TAGS} picked={form.tags} onChange={(v) => set("tags", v)} max={SIGNUP_MAX_TAGS} />
-          <Chips label="What are you into?" note="Shapes your feed" options={INTERESTS} first={FIRST_INTERESTS} picked={form.interests} onChange={(v) => set("interests", v)} />
           <Chips label="Pronouns" note="Optional" options={PRONOUNS} picked={form.pronouns ? [form.pronouns] : []} onChange={(v) => set("pronouns", v[0] ?? null)} max={1} />
         </View>
       </FlowScreen>

@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
+import { LAND_AT, RING, STAR, STARS } from "@hypefy/core/arrival-landing";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { nameWidth } from "@hypefy/core/name-width";
 import { ARRIVAL_MS, arrivalTiles, SIGNUP_STEPS } from "@hypefy/core/signup-flow";
 import { QUIET, Wordmark } from "@/components/auth/flow/FlowScreen";
 import { shareProfile } from "@/components/growth/InviteButton";
+import { HypeIcon } from "@/components/ui/HypeIcon";
 import { Photo } from "@/components/onboarding/LandingMocks";
 import "./arrival.css";
 
@@ -86,6 +88,21 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
                   </div>
                 )),
               )}
+            </div>
+            {/* The landing, behind their card: rings, then hype stars. */}
+            <div aria-hidden className="arrival-impact">
+              {Array.from({ length: RING.count }, (_, i) => (
+                <span key={i} className="arrival-ring" style={{ animationDelay: `${(LAND_AT + i * RING.lagMs) / 1000}s` }} />
+              ))}
+              {STARS.map(({ x, y, size, turn, lagMs }) => (
+                <HypeIcon
+                  key={`${x},${y}`}
+                  size={size}
+                  fill="currentColor"
+                  className="arrival-star text-hype"
+                  style={{ margin: -size / 2, animationDelay: `${(LAND_AT + STAR.waitMs + lagMs) / 1000}s`, "--x": `${x}px`, "--y": `${y}px`, "--turn": `${turn}deg` } as React.CSSProperties}
+                />
+              ))}
             </div>
             <div data-arrival-card className="arrival-card">
               <div className="h-[104px]" style={{ background: wash }}>

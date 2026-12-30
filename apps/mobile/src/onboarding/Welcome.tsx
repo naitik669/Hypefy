@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GoogleGlyph } from "@/auth/GoogleGlyph";
 import { Big, TextLink, Wordmark } from "@/auth/flow/FlowScreen";
 import { PhotoWall } from "@/auth/flow/PhotoWall";
+import { LookCard } from "@/onboarding/LookCard";
 import { Gradient } from "@/onboarding/motion";
 import { palette, family } from "@/theme";
 
@@ -21,6 +22,7 @@ export function Welcome({ onStart, onSignIn }: { onStart: () => void; onSignIn: 
           { offset: 0.64, color: "#0a0a0a", opacity: 1 },
         ]}
       />
+      <View style={{ flex: 1, paddingTop: insets.top }}><LookCard /></View>
       <View style={[styles.foot, { paddingBottom: insets.bottom + 20 }]}>
         <Wordmark />
         <Text accessibilityRole="header" style={styles.title}>
@@ -55,8 +57,8 @@ export function Welcome({ onStart, onSignIn }: { onStart: () => void; onSignIn: 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, overflow: "hidden", backgroundColor: palette.background },
-  wall: { left: -50, right: -50, top: -70 },
-  foot: { marginTop: "auto", gap: 12, paddingHorizontal: 24 },
+  wall: { left: -50, right: -50, top: -70, opacity: 0.45 },
+  foot: { gap: 12, paddingHorizontal: 24 },
   title: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 50, lineHeight: 55, letterSpacing: -1.5 },
   invite: { minHeight: 44, justifyContent: "center", marginBottom: 4 },
   waitlist: { textDecorationLine: "underline" },

@@ -36,7 +36,7 @@ describe("a big username fits", () => {
   it("by the font's own widths, for every letter a name can have, on both clients", () => {
     for (const path of ["src/assets/fonts/PlusJakartaSans-ExtraBold.ttf", "apps/mobile/assets/fonts/PlusJakartaSans-ExtraBold.ttf"]) {
       const real = fromFont(path);
-      for (const letter of "abcdefghijklmnopqrstuvwxyz0123456789_.@") expect(Math.abs(nameWidth(letter, 0) - real(letter)), `${path} ${letter}`).toBeLessThan(0.006);
+      for (const letter of "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.@ '-") expect(Math.abs(nameWidth(letter, 0) - real(letter)), `${path} ${letter}`).toBeLessThan(0.006);
     }
   });
 

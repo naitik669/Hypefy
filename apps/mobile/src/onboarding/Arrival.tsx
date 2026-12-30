@@ -4,10 +4,12 @@ import { router } from "expo-router";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check } from "lucide-react-native";
+import { LAND_AT, RING, STAR, STARS } from "@hypefy/core/arrival-landing";
 import { avatarFullUrl } from "@hypefy/core/avatar-variants";
 import { fitName, nameWidth } from "@hypefy/core/name-width";
 import { ARRIVAL_MS, arrivalTiles, SIGNUP_STEPS } from "@hypefy/core/signup-flow";
 import { hslToHex } from "@/avatar-color";
+import { HypeIcon } from "@/glyphs";
 import { Big } from "@/auth/flow/FlowScreen";
 import { profileShareMessage } from "@/invite/load";
 import { during, useClock } from "@/motion/clock";
@@ -139,6 +141,41 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
                 );
               }),
             )}
+            {/* The landing, behind their card: rings, then hype stars. */}
+            <View style={styles.impact} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              {Array.from({ length: RING.count }, (_, i) => {
+                const at = LAND_AT + i * RING.lagMs;
+                return (
+                  <Animated.View
+                    key={i}
+                    style={[styles.ring, { opacity: during(clock, at, RING.ms, RING.opacity, RING.curve), transform: [{ scale: during(clock, at, RING.ms, RING.scale, RING.curve) }] }]}
+                  />
+                );
+              })}
+              {STARS.map(({ x, y, size, turn, lagMs }) => {
+                const fly = (stops: Parameters<typeof during>[3]) => during(clock, LAND_AT + STAR.waitMs + lagMs, STAR.ms, stops, STAR.curve);
+                return (
+                  <Animated.View
+                    key={`${x},${y}`}
+                    style={[
+                      styles.star,
+                      {
+                        margin: -size / 2,
+                        opacity: fly(STAR.opacity),
+                        transform: [
+                          { translateX: fly([[0, 0], [0.55, x], [1, x]]) },
+                          { translateY: fly([[0, 0], [0.55, y], [1, y + STAR.sink]]) },
+                          { rotate: fly([[0, 0], [0.55, turn], [1, turn * 1.8]]).interpolate({ inputRange: [-90, 90], outputRange: ["-90deg", "90deg"] }) },
+                          { scale: fly(STAR.scale) },
+                        ],
+                      },
+                    ]}
+                  >
+                    <HypeIcon size={size} color={palette.hype} fill={palette.hype} />
+                  </Animated.View>
+                );
+              })}
+            </View>
             <Animated.View
               style={[
                 styles.card,
@@ -293,7 +330,6 @@ export function Arrival({ me, followed }: { me: Arriving; followed: number }) {
               {
                 top: type * 1.23,
                 width: Math.min(w * 0.8, nameWidth(letters.join("")) * type * 0.9),
-                opacity: during(clock, 1400, 20, [[0, 1], [1, 0]]),
                 transform: [{ scaleX: during(clock, 950, 400, [[0, 0], [1, 1]], EASE_OUT) }],
               },
             ]}
@@ -313,6 +349,9 @@ const styles = StyleSheet.create({
   tile: { position: "absolute", width: 178, overflow: "hidden", borderRadius: 22, backgroundColor: "#1a1a1a" },
   dark: { ...StyleSheet.absoluteFill, backgroundColor: "#0a0a0a" },
   card: { position: "absolute", left: 117, top: 106, width: 178, height: 240, overflow: "hidden", borderRadius: 24, backgroundColor: "#202020" },
+  impact: { position: "absolute", left: 206, top: 226 },
+  ring: { position: "absolute", left: -89, top: -120, width: 178, height: 240, borderWidth: 6, borderColor: "#ffffff", borderRadius: 30 },
+  star: { position: "absolute" },
   banner: { height: 104 },
   who: { marginTop: -37, paddingHorizontal: 14 },
   face: { width: 74, height: 74, alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: 23, borderWidth: 4, borderColor: "#202020" },

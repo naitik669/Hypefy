@@ -517,8 +517,17 @@ describe("making the profile on its card", () => {
     expect(button("Skip for now")).toBeTruthy();
     for (const c of ["Creator", "Artist", "Student"]) await press(c);
     expect(text()).toContain("3 of 3");
+    await press("See all 14");
     await press("See all");
     expect(button("Writer").disabled).toBe(true);
+    await press("Fitness");
+    await press("Music");
+    await press("Music");
+    // A picked tile is filled with its own colour; one put back is plain again.
+    expect(button("Fitness").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Fitness").style.background).toBe("rgb(156, 201, 255)");
+    expect(button("Music").getAttribute("aria-pressed")).toBe("false");
+    expect(button("Music").style.background).toBe("rgb(31, 31, 31)");
     await press("she/her");
     await press("they/them");
     expect(button("she/her").getAttribute("aria-pressed")).toBe("false");
@@ -548,6 +557,22 @@ describe("finding people", () => {
     expect(live.calls).toEqual([["follow_user", { p_target: "b" }]]);
     expect(text()).toContain("1 followed. Three makes a good Home.");
     expect(button("Done")).toBeTruthy();
+  });
+
+  it("someone with no photo is shown by their posts, and with neither, by name on paper", async () => {
+    const maya = { ...person("a", "Maya Rao"), photos: ["https://x.co/1.jpg", "https://x.co/2.jpg"], why: "An artist, like you" };
+    await open([maya, { ...person("b", "Jay Dsouza"), profile_tags: ["Musician"], bio: "loud" }, { ...person("c", "Nia"), avatar_url: "https://x.co/n.jpg", photos: ["https://x.co/3.jpg"] }] as never);
+    const card = () => host.querySelector("[data-person]")!;
+    const drawn = () => [card().querySelector("[data-picture]")!.getAttribute("data-picture"), [...card().querySelectorAll("img")].map((i) => i.getAttribute("src"))];
+    expect(drawn()).toEqual(["posts", ["https://x.co/1.jpg", "https://x.co/2.jpg"]]);
+    expect(card().textContent).toContain("An artist, like you");
+    await press("Not now");
+    expect(drawn()).toEqual(["paper", []]);
+    for (const words of ["Jay", "Dsouza", "loud", "Musician"]) expect(card().textContent).toContain(words);
+    // Their profile picture too: with no photo of them, the one Hypefy gives them.
+    expect(card().querySelector("[data-pfp]")!.textContent).toBe("J");
+    await press("Not now");
+    expect(drawn()).toEqual(["photo", ["https://x.co/n.jpg", "https://x.co/3.jpg"]]);
   });
 
   it("Undo takes the follow back and shows them again", async () => {

@@ -41,7 +41,7 @@ export function FlowScreen({
     <div className="flex min-h-dvh w-full bg-background text-foreground">
       <div data-flow-side className="sticky top-0 hidden h-dvh min-w-0 flex-1 overflow-hidden lg:block">
         {side ?? <SideWall />}
-        <Wordmark className="absolute left-9 top-8 text-2xl" />
+        <Wordmark className="absolute left-9 top-8 text-2xl [[data-flow-side]:has([data-picture=paper])_&]:text-[#1a1a1a]" />
       </div>
       <div className="relative mx-auto flex min-h-dvh w-full app-column flex-col overflow-x-clip lg:mx-0 lg:w-[460px] lg:shrink-0 lg:justify-center lg:px-7">
         {top && <div className="absolute inset-x-0 top-0 lg:hidden">{top}</div>}
