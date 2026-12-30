@@ -15,7 +15,7 @@ import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { signedIn } from "@/auth/who";
 import { onGone, useGone } from "@/own/held";
-import { loadFeed, loadHyped, type FeedPost } from "@/feed/load";
+import { hypersOf, loadFeed, loadHyped, loadScoped, type FeedPost } from "@/feed/load";
 import { isRenderable, loadRehyped, loadSaved } from "@/feed/post-view";
 import { FeedCard } from "@/feed/FeedCard";
 import { ShotFeedCard } from "@/feed/ShotFeedCard";
@@ -23,6 +23,8 @@ import { feedShots, mixFeed } from "@/feed/shots-mix";
 import { AdCard } from "@/ads/AdCard";
 import { useFeedComments } from "@/feed/useFeedComments";
 import { NightLine, useNight } from "@/shows/SinceLastNight";
+import { FEED_TAB_EMPTY, type FeedTab } from "@hypefy/core/feed-tabs";
+import { useFeedTab } from "@/feed/tab";
 import { useFeedAds } from "@/ads/useFeedAds";
 import { placeShots } from "@hypefy/core/feed-mix";
 import type { FeedContext } from "@/feed/load";
@@ -64,6 +66,8 @@ export default function Home() {
   const [following, setFollowing] = useState<Set<string>>(new Set());
   /** Shots to mix in, best first; core placeShots decides how many and where. */
   const [shots, setShots] = useState<Shot[]>([]);
+  /** Blocked and muted, as For You left them out; the scoped tabs do too. */
+  const [blocked, setBlocked] = useState<Set<string>>(() => new Set());
   const [shotsHyped, setShotsHyped] = useState<Set<string>>(() => new Set());
   /** The Shot most in view, which is the only one that plays. */
   const [playingShot, setPlayingShot] = useState<string | null>(null);
@@ -115,6 +119,41 @@ export default function Home() {
   // His note 6: the Shows fold into a line as you read on, and leave the
   // screen if you keep going (shows/SinceLastNight).
   const night = useNight(ring?.bubbles ?? []);
+  /*
+   * Following and Hype buddies, which the phone had no way to reach at all
+   * before 30 Dec 2026 (the audit's worst finding on the app). The switcher
+   * is the wordmark in the top bar, as it is on the website; which tab it
+   * is on lives in feed/tab, because the bar and this screen are not each
+   * other's parents.
+   *
+   * Newest first and no ranking, which is what the website does on these
+   * two: For You decides what matters, these do not. One page, like For
+   * You's — paging further is the same job on both and neither has it here.
+   */
+  const tab = useFeedTab();
+  const [scoped, setScoped] = useState<{
+    tab: Exclude<FeedTab, "foryou">;
+    posts: FeedPost[] | null;
+    failed: boolean;
+  } | null>(null);
+  const [hypers, setHypers] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (tab === "foryou" || !viewerId) return;
+    let dropped = false;
+    void (async () => {
+      const ids = tab === "following" ? [...following] : (hypers ?? (await hypersOf(supabase as never, viewerId)));
+      if (dropped) return;
+      if (tab === "hypers" && hypers === null) setHypers(ids);
+      const got = await loadScoped(supabase as never, viewerId, ids, null, blocked, new Set());
+      if (dropped) return;
+      setScoped({ tab, posts: got?.posts ?? null, failed: got === null });
+    })();
+    return () => {
+      dropped = true;
+    };
+    // `hypers` is a cache, not a trigger: reading it again would re-ask.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, viewerId, following, blocked]);
   const [onViewable] = useState<Viewable>(
     (): Viewable =>
       ({ viewableItems }) => {
@@ -167,7 +206,7 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; blocked: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
   > => {
     let askedFor: string | null = null;
     try {
@@ -210,7 +249,20 @@ export default function Home() {
       });
       const [hyped, saved, rehyped] = await Promise.all([hypedRead, savedRead, rehypedRead]);
       const { shots, shotsHyped } = await shotsRead;
-      return { kind: "posts", posts, hyped, saved, rehyped, following: context.following ?? new Set<string>(), shots, shotsHyped, viewerId: user.id };
+      return {
+        kind: "posts",
+        posts,
+        hyped,
+        saved,
+        rehyped,
+        following: context.following ?? new Set<string>(),
+        // Carried out so the scoped tabs leave the same people out as For
+        // You does, without asking for the blocks again.
+        blocked: context.blocked ?? new Set<string>(),
+        shots,
+        shotsHyped,
+        viewerId: user.id,
+      };
     } catch (e) {
       return {
         kind: "failed",
@@ -259,6 +311,7 @@ export default function Home() {
       setSaved(result.saved);
       setRehyped(result.rehyped);
       setFollowing(result.following);
+      setBlocked(result.blocked);
       setShotsHyped(result.shotsHyped);
       setShots(result.shots);
     },
@@ -320,8 +373,16 @@ export default function Home() {
     setShots((prev) => prev.filter((s) => s.user_id !== userId));
   };
 
-  /** Posts with Shots and ads placed among them, as the web's For You feed. */
-  const items = mixFeed(rows, shots, ads);
+  /**
+   * What the list shows. Shots and ads are placed among the posts on For
+   * You, as the website does; the scoped tabs are posts alone, newest
+   * first, for the same reason the website keeps them that way.
+   */
+  const showing = tab === "foryou" ? null : scoped?.tab === tab ? scoped : null;
+  const items =
+    tab === "foryou"
+      ? mixFeed(rows, shots, ads)
+      : (showing?.posts ?? []).map((post) => ({ kind: "post" as const, post }));
 
   // To the top of the screen, which leaves the star in view under a photo of
   // any shape. By its measured place: scrollToIndex guessed one before the
@@ -353,10 +414,17 @@ export default function Home() {
         onViewableItemsChanged={onViewable}
         viewabilityConfig={viewabilityConfig}
         ListHeaderComponent={
-          <View onLayout={(e) => void (above.current = e.nativeEvent.layout.height)}>
-            <ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />
-            <FirstThings toFirstPost={toFirstPost} />
-          </View>
+          // The Shows and the warm-up card belong to For You. On Following
+          // and Hype buddies they would be the same row in a place that has
+          // nothing to do with them, which is what the website does too.
+          tab === "foryou" ? (
+            <View onLayout={(e) => void (above.current = e.nativeEvent.layout.height)}>
+              <ShowsRow own={ring?.own ?? null} bubbles={ring?.bubbles ?? []} />
+              <FirstThings toFirstPost={toFirstPost} />
+            </View>
+          ) : (
+            <View />
+          )
         }
         renderItem={({ item }) =>
           item.kind === "shot" ? (
@@ -382,12 +450,24 @@ export default function Home() {
         }
         contentContainerStyle={{ paddingBottom: navSpace(insets.bottom) }}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={base.title}>Nothing here yet</Text>
-            <Text style={[base.body, styles.gap]}>
-              Follow a few people and their posts turn up here. Pull down to check again.
-            </Text>
-          </View>
+          // Each tab says its own thing, and a page that FAILED says that
+          // rather than "nothing here", which is the lie the audit found on
+          // the feed as a whole: a network blip read as an empty app.
+          showing?.failed ? (
+            <View style={styles.empty}>
+              <Text style={base.title}>That did not load</Text>
+              <Text style={[base.body, styles.gap]}>Pull down to try again.</Text>
+            </View>
+          ) : tab !== "foryou" && showing === null ? (
+            <View style={styles.empty}>
+              <ActivityIndicator color={palette.accent} />
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={base.title}>{FEED_TAB_EMPTY[tab].title}</Text>
+              <Text style={[base.body, styles.gap]}>{FEED_TAB_EMPTY[tab].body}</Text>
+            </View>
+          )
         }
         // A fixed window: each card is a full-width square plus its chrome,
         // so rendering more than a couple ahead buys nothing.

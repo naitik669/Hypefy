@@ -53,6 +53,8 @@ export const FOLLOWED_LIMIT = 40;
 export const GLOBAL_LIMIT = 150;
 /** How many follows are spread into an `.in()` filter. See the note below. */
 export const FOLLOW_CAP = 2000;
+/** A page of Following or Hype buddies, as the web's PAGE_SIZE. */
+export const SCOPED_PAGE = 30;
 
 export type FeedProfile = {
   id: string;
@@ -108,6 +110,8 @@ type Builder = PromiseLike<Rows> & {
   in(column: string, values: string[]): Builder;
   order(column: string, options: { ascending: boolean }): Builder;
   limit(count: number): Builder;
+  /** Paging a scoped tab: everything older than the last card it holds. */
+  lt(column: string, value: string): Builder;
 };
 
 type Queryable = {
@@ -304,4 +308,64 @@ export async function loadFeed(
   noteCounts(read, feed);
   noteRead(read, "author", feed.map((p) => [p.user_id, { follow: following.has(p.user_id) ? "following" : "none" }] as const));
   return feed;
+}
+
+/** The three feeds Home can show, as the web's FeedTabDropdown has them. */
+export type FeedTab = "foryou" | "following" | "hypers";
+
+/**
+ * One page of a scoped feed: Following, or Hype buddies.
+ *
+ * Newest first and nothing else — no ranking. That is the web's own
+ * behaviour on these two tabs (FeedList.loadMoreIdsTab), and it is the
+ * point of them: For You decides what matters, these two do not.
+ *
+ * Scoped strictly to those people, the viewer's own posts left out, because
+ * on a tab whose job is "what did THEY post" your own crowd it out.
+ */
+export async function loadScoped(
+  supabase: Queryable,
+  userId: string,
+  scopeIds: readonly string[],
+  before: string | null,
+  blocked: ReadonlySet<string>,
+  hiddenPosts: ReadonlySet<string>,
+): Promise<{ posts: FeedPost[]; done: boolean } | null> {
+  const ids = scopeIds.filter((id) => id && id !== userId).slice(0, FOLLOW_CAP);
+  if (ids.length === 0) return { posts: [], done: true };
+  let q = supabase
+    .from("posts")
+    .select(POST_COLUMNS)
+    .in("user_id", ids)
+    .order("created_at", { ascending: false })
+    .limit(SCOPED_PAGE);
+  if (before) q = q.lt("created_at", before);
+  const result = await q;
+  let raw: Record<string, unknown>[];
+  try {
+    raw = rows<Record<string, unknown>>(result, "scoped posts");
+  } catch {
+    // A failed page is not the end of the feed, and must not latch it: the
+    // web learned that the hard way, where "You're all caught up" stood in
+    // for "that did not load" until a reload.
+    return null;
+  }
+  const posts = raw
+    .map(normalisePost)
+    .filter((p) => !isQuieted(p, "post", { muted: blocked as Set<string>, posts: hiddenPosts as Set<string>, shots: new Set() }));
+  return { posts, done: raw.length < SCOPED_PAGE };
+}
+
+/** Who your Hype buddies are, for that tab's scope. */
+export async function hypersOf(supabase: Queryable, userId: string): Promise<string[]> {
+  const result = await supabase
+    .from("close_friends")
+    .select("friend_id")
+    .eq("user_id", userId)
+    .limit(FOLLOW_CAP);
+  try {
+    return rows<{ friend_id: string }>(result, "your Hype buddies").map((r) => r.friend_id);
+  } catch {
+    return [];
+  }
 }
