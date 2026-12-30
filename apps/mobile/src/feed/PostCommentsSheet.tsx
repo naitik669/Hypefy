@@ -31,12 +31,15 @@ export function PostCommentsSheet({
   stage,
   owner,
   onCount,
+  target = "post",
 }: {
   sheet: ReturnType<typeof useSheet>;
   post: string;
   stage: StagePost;
   owner: string;
   onCount: (n: number) => void;
+  /** A Shot in the feed opens the same sheet, with its poster on the stage. */
+  target?: "post" | "shot";
 }) {
   const { height, width } = useWindowDimensions();
   const reduce = useReducedMotion();
@@ -74,7 +77,7 @@ export function PostCommentsSheet({
           <CommentsView
             id={post}
             owner={owner}
-            target="post"
+            target={target}
             onCount={onCount}
             sheet={{ onLeave: sheet.dismiss, handle: { ...sheet.handle }, pull: pull.panHandlers }}
           />

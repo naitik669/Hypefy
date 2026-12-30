@@ -62,7 +62,10 @@ describe("the actions", () => {
   it("a refused rehype puts the mark and the count back", () => {
     // 25 Dec 2026: through feed/marks, driven on the real card in tests/mobile-feed-marks.
     const marks = strip(readFileSync("apps/mobile/src/feed/useMarks.ts", "utf8"));
-    expect(marks).toMatch(/await setRehype\(supabase as never, viewerId, "post", postId, !on, null\)/);
+    // The kind is an argument now, because a Shot card in the feed rehypes
+    // through the same hook; a post card leaves it at its "post" default.
+    expect(marks).toMatch(/await setRehype\(supabase as never, viewerId, kind, postId, !on, null\)/);
+    expect(marks).toContain('kind: "post" | "shot" = "post",');
   });
 });
 

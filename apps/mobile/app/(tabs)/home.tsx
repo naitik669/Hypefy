@@ -69,6 +69,8 @@ export default function Home() {
   /** Blocked and muted, as For You left them out; the scoped tabs do too. */
   const [blocked, setBlocked] = useState<Set<string>>(() => new Set());
   const [shotsHyped, setShotsHyped] = useState<Set<string>>(() => new Set());
+  const [shotsSaved, setShotsSaved] = useState<Set<string>>(() => new Set());
+  const [shotsRehyped, setShotsRehyped] = useState<Set<string>>(() => new Set());
   /** The Shot most in view, which is the only one that plays. */
   const [playingShot, setPlayingShot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -206,7 +208,7 @@ export default function Home() {
    * clear state, an effect may not.
    */
   const fetchFeed = useCallback(async (): Promise<
-    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; blocked: Set<string>; shots: Shot[]; shotsHyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
+    { kind: "posts"; posts: FeedPost[]; hyped: Set<string>; saved: Set<string>; rehyped: Set<string>; following: Set<string>; blocked: Set<string>; shots: Shot[]; shotsHyped: Set<string>; shotsSaved: Set<string>; shotsRehyped: Set<string>; viewerId: string } | { kind: "failed"; message: string; askedFor: string | null } | { kind: "signed-out" }
   > => {
     let askedFor: string | null = null;
     try {
@@ -226,8 +228,10 @@ export default function Home() {
         // A fresh seed per load, so pulling to refresh re-rolls which Shots, as on the web.
         const shots = await feedShots(supabase as never, user.id, context, Date.now(), refreshSeed());
         // Which of those Shots you hyped, as loadHyped is for posts.
-        const shotsHyped = (await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id))).hyped;
-        return { shots, shotsHyped };
+        // Hyped, saved and rehyped in one read: the Shot card in the feed
+        // carries all three controls now (feed/ShotFeedCard).
+        const marks = await loadShotViewer(supabase as never, user.id, shots.map((s) => s.id));
+        return { shots, shotsHyped: marks.hyped, shotsSaved: marks.saved, shotsRehyped: marks.rehyped };
       })();
       // Awaited last; until then a failure here is waiting to be read, not unhandled.
       shotsRead.catch(() => {});
@@ -248,7 +252,7 @@ export default function Home() {
         return new Set<string>();
       });
       const [hyped, saved, rehyped] = await Promise.all([hypedRead, savedRead, rehypedRead]);
-      const { shots, shotsHyped } = await shotsRead;
+      const { shots, shotsHyped, shotsSaved, shotsRehyped } = await shotsRead;
       return {
         kind: "posts",
         posts,
@@ -261,6 +265,8 @@ export default function Home() {
         blocked: context.blocked ?? new Set<string>(),
         shots,
         shotsHyped,
+        shotsSaved,
+        shotsRehyped,
         viewerId: user.id,
       };
     } catch (e) {
@@ -313,6 +319,8 @@ export default function Home() {
       setFollowing(result.following);
       setBlocked(result.blocked);
       setShotsHyped(result.shotsHyped);
+      setShotsSaved(result.shotsSaved);
+      setShotsRehyped(result.shotsRehyped);
       setShots(result.shots);
     },
     [],
@@ -432,6 +440,10 @@ export default function Home() {
               shot={item.shot}
               active={focused && playingShot === item.shot.id}
               hyped={shotsHyped.has(item.shot.id)}
+              saved={shotsSaved.has(item.shot.id)}
+              rehyped={shotsRehyped.has(item.shot.id)}
+              viewerId={viewerId}
+              onBlocked={dropAuthor}
             />
           ) : item.kind === "ad" ? (
             <AdCard loaded={item.ad.loaded} />

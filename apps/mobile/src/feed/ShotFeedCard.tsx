@@ -6,10 +6,23 @@ import { Play, Volume2, VolumeX } from "lucide-react-native";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { palette, type, family } from "@/theme";
-import { VerifiedStar } from "@/glyphs";
+import { CommentIcon, RehypeIcon, ShareIcon, VerifiedStar } from "@/glyphs";
+import { Bookmark, MoreHorizontal } from "lucide-react-native";
+import { HoldButton } from "@/nav/HoldButton";
+import { useSaveMenus } from "@/library/useSaveMenus";
+import { useQuickShare } from "@/share/useQuickShare";
+import { ShareSheet } from "@/share/ShareSheet";
+import { PostCommentsSheet } from "@/feed/PostCommentsSheet";
+import { useSheet } from "@/motion/SheetModal";
+import { Pulse } from "@/motion/Pulse";
+import { toast } from "@/ui/toast";
+import { SafetyMenu } from "@/safety/SafetyMenu";
+import { safetyRows } from "@/safety/menu";
+import { Above } from "@/nav/Above";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
-import { useHypeMark } from "@/feed/useMarks";
+import { useHypeMark, useMark, useRehypeMark, useSaveMark } from "@/feed/useMarks";
+import { noteDone } from "@/feed/marks";
 import { useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
 import { trimOf, type Shot } from "@/shots/load";
@@ -37,9 +50,19 @@ import { PEEK_HOLD_MS, type PeekTarget } from "@/feed/peek";
  * Holding it lifts it out (feed/PeekFor), and this copy stops while that
  * one plays.
  *
- * Not ported yet: the rehype deck on the clip, Not interested, and the
- * comment and share buttons (the peek and the Shots tab have them).
+ * Its row of controls is the post card's, as it is on the website: hype,
+ * comments, share, then rehype and save. Until 30 Dec 2026 it had only the
+ * star — the Home audit's highest-harm finding on the app after the feed
+ * switch — so there was no comment, share, rehype, save or ⋯ on the card,
+ * and therefore no Report or Block on it either, which Play's policy on
+ * user-generated content requires. Everything but ⋯ could be reached by
+ * holding it, which is not a thing anyone discovers.
+ *
+ * Not ported yet: the rehype deck on the clip, and Not interested.
  */
+
+/** A hold's own callback, which these menus do not need. */
+const ignore = () => {};
 
 /** The web's 4:5 tile, the same band the post gallery sits in. */
 const TILE_RATIO = 4 / 5;
@@ -58,11 +81,22 @@ export function ShotFeedCard({
   shot,
   active: inView,
   hyped,
+  saved: savedAtFirst = false,
+  rehyped: rehypedAtFirst = false,
+  viewerId = null,
+  onBlocked,
 }: {
   shot: Shot;
   active: boolean;
   /** Whether you had hyped it when the feed loaded (shots/viewer). */
   hyped: boolean;
+  /** And whether you had saved or rehyped it, read in the same breath. */
+  saved?: boolean;
+  rehyped?: boolean;
+  /** The signed-in user. Without one there is no menu: nobody to report as. */
+  viewerId?: string | null;
+  /** A block was written; the list drops this author. */
+  onBlocked?: (userId: string) => void;
 }) {
   const trim = trimOf(shot);
   const [peek, setPeek] = useState<PeekTarget | null>(null);
@@ -71,6 +105,48 @@ export function ShotFeedCard({
   const [playing, setPlaying] = useState(false);
   const hype = useHypeMark("shot", shot.id, shot.user_id, { hyped, count: shot.hype_count ?? 0 });
   const { fx, press: pressHype } = useHypePress(hype.state, hype.pending, hype.toggle);
+  const commentCount = useMark("shot", shot.id, "comments", shot.comment_count ?? 0);
+  const save = useSaveMark(shot.id, viewerId, savedAtFirst, "shot");
+  const saved = save.on;
+  const {
+    on: rehyped,
+    count: rehypeCount,
+    pending: rehypePending,
+    toggle: toggleRehyped,
+  } = useRehypeMark(shot.id, viewerId, { on: rehypedAtFirst, count: shot.repost_count ?? 0 }, "shot");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [talkOpen, setTalkOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const talkSheet = useSheet(talkOpen, () => setTalkOpen(false));
+  const say = (text: string, kind?: "success" | "error") => void toast(text, kind);
+  /** A hold on Share or the bookmark, as on the post card: faces, and playlists. */
+  const quickShare = useQuickShare({
+    viewerId,
+    kind: "shot",
+    id: shot.id,
+    near: true,
+    align: "start",
+    imageCount: 1,
+    slide: 0,
+    onOpenSheet: () => setShareOpen(true),
+    onHold: ignore,
+    say,
+  });
+  const saveMenus = useSaveMenus({
+    target: { shot: shot.id },
+    userId: viewerId,
+    saved,
+    setSaved: save.note,
+    persist: (next) => {
+      void Haptics.selectionAsync();
+      return save.persist(next);
+    },
+    onHold: ignore,
+    say,
+    iconSize: 21,
+  });
+  const target = { type: "shot" as const, id: shot.id, authorId: shot.user_id, username: shot.profiles?.username };
+  const hasMenu = !!viewerId && safetyRows(target, viewerId).length > 0;
   const player = useVideoPlayer(shot.media_url, (p) => {
     p.loop = true;
     p.muted = true;
@@ -137,7 +213,26 @@ export function ShotFeedCard({
           {profile?.is_verified && <VerifiedStar size={14} />}
           <Text style={styles.when}>· {timeAgoShort(shot.created_at)}</Text>
         </View>
+        {/*
+         * Report and block, which Play's policy on user-generated content
+         * requires on every piece of it. A Shot card in the feed had no ⋯ at
+         * all, and no hold reached it either.
+         */}
+        {hasMenu && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            hitSlop={6}
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [styles.menu, pressed && styles.pressed]}
+          >
+            <MoreHorizontal size={20} color={palette.muted} />
+          </Pressable>
+        )}
       </View>
+      {hasMenu && (
+        <SafetyMenu open={menuOpen} onClose={() => setMenuOpen(false)} target={target} viewerId={viewerId} onBlocked={onBlocked} />
+      )}
 
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s Shot`} onPress={openShot} delayLongPress={PEEK_HOLD_MS} onLongPress={lift} style={styles.media}>
         {shot.poster_url && <Image source={{ uri: shot.poster_url }} style={StyleSheet.absoluteFill} resizeMode="cover" alt="" />}
@@ -166,17 +261,63 @@ export function ShotFeedCard({
       </Pressable>
 
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
-          accessibilityState={{ selected: hype.state.hyped, busy: hype.pending }}
-          hitSlop={8}
-          onPress={pressHype}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
-          <HypeStar size={23} hyped={hype.state.hyped} color={palette.foreground} fx={fx} spray={9} />
-          <Text style={[styles.count, hype.state.hyped && styles.countOn]}>{formatCount(hype.state.count)}</Text>
-        </Pressable>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
+            accessibilityState={{ selected: hype.state.hyped, busy: hype.pending }}
+            hitSlop={8}
+            onPress={pressHype}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
+            <HypeStar size={23} hyped={hype.state.hyped} color={palette.foreground} fx={fx} spray={9} />
+            <Text style={[styles.count, hype.state.hyped && styles.countOn]}>{formatCount(hype.state.count)}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Comments, ${formatCount(commentCount)}`}
+            hitSlop={8}
+            onPress={() => setTalkOpen(true)}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
+            <CommentIcon size={22} color={palette.foreground} strokeWidth={2.2} />
+            <Text style={styles.count}>{formatCount(commentCount)}</Text>
+          </Pressable>
+          <HoldButton label="Share" hint="Hold to send to a friend" still hitSlop={8} {...quickShare.press} style={styles.action}>
+            <ShareIcon size={21} color={palette.foreground} />
+            {/* No count beside it: a Shot row carries no share_count (shots/load). */}
+          </HoldButton>
+        </View>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={rehyped ? "Rehyped. Tap to undo" : "Rehype"}
+            accessibilityState={{ selected: rehyped, busy: rehypePending }}
+            disabled={!viewerId}
+            hitSlop={8}
+            onPress={() => {
+              const went = toggleRehyped();
+              if (went) void Haptics.selectionAsync();
+            }}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed, rehypePending && styles.busy]}
+          >
+            <RehypeIcon size={23} active={rehyped} color={palette.foreground} />
+            {rehypeCount > 0 && <Text style={[styles.count, rehyped && styles.countRehyped]}>{formatCount(rehypeCount)}</Text>}
+          </Pressable>
+          <HoldButton
+            label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"}
+            hint="Hold for your playlists"
+            selected={saved}
+            still
+            hitSlop={8}
+            {...saveMenus.press}
+            style={styles.action}
+          >
+            <Pulse on={saved} as="fill">
+              <Bookmark size={21} strokeWidth={2.2} color={saved ? palette.accent : palette.foreground} fill={saved ? palette.accent : "none"} />
+            </Pulse>
+          </HoldButton>
+        </View>
       </View>
 
       {shot.caption ? (
@@ -185,6 +326,28 @@ export function ShotFeedCard({
         </Text>
       ) : null}
       {peek && <PeekFor target={peek} hype={hype} onClose={() => setPeek(null)} />}
+
+      {talkOpen && (
+        <PostCommentsSheet
+          sheet={talkSheet}
+          post={shot.id}
+          owner={shot.user_id}
+          target="shot"
+          onCount={(n) => noteDone("shot", shot.id, { comments: n })}
+          stage={{
+            thumb: shot.poster_url ?? null,
+            name,
+            caption: shot.caption ?? null,
+            avatarHue: profile?.avatar_hue ?? null,
+            avatarSrc: profile?.avatar_url ?? null,
+          }}
+        />
+      )}
+      {shareOpen && (
+        <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} kind="shot" id={shot.id} imageUrls={[shot.poster_url ?? ""]} initialSlide={0} />
+      )}
+      {quickShare.overlay && <Above>{quickShare.overlay}</Above>}
+      {saveMenus.layer && <Above>{saveMenus.layer}</Above>}
     </View>
   );
 }
@@ -225,9 +388,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  actions: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 12 },
+  // justify-between with two groups, as the post card's row: reactions on
+  // the left, keeping and passing on to the right.
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  group: { flexDirection: "row", alignItems: "center", gap: 20 },
   action: { flexDirection: "row", alignItems: "center", gap: 6 },
+  busy: { opacity: 0.7 },
+  countRehyped: { color: palette.accent },
   pressed: { transform: [{ scale: 0.9 }] },
+  menu: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   count: { color: palette.foreground, fontFamily: family.semibold, fontSize: type.sm, fontVariant: ["tabular-nums"] },
   countOn: { color: palette.hype },
   caption: { paddingHorizontal: 16, paddingTop: 8, color: palette.foreground, fontFamily: family.normal, fontSize: type.sm, lineHeight: 19.6 },
