@@ -2,6 +2,18 @@
 
 import { createPortal } from "react-dom";
 import { Avatar } from "@/components/ui/Avatar";
+import {
+  STAGE_BAND,
+  STAGE_HANDOVER,
+  STAGE_PHOTO_GAP,
+  STAGE_PHOTO_X,
+  STAGE_PHOTO_Y,
+  STAGE_RADIUS,
+  STAGE_THUMB,
+  STAGE_THUMB_RADIUS,
+  STAGE_THUMB_X,
+  STAGE_THUMB_Y,
+} from "@hypefy/core/comment-stage";
 
 /**
  * The post, above the comments it opened.
@@ -30,15 +42,13 @@ export const TOP_VAR = "--comments-top";
 /** How far through the pull it is: 1 resting, 0 at the top. */
 export const P_VAR = "--comments-p";
 
-/** The thumbnail it ends as, and the corner it ends in. */
-const THUMB = 92;
-const THUMB_X = 16;
-const THUMB_Y = 68;
-/** The band the thumbnail sits on, inside the sheet. */
-const BAND_H = 128;
-/** Where the photo stands while the sheet rests. */
-const PHOTO_Y = 66;
-const PHOTO_X = 16;
+/** Every number here is shared with the phone: @hypefy/core/comment-stage. */
+const THUMB = STAGE_THUMB;
+const THUMB_X = STAGE_THUMB_X;
+const THUMB_Y = STAGE_THUMB_Y;
+const BAND_H = STAGE_BAND;
+const PHOTO_Y = STAGE_PHOTO_Y;
+const PHOTO_X = STAGE_PHOTO_X;
 
 /** The post a thread is about, as much of it as is shown above the sheet. */
 export type StagePost = {
@@ -57,8 +67,8 @@ export type StagePost = {
  * overlap in the middle (his note 3: the big name has gone by about 60%,
  * and the small one arrives after it).
  */
-const FADE_IN = `clamp(0, (0.4 - var(${P_VAR}, 1)) / 0.4, 1)`;
-const FADE_OUT = `clamp(0, (var(${P_VAR}, 1) - 0.4) / 0.4, 1)`;
+const FADE_IN = `clamp(0, (${STAGE_HANDOVER} - var(${P_VAR}, 1)) / ${STAGE_HANDOVER}, 1)`;
+const FADE_OUT = `clamp(0, (var(${P_VAR}, 1) - ${STAGE_HANDOVER}) / ${STAGE_HANDOVER}, 1)`;
 
 /**
  * An opacity that is worked out from the drag.
@@ -86,8 +96,8 @@ export function CommentStage({ post }: { post: StagePost }) {
     // 330 tall where the design has it, which is exactly the room between the
     // photo and the resting sheet: stated as that gap, so it holds at any
     // screen height rather than only at the one it was drawn on.
-    height: `calc(${THUMB}px + (var(${TOP_VAR}, 50vh) - ${PHOTO_Y}px - 16px - ${THUMB}px) * ${p})`,
-    borderRadius: `calc(18px + 10px * ${p})`,
+    height: `calc(${THUMB}px + (var(${TOP_VAR}, 50vh) - ${PHOTO_Y}px - ${STAGE_PHOTO_GAP}px - ${THUMB}px) * ${p})`,
+    borderRadius: `calc(${STAGE_THUMB_RADIUS}px + ${STAGE_RADIUS - STAGE_THUMB_RADIUS}px * ${p})`,
   } as const;
 
   return createPortal(

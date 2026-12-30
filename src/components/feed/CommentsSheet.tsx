@@ -15,6 +15,7 @@ import { setCommentPinned, wasEdited } from "@/lib/post-controls";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { HeldCommentMenu, type HeldAction } from "@/components/feed/HeldCommentMenu";
 import { CommentStage, P_VAR, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
+import { STAGE_REST_PHOTO, STAGE_REST_WORDS } from "@hypefy/core/comment-stage";
 import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import Link from "next/link";
@@ -722,7 +723,7 @@ export function CommentsSheet({
         // for a photo and its name row, or for a few lines of words. The
         // numbers are the drawing's, as fractions of the screen it was drawn
         // on (412 x 892): a top edge at 412 for a photo, 250 for words only.
-        rest={stage ? (stage.thumb ? 0.538 : 0.72) : undefined}
+        rest={stage ? (stage.thumb ? STAGE_REST_PHOTO : STAGE_REST_WORDS) : undefined}
         reportTop={stage ? TOP_VAR : reportTop}
         reportProgress={stage ? P_VAR : undefined}
         dim={dim}

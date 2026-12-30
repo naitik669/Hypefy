@@ -216,6 +216,7 @@ describe("what it tells whatever is behind it", () => {
     const { BottomSheet } = await import("@/components/ui/BottomSheet");
     await act(async () =>
       root.render(
+        // eslint-disable-next-line react/no-children-prop -- no JSX in a .ts test.
         createElement(BottomSheet, {
           open: true,
           onClose,
@@ -223,7 +224,8 @@ describe("what it tells whatever is behind it", () => {
           title: "Comments",
           reportTop: "--t",
           reportProgress: "--p",
-        }, createElement("p", null, "a thread")),
+          children: createElement("p", null, "a thread"),
+        }),
       ),
     );
     Object.defineProperty(sheet()!, "offsetHeight", { value: window.innerHeight * 0.5, configurable: true });
