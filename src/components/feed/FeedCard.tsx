@@ -1050,6 +1050,37 @@ function FeedCardInner({
 
   if (deleted) return null;
 
+  /**
+   * The post's own words, and its poll.
+   *
+   * Both are part of what was posted, so both belong above the row of
+   * buttons, as the photo does. With a photo they stay underneath it, in the
+   * place everyone reads a caption. Without one, the audit found the buttons
+   * first and the words after them, past the gap where the photo would have
+   * been, and the poll below the buttons on every post that had one.
+   */
+  const words = (liveCaption || liveBody) ? (
+    <ExpandableText className="px-4 pt-2 text-sm leading-snug" clampClass="line-clamp-2">
+      {liveCaption && (
+        <p>
+          <Link href={profileHref} className="font-semibold hover:underline">
+            {username ? `@${username}` : name}
+          </Link>{" "}
+          <RichPostText text={liveCaption} />
+        </p>
+      )}
+      {liveBody && (
+        <p className="mt-1 text-foreground/85">
+          <RichPostText text={liveBody} />
+        </p>
+      )}
+    </ExpandableText>
+  ) : null;
+
+  const poll = postPoll ? (
+    <PollBlock postId={post.id} poll={postPoll} currentUserId={uid} isOwn={uid === post.user_id} />
+  ) : null;
+
   return (
     <article ref={cardRef} className="relative border-b border-border/50 pb-3">
       {/* Telemetry only — records that this card was actually on screen.
@@ -1112,8 +1143,14 @@ function FeedCardInner({
             button keeps itself in step with every other copy of itself
             through FollowButton's own window event, so following
             somebody from one of their posts updates the rest of their
-            posts in the feed without a refetch. */}
-        {uid && uid !== post.user_id && (
+            posts in the feed without a refetch.
+
+            Gone once you follow, which the audit found on nearly every
+            post in a feed largely made of people you follow: a box that
+            says what you already know, on every card. A request still
+            shows, because it can be taken back. Unfollowing lives in the
+            ⋯ menu. */}
+        {uid && uid !== post.user_id && (!following || requested) && (
           <FollowButton
             targetUserId={post.user_id}
             targetUsername={profile?.username ?? null}
@@ -1359,6 +1396,9 @@ function FeedCardInner({
         </div>
       )}
 
+      {images.length === 0 && words}
+      {poll}
+
       {/* Actions */}
       <div className="flex items-center justify-between px-4 pt-3">
         <div className="flex items-center gap-5">
@@ -1468,6 +1508,9 @@ function FeedCardInner({
             previewers={proof.previewers}
             total={hypeCount}
             onOpen={() => setHypedBySheet(true)}
+            // Only where no deck is on the card: with a photo, these same
+            // three faces are already seated on it.
+            faces={images.length === 0}
           />
         </div>
       )}
@@ -1482,30 +1525,10 @@ function FeedCardInner({
         />
       )}
 
-      {/* Caption -- clamps long text with a more / less toggle */}
-      {(liveCaption || liveBody) && (
-        <ExpandableText
-          className="px-4 pt-2 text-sm leading-snug"
-          clampClass="line-clamp-2"
-        >
-          {liveCaption && (
-            <p>
-              <Link
-                href={profileHref}
-                className="font-semibold hover:underline"
-              >
-                {username ? `@${username}` : name}
-              </Link>{" "}
-              <RichPostText text={liveCaption} />
-            </p>
-          )}
-          {liveBody && (
-            <p className="mt-1 text-foreground/85">
-              <RichPostText text={liveBody} />
-            </p>
-          )}
-        </ExpandableText>
-      )}
+      {/* Caption -- clamps long text with a more / less toggle.
+          Under the photo, with the buttons above it; a post with no photo
+          puts it higher, where the photo would have been. */}
+      {images.length > 0 && words}
 
       {/* A link in the words: the slim row (design P1), first link only. */}
       {captionLink && <LinkRow url={captionLink} />}
@@ -1530,15 +1553,6 @@ function FeedCardInner({
         </div>
       )}
 
-      {/* Poll */}
-      {postPoll && (
-        <PollBlock
-          postId={post.id}
-          poll={postPoll}
-          currentUserId={uid}
-          isOwn={uid === post.user_id}
-        />
-      )}
 
 
       {/* Sheets */}

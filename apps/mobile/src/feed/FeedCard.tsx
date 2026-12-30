@@ -644,10 +644,17 @@ function Caption({ words, username, name }: { words: Words; username: string | n
  * The web's FollowButton, variant "mini", hollow. Follow has a white/62
  * border and muted text; Following and Requested the plain border. All
  * three words are laid in the chip so it is one width whatever it says.
+ *
+ * Nothing at all once you follow, as on the web: in a feed largely made of
+ * people you follow, the audit found a box saying so on nearly every card.
+ * A sent request stays, because it can be taken back, and unfollowing is in
+ * the ⋯ menu.
  */
 function FollowChip({ targetId, following }: { targetId: string; following: boolean }) {
   const { state, pending, toggle } = useFollowMark(targetId, following ? "following" : "none");
   const label = followLabel(state);
+
+  if (state === "following") return null;
 
   return (
     <Pressable

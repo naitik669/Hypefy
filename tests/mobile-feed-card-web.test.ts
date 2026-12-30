@@ -22,8 +22,11 @@ describe("the header", () => {
     expect(card).toMatch(/when: \{ marginLeft: 4, color: palette\.faint, fontFamily: family\.normal, fontSize: type\.xs \}/);
   });
 
-  it("Follow sits beside the ⋯, never on your own post", () => {
-    expect(web).toMatch(/\{uid && uid !== post\.user_id && \(\s*<FollowButton/);
+  it("Follow sits beside the ⋯, never on your own post, and goes once you follow", () => {
+    // The audit found it on nearly every card in a feed of people you
+    // follow: both clients now drop it, keeping a request you can take back.
+    expect(web).toMatch(/\{uid && uid !== post\.user_id && \(!following \|\| requested\) && \(\s*<FollowButton/);
+    expect(card).toContain('if (state === "following") return null;');
     expect(card).toMatch(/\{viewerId && viewerId !== post\.user_id && <FollowChip targetId=\{post\.user_id\} following=\{followingAtFirst\} \/>\}/);
     expect(home).toMatch(/following=\{following\.has\(item\.post\.user_id\)\}/);
   });

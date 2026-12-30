@@ -25,12 +25,19 @@ export function HypeProofLine({
   total,
   onOpen,
   glass = false,
+  faces: wantFaces = true,
 }: {
   previewers: Previewer[];
   /** The post's own hype_count — already loaded, never re-counted. */
   total: number;
   onOpen: () => void;
   glass?: boolean;
+  /**
+   * False where a deck of the same people is already on the card. A post with
+   * a photo carries RehypeDeck on it, which seats these very hypers, so the
+   * line below the buttons was the second copy of the same three faces.
+   */
+  faces?: boolean;
 }) {
   const said = proofSentence(previewers, total);
   if (!said) return null;
@@ -38,7 +45,7 @@ export function HypeProofLine({
   // Three faces read as a group; two names is the most anyone reads
   // without effort. Over media there are no faces at all — the deck has
   // them, and the same people twice is worse than either.
-  const faces = glass ? [] : previewers.slice(0, 3);
+  const faces = glass || !wantFaces ? [] : previewers.slice(0, 3);
 
   return (
     <button

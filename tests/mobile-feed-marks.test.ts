@@ -379,7 +379,10 @@ describe("a load and a tap", () => {
     expect(by("Hype this post")!.textContent).toBe("40");
     expect(by("Comments, 12")).toBeTruthy();
     expect(by("Rehype")!.textContent).toBe("6");
-    expect(by("Following")).toBeTruthy();
+    // The chip itself is gone once you follow, on both clients, so what the
+    // load told the card is read off the mark it wrote.
+    expect(by("Following")).toBeNull();
+    expect(marks.readMark("author", "ann", "follow")).toBe("following");
     expect(marks.readMark("author", "bob", "follow")).toBe("none");
   });
 
