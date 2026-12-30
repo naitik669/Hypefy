@@ -157,7 +157,9 @@ describe("the thread reads what the web's sheet reads", () => {
     // A refused count is unknown, even if a number came with it.
     expect(await countComments(db(() => ({ data: null, error: { message: "x" }, count: 5 })).client as never, "p")).toBeNull();
     expect(code(SCREEN)).toMatch(/`Comments · \$\{shown\}`/);
-    expect(code(WEB)).toMatch(/title=\{`Comments · \$\{total \?\? items\.length\}`\}/);
+    // 30 Dec 2026: and no count at all when the read failed, because a
+    // number there is a claim about the post (tests/comments-failed-load).
+    expect(code(WEB)).toMatch(/title=\{failed \? "Comments" : `Comments · \$\{total \?\? items\.length\}`\}/);
   });
 
   it("comments off is read from the post or the Shot", async () => {

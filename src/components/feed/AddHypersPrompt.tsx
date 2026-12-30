@@ -104,9 +104,24 @@ export function AddHypersPrompt({ currentUserId }: { currentUserId: string }) {
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-surface text-muted">
           <HypeIcon size={28} />
         </div>
-        <h2 className="text-lg font-bold">No Hype buddies yet</h2>
+        {/*
+          * 30 Dec 2026, from the Home audit: this said "No Hype buddies yet"
+          * while you watched the ticks appear beside the people you had just
+          * added. The card only renders while the feed has none, so it was
+          * told "none" once and never looked again — and the reader, who had
+          * just added three, was being told they had not.
+          */}
+        <h2 className="text-lg font-bold">
+          {added.size === 0
+            ? "No Hype buddies yet"
+            : added.size === 1
+              ? "1 Hype buddy added"
+              : `${added.size} Hype buddies added`}
+        </h2>
         <p className="max-w-xs text-sm text-muted">
-          Hype buddies are your closest friends, pick a few below to see their posts here first.
+          {added.size === 0
+            ? "Hype buddies are your closest friends, pick a few below to see their posts here first."
+            : "Their posts come first in the Hype buddies feed. Pull down to refresh it, and pick more below."}
         </p>
       </div>
 

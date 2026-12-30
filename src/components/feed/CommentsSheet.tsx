@@ -182,6 +182,18 @@ export function CommentsSheet({
   const [loadingMore, setLoadingMore] = useState(false);
   const [more, setMore] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
+  /**
+   * The first page could not be read.
+   *
+   * Found by the Home audit: a refused read left the list empty and the
+   * count at nought, so the sheet said "Comments · 0" and "Quiet so far" on
+   * a post with hundreds of them. Being told a post has no comments is a
+   * claim about the post; "that did not load" is a claim about the network,
+   * and only one of them was true.
+   */
+  const [failed, setFailed] = useState(false);
+  /** Bumped by Try again, which is what the load effect watches. */
+  const [attempt, setAttempt] = useState(0);
   /** created_at of the newest row loaded — the keyset cursor. */
   const cursor = useRef<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -282,6 +294,7 @@ export function CommentsSheet({
     setLoading(true);
     setItems([]);
     setMore(false);
+    setFailed(false);
     cursor.current = null;
 
     (async () => {
@@ -297,13 +310,17 @@ export function CommentsSheet({
         });
 
       const collected: Node[] = [];
+      let broke = false;
       // Keep paging while a deep link is asking for a comment we haven't
       // reached yet. Capped, because "keep fetching until you find it" on a
       // thread that no longer contains it is an unbounded loop.
       for (let page = 0; page < (focusCommentId ? FOCUS_MAX_PAGES : 1); page++) {
         const rows = await fetchPage(cursor.current);
         if (!live) return;
-        if (!rows) break;
+        if (!rows) {
+          broke = true;
+          break;
+        }
         collected.push(...rows);
         cursor.current = rows[rows.length - 1]?.created_at ?? cursor.current;
         if (rows.length < PAGE) break;
@@ -314,13 +331,16 @@ export function CommentsSheet({
       if (!live) return;
       setItems(collected);
       setMore(collected.length > 0 && collected.length % PAGE === 0);
+      // Only when nothing at all arrived: a second page that failed leaves
+      // what did arrive on the screen, where it belongs.
+      setFailed(broke && collected.length === 0);
       setLoading(false);
     })();
 
     return () => {
       live = false;
     };
-  }, [open, postId, targetType, focusCommentId, fetchPage, supabase]);
+  }, [open, postId, targetType, focusCommentId, fetchPage, supabase, attempt]);
 
   // A linked reply sits inside a collapsed thread, so open it — otherwise the
   // deep link lands on a "3 replies" button with the reply still hidden.
@@ -354,10 +374,20 @@ export function CommentsSheet({
   // total rather than what happens to be loaded, or opening a long thread
   // would make the badge shrink.
   useEffect(() => {
+    /*
+     * Nothing is reported until something is known. With no count back and
+     * nothing loaded there is nothing to say, and saying "0" there is the
+     * audit's bug at its root: the card under the post read "0 comments"
+     * from the moment the sheet opened — before the read had answered, and
+     * for good if it failed. A post whose comments are all gone still
+     * reports 0, because the count query says so.
+     */
+    if (total === null && items.length === 0) return;
+    if (failed && total === null) return;
     // Closed too, once counted: Undo can be tapped after the sheet has gone.
     if (open || total !== null) onCountChange?.(total ?? items.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length, total, open]);
+  }, [items.length, total, open, failed]);
 
   /* --- Mutations -------------------------------------------------------- */
   /** Replace one node, leaving every other object identity untouched. */
@@ -742,11 +772,25 @@ export function CommentsSheet({
             />
           )
         }
-        title={`Comments · ${total ?? items.length}`}
+        // No count on a failed read: a number here would be a claim about
+        // the post that this sheet is in no position to make.
+        title={failed ? "Comments" : `Comments · ${total ?? items.length}`}
       >
         {loading ? (
           <div className="flex items-center justify-center py-10">
             <Loader2 size={22} className="animate-spin text-muted" />
+          </div>
+        ) : failed ? (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <p className="text-center text-sm text-muted">The comments did not load.</p>
+            <button
+              type="button"
+              data-comments-retry
+              onClick={() => setAttempt((n) => n + 1)}
+              className="rounded-xl bg-surface px-4 py-2 text-xs font-bold"
+            >
+              Try again
+            </button>
           </div>
         ) : threads.length === 0 ? (
           <p className="py-8 text-center text-sm text-faint">
