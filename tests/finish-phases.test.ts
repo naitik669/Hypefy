@@ -45,7 +45,9 @@ const m216 = read("supabase/migrations/0216_a_show_picks_which_part_plays.sql");
 describe("comments can be closed before it goes up", () => {
   it("both composers offer it", () => {
     expect(composer).toContain("const [closeComments, setCloseComments] = useState(false);");
-    expect(shotPreview).toContain("const [closeComments, setCloseComments] = useState(false);");
+    // Starts from what was chosen last time (a draft, a step back), which is
+    // open unless it was closed: see DEFAULT_SHOT_DETAILS.
+    expect(shotPreview).toContain("const [closeComments, setCloseComments] = useState(initialDetails.closeComments);");
   });
 
   it("and it reaches the upload, not just the screen", () => {

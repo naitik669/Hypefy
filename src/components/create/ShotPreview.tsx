@@ -6,7 +6,8 @@ import { SchedulePicker } from "@/components/post/SchedulePicker";
 import { scheduleState } from "@/lib/post-compose";
 import { SwitchTrack } from "@/components/ui/SwitchTrack";
 import { TopicSuggestions } from "@/components/post/TopicSuggestions";
-import { DEFAULT_SHOT_SETTINGS, hasCustomSettings, shotSettingsReady, type ShotSettings } from "@/lib/shot-settings";
+import { DEFAULT_SHOT_DETAILS, type ShotDetails } from "@/lib/shot-details";
+import { hasCustomSettings, shotSettingsReady, type ShotSettings } from "@/lib/shot-settings";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { extractHashtags, extractMentions } from "@/lib/content-utils";
@@ -49,6 +50,8 @@ export function ShotPreview({
   edit,
   initialCaption = "",
   onCaptionChange,
+  initialDetails = DEFAULT_SHOT_DETAILS,
+  onDetailsChange,
   onBack,
   onDone,
   layers = [],
@@ -75,6 +78,10 @@ export function ShotPreview({
   initialCaption?: string;
   /** Told of every keystroke, so leaving can keep the words too. */
   onCaptionChange?: (caption: string) => void;
+  /** Who can watch and the other choices, as they were last time. */
+  initialDetails?: ShotDetails;
+  /** Told of every change to them, so a draft and a step back keep them too. */
+  onDetailsChange?: (details: ShotDetails) => void;
   onBack: () => void;
   onDone: () => void;
   /** What was arranged on a Show, if anything was. */
@@ -137,22 +144,25 @@ export function ShotPreview({
    * different control, so offering this on the Show screen would be a
    * switch that silently did nothing.
    */
-  const [closeComments, setCloseComments] = useState(false);
+  const [closeComments, setCloseComments] = useState(initialDetails.closeComments);
   const [busy, setBusy] = useState(false);
   /** Who the Show goes to, and who it is kept from. Shows only. */
-  const [audience, setAudience] = useState<ShowAudience>("everyone");
+  const [audience, setAudience] = useState<ShowAudience>(initialDetails.audience);
   /** When it should go up, or null for now. Shots only. */
-  const [scheduleAt, setScheduleAt] = useState<string | null>(null);
+  const [scheduleAt, setScheduleAt] = useState<string | null>(initialDetails.scheduleAt);
   /** How long a Show stays up. Shows only; a Shot does not expire. */
-  const [lifetime, setLifetime] = useState<ShowLifetime>(24);
+  const [lifetime, setLifetime] = useState<ShowLifetime>(initialDetails.lifetime);
   const [schedulePicker, setSchedulePicker] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const [hiddenFrom, setHiddenFrom] = useState<string[]>([]);
+  const [hiddenFrom, setHiddenFrom] = useState<string[]>(initialDetails.hiddenFrom);
   /** The Shot playing full screen, opened from the cover's Preview. */
   const [previewing, setPreviewing] = useState(false);
   /** More settings (0231). Shown only once the database has the columns. */
   const [moreOpen, setMoreOpen] = useState(false);
-  const [settings, setSettings] = useState<ShotSettings>(DEFAULT_SHOT_SETTINGS);
+  const [settings, setSettings] = useState<ShotSettings>(initialDetails.settings);
+  useEffect(() => {
+    onDetailsChange?.({ audience, closeComments, scheduleAt, settings, lifetime, hiddenFrom });
+  }, [onDetailsChange, audience, closeComments, scheduleAt, settings, lifetime, hiddenFrom]);
   const [settingsReady, setSettingsReady] = useState(false);
   useEffect(() => {
     if (mode !== "shot") return;

@@ -1,5 +1,7 @@
 import type { Track } from "@/lib/music";
 import type { Trim } from "@/lib/shot-trim";
+import type { ShotDetails } from "@/lib/shot-details";
+import type { ShowLayer } from "@/lib/show-layers";
 
 /**
  * A Shot or a Show put down half-made, to pick up later.
@@ -46,6 +48,14 @@ export type CreationDraft = {
   /** Null for a Show, and for a Shot that was never through the editor. */
   edit: DraftEdit | null;
   caption: string;
+  /**
+   * What was chosen on the details page, the words placed on a Shot, and
+   * the clip's level under its song. Missing on a draft kept before 30 Dec
+   * 2026. New fields on a row need no new DB_VERSION.
+   */
+  details?: ShotDetails;
+  layers?: ShowLayer[];
+  clipVolume?: number;
   savedAt: number;
 };
 
