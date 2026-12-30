@@ -38,3 +38,44 @@ export const STAGE_THUMB_RADIUS = 18;
  * 60%, and the name beside the thumbnail arrives after it.
  */
 export const STAGE_HANDOVER = 0.4;
+
+/** Pulled all the way up, the sheet covers this much of the screen. */
+export const STAGE_FULL = 0.94;
+
+/** A rectangle the post occupies, in screen pixels. */
+export type StageFrame = { left: number; top: number; width: number; height: number; radius: number };
+
+/**
+ * Where the post stands, and what it becomes.
+ *
+ * The website interpolates between these two rectangles in CSS, against the
+ * sheet's own drag; the phone animates between them. Worked out here so that
+ * the numbers can be driven by a test rather than read out of a stylesheet,
+ * and so that neither client can drift from the other.
+ */
+export function stageFrames(
+  width: number,
+  height: number,
+  hasPhoto: boolean,
+): { restTop: number; tallTop: number; standing: StageFrame; thumbnail: StageFrame } {
+  const restTop = height * (1 - (hasPhoto ? STAGE_REST_PHOTO : STAGE_REST_WORDS));
+  const tallTop = height * (1 - STAGE_FULL);
+  return {
+    restTop,
+    tallTop,
+    standing: {
+      left: STAGE_PHOTO_X,
+      top: STAGE_PHOTO_Y,
+      width: width - STAGE_PHOTO_X * 2,
+      height: restTop - STAGE_PHOTO_Y - STAGE_PHOTO_GAP,
+      radius: STAGE_RADIUS,
+    },
+    thumbnail: {
+      left: STAGE_THUMB_X,
+      top: tallTop + STAGE_THUMB_Y,
+      width: STAGE_THUMB,
+      height: STAGE_THUMB,
+      radius: STAGE_THUMB_RADIUS,
+    },
+  };
+}

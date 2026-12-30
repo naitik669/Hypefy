@@ -113,6 +113,9 @@ vi.mock("../apps/mobile/src/library/FolderEditor", () => ({ FolderEditor: none }
 // "Save it to", from the Saved again toast: its real sheet pulls in the
 // whole modal stack, which is not what this test drives.
 vi.mock("../apps/mobile/src/library/PickSheet", () => ({ PickSheet: none }));
+// 30 Dec: the card raises the comments itself now, and the whole comment
+// stack behind that import is more than this harness stands up.
+vi.mock("../apps/mobile/src/feed/PostCommentsSheet", () => ({ PostCommentsSheet: none }));
 vi.mock("../apps/mobile/src/spotlight/files", () => ({ deviceFiles: { read: async () => "true", write: async () => {} } }));
 vi.mock("../apps/mobile/src/safety/SafetyMenu", () => ({ SafetyMenu: none }));
 vi.mock("../apps/mobile/src/own/PostMenu", () => ({ PostMenu: none }));

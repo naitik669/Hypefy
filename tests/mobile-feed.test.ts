@@ -379,7 +379,8 @@ describe("what the card's actions do", () => {
     expect([...actions.matchAll(/<HoldButton/g)].length, "an action became holdable without being announced").toBe(2);
     expect(actions, "rehype is no longer wired").toMatch(/onPress=\{toggleRehype\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{pressHype\}/);
-    expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
+    // 30 Dec 2026: comments are a sheet over the post, not a screen (his notes 3 and 7).
+    expect(actions, "comments are no longer reachable").toMatch(/onPress=\{\(\) => setTalkOpen\(true\)\}/);
     // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
     expect(actions, "share is no longer wired").toMatch(/\{\.\.\.quickShare\.press\}/);
     expect(src).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);

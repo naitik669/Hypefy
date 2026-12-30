@@ -10,6 +10,7 @@ import { CommentIcon, ShareIcon, VerifiedStar, RehypeIcon } from "@/glyphs";
 import { followLabel } from "@hypefy/core/follow";
 import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
+import { noteDone } from "@/feed/marks";
 import { useFollowMark, useHypeMark, useMark, useRehypeMark, useSaveMark } from "@/feed/useMarks";
 import { buzz, useHypePress } from "@/feed/useHypePress";
 import { HypeStar } from "@/feed/HypeFx";
@@ -27,6 +28,8 @@ import { SafetyMenu } from "@/safety/SafetyMenu";
 import { safetyRows } from "@/safety/menu";
 import { PostMenu } from "@/own/PostMenu";
 import { useWords } from "@/own/words";
+import { PostCommentsSheet } from "@/feed/PostCommentsSheet";
+import { useSheet } from "@/motion/SheetModal";
 import type { Words } from "@/own/rows";
 import { galleryHeight, slotsOf, stillOf } from "@/feed/post-view";
 import { ShareSheet } from "@/share/ShareSheet";
@@ -152,6 +155,14 @@ export function FeedCard({
   }
 
   const [shareOpen, setShareOpen] = useState(false);
+  /**
+   * The comments, as a sheet over the feed with the post standing above it
+   * (his notes 3 and 7), where they used to be a screen of their own. The
+   * screen stays for everything that links to a post's comments from
+   * elsewhere, such as a notification.
+   */
+  const [talkOpen, setTalkOpen] = useState(false);
+  const talkSheet = useSheet(talkOpen, () => setTalkOpen(false));
 
   /*
    * What a hold on Share and on the bookmark raises, as on the Shots rail: a
@@ -199,6 +210,27 @@ export function FeedCard({
   /** The words, as you last rewrote them here (web liveCaption, liveBody). */
   const words = useWords(post.id, post);
   const poll = parsePoll(post.poll);
+
+  /*
+   * The post's AUTHOR goes with it: create_comment writes the notification
+   * and needs to know who to tell. It refuses to post without one rather
+   * than guessing.
+   */
+  const talk = talkOpen && (
+    <PostCommentsSheet
+      sheet={talkSheet}
+      post={post.id}
+      owner={post.user_id}
+      onCount={(n) => noteDone("post", post.id, { comments: n })}
+      stage={{
+        thumb: stillOf(slots[page]) ?? stillOf(slots[0]) ?? null,
+        name,
+        caption: words.caption || words.body || null,
+        avatarHue: profile?.avatar_hue ?? null,
+        avatarSrc: profile?.avatar_url ?? null,
+      }}
+    />
+  );
 
   // Inside the peek while that is open: a sheet beside a Modal opens under it on iOS.
   const share = shareOpen && (
@@ -372,15 +404,7 @@ export function FeedCard({
             accessibilityRole="button"
             accessibilityLabel={`Comments, ${formatCount(commentCount)}`}
             hitSlop={8}
-            onPress={() =>
-              router.push({
-                pathname: "/post/[id]/comments",
-                // The post's AUTHOR, carried through: create_comment writes
-                // the notification and needs to know who to tell. The
-                // screen refuses to post without it rather than guessing.
-                params: { id: post.id, owner: post.user_id },
-              })
-            }
+            onPress={() => setTalkOpen(true)}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <CommentIcon size={COMMENT} color={palette.foreground} strokeWidth={2.2} />
@@ -451,6 +475,7 @@ export function FeedCard({
           {share}
         </PostPeek>
       )}
+      {talk}
       {!peeked && share}
       {quickShare.overlay && <Above>{quickShare.overlay}</Above>}
       {saveMenus.layer && <Above>{saveMenus.layer}</Above>}

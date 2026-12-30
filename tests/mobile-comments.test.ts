@@ -24,6 +24,7 @@ const WEB = "src/components/feed/CommentsSheet.tsx";
 const LOAD = "apps/mobile/src/comments/load.ts";
 const SCREEN = "apps/mobile/src/comments/CommentsView.tsx";
 const CARD = "apps/mobile/src/feed/FeedCard.tsx";
+const ROUTE = "apps/mobile/app/post/[id]/comments.tsx";
 
 function read(path: string): string {
   return readFileSync(path, "utf8");
@@ -257,8 +258,8 @@ describe("posting a comment goes through the website's own RPC", () => {
     expect(src).toMatch(/p_owner_id: args\.ownerId/);
     expect(src).toMatch(/p_post_id: args\.postId/);
     expect(src).toMatch(/p_body: args\.body/);
-    // The card hands the author through.
-    expect(body(CARD)).toMatch(/owner: post\.user_id/);
+    // The card hands the author through, now on the sheet it raises itself.
+    expect(body(CARD)).toMatch(/owner=\{post\.user_id\}/);
     expect(body(SCREEN)).not.toMatch(/Could not tell who to notify/);
   });
 
@@ -306,16 +307,25 @@ describe("the screen can be reached, and left", () => {
    * not a tab: a screen can match the website perfectly and be
    * unreachable, and nothing in a parity suite notices.
    */
-  it("the route exists where the card navigates", () => {
-    expect(existsSync(SCREEN), "the comments route is missing").toBe(true);
-    expect(body(CARD)).toMatch(/pathname: "\/post\/\[id\]\/comments"/);
-    expect(body(CARD)).toMatch(/params: \{ id: post\.id, owner: post\.user_id \}/);
+  /*
+   * Changed 30 Dec 2026 (his notes 3 and 7): from the feed the comments are
+   * a sheet over the post, not a screen of their own, so the post stays on
+   * the screen while you read what was said about it. The screen stays for
+   * everything that links to a post's comments from elsewhere, such as a
+   * notification, and it is the same CommentsView either way.
+   */
+  it("the comments are reachable: a sheet from the feed, the screen from a link", () => {
+    expect(existsSync(SCREEN), "the comments view is missing").toBe(true);
+    expect(existsSync(ROUTE), "the comments route is missing").toBe(true);
+    expect(body(ROUTE)).toMatch(/<CommentsView/);
+    expect(body(CARD)).toMatch(/<PostCommentsSheet/);
+    expect(body(CARD)).toMatch(/post=\{post\.id\}/);
   });
 
-  it("the comment button is what reaches it", () => {
+  it("the comment button is what raises it", () => {
     const src = body(CARD);
     const actions = src.slice(src.indexOf("styles.actions"), src.indexOf("Caption"));
-    expect(actions).toMatch(/router\.push\(/);
+    expect(actions).toMatch(/onPress=\{\(\) => setTalkOpen\(true\)\}/);
     expect(
       [...actions.matchAll(/onPress/g)].length,
       "an action gained a handler without being announced",
@@ -327,15 +337,16 @@ describe("the screen can be reached, and left", () => {
     expect(actions).toMatch(/onPress=\{pressHype\}/);
   });
 
-  it("and pushes rather than replaces, so Back returns to the feed", () => {
+  it("and Back puts the sheet away rather than leaving the app", () => {
     /*
-     * `replace` would leave nowhere to go back to, which on Android means
-     * the hardware button leaves the app from a comment thread.
+     * 30 Dec: the feed no longer navigates to read comments, so Android's
+     * hardware button has to be answered by the sheet itself. SheetModal
+     * hands it to dismiss; a Modal that ignored it would take the button to
+     * mean "leave the app" from an open thread, which is the same mistake
+     * `replace` used to make here.
      */
-    expect(body(CARD)).toMatch(/router\.push\(/);
-    expect(body(CARD), "the card replaces the feed instead of stacking").not.toMatch(
-      /router\.replace\(\{/,
-    );
+    expect(body("apps/mobile/src/motion/SheetModal.tsx")).toMatch(/onRequestClose=\{sheet\.dismiss\}/);
+    expect(body(CARD), "the card replaces the feed instead of stacking").not.toMatch(/router\.replace\(\{/);
   });
 
   it("there is a back control as well as the system gesture", () => {
