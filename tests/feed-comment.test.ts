@@ -179,6 +179,29 @@ describe("how it is read", () => {
     } as unknown as FeedCommentDb;
     expect((await fetchFeedComments(db, ["p1"], ["nia"], "me")).size).toBe(0);
   });
+
+  it("a read that throws or rejects is no line either", async () => {
+    // CI caught this as an unhandled rejection: a client whose builder is not
+    // what we expect threw while the chain was being built, which escaped the
+    // hook on both clients and failed the whole run. A card without a line
+    // draws as it did before, so nothing here is worth a rejection.
+    const thrower = {
+      from: () => {
+        throw new TypeError("db.from(...).select(...).in is not a function");
+      },
+    } as unknown as FeedCommentDb;
+    expect((await fetchFeedComments(thrower, ["p1"], ["nia"], "me")).size).toBe(0);
+
+    const rejecter = {
+      from: () => {
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "in", "is", "order"]) q[k] = () => q;
+        q.limit = () => Promise.reject(new Error("socket closed"));
+        return q as never;
+      },
+    } as unknown as FeedCommentDb;
+    expect((await fetchFeedComments(rejecter, ["p1"], ["nia"], "me")).size).toBe(0);
+  });
 });
 
 describe("where it is shown", () => {

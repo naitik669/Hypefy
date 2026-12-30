@@ -110,14 +110,21 @@ export async function fetchFeedComments(
       // under a card it reads as a non sequitur.
       .is("parent_id", null);
 
-  const [mine, hyped] = await Promise.all([
-    follows.length > 0
-      ? base().in("user_id", follows).order("created_at", { ascending: false }).limit(take)
-      : Promise.resolve({ data: [], error: null }),
-    base().order("hype_count", { ascending: false }).limit(take),
-  ]);
+  // Nothing here is worth a rejection: a card without a line draws as it did
+  // before, and a client whose builder is not what this expects used to throw
+  // while the chain was being built, which escaped the hook on both clients.
+  try {
+    const [mine, hyped] = await Promise.all([
+      follows.length > 0
+        ? base().in("user_id", follows).order("created_at", { ascending: false }).limit(take)
+        : Promise.resolve({ data: [], error: null }),
+      base().order("hype_count", { ascending: false }).limit(take),
+    ]);
 
-  return pickFeedComments([...read(mine.data), ...read(hyped.data)], new Set(follows), viewerId);
+    return pickFeedComments([...read(mine.data), ...read(hyped.data)], new Set(follows), viewerId);
+  } catch {
+    return new Map();
+  }
 }
 
 type Raw = {
