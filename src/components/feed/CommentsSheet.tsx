@@ -25,6 +25,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { ZoomViewer } from "@/components/ui/ZoomViewer";
 import { GifPicker } from "@/components/messages/GifPicker";
 import { formatCount } from "@/lib/format";
+import { rpcErrorText } from "@hypefy/core/rpc-error-text";
 import { mediaBody, threadOf as threadOfNodes } from "@/lib/comments";
 import {
   useMentionHashtag,
@@ -521,8 +522,11 @@ export function CommentsSheet({
       if (error || !data) {
         // Postgres already names the cause — a rate limit reads very
         // differently from a dead session. One catch-all sentence made every
-        // failure look the same and none of them diagnosable.
-        showToast(error?.message ?? "Couldn't post that.");
+        // failure look the same and none of them diagnosable. Only a sentence
+        // one of our functions wrote, though: the audit found a comment that
+        // failed on a dropped connection answering with "TypeError: Failed to
+        // fetch" (rpcErrorText keeps the first and replaces the second).
+        showToast(rpcErrorText(error?.message, "Couldn't post that."));
         return false;
       }
 
@@ -1439,10 +1443,15 @@ const Row = memo(function Row({
         </div>
 
         <div className="mt-1.5 flex items-center gap-4">
+          {/* The star is 13px because it is a footnote on a comment, but 13px
+              was also all you could hit: the audit missed it with a thumb
+              twice. The padding grows the target to 36px without moving the
+              glyph, and the negative margin keeps the row's own height. */}
           <button
             type="button"
             onClick={() => onHype(node)}
-            className={`flex items-center gap-1 text-xs font-medium ${
+            data-comment-hype
+            className={`-my-2.5 -ml-1.5 flex items-center gap-1 px-1.5 py-2.5 text-xs font-medium ${
               node.hyped ? "text-hype" : "text-faint hover:text-muted"
             }`}
           >
@@ -1454,7 +1463,7 @@ const Row = memo(function Row({
             <button
               type="button"
               onClick={() => onReply(threadId, username)}
-              className="text-xs font-medium text-faint hover:text-muted"
+              className="-my-2.5 px-1.5 py-2.5 text-xs font-medium text-faint hover:text-muted"
             >
               Reply
             </button>

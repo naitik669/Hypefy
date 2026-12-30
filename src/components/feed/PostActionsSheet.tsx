@@ -160,6 +160,20 @@ export function PostActionsSheet({
     } else {
       const { error } = await supabase.rpc("unfollow_user", { p_target: postUserId });
       if (error) setFollowing(prev);
+      // An unfollow said nothing at all, so the only way to tell whether it
+      // had happened was to find the account again (the audit's "unfollow
+      // has no undo"). Undo follows again, which is all an unfollow costs
+      // unless the account is private.
+      else
+        toast(`Unfollowed @${postUsername ?? "user"}`, "plain", {
+          label: "Undo",
+          onClick: () => {
+            setFollowing(true);
+            void supabase.rpc("follow_user", { p_target: postUserId }).then(({ error: again }) => {
+              if (again) setFollowing(false);
+            });
+          },
+        });
     }
     setFollowPending(false);
     onClose();

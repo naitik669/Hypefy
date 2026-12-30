@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageIcon } from "lucide-react";
-import { HELD_INSET, heldPlacement, type HeldBox } from "@hypefy/core/held-comment";
+import { HELD_ARM_MS, HELD_INSET, heldPlacement, type HeldBox } from "@hypefy/core/held-comment";
 
 /** One thing you can do to a held comment. */
 export type HeldAction = {
@@ -54,6 +55,13 @@ export function HeldCommentMenu({
   actions: HeldAction[];
   onClose: () => void;
 }) {
+  // Nothing here can be pressed for the first moment: see HELD_ARM_MS.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), HELD_ARM_MS);
+    return () => clearTimeout(t);
+  }, []);
+
   if (typeof document === "undefined") return null;
 
   const name = comment.profiles?.display_name || comment.profiles?.username || "Someone";
@@ -66,7 +74,13 @@ export function HeldCommentMenu({
   const danger = actions.filter((a) => a.danger);
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Comment options" className="fixed inset-0 z-[220]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Comment options"
+      data-held-armed={armed ? "" : undefined}
+      className={`fixed inset-0 z-[220] ${armed ? "" : "pointer-events-none"}`}
+    >
       {/* The thread is still there, just out of focus — which is what says
           this is about one comment rather than a new screen. */}
       <button

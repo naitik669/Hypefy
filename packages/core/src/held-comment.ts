@@ -10,6 +10,17 @@ export type HeldBox = { left: number; top: number; width: number; height: number
 
 /** How far the lifted card reaches past the comment it is copying. */
 export const HELD_INSET = 6;
+
+/**
+ * How long the menu ignores presses after it opens, in milliseconds.
+ *
+ * On a phone browser the press that opened the menu is still down: lifting
+ * the finger lands a click wherever the menu has just drawn itself, and the
+ * audit found that releasing a held comment could press Delete. Long enough
+ * to outlast a release, short enough that a deliberate tap never waits for
+ * it. Native has no such problem: a long press there sends no click.
+ */
+export const HELD_ARM_MS = 260;
 /** The gap between the card and its options. */
 const GAP = 10;
 /** The widest the options column goes. */

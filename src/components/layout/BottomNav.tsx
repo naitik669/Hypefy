@@ -226,6 +226,7 @@ export function BottomNav({
             label="Home"
             Icon={House}
             active={here === "home"}
+            atRoot={pathname === "/home"}
           />
         </NavHoldMenu>
 
@@ -322,6 +323,7 @@ export function BottomNav({
 
         <NavItem
           href="/shots"
+          atRoot={pathname === "/shots"}
           label="Shots"
           Icon={Lightning}
           active={here === "shots"}
@@ -362,17 +364,30 @@ function NavItem({
   label,
   Icon,
   active,
+  atRoot = false,
 }: {
   href: string;
   label: string;
   Icon: PhosphorIcon;
   active: boolean;
+  /** Whether this tab's own page is what is on screen, not a page under it. */
+  atRoot?: boolean;
 }) {
   return (
     <Link
       href={href}
       aria-label={label}
-      onClick={() => haptics.tap()}
+      data-nav-top={active && atRoot ? "" : undefined}
+      onClick={(e) => {
+        haptics.tap();
+        // Home tapped while on Home did nothing at all, which the audit found
+        // first: the app's own phone build goes to the top, and so does every
+        // other app's. A page under the tab still navigates up to it.
+        if (active && atRoot) {
+          e.preventDefault();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }}
       className={`flex h-12 w-12 flex-col items-center justify-center gap-1 transition-[color,scale] duration-200 active:scale-90 ${
         active ? "text-foreground" : "text-faint hover:text-muted"
       }`}
