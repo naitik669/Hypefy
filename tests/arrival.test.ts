@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LAND_AT, RING, STAR, STARS } from "@hypefy/core/arrival-landing";
 import { ARRIVAL_MS, arrivalTiles } from "@hypefy/core/signup-flow";
 import { wordDifferences } from "./helpers/screen-words";
 
@@ -105,6 +106,43 @@ describe("the arrival", () => {
       const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
       expect(css, file).toContain(`@media (prefers-reduced-motion: reduce) { .${scope}, .${scope} * { animation: none !important; } }`);
     }
+  });
+
+  it("the card's landing sends out rings, then stars, and all are gone before the last button", async () => {
+    await open();
+    const css = readFileSync("src/components/onboarding/arrival.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // The card's turn: 850ms from 2640, touching down at 80%.
+    expect(css).toContain("animation: arrival-flip .85s 2.64s");
+    expect(LAND_AT).toBe(2640 + 850 * 0.8);
+    const delays = (cls: string) => [...host.querySelectorAll<HTMLElement>(`.arrival-impact > .${cls}`)].map((e) => Math.round(parseFloat(e.style.animationDelay) * 1000));
+    expect(delays("arrival-ring")).toEqual([3320, 3480, 3640]);
+    expect(delays("arrival-star")).toEqual(STARS.map((s) => 3540 + s.lagMs));
+    expect(Math.max(...delays("arrival-ring")) + RING.ms).toBeLessThan(ARRIVAL_MS);
+    expect(Math.max(...delays("arrival-star")) + STAR.ms).toBeLessThan(ARRIVAL_MS);
+    for (const last of [RING.opacity, STAR.opacity].map((o) => o.at(-1))) expect(last).toEqual([1, 0]);
+    // Behind their card, never over it.
+    expect(host.querySelector(".arrival-impact")!.nextElementSibling!.hasAttribute("data-arrival-card")).toBe(true);
+    expect(css).toMatch(/\.arrival-ring, \.arrival-star \{[^}]*opacity: 0;/);
+  });
+
+  it("the website's landing has the phone's numbers", () => {
+    const css = readFileSync("src/components/onboarding/arrival.css", "utf8").replace(/\s+/g, " ").replace(/([ (,:-])\.(\d)/g, "$10.$2");
+    const at = (stops: typeof RING.scale, k: number) => stops[k][1];
+    expect(css).toContain(`animation: arrival-ring ${RING.ms / 1000}s cubic-bezier(${RING.curve.join(", ")}) both`);
+    expect(css).toContain(`@keyframes arrival-ring { 0% { opacity: 0; transform: scale(${at(RING.scale, 0)}); } ${RING.opacity[1][0] * 100}% { opacity: ${at(RING.opacity, 1)}; } 100% { opacity: 0; transform: scale(${at(RING.scale, 1)}); } }`);
+    expect(css).toContain(`animation: arrival-star ${STAR.ms / 1000}s cubic-bezier(${STAR.curve.join(", ")}) both`);
+    expect(css).toContain(`rotate(0deg) scale(${at(STAR.scale, 0)}); } 14% { opacity: 1; } 55% { opacity: 1;`);
+    expect(css).toContain(`calc(var(--y) + ${STAR.sink}px)) rotate(calc(var(--turn) * 1.8)) scale(${at(STAR.scale, 2)}); }`);
+  });
+
+  it("the line under their name stays with it until the card turns over", () => {
+    const css = readFileSync("src/components/onboarding/arrival.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const line = css.split(".arrival-name i {")[1].split("}")[0];
+    expect(line).toContain("animation: arrival-line .4s .95s ease-out both;");
+    expect(line).not.toContain("opacity");
+    const phone = readFileSync("apps/mobile/src/onboarding/Arrival.tsx", "utf8").split("styles.under,")[1].split("/>")[0];
+    expect(phone).toContain("scaleX: during(clock, 950, 400");
+    expect(phone).not.toContain("opacity");
   });
 
   it("the phone says the same words", () => {
