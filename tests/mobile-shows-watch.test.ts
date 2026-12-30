@@ -253,7 +253,9 @@ describe("the screens", () => {
 
   it("Home draws the row above the feed and reads it again on return", () => {
     const home = code("apps/mobile/app/(tabs)/home.tsx");
-    expect(home).toMatch(/ListHeaderComponent=\{\s*<View[^\n]*>\s*<ShowsRow own=\{ring\?\.own \?\? null\} bubbles=\{ring\?\.bubbles \?\? \[\]\} \/>/);
+    // 30 Dec 2026: the header belongs to For You, which now has two sibling
+    // feeds (Following, Hype buddies) with no Shows row of their own.
+    expect(home).toMatch(/ListHeaderComponent=\{[\s\S]{0,120}?tab === "foryou" \? \(\s*<View[^\n]*>\s*<ShowsRow own=\{ring\?\.own \?\? null\} bubbles=\{ring\?\.bubbles \?\? \[\]\} \/>/);
     expect(home).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{[\s\S]*?await loadRing\(/);
   });
 

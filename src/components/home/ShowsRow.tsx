@@ -36,6 +36,11 @@ type CurrentUser = {
 const LEGACY_KEY = "hypefy_seen_shows";
 const storageKey = (viewerId: string) => `hypefy_seen_shows:${viewerId}`;
 
+/** Shared with SinceLastNight, which counts what is new for the folded line. */
+export function readSeenShows(viewerId: string): Set<string> {
+  return readSeen(viewerId);
+}
+
 function readSeen(viewerId: string): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {

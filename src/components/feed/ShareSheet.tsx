@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleFadingPlus, Link2, Loader2, Search, Share2, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { one } from "@/lib/supabase/typed";
@@ -9,11 +10,12 @@ import { GhostShareFlow } from "@/components/ghost/GhostShareFlow";
 import { NO_GHOST, ghostLeft, toGhostStatus, type GhostStatus } from "@/lib/ghost-share";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Avatar } from "@/components/ui/Avatar";
-import { SendIcon } from "@/components/ui/ShareIcon";
+import { ShareIcon } from "@/components/ui/ShareIcon";
 import { useToast } from "@/components/ui/ToastProvider";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { sendAndForget } from "@hypefy/core/send-and-forget";
 import { shareMetadata, withFiller, type Target } from "@hypefy/core/share-targets";
+import { shareReport } from "@hypefy/core/share-report";
 
 // Moved to @hypefy/core/share-targets; re-exported so importers did not change.
 export { shareMetadata, withFiller, type Target };
@@ -73,6 +75,7 @@ export function ShareSheet({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const showToast = useToast();
+  const router = useRouter();
   /** Suggested, ranked by real interaction (share_suggestions). */
   const [targets, setTargets] = useState<Target[]>([]);
   /** Everyone you follow or who follows you: searchable, never suggested on its own. */
@@ -236,9 +239,24 @@ export function ShareSheet({
   const q = query.trim().toLowerCase();
   /** Everyone you could send to, suggestions first, each once. */
   const everyone: Target[] = [...targets, ...pool.filter((p) => !targets.some((t) => t.key === p.key))];
-  /** Searching reaches everyone you follow; not searching shows the suggestions. */
+  /**
+   * Searching reaches everyone you follow; not searching shows the
+   * suggestions.
+   *
+   * Whoever is already picked stays at the front of a search, because a
+   * search they do not match hid them: the faces vanished, the count in the
+   * button did not, and the only way to see who was still on the list was to
+   * clear what you had typed.
+   */
   const filtered: Target[] = q
-    ? everyone.filter((t) => t.name.toLowerCase().includes(q) || (t.username ?? "").toLowerCase().includes(q))
+    ? [
+        ...everyone.filter((t) => sent.has(t.key)),
+        ...everyone.filter(
+          (t) =>
+            !sent.has(t.key) &&
+            (t.name.toLowerCase().includes(q) || (t.username ?? "").toLowerCase().includes(q)),
+        ),
+      ]
     : withFiller(targets, pool);
 
   function toggleSend(id: string) {
@@ -361,23 +379,29 @@ export function ShareSheet({
     void shareToShow();
   }
 
-  async function sendToSelected() {
-    if (sendingDm || sent.size === 0) return;
-    setSendingDm(true);
-    const ids = [...sent];
+  /** Where one share landed: the conversation it reached, or nothing. */
+  type SendResult = { target: Target; conversationId: string | null };
+
+  /**
+   * Send to exactly these, and say what happened to each.
+   *
+   * Takes the keys rather than reading `sent`, so the same path serves the
+   * send and a Try again from the toast — by then the sheet has closed and
+   * the selection has been cleared.
+   */
+  async function sendTo(keys: string[]): Promise<SendResult[]> {
     const message = note.trim();
-    // Per-recipient success/failure: sends used to fail silently, so a share
-    // that reached nobody still showed the "Sent" confirmation.
     const metadata = shareMetadata(targetType, imageUrls?.length ?? 0, selectedIdx);
-    const results = await Promise.all(
-      ids.map(async (key) => {
+    const chosen = keys
+      .map((key) => everyone.find((x) => x.key === key))
+      .filter((t): t is Target => Boolean(t));
+    return Promise.all(
+      chosen.map(async (t) => {
         // A group is already a conversation; a person needs theirs found or made.
-        const t = everyone.find((x) => x.key === key);
-        if (!t) return false;
         let convId: string | null = t.kind === "group" ? t.id : null;
         if (!convId) {
           const { data, error } = await supabase.rpc("get_or_create_dm", { p_other: t.id });
-          if (error || !data) return false;
+          if (error || !data) return { target: t, conversationId: null };
           convId = data as string;
         }
         const { error: sendErr } = targetType === "shot"
@@ -391,7 +415,7 @@ export function ShareSheet({
               p_post_id: postId, p_reply_to_id: undefined, p_metadata: metadata,
               p_comment_id: commentId,
             });
-        if (sendErr) return false;
+        if (sendErr) return { target: t, conversationId: null };
         // Counted per conversation it reached, and only once the send
         // succeeded — the existing share_count trigger fires on the
         // message row, so this and that agree about what happened.
@@ -404,20 +428,56 @@ export function ShareSheet({
             p_post_id: undefined, p_reply_to_id: undefined,
           });
         }
-        return true;
+        return { target: t, conversationId: convId };
       }),
     );
+  }
+
+  /**
+   * What the send is told to you, after the sheet has gone.
+   *
+   * Nothing is reported inside the sheet any more. Sending is over the moment
+   * you press the button, so holding the sheet open to say so left the thing
+   * you had just sent on screen with a row of ticks on it, and a failure
+   * stranded you on a sheet whose only remaining move was to close it
+   * yourself. It closes either way, and the toast carries the outcome and the
+   * one thing you would do next: open the chat, or try the ones that missed.
+   */
+  function report(results: SendResult[]) {
+    const said = shareReport(results.map((r) => ({ name: r.target.name, conversationId: r.conversationId })));
+    if (!said) return;
+    const one = said.offer === "chat" ? results.find((r) => r.conversationId) : undefined;
+    const missed = results.filter((r) => !r.conversationId);
+    const face = one?.target ?? (missed.length === 1 ? missed[0].target : undefined);
+    showToast(said.text, said.kind, {
+      label: said.label,
+      variant: "offer",
+      detail: said.detail,
+      thumb: face ? { src: face.avatar_url, name: face.name, hue: face.avatar_hue } : undefined,
+      onClick: () => {
+        if (said.offer === "retry") {
+          void sendTo(missed.map((r) => r.target.key)).then(report);
+          return;
+        }
+        router.push(said.conversationId ? `/messages/${said.conversationId}` : "/messages");
+      },
+    });
+  }
+
+  async function sendToSelected() {
+    if (sendingDm || sent.size === 0) return;
+    setSendingDm(true);
+    const results = await sendTo([...sent]);
     setSendingDm(false);
-
-    const failed = results.filter((ok) => !ok).length;
-    if (failed === ids.length) {
-      showToast("Couldn't send. Try again.");
-      return;
-    }
-    if (failed > 0) showToast(`Sent to ${ids.length - failed} of ${ids.length}.`);
-
+    // The tick, then the sheet goes and the toast takes over.
     setDmDone(true);
-    setTimeout(() => { setDmDone(false); setSent(new Set()); setNote(""); onClose(); }, 900);
+    setTimeout(() => {
+      setDmDone(false);
+      setSent(new Set());
+      setNote("");
+      onClose();
+      report(results);
+    }, 520);
   }
 
   /* --- The photo step ----------------------------------------------------- */
@@ -496,20 +556,29 @@ export function ShareSheet({
           maxLength={500}
           className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3.5 text-sm outline-none placeholder:text-faint"
         />
-        {/* Just the icon: who it goes to is already written beside it. */}
+        {/* The mark for passing something on, and how many it is going to.
+            It used to read "Send to 2" to a screen reader and show a bare
+            arrow to everyone else, so the number — the one thing you check
+            before pressing it — was the only part not on the button. The
+            words stay as the label; the digit is now beside the icon. */}
         <button
           type="button"
           onClick={() => void sendToSelected()}
           disabled={sendingDm || sent.size === 0}
           aria-label={commentId ? `Forward to ${sent.size}` : `Send to ${sent.size}`}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[30%] bg-accent text-accent-ink transition-transform active:scale-[0.94] disabled:opacity-60"
+          className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[22px] bg-accent px-3.5 text-accent-ink transition-transform active:scale-[0.94] disabled:opacity-60"
         >
           {sendingDm ? (
             <Loader2 size={18} className="animate-spin" />
           ) : dmDone ? (
             <Check size={19} strokeWidth={3} />
           ) : (
-            <SendIcon size={18} weight="fill" />
+            <>
+              <ShareIcon size={18} weight="fill" />
+              <span aria-hidden className="text-sm font-extrabold tabular-nums">
+                {sent.size}
+              </span>
+            </>
           )}
         </button>
       </div>

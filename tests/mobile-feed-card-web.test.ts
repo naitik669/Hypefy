@@ -22,8 +22,11 @@ describe("the header", () => {
     expect(card).toMatch(/when: \{ marginLeft: 4, color: palette\.faint, fontFamily: family\.normal, fontSize: type\.xs \}/);
   });
 
-  it("Follow sits beside the ⋯, never on your own post", () => {
-    expect(web).toMatch(/\{uid && uid !== post\.user_id && \(\s*<FollowButton/);
+  it("Follow sits beside the ⋯, never on your own post, and goes once you follow", () => {
+    // The audit found it on nearly every card in a feed of people you
+    // follow: both clients now drop it, keeping a request you can take back.
+    expect(web).toMatch(/\{uid && uid !== post\.user_id && \(!following \|\| requested\) && \(\s*<FollowButton/);
+    expect(card).toContain('if (state === "following") return null;');
     expect(card).toMatch(/\{viewerId && viewerId !== post\.user_id && <FollowChip targetId=\{post\.user_id\} following=\{followingAtFirst\} \/>\}/);
     expect(home).toMatch(/following=\{following\.has\(item\.post\.user_id\)\}/);
   });
@@ -62,7 +65,10 @@ describe("the actions", () => {
   it("a refused rehype puts the mark and the count back", () => {
     // 25 Dec 2026: through feed/marks, driven on the real card in tests/mobile-feed-marks.
     const marks = strip(readFileSync("apps/mobile/src/feed/useMarks.ts", "utf8"));
-    expect(marks).toMatch(/await setRehype\(supabase as never, viewerId, "post", postId, !on, null\)/);
+    // The kind is an argument now, because a Shot card in the feed rehypes
+    // through the same hook; a post card leaves it at its "post" default.
+    expect(marks).toMatch(/await setRehype\(supabase as never, viewerId, kind, postId, !on, null\)/);
+    expect(marks).toContain('kind: "post" | "shot" = "post",');
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { FEED_TAB_EMPTY } from "@hypefy/core/feed-tabs";
 import { readFileSync, existsSync } from "node:fs";
 import {
   assemble,
@@ -379,7 +380,8 @@ describe("what the card's actions do", () => {
     expect([...actions.matchAll(/<HoldButton/g)].length, "an action became holdable without being announced").toBe(2);
     expect(actions, "rehype is no longer wired").toMatch(/onPress=\{toggleRehype\}/);
     expect(actions, "hyping is no longer wired").toMatch(/onPress=\{pressHype\}/);
-    expect(actions, "comments are no longer reachable").toMatch(/router\.push\(/);
+    // 30 Dec 2026: comments are a sheet over the post, not a screen (his notes 3 and 7).
+    expect(actions, "comments are no longer reachable").toMatch(/onPress=\{\(\) => setTalkOpen\(true\)\}/);
     // 15 Dec 2026: Share opens the web's Send to sheet (mobile-share-sheet).
     expect(actions, "share is no longer wired").toMatch(/\{\.\.\.quickShare\.press\}/);
     expect(src).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
@@ -461,7 +463,9 @@ describe("the three states are all said out loud", () => {
     expect(src).toMatch(/Could not load your feed/);
     expect(src).toMatch(/\{error\}/);
     expect(src).toMatch(/ListEmptyComponent/);
-    expect(src).toMatch(/Nothing here yet/);
+    // 30 Dec 2026: the three feeds each say their own thing when empty, from
+    // one place (@hypefy/core/feed-tabs), so the words are no longer here.
+    expect(src).toMatch(/FEED_TAB_EMPTY\[tab\]\.title/);
   });
 
   it("the empty state is not a blank screen, because it is a state real users hit", () => {
@@ -473,7 +477,10 @@ describe("the three states are all said out loud", () => {
      */
     const src = body(SCREEN);
     const empty = src.slice(src.indexOf("ListEmptyComponent"));
-    expect(empty).toMatch(/Follow a few people/);
+    expect(empty).toMatch(/FEED_TAB_EMPTY\[tab\]\.body/);
+    expect(FEED_TAB_EMPTY.foryou.body).toMatch(/Follow a few people/);
+    // And a page that FAILED says that instead, rather than "nothing here".
+    expect(empty).toMatch(/That did not load/);
     expect(empty).toMatch(/Pull down/);
   });
 

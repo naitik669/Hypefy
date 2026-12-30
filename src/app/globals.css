@@ -1900,11 +1900,12 @@ html[data-dm-leave]::view-transition-old(root) {
   .animate-scrim-in { animation: none; }
 }
 
-/* A held comment, lifted clear of the thread it sits in: it rises a little
-   and settles in the middle of the screen, and its actions come in just
-   behind it so the eye reads the comment first and the row second. */
+/* A held comment, lifted clear of the thread it sits in: it swells where it
+   stands, and its actions come in just behind it so the eye reads the comment
+   first and the row second. It used to rise 14px on its way to the middle of
+   the screen; now it never leaves its place, so travel would only shake it. */
 @keyframes held-lift {
-  from { transform: translateY(14px) scale(0.96); opacity: 0; }
+  from { transform: scale(0.97); opacity: 0.4; }
   to { transform: none; opacity: 1; }
 }
 .animate-held-lift {
@@ -1919,6 +1920,23 @@ html[data-dm-leave]::view-transition-old(root) {
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-held-lift, .animate-held-tile { animation: none; }
+}
+
+/* The comment you just left, melting back into the thread.
+   It arrives washed in lime and the wash drains away over a few seconds, so
+   you can see which one is yours without the thread keeping a permanently
+   coloured row in it. Ends at transparent rather than at the row's own
+   colour: a row has no colour of its own, and painting one in would leave a
+   block of flat grey behind on anything the thread is drawn over. */
+@keyframes comment-melt {
+  from { background-color: rgba(163, 230, 53, 0.17); }
+  to { background-color: rgba(163, 230, 53, 0); }
+}
+.animate-comment-melt {
+  animation: comment-melt 3.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-comment-melt { animation: none; }
 }
 
 /* Today's pages opening under the filter row. It grows into the space it

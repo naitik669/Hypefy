@@ -87,7 +87,9 @@ describe("shares that actually happened", () => {
     // noteShare was added BEFORE the guard — the call that would count
     // every failed send. What matters is that none appears before it.
     const fn = sheet.slice(sheet.indexOf("const { error: sendErr }"));
-    const guard = fn.indexOf("if (sendErr) return false;");
+    // 30 Dec 2026: a send answers with where it landed rather than a
+    // boolean, so the guard returns the miss. The order is the point.
+    const guard = fn.indexOf("if (sendErr) return { target: t, conversationId: null };");
     const firstNote = fn.indexOf('noteShare("dm")');
     expect(guard).toBeGreaterThan(-1);
     expect(firstNote).toBeGreaterThan(guard);

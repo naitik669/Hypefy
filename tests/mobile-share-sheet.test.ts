@@ -4,7 +4,6 @@ import type { Target } from "@hypefy/core/share-targets";
 import {
   addToShow,
   loadShareTargets,
-  sendOutcome,
   sendShare,
   shareChoices,
   shareLink,
@@ -137,7 +136,13 @@ describe("sending", () => {
   it("a person's chat is found or made, a group is already one, and the note follows as its own message", async () => {
     const f = fake();
     const out = await sendShare(f.client, { kind: "post", id: "p1", picked: [person("a"), group("g1")], note: "  look ", imageCount: 3, slide: 2 });
-    expect(out).toEqual({ sent: 2, failed: 0 });
+    expect(out.sent).toBe(2);
+    expect(out.failed).toBe(0);
+    // Where each one landed, for the toast after the sheet closes.
+    expect(out.landings).toEqual([
+      { name: "a", conversationId: "c-a" },
+      { name: "g1", conversationId: "g1" },
+    ]);
     expect(f.calls.filter((c) => c.fn === "get_or_create_dm").map((c) => c.args)).toEqual([{ p_other: "a" }]);
     const sends = f.calls.filter((c) => c.fn === "send_message");
     expect(sends).toContainEqual({ fn: "send_message", args: { p_conversation_id: "c-a", p_kind: "post", p_post_id: "p1", p_metadata: { slide: 2 } } });
@@ -159,7 +164,13 @@ describe("sending", () => {
   it("each recipient on its own: a failure is counted, and only a delivered share is recorded", async () => {
     const f = fake({ dmFails: new Set(["b"]), sendFails: new Set(["c-c"]) });
     const out = await sendShare(f.client, { kind: "post", id: "p1", picked: [person("a"), person("b"), person("c")], note: "hi", imageCount: 1, slide: 0 });
-    expect(out).toEqual({ sent: 1, failed: 2 });
+    expect(out.sent).toBe(1);
+    expect(out.failed).toBe(2);
+    expect(out.landings).toEqual([
+      { name: "a", conversationId: "c-a" },
+      { name: "b", conversationId: null },
+      { name: "c", conversationId: null },
+    ]);
     expect(f.calls.filter((c) => c.fn === "record_share").map((c) => c.args)).toEqual([
       { p_target_type: "post", p_target_id: "p1", p_destination: "dm" },
     ]);
@@ -167,13 +178,26 @@ describe("sending", () => {
     expect(f.calls.filter((c) => c.fn === "send_message" && c.args.p_kind === "text").map((c) => c.args.p_conversation_id)).toEqual(["c-a"]);
   });
 
-  it("says what the web says", () => {
+  /**
+   * 30 Dec 2026: the sheet reports nothing itself any more. It closes on
+   * send, and one toast — built from the same shareReport on both clients —
+   * says who it reached, who it missed, and what to do about it. The old
+   * "Sent to 1 of 3." lived inside the sheet, which is the thing that has
+   * gone, so the words are now asserted against shareReport itself
+   * (tests/share-report.test.ts) and only the wiring is read here.
+   */
+  it("both clients report a send through shareReport, after the sheet has closed", () => {
     const web = readFileSync("src/components/feed/ShareSheet.tsx", "utf8");
-    expect(web).toContain('showToast("Couldn\'t send. Try again.")');
-    expect(web).toContain("showToast(`Sent to ${ids.length - failed} of ${ids.length}.`)");
-    expect(sendOutcome({ sent: 0, failed: 2 })).toBe("Couldn't send. Try again.");
-    expect(sendOutcome({ sent: 1, failed: 2 })).toBe("Sent to 1 of 3.");
-    expect(sendOutcome({ sent: 3, failed: 0 })).toBeNull();
+    const phone = readFileSync("apps/mobile/src/share/ShareSheet.tsx", "utf8");
+    for (const source of [web, phone]) {
+      expect(source).toContain("shareReport(");
+      // Nothing left that says a send failed while the sheet is still up.
+      expect(source).not.toContain("Couldn't send. Try again.");
+      expect(source).not.toMatch(/Sent to \$\{[^}]*\} of /);
+    }
+    // The sheet goes first, then the toast: report runs after close().
+    expect(web.indexOf("onClose();\n      report(results);")).toBeGreaterThan(0);
+    expect(phone.indexOf("close();\n      report(landings);")).toBeGreaterThan(0);
   });
 
   it("links are the web's", () => {
@@ -264,12 +288,15 @@ describe("the sheet is the web's", () => {
     expect(WEB).toMatch(/if \(targetType === "post" && \(imageUrls\?\.length \?\? 0\) > 1\) \{\s*setPicking\(true\);/);
   });
 
-  it("faces 76 three across, and a failed send keeps the sheet open", () => {
+  it("faces 76 three across, and the sheet closes whatever the send did", () => {
     expect(WEB).toMatch(/size=\{76\}/);
     expect(PHONE).toMatch(/const FACE = 76;/);
     expect(PHONE).toMatch(/size=\{76\}/);
     expect(PHONE).toMatch(/cell: \{ width: "33\.333%"/);
+    // 30 Dec 2026: no early return on a failure — the sheet goes either way
+    // and the toast carries what happened.
     const fn = PHONE.slice(PHONE.indexOf("async function send()"), PHONE.indexOf("const safe ="));
-    expect(fn).toMatch(/if \(result\.sent === 0\) \{\s*if \(words\) say\(words, "error"\);\s*return;\s*\}/);
+    expect(fn).not.toMatch(/say\(/);
+    expect(fn).toMatch(/close\(\);\s*report\(landings\);/);
   });
 });

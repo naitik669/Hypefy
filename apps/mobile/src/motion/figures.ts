@@ -22,8 +22,8 @@ export const ENTRANCES = {
   message: { from: { y: 7, scale: 0.96 }, ms: 280, curve: OUT },
   /** .animate-menu-pop: a menu opening from its button. */
   menu: { from: { y: -4, scale: 0.94 }, ms: 180, curve: OUT },
-  /** .animate-held-lift: the held comment. */
-  held: { from: { y: 14, scale: 0.96 }, ms: 200, curve: [0.2, 0.9, 0.3, 1] },
+  /** .animate-held-lift: the held comment, swelling where it stands. */
+  held: { from: { scale: 0.97 }, ms: 200, curve: [0.2, 0.9, 0.3, 1] },
   /** .animate-held-tile: the actions just behind it. */
   tile: { from: { y: 8 }, ms: 180, curve: EASE_OUT },
   /** .animate-receipt-in: "Sent" becoming "Seen". */

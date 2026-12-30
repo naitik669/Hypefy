@@ -168,7 +168,8 @@ describe("the phone has them too", () => {
 
   it("drawn on both screens, and told of a hype and a follow on both", () => {
     expect(strip("src/app/(app)/home/page.tsx")).toMatch(/wantsFirstThings\(user\) \? loadFirstState\(supabase, user\.id\) : null[\s\S]*\{firstState && <FirstThings /);
-    expect(strip("apps/mobile/app/(tabs)/home.tsx")).toMatch(/ListHeaderComponent=\{\s*<View onLayout=\{\(e\) => void \(above\.current = e\.nativeEvent\.layout\.height\)\}>\s*<ShowsRow[^>]*\/>\s*<FirstThings toFirstPost=\{toFirstPost\} \/>/);
+    // 30 Dec 2026: on For You, which is the tab it belongs to.
+    expect(strip("apps/mobile/app/(tabs)/home.tsx")).toMatch(/tab === "foryou" \? \(\s*<View onLayout=\{\(e\) => void \(above\.current = e\.nativeEvent\.layout\.height\)\}>\s*<ShowsRow[^>]*\/>\s*<FirstThings toFirstPost=\{toFirstPost\} \/>/);
     expect(strip("apps/mobile/src/home/FirstThings.tsx")).toMatch(/if \(!user \|\| !wantsFirstThings\(user\)\) \{/);
     expect(strip("src/app/(app)/notifications/page.tsx")).toMatch(/<PushNudge \/>\s*<WelcomeRow \/>/);
     expect(strip("apps/mobile/app/notifications.tsx")).toMatch(/<PushNudge \/>\s*<WelcomeRow \/>/);

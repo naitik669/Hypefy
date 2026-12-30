@@ -217,37 +217,46 @@ describe("the bubble laid over the card", () => {
 describe("the menu a held comment opens", () => {
   const src = read("src/components/feed/HeldCommentMenu.tsx");
 
-  it("lifts the comment to the middle, with the thread blurred behind", () => {
-    expect(src).toContain("fixed inset-0 z-[220] flex items-center justify-center");
+  /*
+   * 30 Dec 2026, his note 8: it lifts WHERE IT STANDS. It used to fly to the
+   * middle of the screen with its options under it, so every hold moved the
+   * thing being held away from the thumb holding it. Where it goes is now
+   * arithmetic in @hypefy/core/held-comment, checked in
+   * tests/held-comment.test.ts and run in tests/comment-hold-run.test.ts.
+   */
+  it("lifts in place, with the thread blurred behind", () => {
+    expect(src).toContain("fixed inset-0 z-[220]");
+    expect(src).not.toContain("flex items-center justify-center");
     expect(src).toContain("bg-black/70 backdrop-blur-md");
     expect(src).toContain("animate-held-lift");
+    expect(src).toContain("heldPlacement(anchor");
   });
 
-  it("no longer depends on where the thumb was", () => {
-    // The old menu opened at the press point and ran off the bottom of the
-    // screen, hiding the very comment it was about.
-    expect(sheet).toContain("const [actionOn, setActionOn] = useState<{ node: Node; threadId: string } | null>(null);");
-    expect(sheet).not.toContain("window.innerHeight : 800) - 210");
+  it("opens against the comment, from the box it was held at", () => {
+    expect(sheet).toContain("const [actionOn, setActionOn] = useState<{ node: Node; threadId: string; box: Box } | null>(null);");
+    // Measured from the row itself, not from the press: a thumb's position
+    // says nothing about where the comment is.
+    expect(sheet).toContain("onLongPress(node, threadId, boxOf(rowRef.current))");
     expect(src).not.toContain("clientX");
   });
 
   it("options run down a column, bare, as the post peek's do", () => {
     // No tile around each one: boxing six options left most of the screen
     // empty around a small grid and made them read as a keypad.
-    expect(src).toContain('<div className="flex flex-col">');
-    expect(src).toContain("<a.icon size={21}");
-    expect(src).toContain("animationDelay: `${40 + i * 22}ms`");
+    expect(src).toContain("<action.icon size={20}");
+    expect(src).toContain("animationDelay: `${delay}ms`");
+    expect(src).toContain("40 + i * 22");
     expect(src).not.toContain("grid-cols-3");
-    expect(src).not.toContain("bg-elevated text-[10.5px]");
   });
 
-  it("the comment takes the width it can have", () => {
-    expect(src).toContain('const MAX_W = "440px";');
-    expect(src).toContain('className="animate-held-lift relative flex w-full flex-col gap-4" style={{ maxWidth: MAX_W }}');
+  it("the card is the comment's own width, 6px proud of it", () => {
+    expect(src).toContain("width: place.card.width, padding: HELD_INSET");
+    expect(src).not.toContain('const MAX_W = "440px";');
   });
 
-  it("only what removes something is marked dangerous", () => {
-    expect(src).toContain('a.danger ? "text-danger" : "text-white/90"');
+  it("only what removes something is marked dangerous, and it has its own card", () => {
+    expect(src).toContain('action.danger ? "text-danger" : "text-white/90"');
+    expect(src).toContain("bg-[#3a1d1d]");
     // Reporting costs the reader nothing and undoes nothing, so only
     // Delete carries the mark. Two reds side by side also make the one that
     // really removes something easy to hit by accident.
@@ -259,7 +268,7 @@ describe("the menu a held comment opens", () => {
 
   it("holding is not the only way in", () => {
     expect(sheet).toContain('aria-label="Comment options"');
-    expect(sheet).toContain("onClick={() => onLongPress(node, threadId)}");
+    expect(sheet).toContain("onClick={() => onLongPress(node, threadId, boxOf(rowRef.current))}");
   });
 });
 

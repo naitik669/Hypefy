@@ -88,7 +88,9 @@ export function BottomSheet({
   children,
   footer,
   size = "content",
+  rest: restProp,
   reportTop,
+  reportProgress,
   dim = true,
   beside = false,
 }: {
@@ -127,6 +129,24 @@ export function BottomSheet({
    * comments — and two of them writing the same property would fight.
    */
   reportTop?: string;
+  /**
+   * A CSS custom property to keep at how far from the top this sheet is, as a
+   * number from 1 (resting) to 0 (pulled all the way up).
+   *
+   * reportTop says where the edge is; this says how far through the movement
+   * it is, and only a number can be multiplied in a calc(). It is what lets
+   * something behind the sheet change SHAPE with the drag rather than only
+   * move — the post above the comments shrinking into the sheet's own header
+   * (CommentStage) is one expression per property, with no React in the loop.
+   */
+  /**
+   * Where a "half" sheet rests, when the caller needs a particular height:
+   * the comments open with the post above them, and how much room that takes
+   * depends on whether the post has a photo. Left out, a half sheet rests at
+   * half the screen as it always has.
+   */
+  rest?: number;
+  reportProgress?: string;
   /**
    * Whether to darken and blur what is behind the sheet. On by default,
    * because usually the thing behind is a page you have stepped away from.
@@ -210,7 +230,7 @@ export function BottomSheet({
    * A thread that opened at the height of its three comments, and again at
    * the height of its thirty, is a different surface every time you tap.
    */
-  const rest = size === "tall" ? 0.8 : 0.5;
+  const rest = restProp ?? (size === "tall" ? 0.8 : 0.5);
   const detents = size !== "content";
   const heights = detents
     ? {
@@ -236,6 +256,7 @@ export function BottomSheet({
   const sheetH = useRef(0);
   /** Read inside place(), which must not be rebuilt when the prop changes. */
   const reportRef = useRef(reportTop);
+  const progressRef = useRef(reportProgress);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   /** The same two heights, in pixels, for a drag to work against. */
@@ -246,6 +267,43 @@ export function BottomSheet({
   }, [screenH, rest]);
 
   /**
+   * Tell whatever is behind the sheet where its top edge is, and how far
+   * through the movement it is. One place, called from the drag, the settle,
+   * the way in and the way out — never through React, because this runs on
+   * every frame of a touchmove.
+   */
+  const report = useCallback(
+    (top: number) => {
+      const root = document.documentElement.style;
+      if (reportRef.current) root.setProperty(reportRef.current, `${top}px`);
+      if (progressRef.current) {
+        const { rest: restPx, top: topPx } = stops();
+        const screen = screenH ?? window.innerHeight;
+        const restTop = screen - restPx;
+        const fullTop = screen - topPx;
+        const span = restTop - fullTop;
+        const p = span <= 0 ? 1 : Math.min(1, Math.max(0, (top - fullTop) / span));
+        // Three decimals: enough for a 400px travel, short enough that the
+        // property is not rewritten with noise on every frame.
+        root.setProperty(progressRef.current, p.toFixed(3));
+      }
+    },
+    [stops, screenH],
+  );
+
+  /**
+   * The current `report`, for place() to reach.
+   *
+   * place() is built once, on purpose — it owns the drag and must not be
+   * rebuilt when a prop changes — so it cannot close over a callback that
+   * does change.
+   */
+  const reportNow = useRef(report);
+  useEffect(() => {
+    reportNow.current = report;
+  }, [report]);
+
+  /**
    * Watch the sheet's own height so place() never has to measure, and take
    * the property away again on the way out — otherwise whatever was making
    * room for the sheet keeps making room for a sheet that has gone.
@@ -253,6 +311,7 @@ export function BottomSheet({
   useEffect(() => {
     const el = sheetRef.current;
     reportRef.current = reportTop;
+    progressRef.current = reportProgress;
     if (!showing || !el) return;
 
     // place() owns the drag, but not the way in: the entrance animation sets
@@ -261,11 +320,7 @@ export function BottomSheet({
     // marked here and dragging is marked there.
     const mark = () => {
       sheetH.current = el.offsetHeight;
-      if (!reportTop) return;
-      document.documentElement.style.setProperty(
-        reportTop,
-        `${Math.max(0, Math.round(window.innerHeight - sheetH.current))}px`,
-      );
+      report(Math.max(0, Math.round(window.innerHeight - sheetH.current)));
     };
     mark();
 
@@ -278,15 +333,15 @@ export function BottomSheet({
     ro?.observe(el);
     window.addEventListener("resize", mark);
 
-    const prop = reportTop;
+    const props = [reportTop, reportProgress];
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", mark);
       // Whatever was making room must stop making room for a sheet that has
       // gone, or the video never comes back.
-      if (prop) document.documentElement.style.removeProperty(prop);
+      for (const prop of props) if (prop) document.documentElement.style.removeProperty(prop);
     };
-  }, [showing, reportTop, expanded]);
+  }, [showing, reportTop, reportProgress, report, expanded]);
 
   const trapRef = useFocusTrap<HTMLDivElement>(mounted && open);
 
@@ -303,11 +358,8 @@ export function BottomSheet({
       // Every move of this sheet goes through here — the drag, the settle,
       // the way in and the way out — so this is the one place that can tell
       // whatever is behind it where the top edge now is.
-      if (reportRef.current && sheetH.current) {
-        document.documentElement.style.setProperty(
-          reportRef.current,
-          `${Math.max(0, Math.round(window.innerHeight - sheetH.current + y))}px`,
-        );
+      if (sheetH.current) {
+        reportNow.current(Math.max(0, Math.round(window.innerHeight - sheetH.current + y)));
       }
     }
     // The backdrop is deliberately NOT tied to the drag. Fading it by the
@@ -366,6 +418,13 @@ export function BottomSheet({
           el.style.transition = "none";
           el.style.height = `${d.h}px`;
         }
+        // The height this frame, told to place() rather than left to the
+        // observer: a growing sheet moves its own top edge, and a ResizeObserver
+        // learns about that a frame or two late (and never, in a WebView that
+        // has none). Without this, pulling the sheet up reported a top edge
+        // that had not moved, and anything shaped by the drag sat still until
+        // the finger let go.
+        sheetH.current = d.h;
         place(d.dy);
         return;
       }
@@ -431,12 +490,8 @@ export function BottomSheet({
         // whatever was making room stays the wrong size. Taken from the
         // height being settled to, not from a measurement, because that
         // height is still animating.
-        if (reportRef.current) {
-          document.documentElement.style.setProperty(
-            reportRef.current,
-            `${Math.max(0, Math.round(window.innerHeight - (grew ? top : rest)))}px`,
-          );
-        }
+        sheetH.current = grew ? top : rest;
+        reportNow.current(Math.max(0, Math.round(window.innerHeight - (grew ? top : rest))));
       }
       return;
     }

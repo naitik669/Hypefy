@@ -4,30 +4,27 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
+import { FEED_TABS, asFeedTab, type FeedTab } from "@hypefy/core/feed-tabs";
 import { FloatingMenu } from "@/components/ui/FloatingMenu";
 import { haptics } from "@/lib/haptics";
 
-export type FeedTab = "foryou" | "following" | "hypers";
+export type { FeedTab };
 
 /**
- * The tabs you can switch to.
+ * The tabs you can switch to, and their names, shared with the phone
+ * (@hypefy/core/feed-tabs) so that the two switchers cannot drift.
  *
  * There was a Favourites tab too: a second private list of people, with
  * nearly the same purpose as Hypers and one entry in the whole app. The two
  * are one list now (migration 0111 moved everyone across), so an old
  * ?feed=favourite link simply falls back to For You.
  */
-const OPTIONS: { value: FeedTab; label: string }[] = [
-  { value: "foryou", label: "For You" },
-  { value: "following", label: "Following" },
-  { value: "hypers", label: "Hype buddies" },
-];
+const OPTIONS = FEED_TABS;
 
 /** Reads the active feed tab from the URL (?feed=), defaulting to "foryou". */
 export function useFeedTab(): FeedTab {
   const params = useSearchParams();
-  const raw = params.get("feed");
-  return (OPTIONS.some((o) => o.value === raw) ? raw : "foryou") as FeedTab;
+  return asFeedTab(params.get("feed"));
 }
 
 /**

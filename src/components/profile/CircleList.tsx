@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Plus, Star, X } from "lucide-react";
+import { Star, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
+import { AddTick } from "@/components/ui/AddTick";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
@@ -216,14 +217,8 @@ export function CircleList({
                     )}
                   </span>
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => void add(p)}
-                  disabled={pending === p.id}
-                  className="flex h-9 items-center gap-1 rounded-pill bg-accent px-3 text-xs font-bold text-accent-ink transition-transform active:scale-95 disabled:opacity-60"
-                >
-                  {pending === p.id ? <Check size={14} /> : <Plus size={14} />} Add
-                </button>
+                {/* His note 12: a plus, and a tick once they are in. */}
+                <AddTick name={p.name} added={false} busy={pending === p.id} onAdd={() => void add(p)} />
               </div>
             ))}
           </div>

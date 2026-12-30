@@ -143,6 +143,32 @@ describe("holding share", () => {
     expect(tiles()[0].querySelector("[aria-hidden], img, span")).toBeTruthy();
   });
 
+  it("the faces float on a dimmed page, with no card behind them", async () => {
+    await hold();
+    // 30 Dec 2026: the card went. Over a photo it read as a panel that had
+    // opened on top of the post, so the page darkens and the faces are the
+    // only lit thing on it.
+    const card = document.querySelector('[role="listbox"]') as HTMLElement;
+    expect(card.className).not.toMatch(/bg-elevated|border|shadow|backdrop-blur/);
+    const veil = document.querySelector("[data-hold-veil]") as HTMLElement;
+    expect(veil.className).toContain("bg-black/[0.72]");
+    // A face sits on nothing; the last tile, which is not a face, keeps its own.
+    const skin = (t: Element) => (t.querySelector("span") as HTMLElement).className;
+    expect(skin(tiles()[0])).toContain("bg-transparent");
+    expect(skin(tiles()[2])).toContain("bg-surface");
+  });
+
+  it("the last tile is More, with the app's three dots", async () => {
+    await hold();
+    // Not the share mark: it named the gesture you were already in the
+    // middle of rather than what the tile does.
+    await pointer(trigger(), "pointermove", 26 + 2 * 52 + 22, 366);
+    expect(document.body.textContent).toContain("More");
+    expect(document.body.textContent).not.toContain("Slide to a friend");
+    await pointer(trigger(), "pointerup", 26 + 2 * 52 + 22, 366);
+    expect(openSheet).toHaveBeenCalled();
+  });
+
   it("sends to whoever the thumb was on when it lifted", async () => {
     await hold();
     // The thumb comes to rest on the first face and lifts there.

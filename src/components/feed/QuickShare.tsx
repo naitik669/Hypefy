@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Share2 } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { haptics } from "@/lib/haptics";
@@ -205,7 +205,10 @@ export function ShareButton({
         };
       }),
       // Everyone else, and every other way to share, one slide further.
-      { key: "more", label: "Share", icon: Share2, onSelect: onOpenSheet },
+      // "More" with the three dots the rest of the app uses for it: the share
+      // mark on the end of a row of faces named the gesture you were already
+      // in the middle of, rather than what this one tile does.
+      { key: "more", label: "More", icon: MoreHorizontal, onSelect: onOpenSheet },
     ]);
   }, [send, onOpenSheet]);
 
@@ -227,6 +230,8 @@ export function ShareButton({
       // inside the feed it would sit under the veil and be blurred with it.
       layout="row"
       align={align}
+      // Faces on the dimmed page, no card: see NavHoldMenu's `bare`.
+      bare
       // The feed scrolls under this button, unlike the nav bar it borrows the
       // gesture from, so the page keeps its own touches until the stack opens.
       touchAction="pan-y"

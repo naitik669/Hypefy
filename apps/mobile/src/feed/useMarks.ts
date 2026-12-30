@@ -6,6 +6,7 @@ import { setRehype } from "@hypefy/core/rehype";
 import { supabase } from "../supabase";
 import { toast } from "../ui/toast";
 import { setSaved } from "./post-view";
+import { setShotSaved } from "../shots/viewer";
 import { markBusy, noteDone, onMarks, readMark, tap, type MarkKind, type Marks } from "./marks";
 
 /**
@@ -49,17 +50,29 @@ export function useHypeMark(kind: "post" | "shot" | "show", id: string, ownerId:
   return { state: { hyped, count }, pending, toggle };
 }
 
-/** The web's toggleRehype. `toggle` answers which way it went, or null when it did nothing. */
-export function useRehypeMark(postId: string, viewerId: string | null, initial: { on: boolean; count: number }) {
-  const on = useMark("post", postId, "rehyped", initial.on);
-  const count = useMark("post", postId, "rehypes", initial.count);
-  const pending = useBusy("post", postId, "rehyped");
+/**
+ * The web's toggleRehype. `toggle` answers which way it went, or null when
+ * it did nothing.
+ *
+ * Takes the kind because a Shot is rehyped exactly as a post is, through
+ * the same core function, and from 30 Dec 2026 the Shot card in the feed
+ * has the control (the Home audit: it had only a star).
+ */
+export function useRehypeMark(
+  postId: string,
+  viewerId: string | null,
+  initial: { on: boolean; count: number },
+  kind: "post" | "shot" = "post",
+) {
+  const on = useMark(kind, postId, "rehyped", initial.on);
+  const count = useMark(kind, postId, "rehypes", initial.count);
+  const pending = useBusy(kind, postId, "rehyped");
   function toggle(): "up" | "down" | null {
     if (!viewerId) return null;
-    const mine = tap("post", postId, { rehyped: !on, rehypes: Math.max(0, count + (on ? -1 : 1)) }, { rehyped: on, rehypes: count });
+    const mine = tap(kind, postId, { rehyped: !on, rehypes: Math.max(0, count + (on ? -1 : 1)) }, { rehyped: on, rehypes: count });
     if (!mine) return null;
     void (async () => {
-      const res = await setRehype(supabase as never, viewerId, "post", postId, !on, null);
+      const res = await setRehype(supabase as never, viewerId, kind, postId, !on, null);
       if (res.ok) mine.settle({ rehyped: res.rehyped });
       else mine.fail();
     })();
@@ -69,15 +82,25 @@ export function useRehypeMark(postId: string, viewerId: string | null, initial: 
 }
 
 /** The web's persistSave. `toggle` answers whether it did anything; `persist` whether it was written. */
-export function useSaveMark(postId: string, viewerId: string | null, initial: boolean) {
-  const on = useMark("post", postId, "saved", initial);
-  const pending = useBusy("post", postId, "saved");
+export function useSaveMark(
+  postId: string,
+  viewerId: string | null,
+  initial: boolean,
+  kind: "post" | "shot" = "post",
+) {
+  const on = useMark(kind, postId, "saved", initial);
+  const pending = useBusy(kind, postId, "saved");
   function write(next: boolean): Promise<boolean> | null {
     if (!viewerId) return null;
-    const mine = tap("post", postId, { saved: next }, { saved: on });
+    const mine = tap(kind, postId, { saved: next }, { saved: on });
     if (!mine) return null;
     return (async () => {
-      const ok = await setSaved(supabase as never, viewerId, postId, next).catch(() => false);
+      // A Shot is kept in the same Library through its own table, which is
+      // what setShotSaved writes (shots/viewer).
+      const ok = await (kind === "shot"
+        ? setShotSaved(supabase as never, viewerId, postId, next)
+        : setSaved(supabase as never, viewerId, postId, next)
+      ).catch(() => false);
       if (ok) mine.settle();
       else if (mine.fail()) toast(next ? "Couldn't save" : "Couldn't unsave", "error");
       return ok;
@@ -89,7 +112,7 @@ export function useSaveMark(postId: string, viewerId: string | null, initial: bo
     toggle: () => write(!on) !== null,
     persist: (next: boolean) => write(next) ?? Promise.resolve(false),
     /** Filing it in a playlist saved it, or was refused: no request of its own. */
-    note: (saved: boolean) => noteDone("post", postId, { saved }),
+    note: (saved: boolean) => noteDone(kind, postId, { saved }),
   };
 }
 

@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REFRESH_FAILED, failedLoad, stillTheirs } from "../apps/mobile/src/ui/refresh-failure";
+import { LOAD_FAILED, REFRESH_FAILED, failedLoad, stillTheirs } from "../apps/mobile/src/ui/refresh-failure";
 import { clearToast, currentToast } from "../apps/mobile/src/ui/toast";
 import { button, drawsNothing, phone } from "./helpers/phone-screen";
 
@@ -26,7 +26,10 @@ const live = vi.hoisted(() => ({
 const read = vi.hoisted(() => (name: string, value: unknown) => async () => {
   live.asked.push(name);
   await live.held;
-  if (live.refuse.includes(name)) throw new Error(`${name} refused`);
+  // A sentence a person could read: the screen now replaces a machine's own
+  // words (refresh-failure's LOAD_FAILED), and this test is about which read
+  // failed, not about that.
+  if (live.refuse.includes(name)) throw new Error(`Reading ${name} stopped.`);
   return value;
 });
 const answer = vi.hoisted(() => () => {
@@ -132,10 +135,21 @@ afterEach(async () => {
 
 describe("the rule", () => {
   it("nothing on screen is a page with the reason; something on screen is a toast without it", () => {
-    expect(failedLoad({ hasData: false, message: "JWT expired" })).toEqual({ show: "page", message: "JWT expired" });
-    const kept = failedLoad({ hasData: true, message: "JWT expired" });
+    expect(failedLoad({ hasData: false, message: "Your invite has run out." })).toEqual({
+      show: "page",
+      message: "Your invite has run out.",
+    });
+    const kept = failedLoad({ hasData: true, message: "Your invite has run out." });
     expect(kept).toEqual({ show: "toast", text: REFRESH_FAILED });
     expect(REFRESH_FAILED).not.toMatch(/JWT|—/);
+  });
+
+  it("a machine's own words never reach the page", () => {
+    // The audit found a failed Home printing these two word for word.
+    for (const raw of ["TypeError: Failed to fetch", "permission denied for function get_feed", "JWT expired"]) {
+      expect(failedLoad({ hasData: false, message: raw })).toEqual({ show: "page", message: LOAD_FAILED });
+    }
+    expect(LOAD_FAILED).toBe("Check your connection and try again.");
   });
 
   it("only a different person rules out what is on screen", () => {
@@ -225,10 +239,10 @@ describe("Home's reads once the posts are in", () => {
   it("a refused hypes read fails the feed, the posts' own named first", async () => {
     live.refuse = ["shots hyped"];
     await draw(Home);
-    expect(host.textContent).toContain("shots hyped refused");
+    expect(host.textContent).toContain("Reading shots hyped stopped.");
     live.refuse = ["shots hyped", "hyped"];
     await act(async () => button(host, "Try again").click());
-    expect(host.textContent).toContain("Could not load your feedhyped refused");
+    expect(host.textContent).toContain("Could not load your feedReading hyped stopped.");
   });
 });
 

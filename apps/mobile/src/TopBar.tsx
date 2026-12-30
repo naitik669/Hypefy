@@ -1,6 +1,10 @@
-import { Text, View, Pressable, StyleSheet } from "react-native";
+import { useState } from "react";
+import { Modal, Text, View, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
+import { Check, ChevronDown } from "lucide-react-native";
+import { FEED_TABS } from "@hypefy/core/feed-tabs";
+import { feedTab, useFeedTab } from "@/feed/tab";
 import { layout } from "@hypefy/tokens";
 import { palette, type, family } from "@/theme";
 import { DestinationIcon } from "@/icons";
@@ -21,12 +25,14 @@ import { NotificationBell } from "@/notifications/Bell";
  * empty span on the right for signed-out visitors for exactly this, and
  * the same trick holds the centre here.
  *
- * What is deliberately NOT here yet:
+ * The wordmark is the feed switcher on Home, as it is on the website:
+ * tapping it opens For You, Following and Hype buddies. Before 30 Dec 2026
+ * the phone had no way to reach the last two at all — the worst single
+ * finding of the Home audit — and the comment here said the switcher was
+ * waiting on feed tabs. It is not waiting any more.
  *
- *  - The feed switcher. It needs feed tabs, which need a feed. The
- *    wordmark stands in the centre until then — not as a placeholder
- *    pretending to be a control, but as the thing that is actually true
- *    about this screen today.
+ * On every other tab the wordmark is still just the wordmark: nothing to
+ * switch, so no chevron and nothing to press.
  */
 
 /** Matches the web's `w-20` flanks: wide enough for a 40pt target plus air. */
@@ -34,6 +40,10 @@ const FLANK = 80;
 
 export function TopBar() {
   const insets = useSafeAreaInsets();
+  const path = usePathname();
+  const onHome = path === "/" || path === "/home";
+  const tab = useFeedTab();
+  const [open, setOpen] = useState(false);
 
   return (
     <View
@@ -60,10 +70,49 @@ export function TopBar() {
         * Nested inside the word's Text it would sit in the flow and push
         * "Hypefy" about 3px left, so it is a sibling here.
         */}
-      <View style={styles.markBox} accessibilityRole="header" accessibilityLabel="Hypefy">
-        <Text style={styles.mark}>Hypefy</Text>
-        <Text style={styles.markDot} importantForAccessibility="no">.</Text>
-      </View>
+      {onHome ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Feed: ${FEED_TABS.find((t) => t.value === tab)?.label}. Switch it`}
+          onPress={() => setOpen(true)}
+          style={styles.markBox}
+        >
+          <Text style={styles.mark}>{tab === "foryou" ? "Hypefy" : FEED_TABS.find((t) => t.value === tab)?.label}</Text>
+          {tab === "foryou" && (
+            <Text style={styles.markDot} importantForAccessibility="no">
+              .
+            </Text>
+          )}
+          <ChevronDown size={16} color={palette.muted} strokeWidth={2.5} style={styles.chevron} />
+        </Pressable>
+      ) : (
+        <View style={styles.markBox} accessibilityRole="header" accessibilityLabel="Hypefy">
+          <Text style={styles.mark}>Hypefy</Text>
+          <Text style={styles.markDot} importantForAccessibility="no">.</Text>
+        </View>
+      )}
+
+      {/* The switcher itself: the web's small anchored menu, under the bar. */}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={styles.catcher} onPress={() => setOpen(false)} />
+        <View style={[styles.menu, { top: layout.topBarHeight + insets.top - 6 }]}>
+          {FEED_TABS.map((option) => (
+            <Pressable
+              key={option.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: option.value === tab }}
+              onPress={() => {
+                setOpen(false);
+                feedTab.set(option.value);
+              }}
+              style={({ pressed }) => [styles.option, pressed && styles.optionOn]}
+            >
+              <Text style={styles.optionWords}>{option.label}</Text>
+              {option.value === tab && <Check size={15} color={palette.accent} strokeWidth={3} />}
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
 
       {/*
         * The right flank, the same width as the left so the wordmark sits
@@ -100,6 +149,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   flankEnd: { justifyContent: "flex-end" },
+  chevron: { marginLeft: 4 },
+  catcher: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
+  menu: {
+    position: "absolute",
+    alignSelf: "center",
+    minWidth: 184,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.elevated,
+    paddingVertical: 6,
+  },
+  option: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  optionOn: { backgroundColor: palette.surface },
+  optionWords: { color: palette.foreground, fontSize: 14, fontWeight: "600" },
   action: {
     width: 40,
     height: 40,

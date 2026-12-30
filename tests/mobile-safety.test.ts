@@ -339,7 +339,10 @@ describe("every surface the phone shows content on has the menu, wired", () => {
      * Report row opens the safety menu for that comment.
      */
     const comments = body("apps/mobile/src/comments/CommentsView.tsx");
-    expect(comments).toMatch(/onLongPress=\{\(\) => onHold\(node, threadId\)\}/);
+    // 30 Dec: it measures the row first, so the comment can lift where it
+    // stands (lift → onHold(node, threadId, box)).
+    expect(comments).toMatch(/onLongPress=\{lift\}/);
+    expect(comments).toMatch(/onHold\(node, threadId, \{ left, top, width, height \}\)/);
     expect(comments).toMatch(/else if \(key === "report"\) setReporting\(node\);/);
     expect(comments).toMatch(/type: "comment", id: reporting\.id, authorId: reporting\.user_id,/);
   });

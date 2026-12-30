@@ -1,5 +1,6 @@
 import { tolerate } from "@hypefy/core/query";
 import { shareMetadata, withFiller, type Target } from "@hypefy/core/share-targets";
+import type { ShareLanding } from "@hypefy/core/share-report";
 
 /**
  * Sending a post or a Shot from the phone, as the web's ShareSheet does it.
@@ -199,16 +200,20 @@ export async function sendShare(
     imageCount: number;
     slide: number;
   },
-): Promise<{ sent: number; failed: number }> {
+): Promise<{ sent: number; failed: number; landings: ShareLanding[] }> {
   const message = args.note.trim();
   const metadata = shareMetadata(args.kind, args.imageCount, args.slide);
-  const results = await Promise.all(
-    args.picked.map(async (t) => {
+  // Per recipient, with the conversation it reached: the toast after the
+  // sheet closes names who missed and offers the chat of the one who did,
+  // and neither is a count (share-report.ts).
+  const results: ShareLanding[] = await Promise.all(
+    args.picked.map(async (t): Promise<ShareLanding> => {
+      const missed = { name: t.name, conversationId: null };
       try {
         let convId: string | null = t.kind === "group" ? t.id : null;
         if (!convId) {
           const dm = await client.rpc("get_or_create_dm", { p_other: t.id });
-          if (dm.error || !dm.data) return false;
+          if (dm.error || !dm.data) return missed;
           convId = dm.data as string;
         }
         const sent =
@@ -220,26 +225,18 @@ export async function sendShare(
                 p_post_id: args.id,
                 ...(metadata ? { p_metadata: metadata } : {}),
               });
-        if (sent.error) return false;
+        if (sent.error) return missed;
         void noteShare(client, args.kind, args.id, "dm");
         // What you wrote goes after the post, as its own message.
         if (message) await client.rpc("send_message", { p_conversation_id: convId, p_body: message, p_kind: "text" });
-        return true;
+        return { name: t.name, conversationId: convId };
       } catch {
-        return false;
+        return missed;
       }
     }),
   );
-  const failed = results.filter((ok) => !ok).length;
-  return { sent: results.length - failed, failed };
-}
-
-/** The web's words after a send: nothing when all went, else what did. */
-export function sendOutcome(result: { sent: number; failed: number }): string | null {
-  const total = result.sent + result.failed;
-  if (result.failed === 0) return null;
-  if (result.sent === 0) return "Couldn't send. Try again.";
-  return `Sent to ${result.sent} of ${total}.`;
+  const failed = results.filter((r) => !r.conversationId).length;
+  return { sent: results.length - failed, failed, landings: results };
 }
 
 /**

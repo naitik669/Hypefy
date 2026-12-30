@@ -11,7 +11,7 @@
 
 /** Text that only a machine wrote: codes, stack-ish words, SQL. */
 const TECHNICAL =
-  /_|fetch|network|violates|permission denied|jwt|pgrst|function|relation|column|syntax|null value|duplicate key|constraint|timeout|abort|unexpected|internal|\bnull\b|undefined|\{|\}/i;
+  /_|fetch|network|load failed|violates|permission denied|jwt|pgrst|function|relation|column|syntax|null value|duplicate key|constraint|timeout|abort|unexpected|internal|\bnull\b|undefined|\{|\}/i;
 
 /**
  * The message if it reads as a sentence written for a person, otherwise the

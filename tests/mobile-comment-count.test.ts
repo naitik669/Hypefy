@@ -1,4 +1,4 @@
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, forwardRef, useImperativeHandle, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +32,19 @@ vi.mock("react-native", () => {
         onChange: (e: { target: { value: string } }) => (onChangeText as (t: string) => void)(e.target.value),
         onKeyDown: onSubmitEditing as never,
       }),
-    View: box,
+    // A row measures itself when it is held, so the comment can lift where
+    // it stands: the stand-in answers with a box of its own.
+    View: forwardRef(function View({ children }: Props, ref: unknown) {
+      useImperativeHandle(ref as never, () => ({
+        measureInWindow: (cb: (l: number, t: number, w: number, h: number) => void) => cb(16, 300, 358, 72),
+      }));
+      return createElement("div", null, children);
+    }),
+    // The wash on a comment you just left (motion/Melt).
+    Animated: { View: box, Value: class { interpolate() { return ""; } }, timing: () => ({ start() {}, stop() {} }) },
+    Easing: { out: (f: unknown) => f, ease: () => 0 },
+    AccessibilityInfo: { addEventListener: () => ({ remove() {} }), isReduceMotionEnabled: async () => false },
+    useWindowDimensions: () => ({ width: 390, height: 844 }),
   };
 });
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));

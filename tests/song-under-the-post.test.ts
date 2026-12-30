@@ -33,12 +33,14 @@ describe("where the song sits", () => {
   it("under the caption, where the post's own words end", () => {
     // A song is something the post says rather than something you do to it,
     // so it belongs with the words and not in the row of buttons.
-    const caption = card.indexOf("</ExpandableText>");
+    // The words are drawn where the post has a photo (a post with none puts
+    // them above the buttons instead, with the poll: see home-card-order).
+    const caption = card.indexOf("{images.length > 0 && words}");
     const chip = card.indexOf(CHIP);
-    const poll = card.indexOf("{/* Poll */}");
+    const sheets = card.indexOf("{/* Sheets */}");
     expect(caption).toBeGreaterThan(-1);
     expect(chip).toBeGreaterThan(caption);
-    expect(chip).toBeLessThan(poll);
+    expect(chip).toBeLessThan(sheets);
   });
 
   it("which is below the picture and below the buttons", () => {
@@ -112,6 +114,8 @@ describe("one of each, and only one", () => {
 
   it("and both appear only when there is a song", () => {
     expect(card).toContain("{postTrack && (");
-    expect(card).not.toContain("images.length === 0 &&");
+    // And never a second one for a post with no photo, which is what this
+    // guard was written for.
+    expect(card).not.toMatch(/images\.length === 0 &&[\s\S]{0,400}TrackChip/);
   });
 });

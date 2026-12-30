@@ -110,6 +110,12 @@ vi.mock("../apps/mobile/src/cosmetics/AvatarFrame", () => ({ AvatarFrame: none }
 vi.mock("../apps/mobile/src/motion/Appear", () => ({ Appear: ({ children }: Props) => createElement("div", null, children) }));
 vi.mock("../apps/mobile/src/library/FolderArt", () => ({ FolderArt: none }));
 vi.mock("../apps/mobile/src/library/FolderEditor", () => ({ FolderEditor: none }));
+// "Save it to", from the Saved again toast: its real sheet pulls in the
+// whole modal stack, which is not what this test drives.
+vi.mock("../apps/mobile/src/library/PickSheet", () => ({ PickSheet: none }));
+// 30 Dec: the card raises the comments itself now, and the whole comment
+// stack behind that import is more than this harness stands up.
+vi.mock("../apps/mobile/src/feed/PostCommentsSheet", () => ({ PostCommentsSheet: none }));
 vi.mock("../apps/mobile/src/spotlight/files", () => ({ deviceFiles: { read: async () => "true", write: async () => {} } }));
 vi.mock("../apps/mobile/src/safety/SafetyMenu", () => ({ SafetyMenu: none }));
 vi.mock("../apps/mobile/src/own/PostMenu", () => ({ PostMenu: none }));
@@ -373,7 +379,10 @@ describe("a load and a tap", () => {
     expect(by("Hype this post")!.textContent).toBe("40");
     expect(by("Comments, 12")).toBeTruthy();
     expect(by("Rehype")!.textContent).toBe("6");
-    expect(by("Following")).toBeTruthy();
+    // The chip itself is gone once you follow, on both clients, so what the
+    // load told the card is read off the mark it wrote.
+    expect(by("Following")).toBeNull();
+    expect(marks.readMark("author", "ann", "follow")).toBe("following");
     expect(marks.readMark("author", "bob", "follow")).toBe("none");
   });
 

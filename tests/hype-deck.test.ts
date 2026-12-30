@@ -219,7 +219,9 @@ describe("the hype line, and where it is no longer", () => {
 
   it("carries names only — the deck above it has the faces", () => {
     // The same people twice on one screen is worse than either alone.
-    expect(line).toContain("const faces = glass ? [] : previewers.slice(0, 3);");
+    expect(line).toContain("const faces = glass || !wantFaces ? [] : previewers.slice(0, 3);");
+    // A post with a photo carries the deck, so its line asks for no faces.
+    expect(card).toContain("faces={images.length === 0}");
   });
 
   it("is one line that truncates rather than wrapping", () => {

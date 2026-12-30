@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
+import { AddTick } from "@/components/ui/AddTick";
 import { haptics } from "@/lib/haptics";
 import { HypeIcon } from "@/components/ui/HypeIcon";
 
@@ -104,9 +104,24 @@ export function AddHypersPrompt({ currentUserId }: { currentUserId: string }) {
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-surface text-muted">
           <HypeIcon size={28} />
         </div>
-        <h2 className="text-lg font-bold">No Hype buddies yet</h2>
+        {/*
+          * 30 Dec 2026, from the Home audit: this said "No Hype buddies yet"
+          * while you watched the ticks appear beside the people you had just
+          * added. The card only renders while the feed has none, so it was
+          * told "none" once and never looked again — and the reader, who had
+          * just added three, was being told they had not.
+          */}
+        <h2 className="text-lg font-bold">
+          {added.size === 0
+            ? "No Hype buddies yet"
+            : added.size === 1
+              ? "1 Hype buddy added"
+              : `${added.size} Hype buddies added`}
+        </h2>
         <p className="max-w-xs text-sm text-muted">
-          Hype buddies are your closest friends, pick a few below to see their posts here first.
+          {added.size === 0
+            ? "Hype buddies are your closest friends, pick a few below to see their posts here first."
+            : "Their posts come first in the Hype buddies feed. Pull down to refresh it, and pick more below."}
         </p>
       </div>
 
@@ -134,22 +149,9 @@ export function AddHypersPrompt({ currentUserId }: { currentUserId: string }) {
                   <Link href={href} className="block truncate text-sm font-semibold hover:underline">{name}</Link>
                   {p.username && <p className="truncate text-xs text-muted">@{p.username}</p>}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => addHyper(p.id)}
-                  disabled={isAdded || pendingId === p.id}
-                  className={`flex h-9 min-w-[84px] items-center justify-center gap-1 rounded-xl text-xs font-bold transition-transform active:scale-95 disabled:opacity-60 ${
-                    isAdded ? "border border-border bg-elevated text-foreground" : "bg-accent text-accent-ink"
-                  }`}
-                >
-                  {pendingId === p.id ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : isAdded ? (
-                    <><Check size={13} /> Added</>
-                  ) : (
-                    "Add"
-                  )}
-                </button>
+                {/* His note 12: a plus, then a tick. The words live in the
+                    label, which is where a screen reader reads them. */}
+                <AddTick name={name} added={isAdded} busy={pendingId === p.id} onAdd={() => addHyper(p.id)} />
               </div>
             );
           })}

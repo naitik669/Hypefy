@@ -7,13 +7,22 @@
  * away a list you were in the middle of reading.
  */
 
+import { rpcErrorText } from "@hypefy/core/rpc-error-text";
+
 /** The toast. It never repeats the reason given: that can be a server's own text. */
 export const REFRESH_FAILED = "Couldn't refresh. This is what loaded before.";
 
 export type LoadFailure = { show: "page"; message: string } | { show: "toast"; text: string };
 
+/**
+ * The page's reason when nothing we wrote came back. The audit found a failed
+ * Home printing "TypeError: Failed to fetch" and a Postgres refusal word for
+ * word, so a message that reads as machine text is replaced with this.
+ */
+export const LOAD_FAILED = "Check your connection and try again.";
+
 export function failedLoad({ hasData, message }: { hasData: boolean; message: string }): LoadFailure {
-  return hasData ? { show: "toast", text: REFRESH_FAILED } : { show: "page", message };
+  return hasData ? { show: "toast", text: REFRESH_FAILED } : { show: "page", message: rpcErrorText(message, LOAD_FAILED) };
 }
 
 /**

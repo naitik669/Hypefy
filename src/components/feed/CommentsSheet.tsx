@@ -14,6 +14,8 @@ import { createClient } from "@/lib/supabase/client";
 import { setCommentPinned, wasEdited } from "@/lib/post-controls";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { HeldCommentMenu, type HeldAction } from "@/components/feed/HeldCommentMenu";
+import { CommentStage, P_VAR, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
+import { STAGE_REST_PHOTO, STAGE_REST_WORDS } from "@hypefy/core/comment-stage";
 import { ShareSheet } from "@/components/feed/ShareSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import Link from "next/link";
@@ -23,6 +25,7 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { ZoomViewer } from "@/components/ui/ZoomViewer";
 import { GifPicker } from "@/components/messages/GifPicker";
 import { formatCount } from "@/lib/format";
+import { rpcErrorText } from "@hypefy/core/rpc-error-text";
 import { mediaBody, threadOf as threadOfNodes } from "@/lib/comments";
 import {
   useMentionHashtag,
@@ -91,6 +94,8 @@ export function threadOf(items: Node[]): { root: Node; replies: Node[] }[] {
 }
 
 /* --- Types ---------------------------------------------------------------- */
+/** Where something is on the screen, as a held comment lifts from it. */
+type Box = { left: number; top: number; width: number; height: number };
 type Profile = {
   display_name: string | null;
   username: string | null;
@@ -134,6 +139,7 @@ export function CommentsSheet({
   reportTop,
   dim,
   beside,
+  stage,
 }: {
   open: boolean;
   onClose: () => void;
@@ -155,6 +161,14 @@ export function CommentsSheet({
   /** Desktop Shots: open beside the clip rather than over it (BottomSheet). */
   beside?: boolean;
   /**
+   * The post these comments are about, shown above the sheet and shrinking
+   * into its header as the sheet is pulled up (his notes 3 and 7).
+   *
+   * The feed passes it; Shots do not — there the clip itself is already
+   * above the sheet and makes its own room (ReelsFeed's reportTop).
+   */
+  stage?: StagePost | null;
+  /**
    * A specific comment to land on, from ?comment= in the URL. A "replied to
    * your comment" notification had nowhere to point before this — a comment
    * was not a place.
@@ -169,6 +183,18 @@ export function CommentsSheet({
   const [loadingMore, setLoadingMore] = useState(false);
   const [more, setMore] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
+  /**
+   * The first page could not be read.
+   *
+   * Found by the Home audit: a refused read left the list empty and the
+   * count at nought, so the sheet said "Comments · 0" and "Quiet so far" on
+   * a post with hundreds of them. Being told a post has no comments is a
+   * claim about the post; "that did not load" is a claim about the network,
+   * and only one of them was true.
+   */
+  const [failed, setFailed] = useState(false);
+  /** Bumped by Try again, which is what the load effect watches. */
+  const [attempt, setAttempt] = useState(0);
   /** created_at of the newest row loaded — the keyset cursor. */
   const cursor = useRef<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -179,11 +205,18 @@ export function CommentsSheet({
   const [reportTarget, setReportTarget] = useState<string | null>(null);
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
   /**
-   * The held comment, if one is held. No coordinates: the comment lifts to
-   * the middle of the screen rather than a menu opening where the thumb
-   * happened to be.
+   * The held comment, if one is held, and where it was in the thread.
+   *
+   * The box matters: the comment lifts exactly where it stands and its
+   * options open against it (his note 8). It used to fly to the middle of
+   * the screen, so every hold moved the thing being held.
    */
-  const [actionOn, setActionOn] = useState<{ node: Node; threadId: string } | null>(null);
+  const [actionOn, setActionOn] = useState<{ node: Node; threadId: string; box: Box } | null>(null);
+  /**
+   * The comment you just left, which arrives washed in lime and melts back
+   * into the thread over a few seconds (his note 4).
+   */
+  const [fresh, setFresh] = useState<string | null>(null);
   /** The comment being forwarded to someone, if any. */
   const [forwarding, setForwarding] = useState<string | null>(null);
 
@@ -262,6 +295,7 @@ export function CommentsSheet({
     setLoading(true);
     setItems([]);
     setMore(false);
+    setFailed(false);
     cursor.current = null;
 
     (async () => {
@@ -277,13 +311,17 @@ export function CommentsSheet({
         });
 
       const collected: Node[] = [];
+      let broke = false;
       // Keep paging while a deep link is asking for a comment we haven't
       // reached yet. Capped, because "keep fetching until you find it" on a
       // thread that no longer contains it is an unbounded loop.
       for (let page = 0; page < (focusCommentId ? FOCUS_MAX_PAGES : 1); page++) {
         const rows = await fetchPage(cursor.current);
         if (!live) return;
-        if (!rows) break;
+        if (!rows) {
+          broke = true;
+          break;
+        }
         collected.push(...rows);
         cursor.current = rows[rows.length - 1]?.created_at ?? cursor.current;
         if (rows.length < PAGE) break;
@@ -294,13 +332,16 @@ export function CommentsSheet({
       if (!live) return;
       setItems(collected);
       setMore(collected.length > 0 && collected.length % PAGE === 0);
+      // Only when nothing at all arrived: a second page that failed leaves
+      // what did arrive on the screen, where it belongs.
+      setFailed(broke && collected.length === 0);
       setLoading(false);
     })();
 
     return () => {
       live = false;
     };
-  }, [open, postId, targetType, focusCommentId, fetchPage, supabase]);
+  }, [open, postId, targetType, focusCommentId, fetchPage, supabase, attempt]);
 
   // A linked reply sits inside a collapsed thread, so open it — otherwise the
   // deep link lands on a "3 replies" button with the reply still hidden.
@@ -334,10 +375,20 @@ export function CommentsSheet({
   // total rather than what happens to be loaded, or opening a long thread
   // would make the badge shrink.
   useEffect(() => {
+    /*
+     * Nothing is reported until something is known. With no count back and
+     * nothing loaded there is nothing to say, and saying "0" there is the
+     * audit's bug at its root: the card under the post read "0 comments"
+     * from the moment the sheet opened — before the read had answered, and
+     * for good if it failed. A post whose comments are all gone still
+     * reports 0, because the count query says so.
+     */
+    if (total === null && items.length === 0) return;
+    if (failed && total === null) return;
     // Closed too, once counted: Undo can be tapped after the sheet has gone.
     if (open || total !== null) onCountChange?.(total ?? items.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length, total, open]);
+  }, [items.length, total, open, failed]);
 
   /* --- Mutations -------------------------------------------------------- */
   /** Replace one node, leaving every other object identity untouched. */
@@ -436,7 +487,7 @@ export function CommentsSheet({
   );
 
   const longPress = useCallback(
-    (node: Node, threadId: string) => setActionOn({ node, threadId }),
+    (node: Node, threadId: string, box: Box) => setActionOn({ node, threadId, box }),
     []
   );
 
@@ -471,8 +522,11 @@ export function CommentsSheet({
       if (error || !data) {
         // Postgres already names the cause — a rate limit reads very
         // differently from a dead session. One catch-all sentence made every
-        // failure look the same and none of them diagnosable.
-        showToast(error?.message ?? "Couldn't post that.");
+        // failure look the same and none of them diagnosable. Only a sentence
+        // one of our functions wrote, though: the audit found a comment that
+        // failed on a dropped connection answering with "TypeError: Failed to
+        // fetch" (rpcErrorText keeps the first and replaces the second).
+        showToast(rpcErrorText(error?.message, "Couldn't post that."));
         return false;
       }
 
@@ -507,6 +561,7 @@ export function CommentsSheet({
               : ((r.profiles as Profile) ?? null),
           },
         ]);
+        setFresh(r.id as string);
         if (parentId) setExpanded((prev) => new Set(prev).add(parentId));
       }
 
@@ -691,13 +746,20 @@ export function CommentsSheet({
 
   return (
     <>
+      {stage && open && <CommentStage post={stage} />}
       <BottomSheet
         open={open}
         onClose={onClose}
         // Half the screen to read in, the top of it when pulled up — a thread
         // is something you settle into, not a menu.
         size="half"
-        reportTop={reportTop}
+        // With the post standing above it, the sheet rests lower: enough room
+        // for a photo and its name row, or for a few lines of words. The
+        // numbers are the drawing's, as fractions of the screen it was drawn
+        // on (412 x 892): a top edge at 412 for a photo, 250 for words only.
+        rest={stage ? (stage.thumb ? STAGE_REST_PHOTO : STAGE_REST_WORDS) : undefined}
+        reportTop={stage ? TOP_VAR : reportTop}
+        reportProgress={stage ? P_VAR : undefined}
         dim={dim}
         beside={beside}
         footer={
@@ -714,18 +776,41 @@ export function CommentsSheet({
             />
           )
         }
-        title={`Comments · ${total ?? items.length}`}
+        // No count on a failed read: a number here would be a claim about
+        // the post that this sheet is in no position to make.
+        title={failed ? "Comments" : `Comments · ${total ?? items.length}`}
       >
         {loading ? (
           <div className="flex items-center justify-center py-10">
             <Loader2 size={22} className="animate-spin text-muted" />
+          </div>
+        ) : failed ? (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <p className="text-center text-sm text-muted">The comments did not load.</p>
+            <button
+              type="button"
+              data-comments-retry
+              onClick={() => setAttempt((n) => n + 1)}
+              className="rounded-xl bg-surface px-4 py-2 text-xs font-bold"
+            >
+              Try again
+            </button>
           </div>
         ) : threads.length === 0 ? (
           <p className="py-8 text-center text-sm text-faint">
             Quiet so far. Drop the first take.
           </p>
         ) : (
-          <div className="flex flex-col gap-5 pb-3 pt-1">
+          // The band the post ends on covers the top of the sheet, so the
+          // thread steps out from under it exactly as far as it arrives: 128
+          // of band less the 62 that the handle and title take. The note is
+          // out here rather than inside the tag because a // comment with an
+          // apostrophe in it, inside a JSX opening tag, is what
+          // keyboard-reach's scanner chokes on.
+          <div
+            className="flex flex-col gap-5 pb-3 pt-1"
+            style={stage ? { paddingTop: `calc(66px * (1 - var(${P_VAR}, 1)))` } : undefined}
+          >
             {threads.map(({ root, replies }) => (
               <Thread
                 key={root.id}
@@ -738,6 +823,7 @@ export function CommentsSheet({
                 onLongPress={longPress}
                 onZoom={zoom}
                 focusId={focusCommentId}
+                freshId={fresh}
                 editing={editing}
                 onEditChange={(text) => setEditing((e) => (e ? { ...e, text } : e))}
                 onEditSave={() => void saveEdit()}
@@ -785,6 +871,7 @@ export function CommentsSheet({
           where someone passing through can only report it. */}
       {actionOn && actionNode && (
         <HeldCommentMenu
+          anchor={actionOn.box}
           comment={actionNode}
           onClose={() => setActionOn(null)}
           actions={heldActions}
@@ -1065,7 +1152,7 @@ function Composer({
 type RowHandlers = {
   onHype: (n: Node) => void;
   onReply: (threadId: string, username: string) => void;
-  onLongPress: (n: Node, threadId: string) => void;
+  onLongPress: (n: Node, threadId: string, box: Box) => void;
   onZoom: (src: string) => void;
   /** The comment being rewritten right now, if it is this one. */
   editing: { id: string; text: string } | null;
@@ -1081,6 +1168,7 @@ const Thread = memo(function Thread({
   open,
   onToggleReplies,
   focusId,
+  freshId,
   ...handlers
 }: {
   root: Node;
@@ -1088,6 +1176,8 @@ const Thread = memo(function Thread({
   open: boolean;
   onToggleReplies: (id: string) => void;
   focusId?: string | null;
+  /** The comment just left by this reader, still melting back in. */
+  freshId?: string | null;
 } & RowHandlers) {
   return (
     <div>
@@ -1095,6 +1185,7 @@ const Thread = memo(function Thread({
         node={root}
         threadId={root.id}
         focused={focusId === root.id}
+        fresh={freshId === root.id}
         {...handlers}
       />
 
@@ -1123,6 +1214,7 @@ const Thread = memo(function Thread({
               threadId={root.id}
               compact
               focused={focusId === r.id}
+              fresh={freshId === r.id}
               {...handlers}
             />
           ))}
@@ -1131,6 +1223,12 @@ const Thread = memo(function Thread({
     </div>
   );
 });
+
+/** The row's place on the screen, or nothing much if it has gone. */
+function boxOf(el: HTMLElement | null): Box {
+  const r = el?.getBoundingClientRect();
+  return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: 0, top: 0, width: 0, height: 0 };
+}
 
 /* --- One comment ---------------------------------------------------------- */
 /** Hold to act. Long enough not to fire while scrolling the thread. */
@@ -1141,6 +1239,7 @@ const Row = memo(function Row({
   threadId,
   compact = false,
   focused = false,
+  fresh = false,
   onHype,
   onReply,
   onLongPress,
@@ -1156,6 +1255,8 @@ const Row = memo(function Row({
   compact?: boolean;
   /** This is the comment the URL asked for. */
   focused?: boolean;
+  /** You just left this one: it arrives lime and melts back in. */
+  fresh?: boolean;
 } & RowHandlers) {
   const name = node.profiles?.display_name ?? node.profiles?.username ?? "User";
   const username = node.profiles?.username;
@@ -1189,7 +1290,15 @@ const Row = memo(function Row({
     <div
       ref={rowRef}
       className={`flex gap-3 ${
-        focused ? "-mx-2 rounded-xl bg-accent/[0.09] px-2 py-2 ring-1 ring-accent/30" : ""
+        focused
+          ? "-mx-2 rounded-xl bg-accent/[0.09] px-2 py-2 ring-1 ring-accent/30"
+          : fresh
+            // Yours, washed in lime and draining back to nothing. No ring and
+            // no inset: the row must not change shape on its way back to
+            // being an ordinary comment, or the whole thread shifts when the
+            // wash ends.
+            ? "animate-comment-melt rounded-xl"
+            : ""
       }`}
     >
       {/* Their face takes you to them. It used to open the photo full
@@ -1218,7 +1327,7 @@ const Row = memo(function Row({
             cancel();
             timer.current = setTimeout(() => {
               timer.current = null;
-              onLongPress(node, threadId);
+              onLongPress(node, threadId, boxOf(rowRef.current));
             }, HOLD_MS);
           }}
           onPointerUp={cancel}
@@ -1235,7 +1344,7 @@ const Row = memo(function Row({
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            onLongPress(node, threadId);
+            onLongPress(node, threadId, boxOf(rowRef.current));
           }}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -1334,10 +1443,15 @@ const Row = memo(function Row({
         </div>
 
         <div className="mt-1.5 flex items-center gap-4">
+          {/* The star is 13px because it is a footnote on a comment, but 13px
+              was also all you could hit: the audit missed it with a thumb
+              twice. The padding grows the target to 36px without moving the
+              glyph, and the negative margin keeps the row's own height. */}
           <button
             type="button"
             onClick={() => onHype(node)}
-            className={`flex items-center gap-1 text-xs font-medium ${
+            data-comment-hype
+            className={`-my-2.5 -ml-1.5 flex items-center gap-1 px-1.5 py-2.5 text-xs font-medium ${
               node.hyped ? "text-hype" : "text-faint hover:text-muted"
             }`}
           >
@@ -1349,7 +1463,7 @@ const Row = memo(function Row({
             <button
               type="button"
               onClick={() => onReply(threadId, username)}
-              className="text-xs font-medium text-faint hover:text-muted"
+              className="-my-2.5 px-1.5 py-2.5 text-xs font-medium text-faint hover:text-muted"
             >
               Reply
             </button>
@@ -1371,7 +1485,7 @@ const Row = memo(function Row({
           <button
             type="button"
             aria-label="Comment options"
-            onClick={() => onLongPress(node, threadId)}
+            onClick={() => onLongPress(node, threadId, boxOf(rowRef.current))}
             className="-my-1 ml-auto flex h-6 w-6 items-center justify-center rounded-full text-faint transition-colors hover:text-muted active:bg-surface"
           >
             <MoreHorizontal size={15} />

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PlusCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useFeedComments } from "@/components/feed/useFeedComments";
 import { FeedCard, type FeedPost } from "@/components/feed/FeedCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { PeopleToFollow } from "@/components/feed/PeopleToFollow";
@@ -457,6 +458,13 @@ export function FeedList({
   // trips, and another twenty every time the feed grows. Cards with no answer
   // draw exactly as they did before.
   const postProof = useHypeProof("post", activePosts.map((p) => p.id));
+  // And what one person said about each card (his note 7), asked the same
+  // way: two queries for the page, not two for every card.
+  const topComments = useFeedComments(
+    activePosts.map((p) => p.id),
+    followingIds,
+    currentUserId,
+  );
   const shotProof = useHypeProof("shot", shots.map((s) => s.id));
 
   // Ads, on every tab. Each tab is its own lane, so Following keeps its
@@ -565,6 +573,7 @@ export function FeedList({
                 initialRequested={requestedSet.has(item.post.user_id)}
                 showId={showByUser[item.post.user_id]}
                 proof={postProof.get(item.post.id)}
+                topComment={topComments.get(item.post.id)}
                 // The first card above the fold carries the page LCP.
                 priority={i === 0}
               />

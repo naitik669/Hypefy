@@ -79,7 +79,7 @@ export function PostMenu({
     if (failed) return setProblem(failed);
     close();
     takeAway("post", postId);
-    toast(OWN_WORDS.archived, "plain", { label: "Settings", run: () => router.push("/settings/archive") });
+    toast(OWN_WORDS.archived, "plain", { label: "Settings", offer: true, run: () => router.push("/settings/archive") });
   }
 
   async function togglePinned() {

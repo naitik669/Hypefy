@@ -1,3 +1,7 @@
+"use client";
+
+import { useId } from "react";
+
 /**
  * Hypefy Verified Spark badge
  *
@@ -28,14 +32,23 @@
  */
 
 /**
- * Every badge draws the same gradient, so they share one id and the browser
- * resolves each `url(#…)` to an identical definition. A per-instance id would
- * have to be generated, which this component cannot do while it is still
- * usable from server components.
+ * Each badge gets its own gradient id (30 Dec 2026, from the Home audit).
+ *
+ * They used to share one — "the browser resolves each url(#…) to an
+ * identical definition" — and that held only while the card carrying the
+ * first definition was being drawn. The feed skips off-screen cards
+ * (content-visibility: auto), so on a scrolled feed the shared definition
+ * was in a card the browser had stopped drawing and every later badge
+ * became a blank gap. A tester saw it on the second and third verified
+ * posts and confirmed the cause by giving each badge its own id.
+ *
+ * useId is what makes that safe through hydration, and it is why this is a
+ * client component. It is drawn inside client trees everywhere it is used;
+ * the open-graph image draws its own copy of the path rather than importing
+ * this, so nothing renders it where a hook cannot run.
  */
-const LIT = "hypefy-verified-lit";
-
 export function VerifiedStar({ className = "" }: { className?: string }) {
+  const LIT = `hypefy-verified-lit-${useId()}`;
   return (
     <svg viewBox="0 0 24 24" className={className} aria-label="Verified Spark badge" role="img">
       <defs>
