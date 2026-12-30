@@ -91,6 +91,8 @@ export function threadOf(items: Node[]): { root: Node; replies: Node[] }[] {
 }
 
 /* --- Types ---------------------------------------------------------------- */
+/** Where something is on the screen, as a held comment lifts from it. */
+type Box = { left: number; top: number; width: number; height: number };
 type Profile = {
   display_name: string | null;
   username: string | null;
@@ -179,11 +181,18 @@ export function CommentsSheet({
   const [reportTarget, setReportTarget] = useState<string | null>(null);
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
   /**
-   * The held comment, if one is held. No coordinates: the comment lifts to
-   * the middle of the screen rather than a menu opening where the thumb
-   * happened to be.
+   * The held comment, if one is held, and where it was in the thread.
+   *
+   * The box matters: the comment lifts exactly where it stands and its
+   * options open against it (his note 8). It used to fly to the middle of
+   * the screen, so every hold moved the thing being held.
    */
-  const [actionOn, setActionOn] = useState<{ node: Node; threadId: string } | null>(null);
+  const [actionOn, setActionOn] = useState<{ node: Node; threadId: string; box: Box } | null>(null);
+  /**
+   * The comment you just left, which arrives washed in lime and melts back
+   * into the thread over a few seconds (his note 4).
+   */
+  const [fresh, setFresh] = useState<string | null>(null);
   /** The comment being forwarded to someone, if any. */
   const [forwarding, setForwarding] = useState<string | null>(null);
 
@@ -436,7 +445,7 @@ export function CommentsSheet({
   );
 
   const longPress = useCallback(
-    (node: Node, threadId: string) => setActionOn({ node, threadId }),
+    (node: Node, threadId: string, box: Box) => setActionOn({ node, threadId, box }),
     []
   );
 
@@ -507,6 +516,7 @@ export function CommentsSheet({
               : ((r.profiles as Profile) ?? null),
           },
         ]);
+        setFresh(r.id as string);
         if (parentId) setExpanded((prev) => new Set(prev).add(parentId));
       }
 
@@ -738,6 +748,7 @@ export function CommentsSheet({
                 onLongPress={longPress}
                 onZoom={zoom}
                 focusId={focusCommentId}
+                freshId={fresh}
                 editing={editing}
                 onEditChange={(text) => setEditing((e) => (e ? { ...e, text } : e))}
                 onEditSave={() => void saveEdit()}
@@ -785,6 +796,7 @@ export function CommentsSheet({
           where someone passing through can only report it. */}
       {actionOn && actionNode && (
         <HeldCommentMenu
+          anchor={actionOn.box}
           comment={actionNode}
           onClose={() => setActionOn(null)}
           actions={heldActions}
@@ -1065,7 +1077,7 @@ function Composer({
 type RowHandlers = {
   onHype: (n: Node) => void;
   onReply: (threadId: string, username: string) => void;
-  onLongPress: (n: Node, threadId: string) => void;
+  onLongPress: (n: Node, threadId: string, box: Box) => void;
   onZoom: (src: string) => void;
   /** The comment being rewritten right now, if it is this one. */
   editing: { id: string; text: string } | null;
@@ -1081,6 +1093,7 @@ const Thread = memo(function Thread({
   open,
   onToggleReplies,
   focusId,
+  freshId,
   ...handlers
 }: {
   root: Node;
@@ -1088,6 +1101,8 @@ const Thread = memo(function Thread({
   open: boolean;
   onToggleReplies: (id: string) => void;
   focusId?: string | null;
+  /** The comment just left by this reader, still melting back in. */
+  freshId?: string | null;
 } & RowHandlers) {
   return (
     <div>
@@ -1095,6 +1110,7 @@ const Thread = memo(function Thread({
         node={root}
         threadId={root.id}
         focused={focusId === root.id}
+        fresh={freshId === root.id}
         {...handlers}
       />
 
@@ -1123,6 +1139,7 @@ const Thread = memo(function Thread({
               threadId={root.id}
               compact
               focused={focusId === r.id}
+              fresh={freshId === r.id}
               {...handlers}
             />
           ))}
@@ -1131,6 +1148,12 @@ const Thread = memo(function Thread({
     </div>
   );
 });
+
+/** The row's place on the screen, or nothing much if it has gone. */
+function boxOf(el: HTMLElement | null): Box {
+  const r = el?.getBoundingClientRect();
+  return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: 0, top: 0, width: 0, height: 0 };
+}
 
 /* --- One comment ---------------------------------------------------------- */
 /** Hold to act. Long enough not to fire while scrolling the thread. */
@@ -1141,6 +1164,7 @@ const Row = memo(function Row({
   threadId,
   compact = false,
   focused = false,
+  fresh = false,
   onHype,
   onReply,
   onLongPress,
@@ -1156,6 +1180,8 @@ const Row = memo(function Row({
   compact?: boolean;
   /** This is the comment the URL asked for. */
   focused?: boolean;
+  /** You just left this one: it arrives lime and melts back in. */
+  fresh?: boolean;
 } & RowHandlers) {
   const name = node.profiles?.display_name ?? node.profiles?.username ?? "User";
   const username = node.profiles?.username;
@@ -1189,7 +1215,15 @@ const Row = memo(function Row({
     <div
       ref={rowRef}
       className={`flex gap-3 ${
-        focused ? "-mx-2 rounded-xl bg-accent/[0.09] px-2 py-2 ring-1 ring-accent/30" : ""
+        focused
+          ? "-mx-2 rounded-xl bg-accent/[0.09] px-2 py-2 ring-1 ring-accent/30"
+          : fresh
+            // Yours, washed in lime and draining back to nothing. No ring and
+            // no inset: the row must not change shape on its way back to
+            // being an ordinary comment, or the whole thread shifts when the
+            // wash ends.
+            ? "animate-comment-melt rounded-xl"
+            : ""
       }`}
     >
       {/* Their face takes you to them. It used to open the photo full
@@ -1218,7 +1252,7 @@ const Row = memo(function Row({
             cancel();
             timer.current = setTimeout(() => {
               timer.current = null;
-              onLongPress(node, threadId);
+              onLongPress(node, threadId, boxOf(rowRef.current));
             }, HOLD_MS);
           }}
           onPointerUp={cancel}
@@ -1235,7 +1269,7 @@ const Row = memo(function Row({
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            onLongPress(node, threadId);
+            onLongPress(node, threadId, boxOf(rowRef.current));
           }}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -1371,7 +1405,7 @@ const Row = memo(function Row({
           <button
             type="button"
             aria-label="Comment options"
-            onClick={() => onLongPress(node, threadId)}
+            onClick={() => onLongPress(node, threadId, boxOf(rowRef.current))}
             className="-my-1 ml-auto flex h-6 w-6 items-center justify-center rounded-full text-faint transition-colors hover:text-muted active:bg-surface"
           >
             <MoreHorizontal size={15} />

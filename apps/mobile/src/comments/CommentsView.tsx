@@ -10,7 +10,9 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type GestureResponderHandlers,
+  type ViewInstance,
   type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,6 +41,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { commentProblem, mediaBody, MAX_COMMENT } from "@hypefy/core/comments";
 import { wasEdited } from "@hypefy/core/post-controls";
+import { HELD_INSET, heldPlacement, type HeldBox } from "@hypefy/core/held-comment";
 import { formatCount } from "@hypefy/core/format";
 import { timeAgoShort } from "@hypefy/core/time";
 import { tolerate } from "@hypefy/core/query";
@@ -73,6 +76,7 @@ import { Avatar } from "@/avatar";
 import { AvatarFrame } from "@/cosmetics/AvatarFrame";
 import { VerifiedStar, HypeIcon } from "@/glyphs";
 import { Appear } from "@/motion/Appear";
+import { Melt } from "@/motion/Melt";
 import { base, palette, type, family } from "@/theme";
 import { SafetyMenu } from "@/safety/SafetyMenu";
 
@@ -97,7 +101,7 @@ import { SafetyMenu } from "@/safety/SafetyMenu";
  *    foot, not a toast: the phone has no app-wide toast.
  */
 
-type Held = { node: Comment; threadId: string };
+type Held = { node: Comment; threadId: string; box: HeldBox };
 
 export function CommentsView({
   id,
@@ -134,6 +138,11 @@ export function CommentsView({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<{ id: string; username: string } | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
+  /**
+   * The comment you just left: it arrives washed in lime and melts back into
+   * the thread over MELT_MS, as the web's animate-comment-melt (his note 4).
+   */
+  const [fresh, setFresh] = useState<string | null>(null);
   const [reporting, setReporting] = useState<Comment | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -312,6 +321,7 @@ export function CommentsView({
       const row = await fetchComment(supabase as never, result.id);
       if (row) {
         setComments((prev) => [...(prev ?? []), row]);
+        setFresh(row.id);
         if (parentId) setExpanded((prev) => new Set(prev).add(parentId));
       }
       setReplyTo(null);
@@ -409,7 +419,8 @@ export function CommentsView({
               onToggle={toggleReplies}
               onHype={(n) => void hype(n)}
               onReply={(threadId, username) => setReplyTo({ id: threadId, username })}
-              onHold={(node, threadId) => setHeld({ node, threadId })}
+              onHold={(node, threadId, box) => setHeld({ node, threadId, box })}
+              freshId={fresh}
               onLeave={sheet?.onLeave}
               editing={editing}
               onEditChange={(text) => setEditing((e) => (e ? { ...e, text: text.slice(0, 1000) } : e))}
@@ -456,6 +467,7 @@ export function CommentsView({
       {held ? (
         <HeldMenu
           node={held.node}
+          box={held.box}
           actions={heldActions(held.node, viewerId, owner)}
           onPick={runHeld}
           onClose={() => setHeld(null)}
@@ -492,13 +504,15 @@ export function CommentsView({
 type RowHandlers = {
   onHype: (n: Comment) => void;
   onReply: (threadId: string, username: string) => void;
-  onHold: (n: Comment, threadId: string) => void;
+  onHold: (n: Comment, threadId: string, box: HeldBox) => void;
   editing: { id: string; text: string } | null;
   onEditChange: (text: string) => void;
   onEditSave: () => void;
   onEditCancel: () => void;
   savingEdit: boolean;
   onLeave?: () => void;
+  /** The comment just left by this reader, still melting back in. */
+  freshId?: string | null;
 };
 
 /** A root, the "N replies" toggle under it, and the replies on a rule when open. */
@@ -549,6 +563,7 @@ function Row({
   onEditCancel,
   savingEdit,
   onLeave,
+  freshId,
 }: { node: Comment; threadId: string; compact?: boolean } & RowHandlers) {
   const profile = node.profiles;
   const name = profile?.display_name ?? profile?.username ?? "User";
@@ -557,9 +572,16 @@ function Row({
   const media = node.image_url ?? mediaBody(node.body);
   const words = !mediaBody(node.body) && node.body.trim() !== "";
   const count = node.hype_count ?? 0;
+  /** The row itself, measured when it is held so the card lifts over it. */
+  const self = useRef<ViewInstance>(null);
+  const lift = () =>
+    self.current?.measureInWindow((left: number, top: number, width: number, height: number) =>
+      onHold(node, threadId, { left, top, width, height }),
+    );
 
   return (
-    <View style={styles.row}>
+    <Melt play={freshId === node.id}>
+    <View ref={self} style={styles.row}>
       {/* Their face takes you to them, as on the web. */}
       <Pressable
         accessibilityRole="link"
@@ -579,7 +601,7 @@ function Row({
       <View style={styles.rowBody}>
         <Pressable
           accessibilityHint="Hold for options"
-          onLongPress={() => onHold(node, threadId)}
+          onLongPress={lift}
           delayLongPress={HOLD_MS}
         >
           <View style={styles.rowHead}>
@@ -673,7 +695,7 @@ function Row({
             accessibilityRole="button"
             accessibilityLabel="Comment options"
             hitSlop={8}
-            onPress={() => onHold(node, threadId)}
+            onPress={lift}
             style={styles.options}
           >
             <MoreHorizontal size={15} color={palette.faint} />
@@ -681,6 +703,7 @@ function Row({
         </View>
       </View>
     </View>
+    </Melt>
   );
 }
 
@@ -696,64 +719,85 @@ const HELD: Record<HeldKey, { label: string; icon: LucideIcon; danger?: boolean 
   delete: { label: "Delete", icon: Trash2, danger: true },
 };
 
-/** The web's HeldCommentMenu: the comment lifted onto a card, its actions under it. */
+/**
+ * The web's HeldCommentMenu: the comment lifted exactly where it stands,
+ * with its options against it (heldPlacement) and Delete in a card of its
+ * own. It used to fly to the middle of the screen, which moved the thing
+ * being held away from the thumb holding it.
+ */
 function HeldMenu({
   node,
+  box,
   actions,
   onPick,
   onClose,
 }: {
   node: Comment;
+  /** Where the comment is on the screen, measured when it was held. */
+  box: HeldBox;
   actions: HeldKey[];
   onPick: (key: HeldKey) => void;
   onClose: () => void;
 }) {
+  const screen = useWindowDimensions();
   const name = node.profiles?.display_name || node.profiles?.username || "Someone";
   const body = node.body.trim();
+  const place = heldPlacement(box, actions.length, { width: screen.width, height: screen.height });
+  const plain = actions.filter((key) => !HELD[key].danger);
+  const danger = actions.filter((key) => HELD[key].danger);
+  const option = (key: HeldKey, delay: number) => {
+    const a = HELD[key];
+    const Icon = a.icon;
+    const colour = a.danger ? palette.danger : "rgba(255, 255, 255, 0.9)";
+    return (
+      // The web's 40 + 22 per row: the comment is read first, its actions second.
+      <Appear key={key} as="tile" delay={delay}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onPick(key)}
+          style={({ pressed }) => [styles.heldTile, pressed && styles.heldPressed]}
+        >
+          <Icon size={20} strokeWidth={2.1} color={colour} />
+          <Text style={[styles.heldLabel, { color: colour }]}>{a.label}</Text>
+        </Pressable>
+      </Appear>
+    );
+  };
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.heldWrap}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.heldScrim} />
-        <View style={styles.heldColumn}>
-          <Appear as="held" style={styles.heldCard}>
-            <View style={styles.heldHead}>
-              <Avatar name={name} hue={node.profiles?.avatar_hue ?? 200} src={node.profiles?.avatar_url} size={30} />
+        <Appear
+          as="held"
+          style={[styles.heldCard, { left: place.card.left, top: place.card.top, width: place.card.width }]}
+        >
+          <View style={styles.heldRow}>
+            <Avatar name={name} hue={node.profiles?.avatar_hue ?? 200} src={node.profiles?.avatar_url} size={34} />
+            <View style={styles.heldWords}>
               <Text style={styles.heldName} numberOfLines={1}>
                 {name}
               </Text>
+              {node.image_url ? <Image source={{ uri: node.image_url }} style={styles.heldImage} contentFit="cover" /> : null}
+              {body !== "" ? (
+                <Text style={styles.heldBody} numberOfLines={12}>
+                  {body}
+                </Text>
+              ) : !node.image_url ? (
+                <View style={styles.heldPicture}>
+                  <ImageIcon size={15} color={palette.faint} />
+                  <Text style={styles.heldPictureText}>A picture</Text>
+                </View>
+              ) : null}
             </View>
-            {node.image_url ? <Image source={{ uri: node.image_url }} style={styles.heldImage} contentFit="cover" /> : null}
-            {body !== "" ? (
-              <Text style={styles.heldBody} numberOfLines={12}>
-                {body}
-              </Text>
-            ) : !node.image_url ? (
-              <View style={styles.heldPicture}>
-                <ImageIcon size={15} color={palette.faint} />
-                <Text style={styles.heldPictureText}>A picture</Text>
-              </View>
-            ) : null}
-          </Appear>
-          <View>
-            {actions.map((key, i) => {
-              const a = HELD[key];
-              const Icon = a.icon;
-              const colour = a.danger ? palette.danger : "rgba(255, 255, 255, 0.9)";
-              return (
-                // The web's 40 + 22 per row: the comment is read first, its actions second.
-                <Appear key={key} as="tile" delay={40 + i * 22}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => onPick(key)}
-                  style={({ pressed }) => [styles.heldTile, pressed && styles.heldPressed]}
-                >
-                  <Icon size={21} strokeWidth={2.1} color={colour} />
-                  <Text style={[styles.heldLabel, { color: colour }]}>{a.label}</Text>
-                </Pressable>
-                </Appear>
-              );
-            })}
           </View>
+        </Appear>
+        <View style={[styles.heldMenu, { left: place.menu.left, top: place.menu.top, width: place.menu.width }]}>
+          <View style={styles.heldSheet}>{plain.map((key, i) => option(key, 40 + i * 22))}</View>
+          {danger.length > 0 && (
+            <View style={[styles.heldSheet, styles.heldDanger]}>
+              {danger.map((key, i) => option(key, 40 + (plain.length + i) * 22))}
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -1019,17 +1063,24 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.4 },
   pressed: { transform: [{ scale: 0.9 }] },
 
-  heldWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
+  heldWrap: { flex: 1 },
   heldScrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0, 0, 0, 0.7)" },
-  heldColumn: { width: "100%", maxWidth: 440, gap: 16 },
-  heldCard: { borderRadius: 20, backgroundColor: palette.elevated, padding: 16, shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 18 },
-  heldHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heldName: { flexShrink: 1, color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
-  heldImage: { marginTop: 12, width: "100%", height: 220, borderRadius: 14 },
-  heldBody: { marginTop: 10, color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: 15, lineHeight: 24 },
-  heldPicture: { marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6 },
+  // The web's #262626 card, 22 round, 6 of padding: the comment's own
+  // contents at their own size, so nothing moves when it lifts.
+  heldCard: { position: "absolute", borderRadius: 22, backgroundColor: "#262626", padding: HELD_INSET, overflow: "hidden", shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 18 },
+  heldRow: { flexDirection: "row", gap: 12 },
+  heldWords: { flex: 1, minWidth: 0 },
+  heldName: { color: palette.foreground, fontFamily: family.bold, fontSize: type.sm },
+  heldImage: { marginTop: 6, width: "100%", height: 180, borderRadius: 14 },
+  heldBody: { marginTop: 2, color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: 15, lineHeight: 24 },
+  heldPicture: { marginTop: 2, flexDirection: "row", alignItems: "center", gap: 6 },
   heldPictureText: { color: palette.faint, fontFamily: family.normal, fontStyle: "italic", fontSize: 15 },
-  heldTile: { flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 12 },
+  heldMenu: { position: "absolute", gap: 8 },
+  heldSheet: { borderRadius: 22, backgroundColor: "#262626", padding: 4, overflow: "hidden", shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 18 },
+  // Deleting is a card apart, in its own colour: in one column with the rest
+  // it was one more row to slide past.
+  heldDanger: { backgroundColor: "#3a1d1d" },
+  heldTile: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 10 },
   heldPressed: { transform: [{ scale: 0.98 }] },
   heldLabel: { fontFamily: family.semibold, fontSize: 15 },
 
