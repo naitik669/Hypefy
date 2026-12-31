@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { BUBBLE_STYLES, findBubbleStyle, resolveBubble, visibleBubbleStyle } from "@/lib/bubble-styles";
 import { findChatTheme } from "@/lib/chat-themes";
 
@@ -65,5 +66,22 @@ describe("the bubble catalogue", () => {
     const bg = b.bubble.background.match(/#[0-9a-f]{6}/i)![0];
     const [x, y] = [lum(b.bubble.color), lum(bg)].sort((p, q) => q - p);
     expect((x + 0.05) / (y + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/**
+ * A word with no spaces in it must not leave its bubble.
+ *
+ * Naitik sent a picture of "awwww…" running off the right of his phone
+ * (31 Dec). A bubble is as wide as its words let it be, so the words have
+ * to be allowed to break anywhere.
+ */
+describe("a bubble holds its words", () => {
+  it("lets a long unbroken run break inside the bubble", () => {
+    const src = readFileSync(join(process.cwd(), "src/components/messages/RealChatView.tsx"), "utf8");
+    // The words' own bubble, not the "deleted" and "unsent" placeholders.
+    const bubble = src.match(/className=\{`relative min-w-\[80px\] max-w-full[^`]*`/);
+    expect(bubble).not.toBeNull();
+    expect(bubble?.[0]).toContain("[overflow-wrap:anywhere]");
   });
 });

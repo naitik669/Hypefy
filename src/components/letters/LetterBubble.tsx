@@ -56,7 +56,7 @@ export function LetterBubble({
   onOpened?: () => void;
 }) {
   const sealId = useId().replace(/:/g, "");
-  const [stage, setStage] = useState<"sealed" | "cracking" | "out">(card.opened && mine ? "sealed" : "sealed");
+  const [stage, setStage] = useState<"sealed" | "cracking" | "out">("sealed");
   const [letter, setLetter] = useState<OpenedLetter | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -81,13 +81,24 @@ export function LetterBubble({
 
   const label = mine
     ? card.opened
-      ? `Your letter to @${toName ?? "them"}, opened`
+      ? `Your letter to @${toName ?? "them"}, opened. Tap to read it`
       : `Your letter to @${toName ?? "them"}, still sealed`
     : `Letter from @${senderName ?? "them"}. Tap to break the seal`;
 
   return (
     <div style={{ width: COVER }}>
-      <div style={{ position: "relative", width: COVER, height: COVER_TALL + PEEK }}>
+      {/* While the seal holds there is nothing above the envelope, so the
+          bubble is only as tall as the envelope. The room for the paper
+          opens up as the paper rises, instead of sitting there empty
+          (Naitik, 31 Dec: "the page coming tooo much up" left a gap). */}
+      <div
+        style={{
+          position: "relative",
+          width: COVER,
+          height: COVER_TALL + (stage === "out" ? PEEK : 0),
+          transition: "height .62s cubic-bezier(.25,.8,.3,1)",
+        }}
+      >
         {/* The paper, behind the envelope, climbing out of it. The window
             shows its TOP, which is where a letter starts. */}
         <div
@@ -156,7 +167,8 @@ export function LetterBubble({
             stamp={card.stamp}
             to={toName}
             width={COVER}
-            broken={stage !== "sealed"}
+            // Your own letter shows a broken seal once they have opened it.
+            broken={stage !== "sealed" || (mine && card.opened)}
             sealId={sealId}
           />
         </button>
@@ -170,7 +182,7 @@ export function LetterBubble({
               ? "Opening"
               : mine
                 ? card.opened
-                  ? `Opened by @${toName ?? "them"}`
+                  ? `Opened by @${toName ?? "them"}. Tap to read it back`
                   : "Sealed. You can still take it back"
                 : "Tap to break the seal"}
       </p>
