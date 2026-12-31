@@ -126,8 +126,11 @@ export function CommentsView({
   /** How many there are, as it changes. */
   onCount?: (n: number) => void;
   /**
-   * Drawn under the title and above the list, laid out rather than floated,
-   * so the comments start below it: the post's card (feed/CommentStage).
+   * Drawn at the very top of the sheet, under the grip and above the title,
+   * laid out rather than floated, so everything below starts beneath it:
+   * the post's card (feed/CommentStage). Only a sheet has one; opened as a
+   * screen of its own, these comments arrived from somewhere other than the
+   * post, so there is no post to stand above them.
    */
   pinned?: React.ReactNode;
 }) {
@@ -379,7 +382,10 @@ export function CommentsView({
         <View {...sheet.pull}>
           <View {...sheet.handle} style={styles.sheetHead}>
             <View style={styles.grip} />
-            <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
+            {/* The post's card comes first, under the grip, and the count
+                sits beneath it: Naitik's 31 Dec edit of the drawing. */}
+            {pinned}
+            <Text accessibilityRole="header" style={[styles.title, styles.sheetTitle]}>{`Comments · ${shown}`}</Text>
           </View>
         </View>
       ) : (
@@ -396,8 +402,6 @@ export function CommentsView({
           <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
         </View>
       )}
-
-      {pinned}
 
       {error ? (
         <View style={base.centre}>
@@ -1000,8 +1004,11 @@ const styles = StyleSheet.create({
 
   head: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingBottom: 8 },
   // The web's BottomSheet: its grip, then the title.
-  sheetHead: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
-  grip: { alignSelf: "center", marginBottom: 12, height: 6, width: 40, borderRadius: 3, backgroundColor: palette.border },
+  // The padding is on the title, not here: what is pinned above it (the
+  // post's card) carries its own, as it does on the web.
+  sheetHead: { paddingTop: 12, paddingBottom: 8 },
+  sheetTitle: { paddingHorizontal: 20, marginTop: 4 },
+  grip: { alignSelf: "center", marginBottom: 8, height: 6, width: 40, borderRadius: 3, backgroundColor: palette.border },
   back: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   title: { color: palette.foreground, fontFamily: family.bold, fontSize: type.base },
 

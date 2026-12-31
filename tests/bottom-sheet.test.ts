@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createElement, act } from "react";
+import { createElement, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 /**
@@ -15,7 +15,8 @@ let root: Root;
 let host: HTMLDivElement;
 const onClose = vi.fn();
 
-async function render(open = true) {
+/** `pinned` is what the comments sheet puts above its title: the post's card. */
+async function render(open = true, pinned?: ReactNode) {
   const { BottomSheet } = await import("@/components/ui/BottomSheet");
   await act(async () =>
     root.render(
@@ -23,6 +24,7 @@ async function render(open = true) {
         open,
         onClose,
         title: "Comments",
+        pinned,
         children: createElement("p", null, "a thread"),
       }),
     ),
@@ -196,6 +198,41 @@ describe("a sheet with a footer", () => {
     // Which the scrolling part above it therefore must not also pay for.
     expect(scroller.className).not.toContain("var(--sab)");
     expect(footer.className).toContain("bg-elevated");
+  });
+});
+
+describe("a sheet with something pinned at its top", () => {
+  beforeEach(async () => {
+    await render(true, createElement("div", { "data-card": "" }, "the post"));
+  });
+
+  /*
+   * 31 Dec: Naitik redrew layout B with the post's card first, under the
+   * grip, and the count beneath it. Order, not position: the card is laid
+   * out, never floated, so nothing it sits above can be covered.
+   */
+  it("puts it under the grip and above the title", () => {
+    const head = handle();
+    const kids = Array.from(head.children);
+    const grip = kids.findIndex((el) => el.hasAttribute("data-sheet-grip"));
+    const card = kids.findIndex((el) => el.hasAttribute("data-card"));
+    const title = kids.findIndex((el) => el.querySelector("h2"));
+    expect(grip).toBeGreaterThanOrEqual(0);
+    expect(card).toBe(grip + 1);
+    expect(title).toBe(card + 1);
+  });
+
+  it("leaves the thread below both of them", () => {
+    const card = document.querySelector("[data-card]") as HTMLElement;
+    const scroller = document.querySelector(".overflow-y-auto") as HTMLElement;
+    expect(scroller.textContent).toContain("a thread");
+    expect(scroller.contains(card)).toBe(false);
+    expect(card.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("can be taken hold of, because the head is what drags the sheet", () => {
+    const card = document.querySelector("[data-card]") as HTMLElement;
+    expect(handle().contains(card)).toBe(true);
   });
 });
 
