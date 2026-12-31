@@ -268,6 +268,20 @@ describe("claiming a name", () => {
     expect(text()).toContain("Claim your name.");
   });
 
+  it("Phone says it is not open, and leads back to the name, not past it", async () => {
+    await open();
+    await type(name(), "maya");
+    await vi.waitFor(() => expect(button("Next").disabled).toBe(false));
+    await press("PhoneSoon");
+    expect(text()).toContain("Phone numbers are coming soon");
+    const back = button("Use a username");
+    await press("Use a username");
+    expect(text()).toContain("Claim your name.");
+    // Reused as Next, the button became a submit during its own tap and a real
+    // browser sent the form. act() hides that, so hold the cause instead.
+    expect(button("Next")).not.toBe(back);
+  });
+
   it("the browser's Back returns to the name, still filled in", async () => {
     await open();
     await type(name(), "maya");

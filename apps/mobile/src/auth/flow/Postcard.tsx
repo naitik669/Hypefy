@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Keyboard, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { Check } from "lucide-react-native";
 import { fitName } from "@hypefy/core/name-width";
-import { CODE_LENGTH } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, POSTCARD_ROOM, POSTCARD_SMALL } from "@hypefy/core/signup-flow";
 import { during, useClock } from "@/motion/clock";
 import { EASE_OUT, type Curve } from "@/motion/figures";
 import { useReducedMotion } from "@/motion/reduce";
@@ -16,7 +16,11 @@ import flower from "../../../../../public/onboarding/disc7.webp";
 /**
  * The email, drawn: the web's flow/Postcard.tsx, at the same sizes and times.
  *
- * Two parts are forced to differ. The envelope's front is a flat frosted
+ * It sits above the boxes, and shrinks while the keyboard is up. Below them,
+ * at one size, the keyboard covered it for as long as anyone was typing.
+ *
+ * Three parts are forced to differ. The website reads the height left above
+ * the keyboard; here the window keeps its height, so the keyboard says so. The envelope's front is a flat frosted
  * grey: blurring what is behind it needs expo-blur, which this app has never
  * used, and a missing native module cannot be found out from here. And the
  * photo's glow is a blurred copy faded into the page, since Android cannot
@@ -28,9 +32,22 @@ const SLIDE: Curve = [0.2, 0.8, 0.3, 1];
 const WIDTH = 364;
 const HEIGHT = 308;
 
+function useKeyboardUp(): boolean {
+  const [up, setUp] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener("keyboardDidShow", () => setUp(true)),
+      Keyboard.addListener("keyboardDidHide", () => setUp(false)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+  return up;
+}
+
 export function Postcard({ name, digits, done }: { name: string; digits: number; done: boolean }) {
-  const { width } = useWindowDimensions();
-  const scale = Math.min(1, (width - 48) / WIDTH);
+  const { width, height } = useWindowDimensions();
+  const typing = useKeyboardUp();
+  const scale = Math.min(1, (width - 48) / WIDTH) * (typing || height < POSTCARD_ROOM ? POSTCARD_SMALL : 1);
   const { clock } = useClock(1600);
   const reduced = useReducedMotion();
   const [bob] = useState(() => new Animated.Value(0));

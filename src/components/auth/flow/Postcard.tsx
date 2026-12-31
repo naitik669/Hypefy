@@ -1,6 +1,9 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
 import { fitName } from "@hypefy/core/name-width";
-import { CODE_LENGTH } from "@hypefy/core/signup-flow";
+import { CODE_LENGTH, POSTCARD_ROOM } from "@hypefy/core/signup-flow";
 import { Photo } from "@/components/onboarding/LandingMocks";
 import "./postcard.css";
 
@@ -8,10 +11,14 @@ import "./postcard.css";
  * The email, drawn: a photo postcard in a frosted envelope (design D, picked
  * 29 Dec 2026). It slides out, ticks a box for every digit, and is stamped
  * once the code is right. A picture only: the code itself is in CodeBoxes.
+ *
+ * It sits above the boxes, and shrinks while the keyboard is up. Below them,
+ * at one size, the keyboard covered it for as long as anyone was typing.
  */
 export function Postcard({ name, digits, done }: { name: string; digits: number; done: boolean }) {
+  const small = useSyncExternalStore(onRoom, tight, () => false);
   return (
-    <div aria-hidden data-postcard className="postcard">
+    <div aria-hidden data-postcard data-small={small || undefined} className="postcard">
       <div className="postcard-glow"><Photo src="jay-post.jpg" pos="50% 60%" eager /></div>
       <div className={`postcard-env ${done ? "postcard-thud" : ""}`}>
         <div className="postcard-flap" />
@@ -48,6 +55,14 @@ export function Postcard({ name, digits, done }: { name: string; digits: number;
       </div>
     </div>
   );
+}
+
+/** What is left of the screen above the keyboard. Only the visual viewport knows. */
+const tight = () => (window.visualViewport?.height ?? window.innerHeight) < POSTCARD_ROOM;
+function onRoom(changed: () => void) {
+  const view = window.visualViewport ?? window;
+  view.addEventListener("resize", changed);
+  return () => view.removeEventListener("resize", changed);
 }
 
 /** 35px, or smaller for a wide name so all of it shows. */

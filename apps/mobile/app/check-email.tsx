@@ -159,6 +159,9 @@ export default function CheckEmail() {
         )
       }
     >
+      <View style={styles.picture}>
+        <Postcard name={done && isMember(email) ? "" : name} digits={code.length} done={done} />
+      </View>
       <Title>Check your email.</Title>
       <Text style={styles.sent}>
         We sent six digits to <Text style={styles.strong}>{email}</Text>
@@ -184,9 +187,6 @@ export default function CheckEmail() {
       {!!notice && !error && !done && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
       )}
-      <View style={styles.picture}>
-        <Postcard name={done && isMember(email) ? "" : name} digits={code.length} done={done} />
-      </View>
     </FlowScreen>
   );
 }
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   sent: { marginTop: -4, color: "#b4b4b4", fontFamily: family.normal, fontSize: 15, lineHeight: 22 },
   strong: { color: palette.foreground, fontFamily: family.bold },
   notice: { marginTop: -4, color: "#d4d4d4", fontFamily: family.semibold, fontSize: 14 },
-  picture: { alignItems: "center", paddingVertical: 24 },
+  picture: { alignItems: "center", paddingBottom: 8 },
   done: { gap: 12 },
   confirmed: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   confirmedText: { flexShrink: 1, color: palette.foreground, fontFamily: family.extrabold, fontSize: 17 },

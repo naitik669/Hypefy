@@ -31,8 +31,9 @@ import { GoogleGlyph } from "@/auth/GoogleGlyph";
 import { DobField } from "@/auth/DobField";
 import { Field } from "@/auth/flow/Field";
 import { NameIdeas } from "@/auth/flow/NameIdeas";
-import { Big, FlowScreen, Message, Sub, TextLink, Title } from "@/auth/flow/FlowScreen";
-import { PersonCard } from "@/auth/flow/Person";
+import { Big, FlowScreen, Message, PhoneSoon, Sub, TextLink, Title, WayTabs } from "@/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
+import { WallTop } from "@/auth/flow/PhotoWall";
 import { keepBirthday, keepClaimedName } from "@/auth/signing-up";
 import { Sheet } from "@/library/Sheet";
 import { useUsernameCheck } from "@/onboarding/useUsernameCheck";
@@ -62,6 +63,7 @@ type Mode = "signin" | "signup";
 /** `onExit` is where Back goes when this was opened from a list of accounts (AddAccount). */
 export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) {
   const [step, setStep] = useState<"first" | "second">("first");
+  const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
   const { width } = useWindowDimensions();
   const [person, setPerson] = useState<SignInPerson | null>(null);
@@ -339,19 +341,30 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <FlowScreen
         step="claim"
         onBack={leave}
+        top={<WallTop />}
         footer={
-          <>
-            <Big disabled={!claim.ready && !offline} onPress={nextToAccount}>
-              {offline ? "Check again" : "Next"}
-            </Big>
-            <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
-              Have an account?
-            </TextLink>
-          </>
+          way === "phone" ? (
+            <Big onPress={() => setWay("name")}>Use a username</Big>
+          ) : (
+            <>
+              <Big disabled={!claim.ready && !offline} onPress={nextToAccount}>
+                {offline ? "Check again" : "Next"}
+              </Big>
+              <TextLink strong="Sign in" onPress={() => router.replace("/signin")}>
+                Have an account?
+              </TextLink>
+            </>
+          )
         }
       >
+        <View style={styles.wallGapSmall} />
         <Title>Claim your name.</Title>
         <Sub>How people find you, and how you sign in.</Sub>
+        <WayTabs way={way} onChange={setWay} other="Username" />
+        {way === "phone" ? (
+          <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
+        ) : (
+        <>
         {/* Lime is for a name they can have. */}
         <Text
           numberOfLines={1}
@@ -378,6 +391,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           onSubmitEditing={nextToAccount}
         />
         <NameIdeas name={claim} />
+        </>
+        )}
       </FlowScreen>
     );
   }
@@ -400,9 +415,16 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
         }
       >
         <Title>Now your account.</Title>
-        <Sub>
-          <Text style={styles.mine}>@{claim.username}</Text> is yours once you finish.
-        </Sub>
+        <View style={styles.card}>
+          <View style={styles.cardText}>
+            <Text numberOfLines={1} style={styles.cardName}>@{claim.username}</Text>
+            <Text style={styles.cardSub}>Yours once you finish</Text>
+          </View>
+          <Check size={22} strokeWidth={3} color={palette.accent} />
+          <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
+            <Text style={styles.changeText}>Change</Text>
+          </Pressable>
+        </View>
         {/* Not greyed out: a dead button beside an untouched birthday reads
             as "Google is broken", so pressing it says what is missing. */}
         {googleButton}
@@ -482,16 +504,32 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     return (
       <FlowScreen
         onBack={leave}
+        top={<WallTop />}
         footer={
           <>
-            <Big disabled={looking} onPress={() => void nextToPassword()}>
-              {looking ? "One moment…" : "Next"}
-            </Big>
-            {googleButton}
+            {way === "phone" ? (
+              <Big onPress={() => setWay("name")}>Use username or email</Big>
+            ) : (
+              <>
+                <Big disabled={looking} onPress={() => void nextToPassword()}>
+                  {looking ? "One moment…" : "Next"}
+                </Big>
+                {googleButton}
+              </>
+            )}
+            <TextLink strong="Create your account" onPress={() => router.replace("/signup")}>
+              New here?
+            </TextLink>
           </>
         }
       >
+        <View style={styles.wallGap} />
         <Title>Welcome back.</Title>
+        <WayTabs way={way} onChange={setWay} other="Username or email" />
+        {way === "phone" ? (
+          <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
+        ) : (
+        <>
         {messages}
         <Field
           label="Username or email"
@@ -500,16 +538,15 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
-          autoFocus
+          // No autoFocus: the keyboard would cover the photos before they were seen.
           placeholder="yourname or you@example.com"
           value={email}
           onChange={setEmail}
           returnKeyType="next"
           onSubmitEditing={() => void nextToPassword()}
         />
-        <TextLink strong="Create your account" onPress={() => router.replace("/signup")}>
-          New here?
-        </TextLink>
+        </>
+        )}
       </FlowScreen>
     );
   }
@@ -519,6 +556,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
     <>
       <FlowScreen
         onBack={toFirst}
+        top={personBanner(person)}
         footer={
           <>
             <Big disabled={loading || !password} onPress={() => void submit()}>
@@ -527,18 +565,27 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           </>
         }
       >
-        <Title>Your password.</Title>
         {person ? (
-          <PersonCard person={person} onLeave={toFirst} />
+          <>
+            <PersonPhoto person={person} onLeave={toFirst} />
+            <View>
+              <PersonName>{person.name}</PersonName>
+              <Text style={styles.personUser}>@{person.username}</Text>
+            </View>
+          </>
         ) : (
-          <View style={styles.card}>
-            <Text numberOfLines={1} style={styles.cardWho}>
-              {who.kind === "username" ? `@${who.username}` : email.trim()}
-            </Text>
-            <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
-              <Text style={styles.changeText}>Change</Text>
-            </Pressable>
-          </View>
+          <>
+            <View style={styles.wallGapSmall} />
+            <Title>Your password.</Title>
+            <View style={styles.card}>
+              <Text numberOfLines={1} style={styles.cardWho}>
+                {who.kind === "username" ? `@${who.username}` : email.trim()}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={toFirst} style={styles.change}>
+                <Text style={styles.changeText}>Change</Text>
+              </Pressable>
+            </View>
+          </>
         )}
         {notice && <Message good>{notice}</Message>}
         <Field
@@ -611,7 +658,12 @@ const styles = StyleSheet.create({
   unclaimed: { color: "#3f3f3f" },
   taken: { color: "#8a8a8a" },
 
-  mine: { color: palette.foreground, fontFamily: family.bold },
+  wallGap: { height: 170 },
+  wallGapSmall: { height: 140 },
+  personUser: { marginTop: 2, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16 },
+  cardText: { flex: 1, minWidth: 0 },
+  cardName: { color: palette.foreground, fontFamily: family.extrabold, fontSize: 18 },
+  cardSub: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 13 },
   or: { flexDirection: "row", alignItems: "center", gap: 12 },
   rule: { flex: 1, height: 1, backgroundColor: "#2e2e2e" },
   orText: { color: "#cfcfcf", fontFamily: family.semibold, fontSize: 14 },

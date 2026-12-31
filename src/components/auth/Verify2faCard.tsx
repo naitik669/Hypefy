@@ -7,6 +7,8 @@ import { CodeBoxes } from "@/components/auth/flow/CodeBoxes";
 import { Field } from "@/components/auth/flow/Field";
 import { FlowScreen, PRIMARY, TEXT_LINK } from "@/components/auth/flow/FlowScreen";
 import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
+import { Postcard } from "@/components/auth/flow/Postcard";
+import { WallTop } from "@/components/auth/flow/PhotoWall";
 import { passEmailStep, type EmailStepAuth, type EmailStepDb } from "@hypefy/core/email-step";
 import { emailStepOn } from "@hypefy/core/mfa-gate";
 import { spendBackupCode, type ProofDb } from "@hypefy/core/session-proofs";
@@ -169,6 +171,8 @@ export function Verify2faCard() {
     window.location.href = "/";
   }
 
+  /** Known, and not an emailed code: that one has its own picture. */
+  const pictured = mode !== null && mode !== "email";
   const ready =
     mode === "recovery" ? !!recoveryCode.trim() : code.length >= 6 && !!(mode === "email" ? email : factorId);
 
@@ -182,7 +186,8 @@ export function Verify2faCard() {
     <form onSubmit={submit}>
       <FlowScreen
         onBack={mode === "recovery" ? () => show(factorId ? "totp" : "email") : undefined}
-        {...personPictures(person)}
+        side={personPictures(person).side}
+        top={pictured ? (personPictures(person).top ?? <WallTop />) : undefined}
         footer={
           mode ? (
             <button type="submit" disabled={busy || !ready} className={PRIMARY}>
@@ -193,7 +198,14 @@ export function Verify2faCard() {
           ) : undefined
         }
       >
-        {person && <PersonPhoto person={person} onLeave={signOut} />}
+        {/* The code's own picture, above the boxes so the keyboard never covers it. */}
+        {mode === "email" ? (
+          <div className="-mx-6 flex justify-center overflow-x-clip pb-2">
+            <Postcard name={person?.username ?? ""} digits={code.length} done={false} />
+          </div>
+        ) : (
+          pictured && person && <PersonPhoto person={person} onLeave={signOut} />
+        )}
         <div>
           <PersonName>{person ? `Hi, ${helloName(person.name)}` : "One more step"}</PersonName>
           <p className="mt-1.5 text-base leading-normal text-[#b4b4b4]">
@@ -270,7 +282,7 @@ export function Verify2faCard() {
           </div>
         )}
         {/* A phone has this beside the photo; without a photo, here. */}
-        <button type="button" onClick={signOut} className={`${TEXT_LINK} ${person ? "hidden lg:flex" : ""}`}>Not you?</button>
+        <button type="button" onClick={signOut} className={`${TEXT_LINK} ${person && pictured ? "hidden lg:flex" : ""}`}>Not you?</button>
       </FlowScreen>
     </form>
   );

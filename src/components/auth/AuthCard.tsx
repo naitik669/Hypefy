@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { takeReturnPath } from "@/lib/return-path";
-import { Mail } from "lucide-react";
+import { Check, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createSideClient } from "@/lib/supabase/side";
 import { saveSession, SAVED_PROFILE_COLUMNS } from "@/lib/saved-accounts";
@@ -15,8 +15,9 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DateOfBirthPicker } from "@/components/ui/DateOfBirthPicker";
 import { NameIdeas } from "@/components/auth/flow/NameIdeas";
 import { Field } from "@/components/auth/flow/Field";
-import { FlowScreen, PRIMARY, QUIET, SideWall, TEXT_LINK, Title } from "@/components/auth/flow/FlowScreen";
-import { PersonCard, personPictures } from "@/components/auth/flow/Person";
+import { FlowScreen, PhoneSoon, PRIMARY, QUIET, SideWall, TEXT_LINK, Title, WayTabs } from "@/components/auth/flow/FlowScreen";
+import { PersonName, PersonPhoto, personPictures } from "@/components/auth/flow/Person";
+import { WallTop } from "@/components/auth/flow/PhotoWall";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
 import { keepClaimedName, keepSignupForm, keepSignupPassword, readClaimedName, readSignupForm, readSignupPassword } from "@/lib/claimed-name";
 import { useFlowStep } from "@/lib/useFlowStep";
@@ -93,6 +94,7 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
   const [notice, setNotice] = useState<string | null>(null);
   const [otpLoading, setOtpLoading] = useState(false);
   const [step, goTo, goBack] = useFlowStep<"first" | "second">("first");
+  const [way, setWay] = useState<"phone" | "name">("name");
   const claim = useUsernameCheck();
   /** The photo and name beside the password, when a username was typed. */
   const [person, setPerson] = useState<SignInPerson | null>(null);
@@ -573,18 +575,33 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           {...leave}
           side={<SideWall name={claim.username || "yourname"} />}
           footer={
-            <>
-              <button type="submit" disabled={!claim.ready && claim.status !== "offline"} className={PRIMARY}>
-                {claim.status === "offline" ? "Check again" : "Next"}
+            // Keyed apart from Next: sharing one <button>, this tap turned it
+            // into the submit button mid-click and sent the form.
+            way === "phone" ? (
+              <button key="back" type="button" onClick={() => setWay("name")} className={PRIMARY}>
+                Use a username
               </button>
-              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
-                <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
-              </Link>
-            </>
+            ) : (
+              <>
+                <button type="submit" disabled={!claim.ready && claim.status !== "offline"} className={PRIMARY}>
+                  {claim.status === "offline" ? "Check again" : "Next"}
+                </button>
+                <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                  <span>Have an account? <span className="font-bold text-foreground">Sign in</span></span>
+                </Link>
+              </>
+            )
           }
+          top={<WallTop />}
         >
+          <div className="h-[140px] shrink-0 lg:hidden" />
           <Title>Claim your name.</Title>
           <p className="-mt-1 text-[15px] leading-normal text-[#b4b4b4]">How people find you, and how you sign in.</p>
+          <WayTabs way={way} onChange={setWay} other="Username" />
+          {way === "phone" ? (
+            <PhoneSoon>Soon you can join with just your number. For now, start with a username.</PhoneSoon>
+          ) : (
+          <>
           {/* Lime is for a name they can have. */}
           <div
             aria-hidden
@@ -609,6 +626,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             spellCheck={false}
           />
           <NameIdeas name={claim} />
+          </>
+          )}
         </FlowScreen>
       </form>
     );
@@ -634,9 +653,14 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
           }
         >
           <Title>Now your account.</Title>
-          <p className="-mt-1 truncate text-[15px] leading-normal text-[#b4b4b4]">
-            <span className="font-bold text-foreground">@{claim.username}</span> is yours once you finish.
-          </p>
+          <div className="flex items-center gap-3 rounded-[20px] bg-[#161616] py-3 pl-4 pr-1.5">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-extrabold">@{claim.username}</p>
+              <p className="text-[13px] text-[#b4b4b4]">Yours once you finish</p>
+            </div>
+            <Check size={22} strokeWidth={3} aria-hidden className="text-accent" />
+            <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
+          </div>
           {/* Not greyed out: a dead button beside an untouched birthday reads
               as "Google is broken", so pressing it says what is missing. */}
           {google}
@@ -716,16 +740,34 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <form onSubmit={nextToPassword}>
         <FlowScreen
           {...leave}
+          top={<WallTop />}
           footer={
             <>
-              <button type="submit" disabled={looking} className={PRIMARY}>
-                {looking ? "One moment…" : "Next"}
-              </button>
-              {google}
+              {way === "phone" ? (
+                <button key="back" type="button" onClick={() => setWay("name")} className={PRIMARY}>
+                  Use username or email
+                </button>
+              ) : (
+                <>
+                  <button type="submit" disabled={looking} className={PRIMARY}>
+                    {looking ? "One moment…" : "Next"}
+                  </button>
+                  {google}
+                </>
+              )}
+              <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
+                <span>New here? <span className="font-bold text-foreground">Create your account</span></span>
+              </Link>
             </>
           }
         >
+          <div className="h-[170px] shrink-0 lg:hidden" />
           <Title>Welcome back.</Title>
+          <WayTabs way={way} onChange={setWay} other="Username or email" />
+          {way === "phone" ? (
+            <PhoneSoon>Soon you can sign in with a code sent to your phone. For now, use your username or email.</PhoneSoon>
+          ) : (
+          <>
           {messages}
           <Field
             label="Username or email"
@@ -737,14 +779,13 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            autoFocus
+            // No autoFocus: the keyboard would cover the photos before they were seen.
             placeholder="yourname or you@example.com"
             value={email}
             onChange={setEmail}
           />
-          <Link href={otherHref} className={`${TEXT_LINK} text-[#b4b4b4]`}>
-            <span>New here? <span className="font-bold text-foreground">Create your account</span></span>
-          </Link>
+          </>
+          )}
         </FlowScreen>
       </form>
     );
@@ -756,7 +797,8 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
       <form onSubmit={handleSubmit}>
         <FlowScreen
           onBack={goBack}
-          side={personPictures(person).side}
+          top={<WallTop />}
+          {...personPictures(person)}
           footer={
             <>
               <button type="submit" disabled={loading || !password} className={PRIMARY}>
@@ -765,14 +807,23 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             </>
           }
         >
-          <Title>Your password.</Title>
           {person ? (
-            <PersonCard person={person} onLeave={goBack} />
+            <>
+              <PersonPhoto person={person} onLeave={goBack} />
+              <div>
+                <PersonName>{person.name}</PersonName>
+                <p className="mt-0.5 text-base text-[#b4b4b4]">@{person.username}</p>
+              </div>
+            </>
           ) : (
-            <div className="flex items-center rounded-[20px] bg-[#161616] py-2.5 pl-4 pr-2">
-              <p className="min-w-0 flex-1 truncate text-base font-bold">{who.kind === "username" ? `@${who.username}` : email.trim()}</p>
-              <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
-            </div>
+            <>
+              <div className="h-[140px] shrink-0 lg:hidden" />
+              <Title>Your password.</Title>
+              <div className="flex items-center rounded-[20px] bg-[#161616] py-2.5 pl-4 pr-2">
+                <p className="min-w-0 flex-1 truncate text-base font-bold">{who.kind === "username" ? `@${who.username}` : email.trim()}</p>
+                <button type="button" onClick={goBack} className={`${TEXT_LINK} px-2.5 font-bold`}>Change</button>
+              </div>
+            </>
           )}
           {notice && <p role="status" className="rounded-2xl bg-accent/10 px-4 py-3 text-sm font-medium text-accent">{notice}</p>}
           {/* For a password manager, which pairs a password with a name on the same form. */}
@@ -796,6 +847,9 @@ export function AuthCard({ mode, onExit }: { mode: Mode; onExit?: () => void }) 
             <Mail size={20} aria-hidden />
             Email me a code instead
           </button>
+          {person && (
+            <button type="button" onClick={goBack} className={`${TEXT_LINK} hidden lg:flex`}>Not you?</button>
+          )}
         </FlowScreen>
       </form>
       <BottomSheet

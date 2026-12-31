@@ -150,6 +150,52 @@ export function Message({ children, good }: { children: string; good?: boolean }
   );
 }
 
+/**
+ * Phone | Username. Phone numbers cannot be used until codes can be sent, and
+ * the tab says so rather than failing.
+ *
+ * Android only. An iPhone build must leave the tab out: Apple's review turns
+ * down apps that show features that do not work yet.
+ */
+export const SHOW_PHONE_TAB = Platform.OS !== "ios";
+
+export function WayTabs({ way, onChange, other }: { way: "phone" | "name"; onChange: (way: "phone" | "name") => void; other: string }) {
+  if (!SHOW_PHONE_TAB) return null;
+  const phone = way === "phone";
+  return (
+    <View style={styles.tabs}>
+      <Pressable accessibilityRole="tab" accessibilityState={{ selected: phone }} onPress={() => onChange("phone")} style={[styles.tab, phone && styles.tabOn]}>
+        <Text style={[styles.tabText, phone && styles.tabTextOn]}>Phone</Text>
+        <View style={[styles.soon, phone && styles.soonOn]}>
+          <Text style={[styles.soonText, phone && styles.tabTextOn]}>Soon</Text>
+        </View>
+      </Pressable>
+      <Pressable accessibilityRole="tab" accessibilityState={{ selected: !phone }} onPress={() => onChange("name")} style={[styles.tab, styles.tabWide, !phone && styles.tabOn]}>
+        <Text style={[styles.tabText, !phone && styles.tabTextOn]}>{other}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function PhoneSoon({ children }: { children: string }) {
+  return (
+    <>
+      <View style={styles.phone}>
+        <Text style={styles.phoneLabel}>Phone number</Text>
+        <View style={styles.phoneBox}>
+          <Text style={styles.phoneText}>+91</Text>
+          <View style={styles.phoneRule} />
+          <Text style={styles.phoneText}>Not open yet</Text>
+        </View>
+      </View>
+      <View style={styles.phoneNote}>
+        <Text style={styles.phoneNoteTitle}>Phone numbers are coming soon</Text>
+        <Text style={styles.phoneNoteText}>{children}</Text>
+      </View>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
   scroll: { flexGrow: 1 },
@@ -191,4 +237,33 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   messageGood: { backgroundColor: "rgba(163, 230, 53, 0.1)", color: palette.accent },
+
+  tabs: { flexDirection: "row", gap: 4, borderRadius: 17, backgroundColor: "#1a1a1a", padding: 4 },
+  tab: { flex: 1, height: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 13 },
+  tabWide: { flex: 1.25 },
+  tabOn: { backgroundColor: "#ffffff" },
+  tabText: { color: palette.foreground, fontFamily: family.bold, fontSize: 15 },
+  tabTextOn: { color: "#0a0a0a" },
+  soon: { borderRadius: 7, backgroundColor: "#333333", paddingHorizontal: 7, paddingVertical: 3 },
+  soonOn: { backgroundColor: "#e4e4e4" },
+  soonText: { color: palette.foreground, fontFamily: family.bold, fontSize: 12 },
+
+  phone: { gap: 6 },
+  phoneLabel: { color: "#b4b4b4", fontFamily: family.semibold, fontSize: 13 },
+  phoneBox: {
+    height: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: "#3a3a3a",
+    paddingHorizontal: 16,
+  },
+  phoneText: { color: "#a0a0a0", fontFamily: family.semibold, fontSize: 16 },
+  phoneRule: { width: 1, height: 22, backgroundColor: "#3a3a3a" },
+  phoneNote: { gap: 4, borderRadius: 20, backgroundColor: "#161616", padding: 16 },
+  phoneNoteTitle: { color: palette.foreground, fontFamily: family.bold, fontSize: 16 },
+  phoneNoteText: { color: "#b4b4b4", fontFamily: family.normal, fontSize: 14, lineHeight: 21 },
 });

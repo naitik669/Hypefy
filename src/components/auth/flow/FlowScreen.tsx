@@ -126,3 +126,41 @@ export const PLAIN = `${BUTTON} bg-white text-[#0a0a0a] disabled:opacity-60`;
 export const QUIET = `${BUTTON} bg-[#1e1e1e] text-foreground disabled:opacity-60`;
 /** A line of text you can tap, a finger tall. */
 export const TEXT_LINK = "flex h-11 items-center justify-center text-sm font-semibold";
+
+/**
+ * Phone | Username. Phone numbers cannot be used until codes can be sent, and
+ * the tab says so rather than failing.
+ */
+export function WayTabs({ way, onChange, other }: { way: "phone" | "name"; onChange: (way: "phone" | "name") => void; other: string }) {
+  const tab = (on: boolean) => `flex h-[46px] items-center justify-center gap-2 rounded-[13px] text-[15px] font-bold transition-colors ${on ? "bg-white text-[#0a0a0a]" : "text-foreground"}`;
+  return (
+    <div className="flex gap-1 rounded-[17px] bg-[#1a1a1a] p-1">
+      <button type="button" aria-pressed={way === "phone"} onClick={() => onChange("phone")} className={`flex-1 ${tab(way === "phone")}`}>
+        Phone
+        <span className={`rounded-[7px] px-[7px] py-[3px] text-xs font-bold ${way === "phone" ? "bg-[#e4e4e4]" : "bg-[#333]"}`}>Soon</span>
+      </button>
+      <button type="button" aria-pressed={way === "name"} onClick={() => onChange("name")} className={`flex-[1.25] ${tab(way === "name")}`}>
+        {other}
+      </button>
+    </div>
+  );
+}
+
+export function PhoneSoon({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[13px] font-semibold text-[#b4b4b4]">Phone number</p>
+        <div className="flex h-16 items-center gap-3 rounded-[18px] border-2 border-dashed border-[#3a3a3a] px-4 text-base font-semibold text-[#a0a0a0]">
+          <span>+91</span>
+          <span className="h-[22px] w-px bg-[#3a3a3a]" />
+          <span>Not open yet</span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1 rounded-[20px] bg-[#161616] p-4">
+        <p className="text-base font-bold">Phone numbers are coming soon</p>
+        <p className="text-sm leading-normal text-[#b4b4b4]">{children}</p>
+      </div>
+    </>
+  );
+}

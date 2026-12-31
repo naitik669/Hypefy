@@ -502,7 +502,10 @@ describe("the website's sign-in card", () => {
     live.person = { id: "u1", display_name: "Maya Rao", username: "maya", avatar_url: null, avatar_hue: 10, banner_url: null };
     await type(field(), "maya");
     await press("Next");
-    expect(host.querySelector("[data-person]")!.textContent).toContain("Maya Rao@maya");
+    expect(host.querySelector("h1")!.textContent).toBe("Maya Rao");
+    expect(host.textContent).toContain("@maya");
+    // No banner of their own: the photos stand in for it.
+    expect(host.querySelector("[data-wall]")).not.toBeNull();
     await press("Not you?");
     await vi.waitFor(() => expect(host.textContent).toContain("Welcome back."));
     live.looked.length = 0;

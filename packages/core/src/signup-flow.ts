@@ -174,3 +174,7 @@ export function followedWords(count: number): string {
 export function nextPerson(ids: string[], at: number, followed: ReadonlySet<string>): number {
   return ids.findIndex((id, i) => i > at && !followed.has(id));
 }
+
+/** With less height than this above the keyboard, the email code's postcard is drawn at POSTCARD_SMALL. */
+export const POSTCARD_ROOM = 640;
+export const POSTCARD_SMALL = 0.6;
