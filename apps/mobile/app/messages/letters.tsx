@@ -113,7 +113,7 @@ export default function LettersScreen() {
           <Text style={styles.empty}>
             {box === "in"
               ? "No letters yet. When somebody writes you one it arrives sealed."
-              : "You have not sent a letter yet. Letters are written on the website for now."}
+              : "You have not sent a letter yet. Write one from a chat, or with the feather below."}
           </Text>
         ) : (
           here.map((r) => (
@@ -155,9 +155,8 @@ export default function LettersScreen() {
         )}
       </ScrollView>
 
-      {/* Write: a feather, not a plus. Writing happens on the website for
-          now, so it opens the chat picker rather than promising a composer
-          this build does not carry. */}
+      {/* Write: a feather, not a plus. A letter is written to somebody, so
+          it opens the people picker and the chat's own Letter row. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Write a letter"

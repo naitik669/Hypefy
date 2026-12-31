@@ -176,6 +176,46 @@ describe("what a letter carries", () => {
 });
 
 /**
+ * Writing a letter on the phone (31 Dec). The parity rule: the app matches
+ * the website, and a phone that could read a letter but not write one was a
+ * gap, not a platform-forced difference.
+ */
+describe("a letter can be written on the phone", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+  it("has the website's three steps and all six tools", () => {
+    const phone = read("apps/mobile/src/letters/LetterComposer.tsx");
+    for (const step of ["paper", "write"]) expect(phone).toContain(`step === "${step}"`);
+    // The seal step is the fallback, as on the web, and is reached from writing.
+    expect(phone).toContain('type Step = "paper" | "write" | "seal"');
+    expect(phone).toContain('setStep("seal")');
+    for (const tool of ["font", "ink", "photo", "sticker", "draw", "song"]) {
+      expect(phone).toContain(`["${tool}"`);
+    }
+    // The hold is the moment you commit, on both clients.
+    expect(phone).toContain("SEAL_HOLD_MS");
+    expect(phone).toMatch(/press !== 2 \|\| sending/);
+  });
+
+  it("sends through send_letter, and never draws the words from its own copy", () => {
+    const chat = read("apps/mobile/app/messages/[id].tsx");
+    expect(chat).toContain('supabase.rpc("send_letter"');
+    expect(chat).toContain("<LetterComposer");
+    // The attach menu, as on the web, is how you reach it.
+    expect(chat).toMatch(/MenuRow icon=\{Mail\} label="Letter"/);
+  });
+
+  it("says in the file why a letter still cannot be saved as a picture here", () => {
+    const phone = read("apps/mobile/src/letters/LetterComposer.tsx");
+    expect(phone).toMatch(/cannot be saved as a picture[\s\S]{0,400}native/);
+    // And no such module has been added behind that claim.
+    const pkg = JSON.parse(read("apps/mobile/package.json")) as { dependencies: Record<string, string> };
+    expect(Object.keys(pkg.dependencies)).not.toContain("react-native-view-shot");
+    expect(Object.keys(pkg.dependencies)).not.toContain("expo-media-library");
+  });
+});
+
+/**
  * The Inbox is rows, which is what Naitik drew and asked for again on 31
  * Dec after seeing the pile: envelope, who it is from, whether the seal is
  * whole, and when it came.
