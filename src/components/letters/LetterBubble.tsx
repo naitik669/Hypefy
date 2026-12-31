@@ -21,8 +21,19 @@ import {
 import { LetterCover, LetterSheet } from "./LetterArt";
 
 const COVER = 230;
-/** How far the paper climbs out of the envelope before you open it. */
-const PEEK = 196;
+/** The cover's own height at that width (306 x 202 in core). */
+const COVER_TALL = Math.round((COVER * 202) / 306);
+/**
+ * How far the paper stands above the envelope once the seal is broken.
+ *
+ * It used to be 196, nearly the whole sheet, and the letter towered over
+ * its own envelope with its first lines cut off the top — not what was
+ * drawn (Naitik, 31 Dec). 124 shows the greeting and the first lines and
+ * leaves the envelope the taller half, as the drawing has it.
+ */
+const PEEK = 124;
+/** How much of the paper hides behind the envelope's front. */
+const TUCK = 34;
 
 export function LetterBubble({
   card,
@@ -76,15 +87,16 @@ export function LetterBubble({
 
   return (
     <div style={{ width: COVER }}>
-      <div style={{ position: "relative", width: COVER, height: 152 + PEEK }}>
-        {/* The paper, behind the envelope, climbing out of it. */}
+      <div style={{ position: "relative", width: COVER, height: COVER_TALL + PEEK }}>
+        {/* The paper, behind the envelope, climbing out of it. The window
+            shows its TOP, which is where a letter starts. */}
         <div
           style={{
             position: "absolute",
             left: 18,
             top: 0,
             width: COVER - 36,
-            height: PEEK + 40,
+            height: PEEK + TUCK,
             overflow: "hidden",
             pointerEvents: stage === "out" ? "auto" : "none",
           }}
@@ -96,12 +108,13 @@ export function LetterBubble({
             style={{
               position: "absolute",
               left: 0,
-              bottom: stage === "out" ? 0 : -(PEEK + 40),
+              top: 0,
               border: 0,
               padding: 0,
               background: "none",
               cursor: "pointer",
-              transition: "bottom .62s cubic-bezier(.25,.8,.3,1)",
+              transform: `translateY(${stage === "out" ? 0 : PEEK + TUCK}px)`,
+              transition: "transform .62s cubic-bezier(.25,.8,.3,1)",
               filter: "drop-shadow(0 6px 10px rgba(0,0,0,.4))",
             }}
           >

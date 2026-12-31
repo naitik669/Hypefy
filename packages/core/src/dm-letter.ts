@@ -179,6 +179,8 @@ export type OpenedLetter = {
   openedAt: string | null;
 };
 
+import { dayLabel } from "./chat-rows";
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export type StickerKey = "heart" | "star" | "bolt" | "moon" | "leaf" | "h";
 export const STICKERS: readonly StickerKey[] = ["heart", "star", "bolt", "moon", "leaf", "h"] as const;
@@ -277,4 +279,17 @@ export function readLetterRows(v: unknown): LetterRow[] {
     });
   }
   return out;
+}
+
+/**
+ * When a letter arrived, as the Inbox says it: "Now" while it is still
+ * warm, then Today, Yesterday, then the date — the same words the chat
+ * list uses, so one screen does not call Tuesday something the other does
+ * not.
+ */
+export function letterWhen(iso: string, now = Date.now()): string {
+  const at = new Date(iso).getTime();
+  if (!Number.isFinite(at)) return "";
+  if (now - at < 2 * 60 * 1000) return "Now";
+  return dayLabel(iso);
 }
