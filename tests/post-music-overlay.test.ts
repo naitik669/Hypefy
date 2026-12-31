@@ -89,89 +89,13 @@ describe("on a Shot", () => {
   });
 });
 
-describe("a Shot's name unrolls out of the case", () => {
-  // A post's disc used to unroll too. It stays open now (Naitik, 1 Dec
-  // 2026), so it has no motion to guard — track-chip.test.ts mounts it and
-  // checks the name is always shown. Only the Shot's record still unrolls.
-  const shot = read("src/components/music/ShotSound.tsx");
-
-  it("on nothing but transform and opacity", () => {
-    // The first version animated clip-path. Android's WebView does not
-    // composite it, so it repainted the pill every frame and stuttered on
-    // the one device this had to look right on. This is the regression
-    // guard for that, not a style preference.
-    // Comments stripped first: both files explain why clip-path is gone,
-    // and a comment that mentions it would fail this on its own.
-    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-    for (const [name, raw] of [["shot", shot]] as const) {
-      const src = code(raw);
-      expect(src, name).not.toContain("clip-path");
-      expect(src, name).not.toContain("clipPath");
-      const transitions = src.match(/transition: `[^`]+`/g) ?? [];
-      expect(transitions.length, name).toBeGreaterThan(0);
-      for (const t of transitions) {
-        expect(t, `${name}: ${t}`).toMatch(/^transition: `(transform|opacity)/);
-        expect(t, `${name}: ${t}`).not.toMatch(/width|height|left|right|top|bottom|clip/);
-      }
-    }
-  });
-
-  it("the ground grows from the case, and the words follow a beat behind", () => {
-    // Arriving together reads as a box appearing. The delay is the whole
-    // difference between unrolling and popping.
-    for (const [name, src, origin] of [["shot", shot, '"100% 50%"']] as const) {
-      expect(src, name).toContain(`transformOrigin: ${origin}`);
-      expect(src, name).toContain('transform: open ? "scaleX(1)" : "scaleX(0)"');
-      expect(src, name).toContain('"70ms"');
-    }
-  });
-});
-
 describe("a Shot's sound", () => {
-  const shot = read("src/components/music/ShotSound.tsx");
+  // Look B, 31 Dec 2026: the name no longer rolls out of the disc over the
+  // caption. It takes the caption's line for a moment (tests/shot-look).
+  const reel = read("src/components/shots/ReelsFeed.tsx");
 
   it("turns with the Shot rather than with the song", () => {
-    expect(shot).toContain("<SoundBox track={track} spinning={playing}");
-  });
-
-  it("introduces itself once on arrival, then rolls back", () => {
-    expect(shot).toContain("setTimeout(() => setRevealed(true), LEAD_MS)");
-    expect(shot).toContain("setTimeout(() => setRevealed(false), LEAD_MS + HOLD_MS)");
-  });
-
-  it("and is simply not shown once you have swiped away", () => {
-    // Derived, not stored: leaving the Shot hides the name without an
-    // effect reaching for setState to put it back.
-    expect(shot).toContain("const open = revealed && active;");
-  });
-
-  it("introduces itself on arrival only, and not again on every pause", () => {
-    // Keyed to `active` and the track, never to playback: with `playing` in
-    // here, tapping to pause and tapping to resume replayed the whole
-    // three-second announcement at someone who only wanted the Shot to stop.
-    const effect = shot.slice(shot.indexOf("useEffect(() => {"));
-    expect(effect.slice(0, effect.indexOf("}, ["))).toContain("if (!active) return;");
-    expect(effect).toContain("}, [active, track.id]);");
-    expect(effect).not.toContain("}, [active, playing");
-  });
-
-  it("it is anchored to the case, not to the rail, and sits behind it", () => {
-    // Absolutely positioned over the case's own box, so it cannot widen the
-    // column it sits in and nothing has to know where that column is. Under
-    // the case rather than beside it: the ground runs on under the disc, so
-    // there is no gap and no seam between the name and the case it came out
-    // of, and the padding is what keeps the words clear of the disc.
-    expect(shot).toContain("absolute right-0");
-    expect(shot).not.toContain("right-full");
-    expect(shot).not.toContain("mr-1.5");
-    expect(shot).toContain("pr-12");
-    expect(shot).toContain("pointer-events-none");
-    // The case is painted over the ground, which is the whole trick.
-    const ground = shot.indexOf("absolute right-0");
-    const box = shot.indexOf("<SoundBox");
-    expect(ground).toBeLessThan(box);
-    expect(shot.slice(ground, box)).toContain("z-0");
-    expect(shot.slice(ground, box)).toContain('<span className="relative z-10 block">');
+    expect(reel).toMatch(/<SoundBox\s+track=\{sound\}\s+spinning=\{isActive && playing\}/);
   });
 });
 
@@ -268,7 +192,7 @@ describe("dragging the line moves through the Shot", () => {
     // Something has to show it is being held, and the only place a Shot's
     // length is ever written down is here, while you are looking for a spot.
     expect(reel).toContain("const barH = scrubbing ? PROGRESS_H * 3 : PROGRESS_H;");
-    expect(bar).toContain("scrubbing ? \"bg-white/30\" : \"bg-white/15\"");
+    expect(bar).toContain("scrubbing ? \"bg-white/40\" : \"bg-white/[0.26]\"");
     expect(bar).toContain("{scrubbing && (");
     // The clock is written to the node, not through state: this runs on
     // every frame of the drag.

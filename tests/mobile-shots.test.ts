@@ -397,9 +397,9 @@ describe("the screen can be reached, and what it does not do", () => {
     expect([...rail.matchAll(/<RailButton/g)].length).toBe(3);
     expect([...rail.matchAll(/<HoldButton/g)].length).toBe(2);
     expect([...rail.matchAll(/onPress=/g)].length).toBe(4);
-    expect(rail).toMatch(/<HoldButton label="Share"[^>]*\{\.\.\.quickShare\.press\}[^>]*>\s*<ShareIcon/);
+    expect(rail).toMatch(/<HoldButton label=\{shares \? `Share, \$\{shares\}` : "Share"\}[^>]*\{\.\.\.quickShare\.press\}[^>]*>\s*<ShareIcon/);
     expect(src).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
-    expect(rail).toMatch(/<SoundRoll track=\{sound\} playing=\{running\} active=\{active\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
+    expect(rail).toMatch(/<SoundDisc track=\{sound\} spinning=\{running\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
   });
 
   it("the author opens their profile, and nothing happens without a username", () => {

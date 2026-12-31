@@ -242,12 +242,12 @@ describe("where the reel wires it up", () => {
 
   it("the rail has no three-dots button of its own any more", () => {
     const rail = code.slice(
-      code.indexOf('className="absolute bottom-6 right-3 z-30'),
+      code.indexOf('className="absolute bottom-3.5 right-2 z-30'),
       code.indexOf("{/* Author and caption"),
     );
     expect(rail.length).toBeGreaterThan(200);
     expect(rail).not.toContain("MoreHorizontal");
-    expect(rail).toContain("<ShotSound");
+    expect(rail).toContain("<SoundBox");
   });
 
   /** The JSX the card's second page is given, owner's half and viewer's. */

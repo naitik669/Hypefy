@@ -131,7 +131,8 @@ export function useFollowMark(authorId: string, initial: FollowState) {
         mine.settle(action === "follow_user" ? { follow: settleFollow(data) } : undefined);
         if (action === "follow_user") didFirstThing();
       } catch {
-        mine.fail();
+        // Said out loud, as on the web: a follow that slips back is an empty feed later.
+        if (mine.fail()) toast(action === "follow_user" ? "Couldn't follow. Try again." : "Couldn't update that. Try again.", "error");
       }
     })();
   }

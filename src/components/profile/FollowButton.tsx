@@ -2,6 +2,7 @@
 
 import { didFirstThing } from "@hypefy/core/first-things";
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -31,7 +32,7 @@ export function FollowButton({
   initialRequested?: boolean;
   /** "block" fills its row (profile header, sheets). "inline" is a pill sized
    *  to sit at the end of a list row without stretching it. */
-  variant?: "block" | "inline" | "cta" | "mini";
+  variant?: "block" | "inline" | "cta" | "mini" | "shot";
   className?: string;
   /** What the button says before you follow, e.g. "Follow maya". */
   followLabel?: string;
@@ -127,6 +128,23 @@ export function FollowButton({
    * the others are hidden from the screen and from a reader.
    */
   const widths = [...new Set([followLabel, "Following", "Requested"])];
+
+  // On a Shot: Follow, then a tick in the same box, so nothing beside it moves.
+  if (variant === "shot")
+    return (
+      <button
+        type="button"
+        data-follow-button
+        onClick={toggle}
+        disabled={pending}
+        aria-label={state === "following" ? "Following. Tap to unfollow" : label}
+        className={`flex min-h-11 shrink-0 items-center active:scale-95 ${className}`}
+      >
+        <span className="flex h-8 min-w-16 items-center justify-center rounded-[11px] bg-white/[0.16] px-2.5 text-[13px] font-bold text-white">
+          {state === "following" ? <Check size={16} strokeWidth={3} /> : label}
+        </span>
+      </button>
+    );
 
   return (
     <button

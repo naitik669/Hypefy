@@ -288,7 +288,7 @@ export function ShotFeedCard({
           </Pressable>
           <HoldButton label="Share" hint="Hold to send to a friend" still hitSlop={8} {...quickShare.press} style={styles.action}>
             <ShareIcon size={21} color={palette.foreground} />
-            {/* No count beside it: a Shot row carries no share_count (shots/load). */}
+            {shows.shares && (shot.share_count ?? 0) > 0 ? <Text style={styles.count}>{formatCount(shot.share_count ?? 0)}</Text> : null}
           </HoldButton>
         </View>
         <View style={styles.group}>

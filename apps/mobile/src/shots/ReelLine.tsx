@@ -111,8 +111,8 @@ function seek(player: VideoPlayer, t: number) {
 const styles = StyleSheet.create({
   // h-7, bottom-aligned on the line; z-30
   strip: { position: "absolute", left: 0, right: 0, bottom: 0, height: 28, zIndex: 30 },
-  track: { position: "absolute", left: 0, right: 0, bottom: 0, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(255, 255, 255, 0.15)" },
-  trackHeld: { backgroundColor: "rgba(255, 255, 255, 0.3)" },
+  track: { position: "absolute", left: 0, right: 0, bottom: 0, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(255, 255, 255, 0.26)" },
+  trackHeld: { backgroundColor: "rgba(255, 255, 255, 0.4)" },
   fill: { width: "100%", height: "100%", borderRadius: 999, backgroundColor: palette.accent },
   // bottom-5 left-1/2 rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-bold
   timeRow: { position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center" },

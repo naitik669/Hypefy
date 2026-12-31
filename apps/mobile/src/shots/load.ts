@@ -48,7 +48,7 @@ export const SHOT_LIMIT = 80;
  */
 export const SHOT_COLUMNS =
   "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, " +
-  "save_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, " +
+  "save_count, repost_count, share_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, " +
   "hide_hype_count, hide_share_count, allow_rehype, " +
   "profiles!shots_user_id_fkey(id, display_name, username, avatar_hue, avatar_url, is_verified, is_premium, avatar_decoration)";
 
@@ -88,6 +88,7 @@ export type Shot = {
   /** More settings (0231), read through core shotShows. */
   hide_hype_count?: boolean | null;
   hide_share_count?: boolean | null;
+  share_count?: number | null;
   allow_rehype?: boolean | null;
   /** Your account has watched it (shot_views). */
   _watched?: boolean;

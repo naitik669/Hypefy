@@ -88,8 +88,8 @@ describe("the disc's measures are the web's", () => {
 
 describe("the rail and the card", () => {
   it("the rail ends in the disc, which opens the card; there is no ⋯ left", () => {
-    // 25 Dec 2026: inside SoundRoll now, which unrolls the song's name beside it (web ShotSound).
-    expect(REEL).toMatch(/<SoundRoll track=\{sound\} playing=\{running\} active=\{active\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
+    // 31 Dec 2026: the disc alone. The sound's name is on the line under the author (ShotLine).
+    expect(REEL).toMatch(/<SoundDisc track=\{sound\} spinning=\{running\} onPress=\{openCard\} expanded=\{cardOpen\} \/>/);
     expect(REEL).not.toMatch(/MoreHorizontal/);
     expect(REEL).toMatch(/const sound = parseTrack\(shot\.track\) \?\? originalTrackFor\(shot\);/);
   });

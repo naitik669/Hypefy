@@ -270,17 +270,17 @@ describe("the sound's box on the reel", () => {
     // disc is the menu now (see shot-sound-menu.test.ts), so the disc is
     // the last thing in the rail rather than the second-to-last.
     const rail = src.slice(
-      src.indexOf('className="absolute bottom-6 right-3 z-30'),
+      src.indexOf('className="absolute bottom-3.5 right-2 z-30'),
       src.indexOf("{/* Author and caption"),
     );
-    const box = rail.indexOf("<ShotSound");
+    const box = rail.indexOf("<SoundBox");
     expect(box).toBeGreaterThan(0);
     expect(rail.slice(box)).not.toContain("<RailButton");
     // A Shot without a song still has a sound: its own.
     expect(src).toContain("() => track ?? originalTrackFor(reel)");
-    // Its name is not a second pill under the caption any more: it unrolls
-    // out of the case, so the sound has one home on the screen.
-    expect(src).toMatch(/<ShotSound\s+track=\{sound\}/);
+    // Its name shares the caption's line for a moment (ShotLine), never a
+    // second pill under it.
+    expect(src).toMatch(/<SoundBox\s+track=\{sound\}/);
     expect(src).not.toContain("<SoundPill track={sound} glass />");
   });
 

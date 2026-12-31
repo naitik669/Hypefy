@@ -237,7 +237,7 @@ describe("the reel does what the web's does with them", () => {
   });
   it("a saved caption shows at once, under the reel's own words", () => {
     expect(REEL).toMatch(/setCaption\(saved\.caption\);/);
-    expect(REEL).toMatch(/\{caption \? \(/);
+    expect(REEL).toMatch(/<ShotLine caption=\{caption\} /);
     expect(REEL).not.toMatch(/\{shot\.caption\}/);
   });
   it("the Edit caption sheet: the box at 300, its count, Save caption", () => {

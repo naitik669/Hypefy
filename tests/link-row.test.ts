@@ -110,7 +110,7 @@ describe("wiring", () => {
   it("a Shot takes its link from the caption and hides the chip with the comments up", () => {
     const src = code("src/components/shots/ReelsFeed.tsx");
     expect(count(src, "const captionLink = firstPreviewable(caption);")).toBe(1);
-    expect(count(src, "{captionLink && !commentsOpen && <LinkChip url={captionLink} />}")).toBe(1);
+    expect(count(src, '{captionLink && !commentsOpen && <div className="pointer-events-auto max-w-full self-start"><LinkChip url={captionLink} /></div>}')).toBe(1);
     expect(count(src, "<LinkChip")).toBe(1);
   });
 });

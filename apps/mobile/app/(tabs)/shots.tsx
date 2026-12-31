@@ -45,7 +45,12 @@ import { getBlockedIds } from "@hypefy/core/blocked";
 import { shotShows } from "@hypefy/core/shot-settings";
 import { dismissShot, shotAfter, withoutDismissed } from "@hypefy/core/shot-dismiss";
 import { undoable } from "@/comments/actions";
-import { SoundRoll } from "@/shots/SoundRoll";
+import { SoundDisc } from "@/music/SoundDisc";
+import { ShotLine } from "@/shots/ShotLine";
+import { ShotFollow } from "@/shots/ShotFollow";
+import { ShotShade } from "@/shots/ShotShade";
+import { useShotTone } from "@/shots/tone";
+import { clipHeight } from "@hypefy/core/shot-look";
 import { CommentsSheet } from "@/shots/CommentsSheet";
 import { aboveComments, pinch, TALK } from "@/shots/stage";
 import { useSheet } from "@/motion/SheetModal";
@@ -117,6 +122,12 @@ import { base, palette, type, family, radius } from "@/theme";
  * ceiling at 6-16 concurrent decoders), and audio from a tab nobody is
  * looking at is worse than no audio.
  */
+/** Back, or Home when there is nothing behind: the web's safeBack. */
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/home");
+}
+
 /** Why the reel did not load, in words a person wrote. */
 function pageReason(e: unknown): string {
   const why = failedLoad({ hasData: false, message: e instanceof Error ? e.message : "" });
@@ -664,6 +675,7 @@ export default function Shots() {
             onSaved={keepSave}
             height={pageHeight}
             topInset={insets.top}
+            onBack={start ? goBack : undefined}
             active={index === current && focused}
             near={index === current || index === current + 1}
             paused={pausedId === item.id}
@@ -726,6 +738,7 @@ function Reel({
   shot,
   height,
   topInset,
+  onBack,
   active,
   near,
   paused,
@@ -751,6 +764,8 @@ function Reel({
   shot: Shot;
   height: number;
   topInset: number;
+  /** Left out on the Shots tab, where there is nothing behind it. */
+  onBack?: () => void;
   active: boolean;
   /** On screen, or the next one: worth loading its faces. */
   near: boolean;
@@ -850,7 +865,6 @@ function Reel({
   /** Whose rehype you tapped, and are about to reply to. */
   const [replyTo, setReplyTo] = useState<DeckPerson | null>(null);
   const [hypedBy, setHypedBy] = useState(false);
-  const [captionLong, setCaptionLong] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [icon] = useState(() => new Animated.Value(0));
   /** The watch being folded while this is the Shot on screen (shots/watch). */
@@ -1035,8 +1049,11 @@ function Reel({
     username: profile?.username,
   };
   const isOwner = !!viewerId && viewerId === shot.user_id;
+  /** The clip's own dark tone, and whether white buttons would be lost on it. */
+  const tone = useShotTone(shot.poster_url ?? null, near);
   /** The author may have hidden a count or turned rehypes off (0231). */
   const shows = shotShows(shot, viewerId);
+  const shares = shows.shares && (shot.share_count ?? 0) > 0 ? formatCount(shot.share_count ?? 0) : null;
   const who = profile?.username ? `@${profile.username}` : name;
   /** What it sounds like: its song, or its own audio as a sound (the web's `sound`). */
   const sound = parseTrack(shot.track) ?? originalTrackFor(shot);
@@ -1138,7 +1155,9 @@ function Reel({
     else say(QUIET_COPY.muteFailed, "error");
   }
   const half = height * TALK;
-  const up = aboveComments(width, height);
+  /** The clip fills the width from the top; what is left under it takes its tone. */
+  const clip = clipHeight(width, height);
+  const up = aboveComments(width, height, clip);
   /** 0 with the comments resting at half the screen, 1 with them gone; everything that makes room follows it. */
   const stage = {
     transform: [
@@ -1151,8 +1170,10 @@ function Reel({
   const link = firstPreviewable(caption);
 
   return (
-    <View style={[styles.page, { height }]} {...fingers}>
+    <View style={[styles.page, { height, backgroundColor: talking ? "#000000" : tone.dark }]} {...fingers}>
       <Animated.View style={[styles.fill, stage]}>
+        {/* The clip's own box: 9:16 from the top, as the web's CLIP_BOX. */}
+        <View style={[styles.clip, { height: clip }]}>
         {/* The poster, under the video, so the page is never black. */}
         {shot.poster_url && (
           <Image
@@ -1165,7 +1186,7 @@ function Reel({
         {/* The whole frame, never cropped to the screen: the web's object-contain. */}
         <VideoView
           player={player}
-          style={styles.fill}
+          style={styles.video}
           contentFit="contain"
           nativeControls={false}
           // A surface of its own does not follow a scale frame by frame; this one is drawn with the page.
@@ -1173,7 +1194,8 @@ function Reel({
           accessibilityLabel={`Shot by ${name}`}
         />
 
-        <ShotWords layers={shot.layers} width={width} height={height} />
+        <ShotWords layers={shot.layers} width={width} height={clip} />
+        </View>
 
         {/* One tap plays or pauses, two hype, as on the web. */}
         <Pressable
@@ -1203,31 +1225,21 @@ function Reel({
         </Animated.View>
       </Animated.View>
 
-      {/* The scrim that holds the words off the picture: the web's
-          h-2/3 from-black/70 via-black/10 to-transparent. */}
-      {!talking && (
-        <Svg pointerEvents="none" style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="scrim" x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor="#000000" stopOpacity={0.7} />
-              <Stop offset="0.5" stopColor="#000000" stopOpacity={0.1} />
-              <Stop offset="1" stopColor="#000000" stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#scrim)" />
-        </Svg>
-      )}
+      {!talking && <ShotShade clip={clip} tone={tone.dark} open={captionOpen} />}
 
-      {/* Back, top left, as the web's (safeBack: back, or Home when there is nothing behind). */}
+      {/* Back, top left, as the web's, and only on a Shot opened from
+          somewhere: on the tab there is nowhere to go back to. */}
+      {onBack && (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Go back"
         hitSlop={4}
-        onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
-        style={[styles.roundButton, { left: 12, top: topInset + 16 }]}
+        onPress={onBack}
+        style={[styles.chip, { left: 12, top: topInset + 12 }]}
       >
         <ChevronLeft size={22} color="#ffffff" />
       </Pressable>
+      )}
 
       {watchedBefore && active && <WatchedPill top={topInset + 16} />}
 
@@ -1237,17 +1249,21 @@ function Reel({
         accessibilityLabel={muted ? "Unmute" : "Mute"}
         hitSlop={4}
         onPress={onToggleMute}
-        style={[styles.roundButton, { right: 12, top: topInset + 16 }]}
+        style={[styles.chip, { right: 12, top: topInset + 12 }]}
       >
-        {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}
+        {muted ? <VolumeX size={20} color="#ffffff" /> : <Volume2 size={20} color="#ffffff" />}
       </Pressable>
 
       {/* The action rail: the web's bottom-6 right-3 gap-2 column of
           RailButtons, a count under each only when there is one. */}
       <View style={[styles.rail, talking && styles.away]}>
+        {/* On a clip white would be lost on, the buttons get a dark case. It
+            ends above the disc, which has a sleeve of its own. */}
+        <View style={[styles.actions, tone.bright && styles.case]}>
         <RailButton
           label={hype.state.hyped ? "Remove your hype" : "Hype this Shot"}
           count={shows.hypes ? hype.state.count : undefined}
+          tint={hype.state.hyped ? palette.hype : undefined}
           selected={hype.state.hyped}
           busy={hype.pending}
           onPress={pressHype}
@@ -1263,14 +1279,16 @@ function Reel({
           <CommentIcon size={28} color="#ffffff" />
         </RailButton>
 
-        <HoldButton label="Share" hint="Hold to send to a friend" {...quickShare.press} style={styles.railItem}>
+        <HoldButton label={shares ? `Share, ${shares}` : "Share"} hint="Hold to send to a friend" {...quickShare.press} style={styles.railItem}>
           <ShareIcon size={27} color="#ffffff" strokeWidth={2.5} />
+          {shares ? <Text style={styles.railCount}>{shares}</Text> : null}
         </HoldButton>
 
         {shows.rehype && (
           <RailButton
             label={rehyped ? "Rehyped" : "Rehype"}
             count={rehypeCount}
+            tint={rehyped ? palette.accent : undefined}
             selected={rehyped}
             busy={rehypePending}
             onPress={() => void toggleRehype()}
@@ -1282,10 +1300,11 @@ function Reel({
         <HoldButton label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"} hint="Hold for your playlists" selected={saved} {...saveMenus.press} style={styles.railItem}>
           <Bookmark size={28} color={saved ? palette.accent : "#ffffff"} fill={saved ? palette.accent : "none"} />
         </HoldButton>
+        </View>
 
         {/* The sound and the menu in one button: the web's ShotSound disc,
             which opens the sound card (report and block are inside it). */}
-        <SoundRoll track={sound} playing={running} active={active} onPress={openCard} expanded={cardOpen} />
+        <SoundDisc track={sound} spinning={running} onPress={openCard} expanded={cardOpen} />
       </View>
 
       <SoundCard
@@ -1327,10 +1346,11 @@ function Reel({
         />
       )}
 
-      {/* Author and caption: the web's p-4 pr-16 gap-2 block. */}
+      {/* Author and caption: the web's pl-4 pr-[72px] pb-[18px] gap-1.5 block. */}
       <View style={[styles.words, talking && styles.away]} pointerEvents="box-none">
         {/* Who passed this on, and who you follow that hyped it. */}
-        <FaceDeck seated={faces} here={active} onPick={(p) => (p.mark === "hype" ? setHypedBy(true) : setReplyTo(p))} />
+        <FaceDeck seated={faces} here={active} size={28} onPick={(p) => (p.mark === "hype" ? setHypedBy(true) : setReplyTo(p))} />
+        <View style={styles.who}>
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={`${name}'s profile`}
@@ -1342,39 +1362,17 @@ function Reel({
           style={styles.author}
         >
           <View style={styles.avatarShadow}>
-            <AvatarFrame wearer={profile} size={38}>
-              <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={38} src={profile?.avatar_url} />
+            <AvatarFrame wearer={profile} size={36}>
+              <Avatar name={name} hue={profile?.avatar_hue ?? 200} size={36} src={profile?.avatar_url} />
             </AvatarFrame>
           </View>
           <Text style={styles.handle} numberOfLines={1}>
             {profile?.username ? `@${profile.username}` : name}
           </Text>
         </Pressable>
-        {caption ? (
-          <View>
-            {/* Measured at full length, unseen, to know whether one line
-                cuts it short — the web's scrollHeight test. */}
-            <Text
-              style={[styles.caption, styles.measure]}
-              onTextLayout={(e) => setCaptionLong(e.nativeEvent.lines.length > 1)}
-              aria-hidden
-            >
-              {caption}
-            </Text>
-            <Text style={styles.caption} numberOfLines={captionOpen ? undefined : 1}>
-              {caption}
-            </Text>
-            {captionLong && (
-              <Text
-                accessibilityRole="button"
-                style={styles.more}
-                onPress={() => setCaptionOpen((v) => !v)}
-              >
-                {captionOpen ? "less" : "more"}
-              </Text>
-            )}
-          </View>
-        ) : null}
+        {viewerId && !isOwner ? <ShotFollow me={viewerId} authorId={shot.user_id} active={active} /> : null}
+        </View>
+        <ShotLine caption={caption} track={sound} active={active} open={captionOpen} onOpen={setCaptionOpen} />
         {/* A link in the caption: a chip naming the site. No card over the clip. */}
         {link ? (
           <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(link)} style={styles.linkChip}>
@@ -1489,6 +1487,7 @@ function setSound(player: VideoPlayer, muted: boolean, volume: number) {
 function RailButton({
   label,
   count,
+  tint,
   selected,
   busy,
   onPress,
@@ -1496,6 +1495,8 @@ function RailButton({
 }: {
   label: string;
   count?: number;
+  /** The count's colour, which is the icon's once it is on. */
+  tint?: string;
   selected?: boolean;
   busy?: boolean;
   onPress: () => void;
@@ -1512,7 +1513,7 @@ function RailButton({
       style={({ pressed }) => [styles.railItem, pressed && styles.pressed]}
     >
       {children}
-      {shown ? <Text style={styles.railCount}>{shown}</Text> : null}
+      {shown ? <Text style={[styles.railCount, tint ? { color: tint } : null]}>{shown}</Text> : null}
     </Pressable>
   );
 }
@@ -1563,23 +1564,27 @@ const styles = StyleSheet.create({
   fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
   centre: { alignItems: "center", justifyContent: "center" },
   playMark: { width: 64, height: 64, borderRadius: 32, backgroundColor: "rgba(0, 0, 0, 0.4)", alignItems: "center", justifyContent: "center" },
-  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "66.67%" },
-  roundButton: { position: "absolute", width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0, 0, 0, 0.4)", alignItems: "center", justifyContent: "center" },
+  clip: { position: "absolute", left: 0, right: 0, top: 0 },
+  // Sized outright: pinned edges alone leave a video at its own size in a browser.
+  video: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" },
+  // h-10 w-10 rounded-[14px] bg-[rgba(10,10,10,0.52)]
+  chip: { position: "absolute", width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba(10, 10, 10, 0.52)", alignItems: "center", justifyContent: "center" },
 
-  // z-30, over the words: the sound's name rolls out across them.
-  rail: { position: "absolute", right: 12, bottom: 24, alignItems: "center", gap: 8, zIndex: 30 },
-  railItem: { minHeight: 44, alignItems: "center", justifyContent: "center", gap: 2 },
+  // absolute bottom-3.5 right-2 z-30 gap-2
+  rail: { position: "absolute", right: 8, bottom: 14, alignItems: "center", gap: 8, zIndex: 30 },
+  // w-12 gap-1.5, and on a bright clip rounded-2xl py-1
+  actions: { width: 48, alignItems: "center", gap: 6 },
+  case: { borderRadius: 16, paddingVertical: 4, backgroundColor: "rgba(10, 10, 10, 0.72)" },
+  railItem: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", gap: 3 },
   pressed: { transform: [{ scale: 0.9 }] },
-  railCount: { color: "#ffffff", fontFamily: family.bold, fontSize: 11, lineHeight: 11, fontVariant: ["tabular-nums"], ...SHADOW },
+  railCount: { color: "#ffffff", fontFamily: family.bold, fontSize: 13, lineHeight: 15, fontVariant: ["tabular-nums"], ...SHADOW },
 
-  words: { zIndex: 20, position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingRight: 64, gap: 8 },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start" },
+  words: { zIndex: 20, position: "absolute", left: 0, right: 0, bottom: 0, paddingLeft: 16, paddingRight: 72, paddingBottom: 18, gap: 6 },
+  who: { flexDirection: "row", alignItems: "center", gap: 10 },
+  author: { flexShrink: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
   // shadow-[0_1px_8px_rgba(0,0,0,0.55)], on the avatar's own 30% corner
-  avatarShadow: { borderRadius: 38 * 0.3, boxShadow: "0 1px 8px rgba(0, 0, 0, 0.55)" },
-  handle: { color: "#ffffff", fontFamily: family.bold, fontSize: type.sm, flexShrink: 1, ...SHADOW },
-  caption: { color: "rgba(255, 255, 255, 0.9)", fontFamily: family.normal, fontSize: type.sm, ...SHADOW },
-  measure: { position: "absolute", left: 0, right: 0, opacity: 0 },
-  more: { marginTop: 2, color: "rgba(255, 255, 255, 0.8)", fontFamily: family.semibold, fontSize: type.sm },
+  avatarShadow: { borderRadius: 36 * 0.3, boxShadow: "0 1px 8px rgba(0, 0, 0, 0.55)" },
+  handle: { color: "#ffffff", fontFamily: family.bold, fontSize: 15, flexShrink: 1, ...SHADOW },
 
   // self-start rounded-xl bg-black/60 px-2.5 py-1.5 gap-1.5 text-xs font-bold
   linkChip: { alignSelf: "flex-start", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, backgroundColor: "rgba(0, 0, 0, 0.6)", paddingHorizontal: 10, paddingVertical: 6 },

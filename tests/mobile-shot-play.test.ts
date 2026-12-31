@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { FX, SPRAY } from "../apps/mobile/src/feed/hype-fx";
 import { clockLine, lineAhead, reelTaps, seekAt } from "../apps/mobile/src/shots/reel-play";
-import { ROLL, rollCue } from "../apps/mobile/src/shots/sound-roll";
 import { sampled } from "../apps/mobile/src/ui/keyframes";
 
 /**
  * How a Shot plays under your thumb on the phone (25 Dec 2026): taps, the
- * line you can drag, the hype effects and the sound's name rolling out.
+ * line you can drag and the hype effects.
  * The numbers are compared with the website's own files; the JSX, which
  * cannot be run here, is read with comments stripped.
  */
@@ -99,28 +98,6 @@ describe("the line you can drag", () => {
   });
 });
 
-describe("the sound's name", () => {
-  it("rolls out once and back at the web's times; a swipe stops it", () => {
-    vi.useFakeTimers();
-    const seen: string[] = [];
-    rollCue((open) => seen.push(open ? "out" : "back"));
-    vi.advanceTimersByTime(449);
-    expect(seen).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(seen).toEqual(["out"]);
-    vi.advanceTimersByTime(2800);
-    expect(seen).toEqual(["out", "back"]);
-    rollCue((open) => seen.push(open ? "out" : "back"))();
-    vi.advanceTimersByTime(9000);
-    expect(seen).toHaveLength(2);
-    vi.useRealTimers();
-    const web = code("src/components/music/ShotSound.tsx");
-    expect(web).toMatch(/HOLD_MS = 2800/);
-    expect(web).toMatch(/LEAD_MS = 450/);
-    for (const ms of Object.values(ROLL)) expect(web, String(ms)).toContain(String(ms));
-  });
-});
-
 describe("the hype effects are the stylesheet's", () => {
   /** Every value a property takes in a @keyframes block, as [stop, value]. */
   const stops = (name: string, prop: RegExp): [number, number][] => {
@@ -176,7 +153,7 @@ describe("the picture", () => {
     expect(WEB).toMatch(/object-contain/);
     expect(REEL).toMatch(/contentFit="contain"/);
     expect(REEL).not.toMatch(/contentFit="cover"/);
-    expect(REEL).toMatch(/<ShotWords layers=\{shot\.layers\} width=\{width\} height=\{height\} \/>/);
+    expect(REEL).toMatch(/<ShotWords layers=\{shot\.layers\} width=\{width\} height=\{clip\} \/>/);
     expect(code("apps/mobile/src/shots/load.ts")).toMatch(/track, layers, clip_volume/);
   });
   it("the card grows and shrinks at the web's sizes and speeds", () => {

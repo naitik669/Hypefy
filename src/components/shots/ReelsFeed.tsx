@@ -42,7 +42,11 @@ import { overlayCount } from "@/lib/overlay-stack";
 import { HypedBySheet } from "@/components/hype/HypedBySheet";
 import { fetchHypeProof, type HypeProof } from "@/lib/hype-proof";
 import { formatCount } from "@/lib/format";
-import { ExpandableText } from "@/components/ui/ExpandableText";
+import { ShotLine } from "@/components/shots/ShotLine";
+import { SHADE } from "@hypefy/core/shot-look";
+import { readFollow, type FollowState } from "@hypefy/core/follow";
+import { FollowButton } from "@/components/profile/FollowButton";
+import { useShotTone } from "@/lib/shot-tone";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/ToastProvider";
 import { hypeResult } from "@/lib/supabase/typed";
@@ -110,6 +114,16 @@ const VIDEO_H = `max(var(${SHEET_TOP}, 100dvh), 50dvh)`;
 const VIDEO_W = `calc(${VIDEO_H} * 9 / 16)`;
 
 /**
+ * The clip's box with no comments up: 9:16 from the top of the stage, or the
+ * whole stage when it is shorter than that (core clipHeight is the phone's).
+ */
+const CLIP_BOX = "inset-x-0 aspect-[9/16] h-auto max-h-full w-full";
+
+/** The count under a button, and what lifts a button off the picture. */
+const RAIL_COUNT = "text-[13px] font-bold leading-[15px] tabular-nums [text-shadow:0_0_2px_rgba(0,0,0,0.8),0_1px_4px_rgba(0,0,0,0.7)]";
+const ICON_SHADOW = "drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]";
+
+/**
  * Where the video sits, and what of it moves.
  *
  * The centring used to live in the same transform as the pinch — and that
@@ -132,7 +146,7 @@ import { useLongPress } from "@/lib/useLongPress";
 import { BLANK_POSTER } from "@/lib/blank-poster";
 import { CommentIcon } from "@/components/ui/CommentIcon";
 import { claimPreview, originalTrackFor, parseTrack } from "@/lib/music";
-import { ShotSound } from "@/components/music/ShotSound";
+import { SoundBox } from "@/components/music/SoundBox";
 import { useWideShots } from "@/lib/wide-shots";
 import { MoreGroup, MoreRow, MoreSwitch, ShotSoundMenu } from "@/components/shots/ShotSoundMenu";
 import { saveSound, soundSaveState, unsaveSound } from "@/lib/sound-shelf";
@@ -185,6 +199,7 @@ export type Reel = {
   /** More settings (0231), read through shotShows. */
   hide_hype_count?: boolean | null;
   hide_share_count?: boolean | null;
+  share_count?: number | null;
   allow_rehype?: boolean | null;
   profiles: ReelProfile;
   /** Set when a Shot reached the feed through someone's rehype: who, by id.
@@ -201,7 +216,7 @@ const oneProfile = (s: Reel): Reel => ({
 });
 
 const MORE_SHOT_COLS =
-  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, repost_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
+  "id, user_id, media_url, poster_url, caption, created_at, hype_count, comment_count, repost_count, share_count, duration_secs, trim_start, trim_end, track, layers, clip_volume, hide_hype_count, hide_share_count, allow_rehype, profiles!shots_user_id_fkey(display_name, avatar_hue, username, avatar_url)";
 
 const noSubscribe = () => () => {};
 const noSeen = () => null;
@@ -916,7 +931,9 @@ export function ReelsFeed({
             onToggleMute={() => setMuted((m) => !m)}
             onAutoplayBlocked={() => setMuted(true)}
             isActive={i === activeIdx}
-            onBack={() => safeBack(router)}
+            // On the Shots tab there is nowhere to go back to: the bar below is the way out.
+            onBack={remember ? undefined : () => safeBack(router)}
+            near={Math.abs(i - activeIdx) <= 1}
             // Only the active reel can raise a sheet, so only it reports.
             onSheetChange={i === activeIdx ? setSheetOpen : undefined}
             // Only the Shot the card sits above: the one swiping up from it
@@ -951,6 +968,7 @@ function ReelCard({
   onAutoplayBlocked,
   isActive,
   onBack,
+  near,
   onSheetChange,
   preload = "metadata",
   watchedBefore = false,
@@ -966,7 +984,10 @@ function ReelCard({
   onToggleMute: () => void;
   onAutoplayBlocked: () => void;
   isActive: boolean;
-  onBack: () => void;
+  /** Left out on the Shots tab, where there is nothing behind it. */
+  onBack?: () => void;
+  /** On screen, or next to it: worth reading its poster's colours. */
+  near: boolean;
   onSheetChange?: (open: boolean) => void;
   /**
    * The first Shot after the "caught up" card: say so, briefly.
@@ -1568,7 +1589,7 @@ function ReelCard({
         readMyHype(currentUserId),
         supabase
           .from("shots")
-          .select("hype_count, comment_count, in_showcase, repost_count, hide_hype_count, hide_share_count, allow_rehype")
+          .select("hype_count, comment_count, in_showcase, repost_count, share_count, hide_hype_count, hide_share_count, allow_rehype")
           .eq("id", reel.id)
           .maybeSingle(),
         supabase
@@ -1586,6 +1607,7 @@ function ReelCard({
       if (total.data) {
         setSettings(total.data as ShotSettingsColumns);
         setHypeCount(total.data.hype_count ?? 0);
+        setShareCount((total.data as { share_count?: number | null }).share_count ?? 0);
         setCommentCount(total.data.comment_count ?? 0);
         setInShowcase(!!(total.data as any).in_showcase);
         setRehypeCount((total.data as { repost_count?: number | null }).repost_count ?? 0);
@@ -1791,6 +1813,29 @@ function ReelCard({
   const [rewritten, setRewritten] = useState<{ id: string; caption: string | null } | null>(null);
   const caption = rewritten?.id === reel.id ? rewritten.caption : (reel.caption ?? null);
   const captionLink = firstPreviewable(caption);
+  const [captionOpen, setCaptionOpen] = useState(false);
+
+  /** The clip's own dark tone, and whether white buttons would be lost on it. */
+  const tone = useShotTone(reel.poster_url, near);
+  const [shareCount, setShareCount] = useState(reel.share_count ?? 0);
+
+  /**
+   * Whether you follow its author, asked once as the Shot arrives. Followed
+   * already, or not known: no button. Followed from here: a tick, which stays
+   * until the Shot has gone, so the row does not jump under the thumb.
+   */
+  const [follow, setFollow] = useState<FollowState | null>(null);
+  useEffect(() => {
+    if (!isActive || !currentUserId || isOwner || follow) return;
+    let live = true;
+    void readFollow(supabase as never, currentUserId, reel.user_id).then((state) => {
+      if (live) setFollow(state);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, currentUserId, isOwner, follow, reel.user_id]);
 
   // Whether this Shot is taking comments. Asked for only by its author, when
   // they open their own menu.
@@ -1992,7 +2037,7 @@ function ReelCard({
   const rehypeDeck = (
     <RehypeDeck
       seated={faces}
-      size={34}
+      size={28}
       markScale={0.5}
       bounds={reelRef}
       onPick={(person) => (person.mark === "hype" ? setHypedBySheet(true) : setReplyTo(person))}
@@ -2008,6 +2053,8 @@ function ReelCard({
       // moved OUTSIDE it below. The phone is unchanged: the full stage.
       data-shot-clip
       className="relative h-full w-full lg:absolute lg:left-1/2 lg:top-1/2 lg:h-[min(608px,calc(100dvh-48px))] lg:w-[calc(min(608px,calc(100dvh-48px))*9/16)] lg:-translate-x-1/2 lg:-translate-y-1/2"
+      // The clip fades into this; beside the comments, and on the desktop, it is plain black.
+      style={{ backgroundColor: commentsOpen || wide ? undefined : tone.dark }}
       onTouchStart={onReelTouchStart}
       onTouchMove={onReelTouchMove}
       onTouchEnd={onReelTouchEnd}
@@ -2017,9 +2064,7 @@ function ReelCard({
         ref={videoRef}
         src={reel.media_url}
         poster={reel.poster_url || BLANK_POSTER}
-        className={`absolute top-0 bg-black object-contain lg:rounded-[30px] ${
-          stageShrinks ? "" : "inset-x-0 h-full w-full"
-        }`}
+        className={`absolute top-0 object-contain lg:rounded-[30px] lg:bg-black ${stageShrinks ? "" : CLIP_BOX}`}
         style={{
           // A Shot is a vertical thing, so the stage stays vertical even
           // once it is small: a 9:16 box as tall as the space allows,
@@ -2086,7 +2131,7 @@ function ReelCard({
           so they shrink with it when the comments open. */}
       <ShotLayers
         layers={reel.layers}
-        className={`absolute top-0 ${stageShrinks ? "" : "inset-x-0 h-full w-full"}`}
+        className={`absolute top-0 ${stageShrinks ? "" : CLIP_BOX}`}
         style={{ ...shotStage(stageShrinks, pinchScale), transition: pinching ? "none" : "transform 220ms ease-out" }}
       />
 
@@ -2147,18 +2192,43 @@ function ReelCard({
           comments up there is no caption over the video, so it would only be
           darkening a video that is already small. */}
       {!commentsOpen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent lg:hidden" />
+        <div aria-hidden data-shot-shade className="pointer-events-none absolute inset-0 lg:hidden">
+          {/* The clip's own lowest part, melting into its tone. */}
+          <div className={`absolute top-0 ${CLIP_BOX}`}>
+            <div className="absolute inset-x-0 bottom-0" style={{ height: SHADE.melt, background: `linear-gradient(to top, ${tone.dark}, transparent)` }} />
+          </div>
+          <div className="absolute inset-x-0 top-0" style={{ height: SHADE.top.height, background: `linear-gradient(rgba(0,0,0,${SHADE.top.from}), transparent)` }} />
+          {/* Behind the buttons, faint, with no edge anywhere. */}
+          <div
+            className="absolute bottom-0 right-0"
+            style={{
+              width: SHADE.side.width,
+              height: SHADE.side.height,
+              background: `radial-gradient(100% 50% at 100% 50%, rgba(0,0,0,${SHADE.side.from}), transparent)`,
+            }}
+          />
+          {/* Taller while the caption is open, so every line of it is held. */}
+          <div
+            className="absolute inset-x-0 bottom-0"
+            style={{
+              height: captionOpen ? SHADE.foot.openHeight : SHADE.foot.height,
+              background: `linear-gradient(to top, ${SHADE.foot.stops.map(([at, a]) => `rgba(0,0,0,${a}) ${at * 100}%`).join(", ")})`,
+            }}
+          />
+        </div>
       )}
 
       {/* Back button — top-left */}
+      {onBack && (
       <button
         type="button"
         onClick={onBack}
         aria-label="Go back"
-        className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm lg:hidden"
+        className="absolute left-3 top-[calc(0.75rem+var(--sat))] z-20 flex h-10 w-10 items-center justify-center rounded-[14px] bg-[rgba(10,10,10,0.52)] text-white lg:hidden"
       >
         <ChevronLeft size={22} />
       </button>
+      )}
 
       {/* "You have seen this one": the signpost the caught-up card hands on
           to. Centred between the back and mute buttons, clear of both. It
@@ -2184,9 +2254,9 @@ function ReelCard({
         type="button"
         onClick={onToggleMute}
         aria-label={muted ? "Unmute" : "Mute"}
-        className="absolute right-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm"
+        className="absolute right-3 top-[calc(0.75rem+var(--sat))] z-20 flex h-10 w-10 items-center justify-center rounded-[14px] bg-[rgba(10,10,10,0.52)] text-white"
       >
-        {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
       </button>
 
       {/* The action rail, which stands down entirely once the comments are
@@ -2202,11 +2272,18 @@ function ReelCard({
           why the bottom one was dead while every button above it worked. */}
       <div
         data-shot-actions
-        className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2 lg:bottom-0 lg:left-[calc(100%+22px)] lg:right-auto lg:gap-3"
+        className="absolute bottom-3.5 right-2 z-30 flex flex-col items-center gap-2 lg:bottom-0 lg:left-[calc(100%+22px)] lg:right-auto lg:gap-3"
         hidden={commentsOpen}
       >
+        {/* On a clip white would be lost on, the buttons get a dark case. It
+            ends above the disc, which has a sleeve of its own. */}
+        <div
+          data-shot-case={tone.bright ? "" : undefined}
+          className={`flex w-12 flex-col items-center gap-1.5 lg:gap-3 ${tone.bright ? "rounded-2xl bg-[rgba(10,10,10,0.72)] py-1 lg:bg-transparent lg:py-0" : ""}`}
+        >
         <RailButton
           label="Hype"
+          tint={hyped ? "text-hype" : undefined}
           count={shows.hypes && hypeCount > 0 ? formatCount(hypeCount) : undefined}
           onClick={toggleHype}
           disabled={hypePending}
@@ -2242,18 +2319,21 @@ function ReelCard({
         <ShareButton
           postId={reel.id}
           targetType="shot"
+          label={shows.shares && shareCount > 0 ? `Share, ${formatCount(shareCount)}` : "Share"}
           onOpenSheet={() => (currentUserId ? setShareOpen(true) : showToast("Sign in to share"))}
           // The rail is against the right edge, so the row of faces unrolls
           // to the left from the button rather than off the screen.
           align="end"
-          className="flex h-11 flex-col items-center justify-center transition-transform active:scale-90"
+          className="flex min-h-11 min-w-11 flex-col items-center justify-center gap-[3px] transition-transform active:scale-90"
         >
-          <ShareIcon size={27} weight="bold" className="text-white" />
+          <ShareIcon size={27} weight="bold" className={`text-white ${ICON_SHADOW}`} />
+          {shows.shares && shareCount > 0 && <span className={`${RAIL_COUNT} text-white`}>{formatCount(shareCount)}</span>}
         </ShareButton>
 
         {shows.rehype && (
           <RailButton
             label={rehyped ? "Rehyped" : "Rehype"}
+            tint={rehyped ? "text-accent" : undefined}
             count={rehypeCount > 0 ? formatCount(rehypeCount) : undefined}
             onClick={toggleRehype}
             disabled={rehypePending}
@@ -2268,7 +2348,7 @@ function ReelCard({
           {...saveMenus.handlers}
           aria-label={saved ? "In your Library. Tap for playlists, hold to file" : "Save"}
           aria-haspopup="menu"
-          className="flex h-11 flex-col items-center justify-center transition-transform active:scale-90"
+          className={`flex h-11 w-11 flex-col items-center justify-center transition-transform active:scale-90 ${ICON_SHADOW}`}
           // A press that starts here is a tap or a hold-and-slide, never a swipe.
           style={{ touchAction: "none", WebkitTouchCallout: "none" }}
         >
@@ -2278,6 +2358,7 @@ function ReelCard({
             fill={saved ? "currentColor" : "none"}
           />
         </button>
+        </div>
 
         {/* The sound, and the menu, in one button.
             There is no three-dots button in this rail any more. It sat
@@ -2291,10 +2372,9 @@ function ReelCard({
             The viewer's half of that menu matters: before it existed a
             viewer watching someone else's Shot had no report, no block and
             no way out, on the most viral surface here. */}
-        <ShotSound
+        <SoundBox
           track={sound}
-          playing={isActive && playing}
-          active={isActive}
+          spinning={isActive && playing}
           onActivate={() => setSoundMenuOpen(true)}
           expanded={soundMenuOpen}
         />
@@ -2316,9 +2396,12 @@ function ReelCard({
       {/* Author and caption, which also stand down. Both describe the
           Shot, and with the comments up they would be sitting directly on
           top of a panel that describes it better. */}
+      {/* z-31 and untouchable itself: over the 28px seek strip, which would
+          otherwise take every press meant for `more`, while what is not a
+          button here still lets a press through to the strip and the clip. */}
       <div
         data-shot-words
-        className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16 lg:left-auto lg:right-[calc(100%+22px)] lg:w-[200px] lg:p-0 lg:pb-1"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[31] flex flex-col gap-1.5 pb-[18px] pl-4 pr-[72px] lg:left-auto lg:right-[calc(100%+22px)] lg:w-[200px] lg:p-0 lg:pb-1"
         hidden={commentsOpen}
       >
         {/* Who passed this on. The faces carry the rehype mark themselves,
@@ -2327,15 +2410,16 @@ function ReelCard({
             the loudest thing on the video and the first thing reported
             about this corner; 34 is the size at which they read as people
             who reacted rather than as stickers on the picture. */}
-        {!wide && rehypeDeck}
+        {!wide && rehypeDeck && <div className="pointer-events-auto self-start empty:hidden">{rehypeDeck}</div>}
+        <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5 self-start">
         <Link
           href={handle ? `/u/${handle}` : "#"}
-          className="flex items-center gap-2.5"
+          className="flex min-h-11 min-w-0 items-center gap-2.5"
         >
           <Avatar
             name={name}
             hue={hue}
-            size={38}
+            size={36}
             src={reel.profiles?.avatar_url ?? undefined}
             // No ring. It was a plain white stroke that meant nothing —
             // unconditional, so it was never a live or unseen mark — and on
@@ -2345,26 +2429,26 @@ function ReelCard({
             // job the handle beside it does with `drop-shadow`.
             className="shadow-[0_1px_8px_rgba(0,0,0,0.55)]"
           />
-          <span className="text-sm font-bold text-white drop-shadow">
+          <span className="truncate text-[15px] font-bold text-white drop-shadow">
             {handle ? `@${handle}` : name}
           </span>
         </Link>
-        {/* One line, not two. A Shot is the video: the caption is a label
-            on it, and two lines of label over the picture is the caption
-            competing with what it describes. `more` opens the rest in
-            place for the captions that have more to say. */}
-        {caption && !commentsOpen && (
-          <ExpandableText
-            clampClass="line-clamp-1"
-            className="text-sm text-white/90 drop-shadow"
-            moreClassName="text-white/80"
-          >
-            {caption}
-          </ExpandableText>
+        {!currentUserId ? (
+          <button type="button" onClick={() => showToast("Sign in to follow")} className="flex min-h-11 shrink-0 items-center active:scale-95">
+            <span className="flex h-8 min-w-16 items-center justify-center rounded-[11px] bg-white/[0.16] px-2.5 text-[13px] font-bold text-white">Follow</span>
+          </button>
+        ) : (
+          follow && follow !== "following" && (
+            <FollowButton targetUserId={reel.user_id} initialFollowing={false} initialRequested={follow === "requested"} variant="shot" />
+          )
         )}
+        </div>
+        {/* One line: the caption, with the sound's name in the same place
+            for a moment on arrival. `more` opens the rest where it is. */}
+        {!commentsOpen && <ShotLine caption={caption} track={sound} active={isActive} open={captionOpen} onOpen={setCaptionOpen} />}
         {/* A link in the caption: a chip naming the site (board 3, "On a
             Shot"). No card over the clip. */}
-        {captionLink && !commentsOpen && <LinkChip url={captionLink} />}
+        {captionLink && !commentsOpen && <div className="pointer-events-auto max-w-full self-start"><LinkChip url={captionLink} /></div>}
         {/* No hype line under the caption. It named the same people the
             deck above it is already showing — "AMAN, MEHUL & 1 other hyped
             this" directly beneath their own two faces — so the bottom of
@@ -2426,7 +2510,7 @@ function ReelCard({
         )}
         <div
           className={`absolute inset-x-0 bottom-0 overflow-hidden rounded-full transition-[height,background-color] duration-150 ${
-            scrubbing ? "bg-white/30" : "bg-white/15"
+            scrubbing ? "bg-white/40" : "bg-white/[0.26]"
           }`}
           style={{ height: barH }}
         >
@@ -2635,6 +2719,7 @@ export function RailButton({
   children,
   label,
   count,
+  tint = "text-white",
   onClick,
   disabled,
   hold,
@@ -2644,6 +2729,8 @@ export function RailButton({
   label: string;
   /** How many, already formatted. Left out when there are none. */
   count?: string;
+  /** The count's colour, which is the icon's once it is on. */
+  tint?: string;
   onClick: () => void;
   disabled?: boolean;
   /** Long-press handlers, from useLongPress. */
@@ -2656,11 +2743,11 @@ export function RailButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={count ? `${label}, ${count}` : label}
-      className="flex min-h-11 flex-col items-center justify-center gap-0.5 transition-transform active:scale-90 disabled:opacity-60"
+      className="flex min-h-11 min-w-11 flex-col items-center justify-center gap-[3px] transition-transform active:scale-90 disabled:opacity-60"
     >
-      {children}
+      <span className={ICON_SHADOW}>{children}</span>
       {count && (
-        <span className="text-[11px] font-bold tabular-nums leading-none text-white drop-shadow">
+        <span className={`${RAIL_COUNT} ${tint}`}>
           {count}
         </span>
       )}

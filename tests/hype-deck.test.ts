@@ -262,18 +262,19 @@ describe("the hype line, and where it is no longer", () => {
 
 describe("a Shot's caption is a label on the video, not a paragraph", () => {
   const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+  // Look B, 31 Dec 2026: the line is ShotLine's; tests/shot-look mounts it.
   const reel = read("src/components/shots/ReelsFeed.tsx");
+  const line = read("src/components/shots/ShotLine.tsx");
 
   it("one line in the reel, where the video is the thing", () => {
-    expect(reel).toContain('clampClass="line-clamp-1"');
-    expect(reel).not.toContain('clampClass="line-clamp-2"');
+    expect(reel).toContain("<ShotLine caption={caption}");
+    expect(line).toContain('open ? "whitespace-pre-line break-words" : "truncate"');
   });
 
   it("and the rest is still one tap away rather than cut off", () => {
     // Clamping to a line must not mean losing what the author wrote.
-    const at = reel.indexOf('clampClass="line-clamp-1"');
-    expect(at).toBeGreaterThan(-1);
-    expect(reel.slice(at - 200, at)).toContain("<ExpandableText");
+    expect(line).toContain('{open ? "less" : "more"}');
+    expect(line).toContain("onOpen(!open)");
   });
 });
 
@@ -351,7 +352,7 @@ describe("how the faces float", () => {
     const reel = read("src/components/shots/ReelsFeed.tsx");
     const shot = Number(reel.match(/<RehypeDeck[\s\S]{0,400}?size=\{(\d+)\}/)?.[1]);
     const post = Number(deck.match(/ {2}size = (\d+),/)?.[1]);
-    expect(shot, "shot face size").toBe(34);
+    expect(shot, "shot face size").toBe(28);
     expect(shot, "smaller than a post's").toBeLessThan(post);
   });
 
