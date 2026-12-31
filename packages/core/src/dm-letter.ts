@@ -102,7 +102,7 @@ export function openingLine(paper: PaperKey, name: string | null | undefined): s
 export type LetterItem =
   | { k: "sticker"; s: StickerKey; x: number; y: number; r: number }
   | { k: "photo"; src: string; x: number; y: number; r: number }
-  | { k: "song"; x: number; y: number; title: string; artist: string }
+  | { k: "song"; x: number; y: number; title: string; artist: string; src?: string; art?: string }
   | { k: "ink"; d: string; c: string };
 
 /**
@@ -205,6 +205,11 @@ export function readItems(v: unknown): LetterItem[] {
         y,
         title: typeof o.title === "string" ? o.title.slice(0, 80) : "",
         artist: typeof o.artist === "string" ? o.artist.slice(0, 80) : "",
+        // The 30-second preview and the artwork, so the disc can play and
+        // look like the record it is. Both are https, both optional: a
+        // Spotify track has no preview, and the letter still names the song.
+        ...(typeof o.src === "string" && /^https:\/\//.test(o.src) && o.src.length < 2048 ? { src: o.src } : {}),
+        ...(typeof o.art === "string" && /^https:\/\//.test(o.art) && o.art.length < 2048 ? { art: o.art } : {}),
       });
     } else if (o.k === "ink" && typeof o.d === "string" && o.d.length < 4000) {
       out.push({ k: "ink", d: o.d, c: typeof o.c === "string" && HEX.test(o.c) ? o.c : "#3a2a1a" });

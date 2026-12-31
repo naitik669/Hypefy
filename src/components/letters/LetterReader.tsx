@@ -8,9 +8,9 @@
  * put one, sits as a disc in the corner the sender left it in.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Feather, X } from "lucide-react";
-import { type OpenedLetter } from "@hypefy/core/dm-letter";
+import { SHEET_H, SHEET_W, type OpenedLetter } from "@hypefy/core/dm-letter";
 import { LetterSheet } from "./LetterArt";
 
 export function LetterReader({
@@ -38,6 +38,33 @@ export function LetterReader({
 
   const song = letter.items.find((i) => i.k === "song");
   const width = Math.min(390, typeof window === "undefined" ? 390 : window.innerWidth);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  // The song starts when the letter opens, which is what a song on a letter
+  // is for. A browser that refuses to play unasked simply leaves the disc
+  // still, and tapping it starts the song.
+  useEffect(() => {
+    const el = audio.current;
+    if (!el) return;
+    void el.play().then(
+      () => setPlaying(true),
+      () => setPlaying(false),
+    );
+    return () => {
+      el.pause();
+    };
+  }, []);
+
+  const toggleSong = () => {
+    const el = audio.current;
+    if (!el) return;
+    if (el.paused) void el.play().then(() => setPlaying(true), () => setPlaying(false));
+    else {
+      el.pause();
+      setPlaying(false);
+    }
+  };
 
   return (
     <div
@@ -70,12 +97,18 @@ export function LetterReader({
           rounded={0}
         />
       </div>
+      {song?.src ? <audio ref={audio} src={song.src} loop preload="auto" /> : null}
       {song ? (
-        <div
+        <button
+          type="button"
+          onClick={toggleSong}
+          aria-label={playing ? `Pause ${song.title}` : `Play ${song.title}`}
           style={{
             position: "fixed",
-            left: 18,
-            bottom: 96,
+            // Where the sender dragged it, kept inside the screen; bottom
+            // left is where it starts, which is what Naitik asked for.
+            left: Math.max(12, Math.min(width - 160, (song.x / SHEET_W) * width)),
+            bottom: Math.max(96, Math.min(360, SHEET_H - song.y - 40)),
             display: "flex",
             alignItems: "center",
             gap: 10,
@@ -84,6 +117,8 @@ export function LetterReader({
             background: "rgba(20,20,20,.9)",
             color: "#f2f2f2",
             maxWidth: Math.min(300, width - 36),
+            border: 0,
+            textAlign: "left",
           }}
         >
           <span
@@ -92,10 +127,11 @@ export function LetterReader({
               width: 34,
               height: 34,
               borderRadius: "50%",
-              background: "conic-gradient(#e0453f,#ffb400,#a3e635,#2e6fe0,#e0453f)",
+              background: song.art ? `center/cover url(${JSON.stringify(song.art)})` : "conic-gradient(#e0453f,#ffb400,#a3e635,#2e6fe0,#e0453f)",
               display: "grid",
               placeItems: "center",
               animation: "spin 4s linear infinite",
+              animationPlayState: playing ? "running" : "paused",
             }}
           >
             <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#141414" }} />
@@ -104,7 +140,7 @@ export function LetterReader({
             <span style={{ display: "block", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{song.title || "A song"}</span>
             <span style={{ display: "block", fontSize: 11.5, color: "#a8a8a8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{song.artist}</span>
           </span>
-        </div>
+        </button>
       ) : null}
       {onWriteBack ? (
         <button
