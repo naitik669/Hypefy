@@ -13,6 +13,7 @@ import { helloName } from "@hypefy/core/signup-flow";
 import { createSideClient } from "@/auth/side";
 import { CodeBoxes } from "@/auth/flow/CodeBoxes";
 import { Field } from "@/auth/flow/Field";
+import { Postcard } from "@/auth/flow/Postcard";
 import { Big, FlowScreen, Message, TextLink } from "@/auth/flow/FlowScreen";
 import { PersonName, PersonPhoto, personBanner } from "@/auth/flow/Person";
 import { palette, family } from "@/theme";
@@ -171,10 +172,12 @@ export default function Verify2fa() {
 
   const backToCode = () => show(factorId ? "totp" : "email");
 
+  /** Known, and not an emailed code: that one has its own picture. */
+  const pictured = mode !== null && mode !== "email";
   return (
     <FlowScreen
       onBack={mode === "recovery" ? backToCode : undefined}
-      top={personBanner(person)}
+      top={pictured ? personBanner(person) : undefined}
       footer={
         mode ? (
           <Big disabled={busy || !ready} onPress={submit}>{busy ? "Checking…" : "Continue"}</Big>
@@ -190,7 +193,14 @@ export default function Verify2fa() {
         ) : undefined
       }
     >
-      {person && <PersonPhoto person={person} onLeave={() => void signOut()} />}
+      {/* The code's own picture, above the boxes so the keyboard never covers it. */}
+      {mode === "email" ? (
+        <View style={styles.picture}>
+          <Postcard name={person?.username ?? ""} digits={code.length} done={false} />
+        </View>
+      ) : (
+        pictured && person && <PersonPhoto person={person} onLeave={() => void signOut()} />
+      )}
       <View>
         <PersonName>{person ? `Hi, ${helloName(person.name)}` : "One more step"}</PersonName>
         <Text style={styles.sub}>
@@ -254,12 +264,13 @@ export default function Verify2fa() {
           {mode === "email" && factorId && <TextLink strong="Use your authenticator app instead" onPress={() => show("totp")} />}
         </View>
       )}
-      {!person && <TextLink strong="Not you?" onPress={() => void signOut()} />}
+      {(!person || !pictured) && <TextLink strong="Not you?" onPress={() => void signOut()} />}
     </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  picture: { alignItems: "center", paddingBottom: 8 },
   sub: { marginTop: 6, color: "#b4b4b4", fontFamily: family.normal, fontSize: 16, lineHeight: 24 },
   strong: { color: palette.foreground, fontFamily: family.bold },
   links: { marginTop: -8, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16 },

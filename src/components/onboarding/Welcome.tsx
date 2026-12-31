@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { PRIMARY, QUIET, TEXT_LINK, Wordmark } from "@/components/auth/flow/FlowScreen";
 import { PhotoWall } from "@/components/auth/flow/PhotoWall";
-import { LookCard } from "@/components/onboarding/LookCard";
 import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
 
 /**
@@ -12,10 +11,9 @@ import { GoogleGlyph } from "@/components/ui/GoogleGlyph";
 export function Welcome() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full app-column flex-col overflow-hidden bg-background">
-      <PhotoWall scale={1.1} className="-left-[50px] -top-[70px] w-[calc(100%+100px)] opacity-45" />
+      <PhotoWall scale={1.1} className="-left-[50px] -top-[70px] w-[calc(100%+100px)]" />
       <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_bottom,#0a0a0a1a,#0a0a0a26_30%,#0a0a0a_64%)]" />
-      <div className="flex flex-1 pt-[var(--sat)]"><LookCard /></div>
-      <div className="relative flex flex-col gap-3 px-6 pb-[calc(1.25rem+var(--sab))]">
+      <div className="relative mt-auto flex flex-col gap-3 px-6 pb-[calc(1.25rem+var(--sab))] pt-80">
         <Wordmark className="text-xl" />
         <h1 className="text-[50px] font-extrabold leading-[1.1] tracking-[-0.03em]">
           Show up

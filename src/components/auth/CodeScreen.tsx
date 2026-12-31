@@ -171,6 +171,9 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
           )
         }
       >
+        <div className="-mx-6 flex justify-center overflow-x-clip pb-2">
+          <Postcard name={kind === "signup" && !(done && isMember(email)) ? name : ""} digits={code.length} done={done} />
+        </div>
         <Title>Check your email.</Title>
         <p className="-mt-1 text-[15px] leading-normal text-[#b4b4b4] [overflow-wrap:anywhere]">
           We sent six digits to <span className="font-bold text-foreground">{email}</span>
@@ -193,9 +196,6 @@ export function CodeScreen({ email, kind }: { email: string; kind: "signup" | "s
           }
         />
         {notice && !error && !done && <p role="status" className="-mt-1 text-sm font-semibold text-[#d4d4d4]">{notice}</p>}
-        <div className="-mx-6 flex justify-center overflow-x-clip py-6">
-          <Postcard name={kind === "signup" && !(done && isMember(email)) ? name : ""} digits={code.length} done={done} />
-        </div>
       </FlowScreen>
     </form>
   );
