@@ -30,38 +30,57 @@ const PHONE = code("apps/mobile/app/(tabs)/shots.tsx");
 const REEL = PHONE.slice(PHONE.indexOf("function Reel({"), PHONE.indexOf("function RailButton({"));
 
 describe("the action rail", () => {
-  it("sits where the web's does: bottom-6 right-3, gap-2", () => {
-    expect(WEB).toContain(`className="absolute bottom-6 right-3 z-30 flex flex-col items-center gap-2`);
-    const rail = styleBlock(PHONE, "rail");
-    expect(rail).toMatch(/right: 12,/);
-    expect(rail).toMatch(/bottom: 24,/);
-    expect(rail).toMatch(/gap: 8, zIndex: 30 /);
+  // Look B, 31 Dec 2026.
+  it("sits where the web's does: bottom-3.5 right-2, gap-2", () => {
+    expect(WEB).toContain(`className="absolute bottom-3.5 right-2 z-30 flex flex-col items-center gap-2`);
+    expect(styleBlock(PHONE, "rail")).toMatch(/right: 8, bottom: 14,.*gap: 8, zIndex: 30 /);
+    expect(WEB).toContain("flex w-12 flex-col items-center gap-1.5");
+    expect(styleBlock(PHONE, "actions")).toMatch(/width: 48,.*gap: 6 /);
   });
 
-  it("each button is the web's RailButton: min-h-11, gap-0.5, an 11px bold count", () => {
-    expect(WEB).toContain(`className="flex min-h-11 flex-col items-center justify-center gap-0.5`);
-    expect(WEB).toContain(`<span className="text-[11px] font-bold tabular-nums leading-none text-white drop-shadow">`);
-    expect(styleBlock(PHONE, "railItem")).toMatch(/minHeight: 44,.*gap: 2 /);
-    const count = styleBlock(PHONE, "railCount");
-    expect(count).toMatch(/fontFamily: family\.bold, fontSize: 11, lineHeight: 11,/);
+  it("on a bright clip the buttons get the same dark case, which ends above the disc", () => {
+    expect(WEB).toMatch(/\$\{tone\.bright \? "rounded-2xl bg-\[rgba\(10,10,10,0\.72\)\] py-1/);
+    expect(REEL).toMatch(/style=\{\[styles\.actions, tone\.bright && styles\.case\]\}/);
+    expect(styleBlock(PHONE, "case")).toMatch(/borderRadius: 16, paddingVertical: 4, backgroundColor: "rgba\(10, 10, 10, 0\.72\)"/);
+    expect(REEL.slice(REEL.indexOf("styles.case"), REEL.indexOf("<SoundDisc"))).toMatch(/<\/HoldButton>\s*<\/View>\s*$/);
+    expect(WEB.slice(WEB.indexOf("data-shot-case"), WEB.indexOf("<SoundBox"))).toMatch(/<\/button>\s*<\/div>\s*$/);
+  });
+
+  it("each button is the web's RailButton: min-h-11, 3px, a 13px bold count in the icon's own colour", () => {
+    expect(WEB).toContain(`className="flex min-h-11 min-w-11 flex-col items-center justify-center gap-[3px]`);
+    expect(WEB).toContain(`const RAIL_COUNT = "text-[13px] font-bold leading-[15px]`);
+    expect(styleBlock(PHONE, "railItem")).toMatch(/minHeight: 44, minWidth: 44,.*gap: 3 /);
+    expect(styleBlock(PHONE, "railCount")).toMatch(/fontFamily: family\.bold, fontSize: 13, lineHeight: 15,/);
+    expect(WEB).toContain(`tint={hyped ? "text-hype" : undefined}`);
+    expect(WEB).toContain(`tint={rehyped ? "text-accent" : undefined}`);
+    expect(REEL).toContain("tint={hype.state.hyped ? palette.hype : undefined}");
+    expect(REEL).toContain("tint={rehyped ? palette.accent : undefined}");
   });
 
   it("draws a count only when there is one, as the web's count > 0 ? … : undefined", () => {
     expect(WEB).toContain(`count={shows.hypes && hypeCount > 0 ? formatCount(hypeCount) : undefined}`);
     expect(PHONE).toMatch(/const shown = count && count > 0 \? formatCount\(count\) : null;/);
-    expect(PHONE).toMatch(/\{shown \? <Text style=\{styles\.railCount\}>\{shown\}<\/Text> : null\}/);
+    expect(PHONE).toMatch(/\{shown \? <Text style=\{\[styles\.railCount, tint \? \{ color: tint \} : null\]\}>\{shown\}<\/Text> : null\}/);
+  });
+
+  it("counts shares unless the author hides them, and both clients ask for the number", () => {
+    expect(WEB).toContain("{shows.shares && shareCount > 0 && <span");
+    expect(REEL).toMatch(/const shares = shows\.shares && \(shot\.share_count \?\? 0\) > 0 \?/);
+    expect(REEL).toMatch(/\{shares \? <Text style=\{styles\.railCount\}>\{shares\}<\/Text> : null\}/);
+    for (const p of ["src/components/shots/ReelsFeed.tsx", "src/app/(app)/shots/page.tsx", "src/app/(app)/shots/[shotId]/page.tsx", "apps/mobile/src/shots/load.ts"])
+      expect(code(p), p).toMatch(/repost_count, share_count, duration_secs/);
   });
 
   it("has the web's five actions in the web's order, at the web's sizes", () => {
-    const web = WEB.slice(WEB.indexOf("data-shot-actions"), WEB.indexOf("<ShotSound"));
+    const web = WEB.slice(WEB.indexOf("data-shot-actions"), WEB.indexOf("<SoundBox"));
     const order = (src: string, marks: string[]) => marks.map((m) => src.indexOf(m));
     const webAt = order(web, ["<HypeIcon\n              size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark\n            size={28}"]);
     expect(webAt.every((i) => i >= 0), String(webAt)).toBe(true);
     expect([...webAt].sort((a, b) => a - b)).toEqual(webAt);
 
-    // 18 Dec 2026: the rail ends in the sound disc, as the web's (ShotSound), not a ⋯.
+    // 18 Dec 2026: the rail ends in the sound disc, as the web's, not a ⋯.
     const rail = REEL.slice(REEL.indexOf("<View style={[styles.rail, "), REEL.indexOf("<SoundCard"));
-    const phoneAt = order(rail, ["<HypeStar size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark size={28}", "<SoundRoll"]);
+    const phoneAt = order(rail, ["<HypeStar size={29}", "<CommentIcon size={28}", "<ShareIcon size={27}", "<RehypeIcon size={28}", "<Bookmark size={28}", "<SoundDisc"]);
     expect(phoneAt.every((i) => i >= 0), String(phoneAt)).toBe(true);
     expect([...phoneAt].sort((a, b) => a - b)).toEqual(phoneAt);
   });
@@ -96,7 +115,7 @@ describe("the writes behind the new buttons", () => {
   // sheet straight away; the system sheet is its "More" (mobile-share-sheet).
   it("share opens the Send to sheet for this Shot", () => {
     // 25 Dec 2026: from a tap; a hold raises the row of faces (mobile-shot-holds).
-    expect(REEL).toMatch(/<HoldButton label="Share"[^>]*\{\.\.\.quickShare\.press\}/);
+    expect(REEL).toMatch(/<HoldButton label=\{shares \? `Share, \$\{shares\}` : "Share"\}[^>]*\{\.\.\.quickShare\.press\}/);
     expect(REEL).toMatch(/onOpenSheet: \(\) => setShareOpen\(true\)/);
     expect(REEL).toMatch(/\{shareOpen && <ShareSheet open=\{shareOpen\} onClose=\{\(\) => setShareOpen\(false\)\} kind="shot" id=\{shot\.id\} \/>\}/);
   });
@@ -110,20 +129,28 @@ describe("the writes behind the new buttons", () => {
 });
 
 describe("the rest of the card", () => {
-  it("the scrim: the bottom two thirds, black 70% to 10% to clear", () => {
-    expect(WEB).toContain(`absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/70 via-black/10 to-transparent`);
-    expect(styleBlock(PHONE, "scrim")).toMatch(/bottom: 0, height: "66\.67%"/);
-    expect(REEL).toMatch(/<Stop offset="0" stopColor="#000000" stopOpacity=\{0\.7\} \/>\s*<Stop offset="0\.5" stopColor="#000000" stopOpacity=\{0\.1\} \/>\s*<Stop offset="1" stopColor="#000000" stopOpacity=\{0\} \/>/);
+  it("the clip is 9:16 from the top on both, over its own tone, with core's shade on it", () => {
+    expect(WEB).toContain(`const CLIP_BOX = "inset-x-0 aspect-[9/16] h-auto max-h-full w-full"`);
+    expect(REEL).toMatch(/const clip = clipHeight\(width, height\);/);
+    expect(REEL).toMatch(/style=\{\[styles\.clip, \{ height: clip \}\]\}/);
+    expect(REEL).toMatch(/backgroundColor: talking \? "#000000" : tone\.dark/);
+    // The numbers have one home, so the two cannot drift.
+    const shade = code("apps/mobile/src/shots/ShotShade.tsx");
+    expect(shade).toMatch(/const \{ foot, top, side, melt \} = SHADE;/);
+    for (const part of ["SHADE.melt", "SHADE.top.from", "SHADE.side.from", "SHADE.foot.stops", "SHADE.foot.openHeight"]) expect(WEB, part).toContain(part);
   });
 
-  it("back at the top left and mute at the top right: 36px black/40 circles, 1rem under the notch", () => {
-    expect(WEB).toContain(`className="absolute left-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40`);
-    expect(WEB).toContain(`className="absolute right-3 top-[calc(1rem+var(--sat))] z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40`);
-    expect(styleBlock(PHONE, "roundButton")).toMatch(/width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba\(0, 0, 0, 0\.4\)"/);
-    expect(REEL).toMatch(/style=\{\[styles\.roundButton, \{ left: 12, top: topInset \+ 16 \}\]\}/);
-    expect(REEL).toMatch(/style=\{\[styles\.roundButton, \{ right: 12, top: topInset \+ 16 \}\]\}/);
-    expect(REEL).toMatch(/<ChevronLeft size=\{22\}/);
-    expect(REEL).toMatch(/\{muted \? <VolumeX size=\{18\} color="#ffffff" \/> : <Volume2 size=\{18\} color="#ffffff" \/>\}/);
+  it("mute, and Back only on a Shot opened from somewhere: 40px dark squares", () => {
+    const chip = "flex h-10 w-10 items-center justify-center rounded-[14px] bg-[rgba(10,10,10,0.52)]";
+    expect(WEB).toContain(`absolute left-3 top-[calc(0.75rem+var(--sat))] z-20 ${chip}`);
+    expect(WEB).toContain(`absolute right-3 top-[calc(0.75rem+var(--sat))] z-20 ${chip}`);
+    expect(styleBlock(PHONE, "chip")).toMatch(/width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba\(10, 10, 10, 0\.52\)"/);
+    expect(REEL).toMatch(/style=\{\[styles\.chip, \{ left: 12, top: topInset \+ 12 \}\]\}/);
+    expect(REEL).toMatch(/style=\{\[styles\.chip, \{ right: 12, top: topInset \+ 12 \}\]\}/);
+    expect(WEB).toMatch(/onBack=\{remember \? undefined : \(\) => safeBack\(router\)\}/);
+    expect(WEB).toMatch(/\{onBack && \(\s*<button\s*type="button"\s*onClick=\{onBack\}\s*aria-label="Go back"/);
+    expect(PHONE).toMatch(/onBack=\{start \? goBack : undefined\}/);
+    expect(REEL).toMatch(/\{onBack && \(\s*<Pressable\s*accessibilityRole="button"\s*accessibilityLabel="Go back"/);
   });
 
   it("sound is on to start and one switch serves the whole reel, as the web's", () => {
@@ -135,15 +162,22 @@ describe("the rest of the card", () => {
     expect(REEL).toMatch(/useEffect\(\(\) => \{\s*setSound\(player, mix\.clipMuted, mix\.clipVolume\);\s*\}, \[mix\.clipMuted, mix\.clipVolume, player\]\);/);
   });
 
-  it("the words: p-4 pr-16 gap-2, a 38 avatar gap-2.5 from the @handle, a one-line caption", () => {
-    expect(WEB).toContain(`className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-4 pr-16`);
-    expect(WEB).toMatch(/className="flex items-center gap-2\.5"\s*>\s*<Avatar\s*name=\{name\}\s*hue=\{hue\}\s*size=\{38\}/);
-    expect(WEB).toContain(`clampClass="line-clamp-1"`);
-    expect(styleBlock(PHONE, "words")).toMatch(/padding: 16, paddingRight: 64, gap: 8 /);
-    expect(styleBlock(PHONE, "author")).toMatch(/gap: 10,/);
-    expect(REEL).toMatch(/<Avatar name=\{name\} hue=\{profile\?\.avatar_hue \?\? 200\} size=\{38\}/);
-    expect(REEL).toMatch(/numberOfLines=\{captionOpen \? undefined : 1\}/);
-    expect(REEL).toMatch(/\{captionOpen \? "less" : "more"\}/);
+  it("the words: a 36 avatar, a 15px handle, Follow beside it, then one line", () => {
+    expect(WEB).toContain(`inset-x-0 bottom-0 z-[31] flex flex-col gap-1.5 pb-[18px] pl-4 pr-[72px]`);
+    expect(WEB).toMatch(/<Avatar\s*name=\{name\}\s*hue=\{hue\}\s*size=\{36\}/);
+    expect(styleBlock(PHONE, "words")).toMatch(/paddingLeft: 16, paddingRight: 72, paddingBottom: 18, gap: 6 /);
+    expect(styleBlock(PHONE, "author")).toMatch(/gap: 10 /);
+    expect(styleBlock(PHONE, "handle")).toMatch(/fontSize: 15,/);
+    expect(REEL).toMatch(/<Avatar name=\{name\} hue=\{profile\?\.avatar_hue \?\? 200\} size=\{36\}/);
+    expect(REEL).toMatch(/\{viewerId && !isOwner \? <ShotFollow me=\{viewerId\} authorId=\{shot\.user_id\} active=\{active\} \/> : null\}/);
+    for (const [src, on] of [[WEB, "isActive"], [REEL, "active"]] as const)
+      expect(src).toContain(`<ShotLine caption={caption} track={sound} active={${on}} open={captionOpen} onOpen={setCaptionOpen} />`);
+  });
+
+  it("on the web the words lie over the seek strip but take no presses themselves", () => {
+    // `more` sat under the strip's 28px and could not be pressed at all.
+    expect(WEB).toMatch(/data-shot-words\s*className="pointer-events-none absolute inset-x-0 bottom-0 z-\[31\]/);
+    expect(WEB).toContain(`pointer-events-none absolute inset-x-0 z-30 lg:inset-x-7`);
   });
 
   it("a tap pauses or plays, and the glyph shows for 1.2s then fades over 0.5s", () => {
@@ -158,14 +192,14 @@ describe("the rest of the card", () => {
     expect(PHONE).toMatch(/setCurrent\(first\.index\);\s*setPausedId\(null\);/);
   });
 
-  it("the progress line: 3px of accent on white/15 along the bottom", () => {
+  it("the progress line: 3px of accent on white/26 along the bottom", () => {
     expect(WEB).toMatch(/const PROGRESS_H = 3;/);
-    expect(WEB).toContain(`scrubbing ? "bg-white/30" : "bg-white/15"`);
+    expect(WEB).toContain(`scrubbing ? "bg-white/40" : "bg-white/[0.26]"`);
     // 25 Dec 2026: its own file now, since it can be dragged (tests/mobile-shot-play).
     const LINE = code("apps/mobile/src/shots/ReelLine.tsx");
     expect(LINE).toMatch(/const LINE = 3;/);
     expect(LINE).toMatch(/const height = held \? LINE \* 3 : LINE;/);
-    expect(styleBlock(LINE, "track")).toMatch(/bottom: 0,.*backgroundColor: "rgba\(255, 255, 255, 0\.15\)"/);
+    expect(styleBlock(LINE, "track")).toMatch(/bottom: 0,.*backgroundColor: "rgba\(255, 255, 255, 0\.26\)"/);
     expect(styleBlock(LINE, "fill")).toMatch(/backgroundColor: palette\.accent/);
     expect(LINE).toMatch(/const p = reelProgress\(player\.currentTime, start, to\);\s*at\.setValue\(p\);/);
   });

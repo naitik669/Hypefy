@@ -184,7 +184,7 @@ describe("where a Shot's sound is wired", () => {
     expect(src).toContain("return claimPreview(track, { loop: true, audible: true });");
     // With a song, the clip plays at the Shot's own mix (shot-playback.test.ts).
     expect(src).toContain("muted={mix.clipMuted}");
-    expect(src).toMatch(/<ShotSound\s+track=\{sound\}/);
+    expect(src).toMatch(/<SoundBox\s+track=\{sound\}/);
   });
 
   it("a Shot card in the feed does the same, and never asks the video for sound", () => {

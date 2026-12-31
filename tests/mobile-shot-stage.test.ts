@@ -42,7 +42,7 @@ describe("the picture above the comments", () => {
   });
 
   it("the picture, its words and nothing else are on the stage", () => {
-    const stage = REEL.slice(REEL.indexOf("<Animated.View style={[styles.fill, stage]}>"), REEL.indexOf("{!talking && ("));
+    const stage = REEL.slice(REEL.indexOf("<Animated.View style={[styles.fill, stage]}>"), REEL.indexOf("{!talking && <ShotShade"));
     for (const part of ["<VideoView", "<ShotWords", "shot.poster_url"]) expect(stage, part).toContain(part);
     expect(stage).not.toContain("styles.rail");
     expect(REEL).toContain("[styles.rail, talking && styles.away]");

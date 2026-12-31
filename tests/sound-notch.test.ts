@@ -17,7 +17,6 @@ const strip = (s: string) =>
     .replace(/^\s*\/\/.*$/gm, "");
 
 const box = strip(readFileSync("src/components/music/SoundBox.tsx", "utf8"));
-const shot = strip(readFileSync("src/components/music/ShotSound.tsx", "utf8"));
 const buttonBranch = box.slice(box.indexOf("if (onActivate) {"), box.indexOf("<Link"));
 const linkBranch = box.slice(box.indexOf("<Link"));
 
@@ -75,8 +74,6 @@ describe("the notch in a Shot's disc", () => {
 
   it("does not move: no flip left anywhere", () => {
     expect(existsSync("src/lib/options-flip.ts")).toBe(false);
-    for (const src of [box, shot]) {
-      expect(src).not.toMatch(/rotateY|faceAt|setTurned|data-sound-flip/);
-    }
+    expect(box).not.toMatch(/rotateY|faceAt|setTurned|data-sound-flip/);
   });
 });

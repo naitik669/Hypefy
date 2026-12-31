@@ -140,7 +140,7 @@ describe("the clip's desktop shape", () => {
     expect(at).toBeGreaterThan(clip);
     expect(at).toBeLessThan(words);
     const wordsBody = reels.slice(words, reels.indexOf("</Link>", words));
-    expect(wordsBody).toContain("{!wide && rehypeDeck}");
+    expect(wordsBody).toContain("{!wide && rehypeDeck && <div");
     expect(reels.slice(at, reels.indexOf("</div>", at))).toContain("{rehypeDeck}");
   });
 

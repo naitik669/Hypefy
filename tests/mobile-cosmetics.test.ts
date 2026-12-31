@@ -192,8 +192,8 @@ describe("drawn where the web draws them", () => {
   const FRAMED: [string, RegExp][] = [
     ["app/u/[username].tsx", /<AvatarFrame wearer=\{p\} size=\{AVATAR\}>/],
     ["src/feed/FeedCard.tsx", /<AvatarFrame wearer=\{profile\} size=\{AVATAR\}>\s*<Avatar /],
-    // 38 since 14 Dec 2026, the web ReelCard's Avatar size (it was 34).
-    ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{38\}>\s*<Avatar /],
+    // 36 since 31 Dec 2026, the web ReelCard's Avatar size (it was 38).
+    ["app/(tabs)/shots.tsx", /<AvatarFrame wearer=\{profile\} size=\{36\}>\s*<Avatar /],
     // 15 Dec: the row's size is the web's `compact ? 28 : 34`.
     ["src/comments/CommentsView.tsx", /<AvatarFrame wearer=\{profile\} size=\{size\}>\s*<Avatar /],
     // 52 since 14 Dec 2026, the web inbox's size (it was 48).

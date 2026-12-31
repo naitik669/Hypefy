@@ -14,11 +14,14 @@ export const TALK_TALL = 0.94;
 /**
  * The picture at rest above the comments: as tall as the half it is given,
  * 9:16, centred across. As a scale and a shift of the full-screen page about
- * its middle, because those are what can follow the sheet every frame.
+ * its middle, because those are what can follow the sheet every frame. The
+ * clip sits at the top of a taller page, so its middle is above the page's
+ * and it is brought down by the difference.
  */
-export function aboveComments(width: number, height: number): { scale: number; shift: number } {
+export function aboveComments(width: number, height: number, clip = height): { scale: number; shift: number } {
   const room = height * TALK;
-  return { scale: Math.min(1, (room * 9) / 16 / Math.max(1, width)), shift: room / 2 - height / 2 };
+  const scale = Math.min(1, (room * 9) / 16 / Math.max(1, width));
+  return { scale, shift: room / 2 - height / 2 + ((height - clip) / 2) * scale };
 }
 
 type Finger = { pageX: number; pageY: number };

@@ -78,3 +78,28 @@ export function isLocked(args: {
   if (!args.isPrivate) return false;
   return args.state !== "following";
 }
+
+type FollowRead = {
+  from(table: string): {
+    select(columns: string): {
+      eq(column: string, value: string): { eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown; error: unknown }> } };
+    };
+  };
+};
+
+/**
+ * Where you stand with someone, read fresh. Null when it could not be read:
+ * a Follow button on somebody you already follow would unfollow them.
+ */
+export async function readFollow(db: FollowRead, me: string, them: string): Promise<FollowState | null> {
+  try {
+    const [follow, request] = await Promise.all([
+      db.from("follows").select("id").eq("follower_id", me).eq("following_id", them).maybeSingle(),
+      db.from("follow_requests").select("target_id").eq("requester_id", me).eq("target_id", them).maybeSingle(),
+    ]);
+    if (follow.error || request.error) return null;
+    return follow.data ? "following" : request.data ? "requested" : "none";
+  } catch {
+    return null;
+  }
+}

@@ -27,8 +27,8 @@ describe("a Shot plays at the shape it was filmed", () => {
   it("the reel player contains the clip rather than cropping it", () => {
     // The class on the element, not the word: the comment beside it explains
     // the whole decision and says "object-cover" while doing so.
-    expect(reels).toMatch(/className=\{`absolute top-0 bg-black object-contain /);
-    expect(reels).not.toMatch(/className=\{`absolute top-0 bg-black object-cover /);
+    expect(reels).toMatch(/className=\{`absolute top-0 object-contain /);
+    expect(reels).not.toMatch(/className=\{`absolute top-0 object-cover /);
   });
 
   it("and nothing re-encodes or crops it on the way up", () => {
