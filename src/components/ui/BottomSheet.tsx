@@ -85,6 +85,7 @@ export function BottomSheet({
   open,
   onClose,
   title,
+  pinned,
   children,
   footer,
   size = "content",
@@ -97,6 +98,12 @@ export function BottomSheet({
   open: boolean;
   onClose: () => void;
   title?: string;
+  /**
+   * Something that sits under the title and above the scrolling content,
+   * laid out by the sheet so the content starts below it. The comments
+   * sheet puts the post's card here (feed/CommentStage).
+   */
+  pinned?: React.ReactNode;
   children: React.ReactNode;
   /**
    * "half" opens at half the screen and goes to the top; "tall" opens at 80%
@@ -719,6 +726,8 @@ export function BottomSheet({
             </div>
           )}
         </div>
+
+        {pinned}
 
         <div
           ref={scrollRef}

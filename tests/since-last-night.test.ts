@@ -8,7 +8,6 @@ import {
   NIGHT_LINE,
   nightLabel,
   nightPhase,
-  nightScrollFix,
 } from "@hypefy/core/since-last-night";
 
 /** "Since last night" getting out of the way (his note 6). */
@@ -61,20 +60,6 @@ describe("what the Shows do as you read past them", () => {
   });
 });
 
-describe("keeping the feed still", () => {
-  it("the line leaving takes its height out, so the feed is moved back by it", () => {
-    expect(nightScrollFix("folded", "away")).toBe(-60);
-    expect(nightScrollFix("folded", "gone")).toBe(-60);
-    expect(nightScrollFix("away", "folded")).toBe(60);
-  });
-
-  it("but folding at the top moves nothing, because nothing is above it", () => {
-    expect(nightScrollFix("open", "folded")).toBe(0);
-    expect(nightScrollFix("folded", "open")).toBe(0);
-    expect(nightScrollFix("away", "away")).toBe(0);
-  });
-});
-
 describe("the two clients", () => {
   const WEB = code("src/components/home/SinceLastNight.tsx");
   const PHONE = code("apps/mobile/src/shows/SinceLastNight.tsx");
@@ -87,12 +72,18 @@ describe("the two clients", () => {
     }
   });
 
-  it("the website swaps the row for the line and corrects the scroll", () => {
-    expect(WEB).toContain("const fix = nightScrollFix(now.current.phase, next);");
-    expect(WEB).toContain('window.scrollBy({ top: fix, behavior: "instant" as ScrollBehavior })');
-    // The browser's own scroll anchoring would fight that correction.
-    expect(WEB).toContain("[overflow-anchor:none]");
-    expect(WEB).toContain('if (phase === "gone" || phase === "away") return null;');
+  it("both clients keep the row and draw the line over the feed", () => {
+    // It used to swap the row out for the line on the web, which also took
+    // the Shows away on any day with nothing new, and it had to correct the
+    // scroll because the swap moved everything underneath.
+    for (const src of [WEB, PHONE]) {
+      expect(src).not.toContain("nightScrollFix");
+      expect(src).not.toContain("scrollBy");
+    }
+    expect(WEB).toContain('<div data-night={phase}>');
+    expect(WEB).toContain("<ShowsRow {...props} />");
+    expect(WEB).toContain('{phase === "folded" && (');
+    expect(WEB).toContain("fixed inset-x-0 z-30");
   });
 
   it("the phone draws the line over the list instead, and says why in the file", () => {

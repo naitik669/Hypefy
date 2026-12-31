@@ -3,16 +3,16 @@
 import { createPortal } from "react-dom";
 import { Avatar } from "@/components/ui/Avatar";
 import {
-  STAGE_BAND,
+  STAGE_CARD,
+  STAGE_CARD_PAD,
+  STAGE_CARD_PHOTO,
+  STAGE_CARD_PHOTO_RADIUS,
+  STAGE_CARD_RADIUS,
   STAGE_HANDOVER,
   STAGE_PHOTO_GAP,
   STAGE_PHOTO_X,
   STAGE_PHOTO_Y,
   STAGE_RADIUS,
-  STAGE_THUMB,
-  STAGE_THUMB_RADIUS,
-  STAGE_THUMB_X,
-  STAGE_THUMB_Y,
 } from "@hypefy/core/comment-stage";
 
 /**
@@ -20,13 +20,23 @@ import {
  *
  * His notes 3 and 7: opening comments used to cover the post with a sheet,
  * so the thing being talked about was gone the moment you went to read what
- * was said about it. Now the sheet rests lower, the post stands in the room
- * above it, and pulling the sheet up does not hide the post — it shrinks it
- * into the sheet's own header, where it stays as a thumbnail with the name
- * and caption beside it.
+ * was said about it. The sheet rests lower, the post stands in the room
+ * above it, and pulling the sheet up does not lose the post — it hands over
+ * to a card at the top of the sheet's own content.
  *
- * Every step of that is one calc() against two custom properties the sheet
- * writes as it moves (BottomSheet's reportTop and reportProgress):
+ * 31 Dec: that card used to float over the sheet, reserving no room, so at
+ * full height it sat on the title and on the first comment. Naitik saw that
+ * on his phone. Two parts now, with one rule between them:
+ *
+ *   StandingPost  this layer, over the room above the sheet, which cannot
+ *                 overlap anything because the sheet is below it. It fades
+ *                 out as the sheet rises.
+ *   StageCard     a real element inside the sheet, which takes the space it
+ *                 occupies, so the thread is laid out beneath it. It grows
+ *                 and fades in as the sheet rises.
+ *
+ * Both are one calc() against two custom properties the sheet writes as it
+ * moves (BottomSheet's reportTop and reportProgress):
  *
  *   --comments-top  where the sheet's top edge is now, in pixels.
  *   --comments-p    1 while it rests, 0 when it is all the way up.
@@ -42,14 +52,6 @@ export const TOP_VAR = "--comments-top";
 /** How far through the pull it is: 1 resting, 0 at the top. */
 export const P_VAR = "--comments-p";
 
-/** Every number here is shared with the phone: @hypefy/core/comment-stage. */
-const THUMB = STAGE_THUMB;
-const THUMB_X = STAGE_THUMB_X;
-const THUMB_Y = STAGE_THUMB_Y;
-const BAND_H = STAGE_BAND;
-const PHOTO_Y = STAGE_PHOTO_Y;
-const PHOTO_X = STAGE_PHOTO_X;
-
 /** The post a thread is about, as much of it as is shown above the sheet. */
 export type StagePost = {
   /** The photo on screen when the comments were opened; null for words only. */
@@ -64,8 +66,8 @@ export type StagePost = {
 /**
  * `1 - p` fades a thing in as the sheet rises; `p` fades it out. Both ramp
  * over their last stretch rather than the whole travel, so the two never
- * overlap in the middle (his note 3: the big name has gone by about 60%,
- * and the small one arrives after it).
+ * overlap in the middle (his note 3: the standing post has gone by about
+ * 60%, and the card arrives after it).
  */
 const FADE_IN = `clamp(0, (${STAGE_HANDOVER} - var(${P_VAR}, 1)) / ${STAGE_HANDOVER}, 1)`;
 const FADE_OUT = `clamp(0, (var(${P_VAR}, 1) - ${STAGE_HANDOVER}) / ${STAGE_HANDOVER}, 1)`;
@@ -83,39 +85,27 @@ function fade(expression: string): React.CSSProperties {
   return { ["--fade" as string]: expression, opacity: "var(--fade)" } as React.CSSProperties;
 }
 
+/** The post standing in the room above the resting sheet. */
 export function CommentStage({ post }: { post: StagePost }) {
   if (typeof document === "undefined") return null;
 
-  /** The photo's own place, from standing above the sheet to sitting in it. */
   const p = `var(${P_VAR}, 1)`;
-  const size = `calc(${THUMB}px + (100vw - ${PHOTO_X * 2}px - ${THUMB}px) * ${p})`;
+  /*
+   * It keeps its place and its size and simply fades: it used to travel and
+   * shrink into the sheet, which is what put it on top of the sheet's own
+   * contents. The card below takes over instead.
+   */
   const photo = {
-    left: `calc(${THUMB_X}px + ${PHOTO_X - THUMB_X}px * ${p})`,
-    top: `calc((var(${TOP_VAR}, 50vh) + ${THUMB_Y}px) * (1 - ${p}) + ${PHOTO_Y}px * ${p})`,
-    width: size,
-    // 330 tall where the design has it, which is exactly the room between the
-    // photo and the resting sheet: stated as that gap, so it holds at any
-    // screen height rather than only at the one it was drawn on.
-    height: `calc(${THUMB}px + (var(${TOP_VAR}, 50vh) - ${PHOTO_Y}px - ${STAGE_PHOTO_GAP}px - ${THUMB}px) * ${p})`,
-    borderRadius: `calc(${STAGE_THUMB_RADIUS}px + ${STAGE_RADIUS - STAGE_THUMB_RADIUS}px * ${p})`,
+    left: STAGE_PHOTO_X,
+    right: STAGE_PHOTO_X,
+    top: STAGE_PHOTO_Y,
+    height: `calc(var(${TOP_VAR}, 50vh) - ${STAGE_PHOTO_Y}px - ${STAGE_PHOTO_GAP}px)`,
+    borderRadius: STAGE_RADIUS,
+    ...fade(FADE_OUT),
   } as const;
 
   return createPortal(
     <div data-comment-stage className="pointer-events-none fixed inset-0 z-[209]">
-      {/* The band the post ends up on: a dark wash of the photo itself, so
-          the header belongs to the post rather than being a grey strip. */}
-      <div
-        data-stage-band
-        className="absolute inset-x-0 overflow-hidden"
-        style={{ top: `var(${TOP_VAR}, 50vh)`, height: BAND_H, ...fade(FADE_IN) }}
-      >
-        {post.thumb && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={post.thumb} alt="" className="h-full w-full scale-150 object-cover blur-2xl" />
-        )}
-        <span className="absolute inset-0 bg-black/70" />
-      </div>
-
       {/* The name over the post while the sheet rests. */}
       <div
         data-stage-name
@@ -140,29 +130,51 @@ export function CommentStage({ post }: { post: StagePost }) {
         <p
           data-stage-words
           className="absolute max-h-[40vh] overflow-hidden text-[17px] leading-relaxed text-white/90"
-          style={{ left: 16, right: 16, top: PHOTO_Y, ...fade(FADE_OUT) }}
+          style={{ left: 16, right: 16, top: STAGE_PHOTO_Y, ...fade(FADE_OUT) }}
         >
           {post.caption}
         </p>
       )}
-
-      {/* Who said it and what they said, beside the thumbnail, once the sheet
-          is most of the way up and the big version has gone. */}
-      <div
-        data-stage-line
-        className="absolute flex flex-col justify-center"
-        style={{
-          left: THUMB_X + THUMB + 12,
-          right: 16,
-          top: `calc(var(${TOP_VAR}, 50vh) + ${THUMB_Y}px)`,
-          height: THUMB,
-          ...fade(FADE_IN),
-        }}
-      >
-        <span className="truncate text-sm font-bold">{post.name}</span>
-        {post.caption && <span className="line-clamp-2 text-[13px] text-muted">{post.caption}</span>}
-      </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The same post as a card at the top of the sheet, which the sheet lays out.
+ *
+ * Its height is what makes the room for it, so it grows with the pull rather
+ * than appearing over what is already there.
+ */
+export function StageCard({ post }: { post: StagePost }) {
+  const grown = `(1 - var(${P_VAR}, 1))`;
+  return (
+    <div
+      data-stage-card
+      className="overflow-hidden px-3"
+      style={{ height: `calc(${STAGE_CARD}px * ${grown})`, ...fade(FADE_IN) }}
+    >
+      <div
+        className="flex gap-3 bg-surface"
+        style={{ height: STAGE_CARD - 8, borderRadius: STAGE_CARD_RADIUS, padding: STAGE_CARD_PAD }}
+      >
+        {post.thumb ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            data-stage-card-photo
+            src={post.thumb}
+            alt=""
+            className="shrink-0 object-cover"
+            style={{ width: STAGE_CARD_PHOTO, height: STAGE_CARD_PHOTO, borderRadius: STAGE_CARD_PHOTO_RADIUS }}
+          />
+        ) : (
+          <Avatar name={post.name} hue={post.avatarHue ?? 280} src={post.avatarSrc ?? undefined} size={44} />
+        )}
+        <div className="min-w-0 flex-1 pt-0.5">
+          <span className="block truncate text-[15px] font-bold">{post.name}</span>
+          {post.caption && <span className="mt-1 line-clamp-2 text-[13px] text-muted">{post.caption}</span>}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -35,11 +35,14 @@ describe("where the post stands, and what it becomes", () => {
     expect(stageFrames(412, 892, false).restTop).toBeLessThan(stageFrames(412, 892, true).restTop);
   });
 
-  it("the thumbnail is 92 square in the sheet's own header", () => {
-    const { tallTop, thumbnail } = stageFrames(412, 892, true);
+  it("the card inside the sheet is 108 tall, with an 88 square photo", () => {
+    const { tallTop, card } = stageFrames(412, 892, true);
     // The sheet pulled all the way up leaves 6% of the screen above it.
     expect(Math.round(tallTop)).toBe(54);
-    expect(thumbnail).toEqual({ left: 16, top: tallTop + 68, width: 92, height: 92, radius: 18 });
+    expect(card).toEqual({ height: 108, photo: 88 });
+    // It is laid out by the sheet, so it has no place on the screen of its
+    // own: that is what put the old thumbnail on top of the first comment.
+    expect(Object.keys(stageFrames(412, 892, true))).toEqual(["restTop", "tallTop", "standing", "card"]);
   });
 
   it("holds on a taller screen: the photo still ends above the sheet", () => {
@@ -59,19 +62,27 @@ describe("where the post stands, and what it becomes", () => {
 });
 
 describe("the phone draws it from those frames", () => {
-  it("moves between the thumbnail and the standing post, and nothing in between is guessed", () => {
+  it("the floating layer holds the standing post alone, where the frame puts it", () => {
     expect(STAGE).toContain("stageFrames(width, height, !!post.thumb)");
-    for (const pair of [
-      "left: between(thumbnail.left, standing.left)",
-      "top: between(thumbnail.top, standing.top)",
-      "width: between(thumbnail.width, standing.width)",
-      "height: between(thumbnail.height, standing.height)",
-      "borderRadius: between(thumbnail.radius, standing.radius)",
-    ])
-      expect(STAGE, pair).toContain(pair);
+    for (const part of ["left: standing.left,", "top: standing.top,", "width: standing.width,", "height: standing.height,"])
+      expect(STAGE, part).toContain(part);
+    // Nothing of it travels into the sheet any more.
+    expect(STAGE).not.toContain("thumbnail");
+    expect(STAGE).not.toContain("STAGE_BAND");
   });
 
-  it("hands over once, so the two names never show together", () => {
+  it("the card is a real part of the sheet, which lays the comments out under it", () => {
+    expect(STAGE).toContain("export function StageCard({ post, t }");
+    expect(STAGE).toContain("Animated.multiply(grown, STAGE_CARD)");
+    expect(SHEET).toContain("pinned={<StageCard post={stage} t={t} />}");
+    const view = code("apps/mobile/src/comments/CommentsView.tsx");
+    expect(view).toContain("{pinned}");
+    // Above the list and below the title, never over either.
+    expect(view.indexOf("{pinned}")).toBeGreaterThan(view.indexOf("styles.sheetHead"));
+    expect(view.indexOf("{pinned}")).toBeLessThan(view.indexOf("<FlatList"));
+  });
+
+  it("hands over once, so the post and its card never show together", () => {
     expect(STAGE).toContain("inputRange: [0, STAGE_HANDOVER, 1], outputRange: [1, 0, 0]");
     expect(STAGE).toContain("inputRange: [0, STAGE_HANDOVER, STAGE_HANDOVER * 2, 1],");
     expect(STAGE).toContain("outputRange: [0, 0, 1, 1],");
