@@ -25,7 +25,7 @@ export type NightPhase = "open" | "folded" | "away" | "gone";
 export const NIGHT_FOLD = 24;
 /** Reading this far down puts the line away; coming back up returns it. */
 export const NIGHT_HIDE = 160;
-/** The folded line's height, which is also how far the feed has to move. */
+/** The folded line's height. */
 export const NIGHT_LINE = 60;
 /** The small covers on the folded line. */
 export const NIGHT_COVER = { width: 34, height: 44 };
@@ -54,22 +54,4 @@ export function nightPhase(scroll: NightScroll, { closed, newCount }: { closed: 
 /** What the folded line says. */
 export function nightLabel(newCount: number): string {
   return `${newCount} new since last night`;
-}
-
-/**
- * How far to move the feed so that it keeps still.
- *
- * Taking the line out from above what you are reading would otherwise pull
- * the whole feed up under your eyes by the line's height, and putting it
- * back would shove it down again. Positive means scroll down by that much.
- * The web also sets overflow-anchor: none, because the browser's own
- * anchoring fights this.
- *
- * Only the folded line is measured here. Going from open to folded happens
- * at the very top of the feed, where there is nothing above to keep still.
- */
-export function nightScrollFix(from: NightPhase, to: NightPhase): number {
-  if (from === "folded" && (to === "away" || to === "gone")) return -NIGHT_LINE;
-  if ((from === "away" || from === "gone") && to === "folded") return NIGHT_LINE;
-  return 0;
 }

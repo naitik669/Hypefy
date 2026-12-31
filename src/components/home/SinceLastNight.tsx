@@ -8,7 +8,6 @@ import {
   NIGHT_LINE,
   nightLabel,
   nightPhase,
-  nightScrollFix,
   type NightPhase,
 } from "@hypefy/core/since-last-night";
 import { Avatar } from "@/components/ui/Avatar";
@@ -17,15 +16,14 @@ import { ShowsRow, readSeenShows, type Show } from "@/components/home/ShowsRow";
 /**
  * The Shows at the top of Home, which get out of the way (his note 6).
  *
- * They used to sit there whether or not you cared, taking the top of every
- * screenful. Now they are the row while you are at the top, fold into a slim
- * line as you read on, leave the screen if you keep reading down, and come
- * back the moment you scroll up. Closing it, or having nothing new, ends it
- * for the session.
+ * The row is always there, at the top of the feed, and scrolls away with
+ * it as any row does. What changes is the slim line: while there are prints
+ * you have not seen, scrolling past the row leaves that line over the top of
+ * the feed, reading on down takes it away, and the first scroll back up
+ * brings it back. Closing it, or having nothing new, means no line at all.
  *
- * What state it is in is worked out in core (nightPhase), which also says
- * how far to move the feed so that taking the line away does not drag what
- * you are reading up under your eyes.
+ * Which of those it is in is worked out in core (nightPhase). The line is
+ * drawn over the feed, never in it, so nothing underneath it ever moves.
  */
 export function SinceLastNight(props: React.ComponentProps<typeof ShowsRow>) {
   const { shows, viewerId } = props;
@@ -62,11 +60,8 @@ export function SinceLastNight(props: React.ComponentProps<typeof ShowsRow>) {
       last = y;
       const next = nightPhase({ y, down }, { closed: now.current.closed, newCount: now.current.count });
       if (next === now.current.phase) return;
-      const fix = nightScrollFix(now.current.phase, next);
       now.current.phase = next;
       setPhase(next);
-      // Keep the feed still under the line that just left or arrived.
-      if (fix !== 0) window.scrollBy({ top: fix, behavior: "instant" as ScrollBehavior });
     };
     const onScroll = () => {
       // The flag, not the frame id, is what says one is already booked: a
@@ -84,60 +79,68 @@ export function SinceLastNight(props: React.ComponentProps<typeof ShowsRow>) {
     };
   }, []);
 
-  if (phase === "gone" || phase === "away") return null;
-
-  if (phase === "open") {
-    return (
-      <div data-night="open">
+  /*
+   * The row itself is part of Home and never goes: it carries your own ring
+   * and everyone you follow, new prints or not. Only the "since last night"
+   * line folds and leaves. Shipped the other way on 30 Dec, which took the
+   * Shows off Home on any day with nothing new, which is most days. The
+   * phone has always drawn the row unconditionally and switched the line
+   * alone, so this is the web catching up to it.
+   *
+   * The line is drawn over the feed rather than in it, as the phone draws
+   * it, so putting it there and taking it away moves nothing underneath and
+   * no scroll correction is needed.
+   */
+  return (
+    <>
+      <div data-night={phase}>
         <ShowsRow {...props} />
       </div>
-    );
-  }
-
-  return (
-    <div
-      data-night="folded"
-      // The browser's own scroll anchoring fights the correction above.
-      className="sticky top-0 z-30 flex items-center gap-3 bg-background/95 px-4 backdrop-blur-xl [overflow-anchor:none]"
-      style={{ height: NIGHT_LINE }}
-    >
-      <button
-        type="button"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-        aria-label={`${nightLabel(fresh.length)}. Open them`}
-      >
-        <span className="flex shrink-0 -space-x-2">
-          {fresh.slice(0, NIGHT_COVERS).map((show) => (
-            <span
-              key={show.id}
-              className="overflow-hidden rounded-[10px] ring-2 ring-background"
-              style={{ width: NIGHT_COVER.width, height: NIGHT_COVER.height }}
-            >
-              <Avatar
-                name={show.name}
-                hue={show.hue}
-                src={show.avatar_url ?? undefined}
-                size={NIGHT_COVER.height}
-                className="h-full w-full rounded-none"
-              />
+      {phase === "folded" && (
+        <div
+          data-night-line
+          className="app-column fixed inset-x-0 z-30 mx-auto flex items-center gap-3 border-b border-border/50 bg-background/95 px-4 backdrop-blur-xl"
+          style={{ top: 0, height: NIGHT_LINE }}
+        >
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            aria-label={`${nightLabel(fresh.length)}. Open them`}
+          >
+            <span className="flex shrink-0 -space-x-2">
+              {fresh.slice(0, NIGHT_COVERS).map((show) => (
+                <span
+                  key={show.id}
+                  className="overflow-hidden rounded-[10px] ring-2 ring-background"
+                  style={{ width: NIGHT_COVER.width, height: NIGHT_COVER.height }}
+                >
+                  <Avatar
+                    name={show.name}
+                    hue={show.hue}
+                    src={show.avatar_url ?? undefined}
+                    size={NIGHT_COVER.height}
+                    className="h-full w-full rounded-none"
+                  />
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
-        <span className="truncate text-[13px] font-semibold">{nightLabel(fresh.length)}</span>
-        <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-bold">See</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setClosed(true);
-          setPhase("gone");
-        }}
-        aria-label="Close"
-        className="shrink-0 text-faint hover:text-muted"
-      >
-        <X size={16} strokeWidth={2.5} />
-      </button>
-    </div>
+            <span className="truncate text-[13px] font-semibold">{nightLabel(fresh.length)}</span>
+            <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-bold">See</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setClosed(true);
+              setPhase("gone");
+            }}
+            aria-label="Close"
+            className="shrink-0 text-faint hover:text-muted"
+          >
+            <X size={16} strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
+    </>
   );
 }

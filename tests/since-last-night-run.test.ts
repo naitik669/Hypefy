@@ -4,9 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * "Since last night", run (30 Dec 2026): the row folds into the line as you
- * read past it, leaves the screen while you read on, and comes back the
- * moment you scroll up — in a page, not in a diagram.
+ * "Since last night", run (30 Dec 2026): the Shows row is always at the top
+ * of the feed, and the slim line comes and goes over it as you read — in a
+ * page, not in a diagram.
+ *
+ * 31 Dec: the row itself used to be taken away with the line, so a day with
+ * nothing new had no Shows on Home at all, which is what Naitik saw on his
+ * phone. The row stays; only the line moves.
  */
 vi.mock("@/components/home/ShowsRow", () => ({
   ShowsRow: () => createElement("div", { "data-shows-row": true }),
@@ -61,52 +65,70 @@ async function scrollTo(y: number) {
 }
 
 const night = () => host.querySelector("[data-night]")?.getAttribute("data-night") ?? null;
+const line = () => host.querySelector("[data-night-line]");
+const row = () => host.querySelector("[data-shows-row]");
 
 describe("the row, in a page", () => {
-  it("is the Shows at the top", async () => {
+  it("is the Shows at the top, with no line over them", async () => {
     await open();
     expect(night()).toBe("open");
-    expect(host.querySelector("[data-shows-row]")).not.toBeNull();
+    expect(row()).not.toBeNull();
+    expect(line()).toBeNull();
   });
 
-  it("folds into a line that says how many are new", async () => {
+  it("scrolling past them leaves a line that says how many are new", async () => {
     await open();
     await scrollTo(120);
     expect(night()).toBe("folded");
-    expect(host.querySelector("[data-shows-row]")).toBeNull();
+    expect(line()).not.toBeNull();
     expect(host.textContent).toContain("3 new since last night");
     expect(host.textContent).toContain("See");
   });
 
-  it("leaves the screen while you read on, and the feed is held still", async () => {
+  it("the line leaves the screen while you read on", async () => {
     await open();
     await scrollTo(120);
     await scrollTo(600);
-    expect(night()).toBe(null);
-    expect(scrolled).toContain(-60);
+    expect(night()).toBe("away");
+    expect(line()).toBeNull();
   });
 
-  it("comes back the moment you scroll up, and the feed is held still again", async () => {
+  it("and comes back the moment you scroll up", async () => {
     await open();
     await scrollTo(120);
     await scrollTo(600);
     await scrollTo(560);
     expect(night()).toBe("folded");
-    expect(scrolled.at(-1)).toBe(60);
+    expect(line()).not.toBeNull();
   });
 
-  it("closing it ends it: scrolling back up does not bring it back", async () => {
+  it("nothing underneath it ever moves, because it is drawn over the feed", async () => {
+    await open();
+    await scrollTo(120);
+    await scrollTo(600);
+    await scrollTo(560);
+    expect(scrolled).toEqual([]);
+  });
+
+  it("closing it ends the line: scrolling back up does not bring it back", async () => {
     await open();
     await scrollTo(120);
     const close = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Close");
     await act(async () => close!.click());
-    expect(night()).toBe(null);
+    expect(line()).toBeNull();
     await scrollTo(0);
-    expect(night()).toBe(null);
+    expect(line()).toBeNull();
   });
 
-  it("nothing new is nothing at all, even at the top", async () => {
+  it("the Shows themselves stay through all of it, new prints or not", async () => {
+    // The defect Naitik found: with nothing new, Home had no Shows at all.
     await open(0);
-    expect(night()).toBe(null);
+    expect(row()).not.toBeNull();
+    expect(line()).toBeNull();
+    await open();
+    await scrollTo(120);
+    expect(row()).not.toBeNull();
+    await scrollTo(600);
+    expect(row()).not.toBeNull();
   });
 });

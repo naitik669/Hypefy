@@ -48,7 +48,6 @@ const PINNED = new Set([
   // and 160 pixels of scroll, and goes away while you read on down
   // (core/since-last-night). Hiding it with the header hook as well would
   // take it away at the one moment it is meant to be there.
-  "src/components/home/SinceLastNight.tsx",
   // The desktop's right-hand column: a full-height column beside the
   // content, not a header over it. (The rail was listed here too while it was
   // sticky; since 3 Dec it is fixed to the window's edge, so it is not.)
