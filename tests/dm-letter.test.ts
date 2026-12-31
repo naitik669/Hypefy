@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   COVER_W,
@@ -139,5 +141,42 @@ describe("the papers", () => {
       expect(p.toY).toBeLessThan(p.bodyY);
       expect(p.bodyY + 80).toBeLessThan(p.fromY);
     }
+  });
+});
+
+/**
+ * The phone draws the papers from a generated copy of the website's SVGs,
+ * because Metro does not serve an .svg as an image. A copy drifts unless
+ * something watches it, and a letter drawn on different paper on the two
+ * clients is exactly the parity defect this project keeps finding.
+ */
+describe("the phone's paper is the website's paper", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  const art = read("apps/mobile/src/letters/art.ts");
+
+  it("holds every paper and envelope the website serves, byte for byte", () => {
+    const files = readdirSync(join(process.cwd(), "public/letters")).filter((f) => f.endsWith(".svg"));
+    expect(files.length).toBe(13);
+    for (const f of files) {
+      const key = f.slice(0, -4);
+      expect(art, key).toContain(`"${key}": \``);
+      expect(art, key).toContain(read(`public/letters/${f}`).trim());
+    }
+  });
+
+  it("and nothing the website does not serve", () => {
+    const keys = [...art.matchAll(/^ {2}"([^"]+)": `/gm)].map((m) => m[1]);
+    expect(keys.sort()).toEqual(
+      readdirSync(join(process.cwd(), "public/letters"))
+        .filter((f) => f.endsWith(".svg"))
+        .map((f) => f.slice(0, -4))
+        .sort(),
+    );
+  });
+
+  it("the thread draws a letter through core's reader, not a kind string of its own", () => {
+    const thread = read("apps/mobile/app/messages/[id].tsx");
+    expect(thread).toMatch(/function asLetter[\s\S]{0,300}readLetterCard\(/);
+    expect(thread).toMatch(/<LetterBubble[\s\S]{0,400}card=\{envelope\}/);
   });
 });
