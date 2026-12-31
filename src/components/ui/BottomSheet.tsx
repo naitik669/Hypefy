@@ -99,9 +99,11 @@ export function BottomSheet({
   onClose: () => void;
   title?: string;
   /**
-   * Something that sits under the title and above the scrolling content,
-   * laid out by the sheet so the content starts below it. The comments
-   * sheet puts the post's card here (feed/CommentStage).
+   * Something that sits at the very top of the sheet, under the grip and
+   * above the title, laid out by the sheet so everything below starts
+   * beneath it. The comments sheet puts the post's card here
+   * (feed/CommentStage), which is where Naitik drew it on 31 Dec: the post
+   * first, then the count, then the thread.
    */
   pinned?: React.ReactNode;
   children: React.ReactNode;
@@ -700,18 +702,20 @@ export function BottomSheet({
         style={heights}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* The grab handle, and the title if there is one. Draggable whatever
-            the content below is scrolled to — the one part of a sheet you can
-            always take hold of. */}
+        {/* The grab handle, then anything pinned, then the title if there is
+            one. Draggable whatever the content below is scrolled to — the one
+            part of a sheet you can always take hold of, and with the post's
+            card in here the post is a handle too. */}
         <div
           data-sheet-handle=""
-          className="shrink-0 px-5 pb-2 pt-3"
+          className="shrink-0 pb-2 pt-3"
           style={{ touchAction: "none" }}
           {...handleTouch}
         >
-          <div data-sheet-grip="" className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" />
+          <div data-sheet-grip="" className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-border" />
+          {pinned}
           {title && (
-            <div className="flex items-center justify-between">
+            <div className="mt-1 flex items-center justify-between px-5">
               <h2 id={titleId} className="text-base font-bold">
                 {title}
               </h2>
@@ -726,8 +730,6 @@ export function BottomSheet({
             </div>
           )}
         </div>
-
-        {pinned}
 
         <div
           ref={scrollRef}

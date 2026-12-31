@@ -77,9 +77,11 @@ describe("the phone draws it from those frames", () => {
     expect(SHEET).toContain("pinned={<StageCard post={stage} t={t} />}");
     const view = code("apps/mobile/src/comments/CommentsView.tsx");
     expect(view).toContain("{pinned}");
-    // Above the list and below the title, never over either.
-    expect(view.indexOf("{pinned}")).toBeGreaterThan(view.indexOf("styles.sheetHead"));
-    expect(view.indexOf("{pinned}")).toBeLessThan(view.indexOf("<FlatList"));
+    // 31 Dec, his edit of the drawing: the card first, then the count, then
+    // the thread. Never over any of them.
+    expect(view.indexOf("{pinned}")).toBeGreaterThan(view.indexOf("styles.grip"));
+    expect(view.indexOf("{pinned}")).toBeLessThan(view.indexOf("styles.sheetTitle"));
+    expect(view.indexOf("styles.sheetTitle")).toBeLessThan(view.indexOf("<FlatList"));
   });
 
   it("hands over once, so the post and its card never show together", () => {
