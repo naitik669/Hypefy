@@ -203,6 +203,7 @@ describe("the row's deps cover everything the row reads", () => {
     setOneshotView: "a state setter: stable",
     setAlbumView: "a state setter: stable",
     setReactionSheet: "a state setter: stable",
+    setReading: "a state setter: stable",
   };
 
 

@@ -23,6 +23,7 @@ import {
   LockOpen,
   Pin,
   PinOff,
+  Mail,
   Plus,
   Search,
   SlidersHorizontal,
@@ -763,6 +764,16 @@ function MessagesHeader({ top }: { top: number }) {
       <Text style={styles.headerTitle} accessibilityRole="header">
         Messages
       </Text>
+      {/* Letters, left of the new-chat key as on the web (the web also has
+          a call log here; this build carries no calls). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Letters"
+        onPress={() => router.push("/messages/letters")}
+        style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.6 }]}
+      >
+        <Mail size={21} color={palette.foreground} />
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="New message"
@@ -935,6 +946,7 @@ const styles = StyleSheet.create({
     lineHeight: 35,
     letterSpacing: -0.7,
   },
+  headerIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", marginLeft: "auto", marginRight: 2 },
   newBtn: {
     width: 40,
     height: 40,

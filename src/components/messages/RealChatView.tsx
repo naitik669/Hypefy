@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { safeBack } from "@/lib/safe-back";
-import { ChevronLeft, Reply, Copy, Trash2, Flag, Users, Phone, Video, MoreVertical, UserCircle, BellOff, Ban, X, Mic, Paperclip, LogOut, Pencil, Eye, EyeOff, FileText, Download, Check, Camera, Music, Image as ImageIcon, Lock, Unlock, AlertCircle, Search, Pin as PinIcon, BarChart2, Sticker as StickerIcon, Star, Upload } from "lucide-react";
+import { ChevronLeft, Reply, Copy, Trash2, Flag, Users, Phone, Video, MoreVertical, UserCircle, BellOff, Ban, X, Mic, Paperclip, LogOut, Pencil, Eye, EyeOff, FileText, Download, Check, Camera, Music, Image as ImageIcon, Lock, Unlock, AlertCircle, Search, Pin as PinIcon, BarChart2, Mail, Sticker as StickerIcon, Star, Upload } from "lucide-react";
 import { SendIcon, ShareIcon } from "@/components/ui/ShareIcon";
 import { FACES_SHOWN, lastMine, readMarkers, receiptFor } from "@/lib/chat-receipts";
 import { ChatSearch, type FoundMessage } from "@/components/messages/ChatSearch";
@@ -58,6 +58,10 @@ import { ChatStickerCard } from "./ChatStickers";
 import { readChatSticker } from "@hypefy/core/chat-stickers";
 import { isMissingFunction } from "@hypefy/core/chat-sticker-answers";
 import { readPoll } from "@/lib/chat-poll";
+import { readLetterCard, type LetterCard, type OpenedLetter } from "@hypefy/core/dm-letter";
+import { LetterBubble } from "@/components/letters/LetterBubble";
+import { LetterComposer } from "@/components/letters/LetterComposer";
+import { LetterReader } from "@/components/letters/LetterReader";
 import { firstPreviewable } from "@/lib/link-preview";
 import { ForwardSheet } from "@/components/messages/ForwardSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -166,7 +170,7 @@ export {
  *  and the one row that genuinely needs a caveat (View once) gets it at
  *  the point of sending, in the composer preview. */
 const ATTACH_OPTIONS: {
-  mode: "camera" | "media" | "oneshot" | "document" | "music" | "poll";
+  mode: "camera" | "media" | "oneshot" | "document" | "music" | "poll" | "letter";
   icon: React.ReactNode;
   label: string;
 }[] = [
@@ -181,6 +185,10 @@ const ATTACH_OPTIONS: {
   // "where are we eating" in a group of six is twenty messages and no
   // answer, so a poll sits with the other things you attach to a chat.
   { mode: "poll", icon: <BarChart2 size={16} />, label: "Poll" },
+  // A letter is the slow thing in a fast place: sealed, and read only once
+  // the wax is broken. It attaches here because it is a thing you send,
+  // like a photo or a poll (Naitik, 31 Dec).
+  { mode: "letter", icon: <Mail size={16} />, label: "Letter" },
 ];
 
 /** How long the paperclip is held before its menu opens instead. */
@@ -496,6 +504,9 @@ export function RealChatView({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [attachMenu, setAttachMenu] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
+  /** Writing a letter, and reading one that has come out of its envelope. */
+  const [letterOpen, setLetterOpen] = useState(false);
+  const [reading, setReading] = useState<{ letter: OpenedLetter; card: LetterCard; from: string | null; to: string | null } | null>(null);
   const pickerApi = useRef<MediaPickerApi>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
@@ -1481,6 +1492,40 @@ export function RealChatView({
     }
     const real = data as ChatMsg;
     setMessages((p) => (p.some((m) => m.id === real.id) ? p : [...p, real]));
+  }
+
+  /**
+   * Put a sealed letter in the thread.
+   *
+   * Not optimistic either, and for a stronger reason than a poll: the words
+   * are not in the message at all. The server keeps them in `letters`,
+   * which nobody can select, and hands them back only to someone who has
+   * broken the seal. A local copy would be a copy of the one thing the
+   * message is not allowed to carry.
+   */
+  async function sendLetter(letter: Parameters<React.ComponentProps<typeof LetterComposer>["onSend"]>[0]) {
+    const { data, error } = await supabase.rpc("send_letter", {
+      p_conversation_id: conversationId,
+      p_body: letter.body,
+      p_paper: letter.paper,
+      p_envelope: letter.envelope,
+      p_wax: letter.wax,
+      p_font: letter.font,
+      p_ink: letter.ink,
+      p_items: letter.items,
+      p_stamp: letter.stamp,
+      p_allow_save: letter.allowSave,
+      p_reply_to_id: replyTo?.id ?? undefined,
+    });
+    setReplyTo(null);
+    if (error || !data) {
+      showToast(error?.message ?? "Couldn't send that letter.");
+      return false;
+    }
+    const real = data as ChatMsg;
+    setMessages((p) => (p.some((m) => m.id === real.id) ? p : [...p, real]));
+    setLetterOpen(false);
+    return true;
   }
 
   /**
@@ -3036,7 +3081,32 @@ export function RealChatView({
                             )}
                           </div>
                         );
-                      })() : readPoll(m) ? (
+                      })() : readLetterCard(m) ? (
+                        <div
+                          onPointerDown={(e) => live.onPressStart(m, e)}
+                          onPointerUp={live.onPressEnd}
+                          onPointerMove={live.onPressMove}
+                          onPointerLeave={live.onPressEnd}
+                          onContextMenu={(e) => live.onHoldContextMenu(m, e)}
+                          className="relative"
+                        >
+                          <LetterBubble
+                            card={readLetterCard(m)!}
+                            messageId={m.id}
+                            mine={mine}
+                            senderName={mine ? (members?.[currentUserId]?.username ?? null) : (members?.[m.sender_id]?.username ?? other.username)}
+                            toName={mine ? other.username : (members?.[currentUserId]?.username ?? null)}
+                            onRead={(letter, card) =>
+                              setReading({
+                                letter,
+                                card,
+                                from: mine ? (members?.[currentUserId]?.username ?? null) : (members?.[m.sender_id]?.username ?? other.username ?? null),
+                                to: mine ? (other.username ?? null) : (members?.[currentUserId]?.username ?? null),
+                              })
+                            }
+                          />
+                        </div>
+                      ) : readPoll(m) ? (
                         <div
                           onPointerDown={(e) => live.onPressStart(m, e)}
                           onPointerUp={live.onPressEnd}
@@ -3167,7 +3237,7 @@ export function RealChatView({
 
                       {/* External time+status — for voice, document, post, and shot cards.
                           Plain text, gif, image, and video bubbles embed the time+tick inside themselves. */}
-                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || (m.kind === "sticker_pack" && !m.is_unsent) || !!readGiphySticker(m) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
+                      {(m.kind === "voice" || (m.kind === "sticker" && !m.is_unsent) || (m.kind === "sticker_pack" && !m.is_unsent) || !!readGiphySticker(m) || m.kind === "document" || m.kind === "album" || m.kind === "page_reply" || (m.kind === "poll" && !m.is_unsent) || (m.kind === "letter" && !m.is_unsent) || !!readChatSticker(m) || (m.kind === "post" && m.post) || (m.kind === "shot" && m.shot)) &&
                         (showTime || (mine && (m._status === "failed" || (m.kind === "album" && m._status === "pending")))) && (
                         <div className={`flex items-center gap-1 px-1 pt-0.5 ${mine ? "justify-end" : "justify-start"}`}>
                           {showTime && (
@@ -3489,6 +3559,7 @@ export function RealChatView({
                     onClick={() => {
                       setAttachMenu(false);
                       if (o.mode === "poll") setPollOpen(true);
+                      else if (o.mode === "letter") setLetterOpen(true);
                       else if (o.mode === "music") setSongPickerOpen(true);
                       else if (o.mode === "camera") pickerApi.current?.openCamera();
                       else if (o.mode === "media") mediaInputRef.current?.click();
@@ -3845,6 +3916,27 @@ export function RealChatView({
         onClose={() => setSongPickerOpen(false)}
         onSelect={(t) => void sendSong(t)}
       />
+
+      {letterOpen && (
+        <LetterComposer
+          toName={other.username}
+          fromName={members?.[currentUserId]?.username ?? null}
+          onCancel={() => setLetterOpen(false)}
+          onSend={sendLetter}
+        />
+      )}
+      {reading && (
+        <LetterReader
+          letter={reading.letter}
+          from={reading.from}
+          to={reading.to}
+          onClose={() => setReading(null)}
+          onWriteBack={() => {
+            setReading(null);
+            setLetterOpen(true);
+          }}
+        />
+      )}
 
       <PollComposer
         open={pollOpen}

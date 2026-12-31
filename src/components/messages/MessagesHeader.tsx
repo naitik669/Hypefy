@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { Plus, Phone } from "lucide-react";
+import { Plus, Phone, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { saveSession } from "@/lib/saved-accounts";
 import { AccountDropdown } from "@/components/messages/AccountDropdown";
@@ -62,6 +62,16 @@ export function MessagesHeader({
       <AccountDropdown currentUserId={currentUserId} title="Messages" />
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {/* Letters, left of the call log, where Naitik drew it. The Inbox
+            shows envelopes only; the words need the seal broken. */}
+        <Link
+          href="/messages/letters"
+          aria-label="Letters"
+          className="flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-white/5"
+        >
+          <Mail size={21} />
+        </Link>
+
         {/* Call log was previously reachable only by tapping a call
             notification — invisible once that notification was cleared. */}
         <Link

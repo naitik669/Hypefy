@@ -52,6 +52,9 @@ import { unsendPrompt } from "@hypefy/core/chat-unsend";
 import { frameIdOf } from "@hypefy/core/chat-reactions";
 import { presenceLabel } from "@hypefy/core/presence";
 import { readPoll, type Poll } from "@hypefy/core/chat-poll";
+import { readLetterCard, type LetterCard, type OpenedLetter } from "@hypefy/core/dm-letter";
+import { LetterBubble } from "@/letters/LetterBubble";
+import { LetterReader } from "@/letters/LetterReader";
 import { readChatSticker, type ChatSticker } from "@hypefy/core/chat-stickers";
 import { PollCard, StickerCard } from "@/messages/StickerCards";
 import { supabase } from "@/supabase";
@@ -197,6 +200,11 @@ const JUST_OPENED_MS = 10_000;
  *  - Bubble styles and chat themes (premium) are drawn in the web's default
  *    colours, and a frame reaction is drawn as a plain sparkle.
  *
+ *  - **A letter can be read here but not written.** The envelope, the seal
+ *    breaking in the thread and the paper are the web's, part for part; the
+ *    composer (writing, drawing, a song, dressing the envelope) is not here
+ *    yet, so a letter is written on the website and read on either.
+ *
  * **What a chat on the web does and this does not:** voice notes, Select,
  * Forward, Pin and the pin board, Find a message, sticker favourites from a
  * message, swipe to reply, double-tap, typing indicators, the unread
@@ -289,6 +297,8 @@ export default function Thread() {
   const [reporting, setReporting] = useState<SafetyTarget | null>(null);
   /** The held message, and when it was held: the edit window is judged then, as the web's menu.at. */
   const [held, setHeld] = useState<{ message: ChatMessage; at: number } | null>(null);
+  /** A letter out of its envelope and open, from the bubble that fetched it. */
+  const [reading, setReading] = useState<{ letter: OpenedLetter; from: string | null; to: string | null } | null>(null);
   /** The clock "Seen 4m ago" is read against, moved on twice a minute as on the web. */
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1121,6 +1131,14 @@ export default function Thread() {
                 onHold={gone || isStandIn(item) ? undefined : () => setHeld({ message: item, at: Date.now() })}
                 onRetry={item._status === "failed" ? () => retry(item) : undefined}
                 receipt={myLast?.id === item.id ? receipt : null}
+                letters={(() => {
+                  if (!header) return null;
+                  // header.members holds everyone but you, so your own
+                  // username is not here: your own letter shows no "From".
+                  const from = mine ? null : header.members[item.sender_id]?.username ?? header.other?.username ?? null;
+                  const to = mine ? header.other?.username ?? null : null;
+                  return { from, to, onRead: (letter: OpenedLetter) => setReading({ letter, from, to }) };
+                })()}
                 cards={
                   me && header
                     ? {
@@ -1288,6 +1306,14 @@ export default function Thread() {
         askGifs={askGifs}
         onGif={(g) => void sendGif(g)}
       />
+      {reading && (
+        <LetterReader
+          letter={reading.letter}
+          from={reading.from}
+          to={reading.to}
+          onClose={() => setReading(null)}
+        />
+      )}
       {held && me && (
         <HeldMenu
           mine={held.message.sender_id === me}
@@ -1372,6 +1398,7 @@ function Row({
   readBy,
   look,
   cards,
+  letters,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -1380,6 +1407,8 @@ function Row({
   newDay: boolean;
   /** For a poll or sticker card; null before the header and your id are known. */
   cards: CardsView | null;
+  /** For a letter: the usernames on the paper, and where a read goes. */
+  letters: { from: string | null; to: string | null; onRead: (letter: OpenedLetter) => void } | null;
   showTime: boolean;
   /** How a text bubble looks under a chat theme or the sender's bubble style; null for the app default. */
   look: Look;
@@ -1468,6 +1497,7 @@ function Row({
             <Bubble
               message={message}
               mine={mine}
+              letters={letters}
               onHold={onHold}
               pageOwner={pageOwner}
               pack={pack}
@@ -1538,7 +1568,15 @@ function TIME_BELOW_HERE(m: ChatMessage): boolean {
   if (readPackCard({ kind: m.kind ?? "text", is_unsent: false, metadata: m.metadata })) return true;
   // Nor a poll or an interactive sticker card (the web's list has poll and readChatSticker).
   if (asCard(m)) return true;
+  // Nor a letter, which is an envelope with its own shadow (the web's list has letter).
+  if (asLetter(m)) return true;
   return TIME_BELOW.has(m.kind ?? "text");
+}
+
+/** The envelope in this message, or null (core readLetterCard). */
+function asLetter(m: ChatMessage): LetterCard | null {
+  if (m.removed_at || m.is_unsent) return null;
+  return readLetterCard({ kind: m.kind ?? "text", metadata: m.metadata });
 }
 
 /** A poll or interactive sticker in this message, or null (core readPoll / readChatSticker). */
@@ -1569,6 +1607,7 @@ function Bubble({
   look,
   showTime,
   cards,
+  letters,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -1580,6 +1619,8 @@ function Bubble({
   pageOwner: { name: string; hue: number; avatarUrl: string | null } | null;
   pack: PackView | null;
   albumSender: { name: string; hue: number; avatarUrl: string | null };
+  /** For a letter: the two usernames on the paper, and where a read goes. */
+  letters: { from: string | null; to: string | null; onRead: (letter: OpenedLetter) => void } | null;
   /** Absent for a message that has gone. */
   onHold?: () => void;
 }) {
@@ -1625,6 +1666,20 @@ function Bubble({
         error={pack.error}
         onAdd={pack.onAdd}
         onOpen={() => router.push({ pathname: "/stickers/p/[code]", params: { code: packCard.code } })}
+        onHold={onHold}
+      />
+    );
+  }
+  const envelope = !gone && letters ? asLetter(message) : null;
+  if (envelope && letters) {
+    return (
+      <LetterBubble
+        card={envelope}
+        messageId={message.id}
+        mine={mine}
+        senderName={letters.from}
+        toName={letters.to}
+        onRead={letters.onRead}
         onHold={onHold}
       />
     );

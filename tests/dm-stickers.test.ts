@@ -404,7 +404,8 @@ describe("the composer", () => {
     const menu = chat.slice(chat.indexOf("const ATTACH_OPTIONS"), chat.indexOf("const ATTACH_HOLD_MS"));
     expect(menu).toMatch(/mode: "poll"/);
     expect(menu).not.toMatch(/mode: "gif"/);
-    expect(menu.match(/\{ mode: "/g)).toHaveLength(6);
+    // Seven since 31 Dec: a letter is a thing you attach, like a poll.
+    expect(menu.match(/\{ mode: "/g)).toHaveLength(7);
   });
 
   it("the old GIF pill is gone and the drawer stands where the GIF picker stood", () => {
