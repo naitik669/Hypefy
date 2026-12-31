@@ -26,6 +26,8 @@ import {
   Flag,
   LogOut,
   MoreVertical,
+  Image as ImageIcon,
+  Mail,
   Paperclip,
   Pencil,
   Pin as PinIcon,
@@ -54,6 +56,7 @@ import { presenceLabel } from "@hypefy/core/presence";
 import { readPoll, type Poll } from "@hypefy/core/chat-poll";
 import { readLetterCard, type LetterCard, type OpenedLetter } from "@hypefy/core/dm-letter";
 import { LetterBubble } from "@/letters/LetterBubble";
+import { LetterComposer } from "@/letters/LetterComposer";
 import { LetterReader } from "@/letters/LetterReader";
 import { readChatSticker, type ChatSticker } from "@hypefy/core/chat-stickers";
 import { PollCard, StickerCard } from "@/messages/StickerCards";
@@ -200,10 +203,10 @@ const JUST_OPENED_MS = 10_000;
  *  - Bubble styles and chat themes (premium) are drawn in the web's default
  *    colours, and a frame reaction is drawn as a plain sparkle.
  *
- *  - **A letter can be read here but not written.** The envelope, the seal
- *    breaking in the thread and the paper are the web's, part for part; the
- *    composer (writing, drawing, a song, dressing the envelope) is not here
- *    yet, so a letter is written on the website and read on either.
+ *  - **A letter is written and read here, but not saved as a picture.**
+ *    Saving needs a native screenshot module that is not in the installed
+ *    build; see src/letters/LetterComposer.tsx. The attach menu lists only
+ *    what this build can send.
  *
  * **What a chat on the web does and this does not:** voice notes, Select,
  * Forward, Pin and the pin board, Find a message, sticker favourites from a
@@ -299,6 +302,11 @@ export default function Thread() {
   const [held, setHeld] = useState<{ message: ChatMessage; at: number } | null>(null);
   /** A letter out of its envelope and open, from the bubble that fetched it. */
   const [reading, setReading] = useState<{ letter: OpenedLetter; from: string | null; to: string | null } | null>(null);
+  // The web's attach menu. It lists what this build can actually send:
+  // camera, view once, documents and polls are not on the phone yet, so a
+  // row for them would be a dead row.
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [letterOpen, setLetterOpen] = useState(false);
   /** The clock "Seen 4m ago" is read against, moved on twice a minute as on the web. */
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -781,6 +789,48 @@ export default function Thread() {
     else setShelvesError("Your stickers didn't load. Close this and try again.");
   }, [me]);
 
+  /**
+   * Send a letter, the web's sendLetter in RealChatView: the words go
+   * nowhere but into send_letter, which writes a message with an empty
+   * body. Nothing is drawn locally from them.
+   */
+  const sendLetter = useCallback(
+    async (letter: {
+      body: string;
+      paper: string;
+      envelope: string;
+      wax: string;
+      font: string;
+      ink: string | null;
+      items: unknown[];
+      stamp: unknown;
+      allowSave: boolean;
+    }) => {
+      const sent = tolerate<unknown>(
+        await supabase.rpc("send_letter", {
+          p_conversation_id: id,
+          p_body: letter.body,
+          p_paper: letter.paper,
+          p_envelope: letter.envelope,
+          p_wax: letter.wax,
+          p_font: letter.font,
+          p_ink: letter.ink,
+          p_items: letter.items,
+          p_stamp: letter.stamp,
+          p_allow_save: letter.allowSave,
+          p_reply_to_id: replyTo?.id ?? undefined,
+        } as never),
+        "send letter",
+      );
+      if (!sent) return false;
+      // The row itself arrives through the channel, as a sticker's does.
+      setReplyTo(null);
+      setLetterOpen(false);
+      return true;
+    },
+    [id, replyTo],
+  );
+
   const sendSticker = useCallback(
     async (sticker: Sticker) => {
       setDrawerOpen(false);
@@ -1239,9 +1289,9 @@ export default function Thread() {
         <View style={styles.composerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Photos or videos"
+            accessibilityLabel="Attach"
             disabled={sending || !!editing}
-            onPress={() => void pickMedia()}
+            onPress={() => setAttachOpen(true)}
             style={({ pressed }) => [styles.clip, pressed && styles.pressed]}
           >
             <Paperclip size={19} color={attached ? palette.accent : palette.muted} />
@@ -1306,6 +1356,29 @@ export default function Thread() {
         askGifs={askGifs}
         onGif={(g) => void sendGif(g)}
       />
+      {attachOpen && (
+        <AttachSheet
+          onClose={() => setAttachOpen(false)}
+          onPhotos={() => {
+            setAttachOpen(false);
+            void pickMedia();
+          }}
+          onLetter={() => {
+            setAttachOpen(false);
+            setLetterOpen(true);
+          }}
+        />
+      )}
+      {letterOpen && me && (
+        <LetterComposer
+          senderId={me}
+          toName={header?.isGroup ? null : (header?.other?.username ?? null)}
+          fromName={header?.members[me]?.username ?? null}
+          bottomInset={insets.bottom}
+          onCancel={() => setLetterOpen(false)}
+          onSend={sendLetter}
+        />
+      )}
       {reading && (
         <LetterReader
           letter={reading.letter}
@@ -2012,6 +2085,23 @@ function MenuRow({
 }
 
 /* --- Who reacted --------------------------------------------------------------- */
+
+/** The web's attach menu, with the rows this build can send. */
+function AttachSheet({ onClose, onPhotos, onLetter }: { onClose: () => void; onPhotos: () => void; onLetter: () => void }) {
+  const insets = useSafeAreaInsets();
+  const sheet = useSheet(true, onClose);
+  return (
+    <SheetModal sheet={sheet} dim={0.4}>
+      <View {...sheet.panel} style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View {...sheet.handle}>
+          <View style={styles.grabber} />
+        </View>
+        <MenuRow icon={ImageIcon} label="Photo or video" onPress={onPhotos} />
+        <MenuRow icon={Mail} label="Letter" onPress={onLetter} />
+      </View>
+    </SheetModal>
+  );
+}
 
 function ReactionsSheet({
   rows,
