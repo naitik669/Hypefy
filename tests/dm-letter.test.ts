@@ -144,6 +144,35 @@ describe("the papers", () => {
   });
 });
 
+describe("what a letter carries", () => {
+  it("keeps a photo's storage URL and where it was dragged", () => {
+    const items = readItems([{ k: "photo", src: "https://x.supabase.co/storage/v1/object/public/chat-media/a/b.jpg", x: 120, y: 300, r: -4 }]);
+    expect(items).toEqual([{ k: "photo", src: "https://x.supabase.co/storage/v1/object/public/chat-media/a/b.jpg", x: 120, y: 300, r: -4 }]);
+  });
+
+  it("keeps a song's preview and artwork, and drops anything that is not https", () => {
+    const [song] = readItems([
+      { k: "song", x: 18, y: 560, title: "Golden Hour", artist: "Someone", src: "https://cdn.example/p.mp3", art: "https://cdn.example/a.jpg" },
+    ]);
+    expect(song).toEqual({ k: "song", x: 18, y: 560, title: "Golden Hour", artist: "Someone", src: "https://cdn.example/p.mp3", art: "https://cdn.example/a.jpg" });
+    const [bad] = readItems([{ k: "song", x: 0, y: 0, title: "t", artist: "a", src: "javascript:alert(1)", art: "http://cdn/a.jpg" }]);
+    expect(bad).toEqual({ k: "song", x: 0, y: 0, title: "t", artist: "a" });
+  });
+
+  it("a song with no preview is still a song: the letter names it", () => {
+    expect(readItems([{ k: "song", x: 4, y: 6, title: "Quiet", artist: "Nobody" }])).toEqual([
+      { k: "song", x: 4, y: 6, title: "Quiet", artist: "Nobody" },
+    ]);
+  });
+
+  it("the paper itself draws no disc — the disc is the player", () => {
+    const art = readFileSync(join(process.cwd(), "src/components/letters/LetterArt.tsx"), "utf8");
+    const sheet = art.slice(art.indexOf("export function LetterSheet"));
+    expect(sheet).not.toContain("LetterDisc");
+    expect(sheet).toContain("LetterPhoto");
+  });
+});
+
 /**
  * The phone draws the papers from a generated copy of the website's SVGs,
  * because Metro does not serve an .svg as an image. A copy drifts unless

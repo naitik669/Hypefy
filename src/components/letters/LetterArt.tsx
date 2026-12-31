@@ -8,6 +8,8 @@
  */
 
 import Image from "next/image";
+import { useEffect, useState } from "react";
+import { resolveChatMediaUrl } from "@/lib/chat-media-url";
 import {
   COVER_H,
   COVER_W,
@@ -154,6 +156,69 @@ export function LetterStampArt({ stamp, width, frame }: { stamp: LetterStamp; wi
 }
 
 /**
+ * A photo on the paper.
+ *
+ * It lives in chat-media, the private bucket a photo sent in this chat goes
+ * to, so it is read through a signed link like every other chat picture:
+ * the letter's picture is no more reachable than the letter's words.
+ */
+export function LetterPhoto({ src, size = 122 }: { src: string; size?: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void resolveChatMediaUrl(src).then((signed) => {
+      if (alive) setUrl(signed);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+  return (
+    <span style={{ display: "block", background: "#fff", padding: "7px 7px 22px", boxShadow: "0 4px 10px rgba(0,0,0,.35)" }}>
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a signed
+        // storage link that changes every hour; next/image would cache it.
+        <img src={url} alt="" style={{ display: "block", width: size, height: Math.round(size * 0.85), objectFit: "cover" }} />
+      ) : (
+        <span style={{ display: "block", width: size, height: Math.round(size * 0.85), background: "#e8e2d6" }} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * The song's disc.
+ *
+ * Drawn by the reader and the composer, not by the sheet: it is a control,
+ * and a letter saved as a picture should not carry a dead record in the
+ * corner.
+ */
+export function LetterDisc({ title, artist, art, size = 64 }: { title: string; artist: string; art?: string; size?: number }) {
+  return (
+    <span style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 250 }}>
+      <span
+        style={{
+          width: size,
+          height: size,
+          borderRadius: "50%",
+          flex: "none",
+          background: art ? `center/cover url(${JSON.stringify(art)})` : "conic-gradient(#3a3a3a,#111,#3a3a3a,#111,#3a3a3a)",
+          boxShadow: "0 3px 8px rgba(0,0,0,.4)",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <span style={{ width: size * 0.22, height: size * 0.22, borderRadius: "50%", background: "#f7efdf", boxShadow: "0 0 0 2px rgba(0,0,0,.3)" }} />
+      </span>
+      <span style={{ minWidth: 0, fontFamily: "var(--font-elite), monospace", fontSize: 14, lineHeight: "17px", color: "#4a3a28" }}>
+        <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+        <span style={{ display: "block", opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{artist}</span>
+      </span>
+    </span>
+  );
+}
+
+/**
  * A letter, drawn at whatever width it is given.
  *
  * `reveal` clips it from the top, which is how a letter rises out of its
@@ -266,12 +331,8 @@ export function LetterSheet({
               <LetterSticker s={it.s} size={58} />
             </span>
           ) : it.k === "photo" ? (
-            <span
-              key={i}
-              style={{ position: "absolute", left: it.x, top: it.y, transform: `rotate(${it.r}deg)`, background: "#fff", padding: "7px 7px 22px", boxShadow: "0 4px 10px rgba(0,0,0,.35)" }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- the sender's own photo, from storage */}
-              <img src={it.src} alt="" style={{ display: "block", width: 122, height: 104, objectFit: "cover" }} />
+            <span key={i} style={{ position: "absolute", left: it.x, top: it.y, transform: `rotate(${it.r}deg)` }}>
+              <LetterPhoto src={it.src} />
             </span>
           ) : null,
         )}

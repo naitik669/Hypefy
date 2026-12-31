@@ -1,6 +1,9 @@
 import Svg, { ClipPath, Defs, G, Path, Rect, RadialGradient, Stop, SvgXml } from "react-native-svg";
 import { Image as ExpoImage } from "expo-image";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { chatMediaUrl } from "@/messages/media";
+import { supabase } from "@/supabase";
 import {
   COVER_H,
   COVER_W,
@@ -139,6 +142,51 @@ export function LetterStampArt({ stamp, width, frame }: { stamp: LetterStamp; wi
   );
 }
 
+/**
+ * A photo on the paper: the web's LetterPhoto.
+ *
+ * It lives in chat-media, so it is read through an hour-long signed link,
+ * exactly as a photo sent in this chat is.
+ */
+export function LetterPhoto({ src, size = 122 }: { src: string; size?: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void chatMediaUrl(supabase as never, src).then((signed) => {
+      if (alive) setUrl(signed);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+  const h = Math.round(size * 0.85);
+  return (
+    <View style={{ backgroundColor: "#fff", paddingTop: 7, paddingHorizontal: 7, paddingBottom: 22 }}>
+      {url ? (
+        <ExpoImage source={{ uri: url }} alt="" contentFit="cover" style={{ width: size, height: h }} />
+      ) : (
+        <View style={{ width: size, height: h, backgroundColor: "#e8e2d6" }} />
+      )}
+    </View>
+  );
+}
+
+/** The song's disc: a control the reader draws, never part of the paper. */
+export function LetterDisc({ title, artist, art, size = 64 }: { title: string; artist: string; art?: string; size?: number }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 250 }}>
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#1a1a1a", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+        {art ? <ExpoImage source={{ uri: art }} alt="" contentFit="cover" style={StyleSheet.absoluteFill} /> : null}
+        <View style={{ width: size * 0.22, height: size * 0.22, borderRadius: size * 0.11, backgroundColor: "#f7efdf" }} />
+      </View>
+      <View style={{ flexShrink: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: LETTER_FAMILY.type, fontSize: 14, color: "#4a3a28" }}>{title}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: LETTER_FAMILY.type, fontSize: 14, color: "#4a3a28", opacity: 0.7 }}>{artist}</Text>
+      </View>
+    </View>
+  );
+}
+
 /** A letter, drawn at whatever width it is given. */
 export function LetterSheet({
   paper,
@@ -203,8 +251,8 @@ export function LetterSheet({
               <LetterSticker s={it.s} size={58} />
             </View>
           ) : it.k === "photo" ? (
-            <View key={i} style={{ position: "absolute", left: it.x, top: it.y, transform: [{ rotate: `${it.r}deg` }], backgroundColor: "#fff", paddingTop: 7, paddingHorizontal: 7, paddingBottom: 22 }}>
-              <ExpoImage source={{ uri: it.src }} alt="" contentFit="cover" style={{ width: 122, height: 104 }} />
+            <View key={i} style={{ position: "absolute", left: it.x, top: it.y, transform: [{ rotate: `${it.r}deg` }] }}>
+              <LetterPhoto src={it.src} />
             </View>
           ) : null,
         )}

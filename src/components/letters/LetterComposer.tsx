@@ -9,7 +9,12 @@
  */
 
 import { useCallback, useId, useRef, useState } from "react";
-import { ArrowLeft, Droplet, PenLine, Send, Smile, Trash2, Type, Undo2, X } from "lucide-react";
+import { ArrowLeft, Droplet, ImagePlus, Music, PenLine, Send, Smile, Trash2, Type, Undo2, X } from "lucide-react";
+import { TrackPicker } from "@/components/music/TrackPicker";
+import { createClient } from "@/lib/supabase/client";
+import { shrinkForUpload } from "@/lib/post-image";
+import { randomObjectName } from "@hypefy/core/object-name";
+import type { Track } from "@hypefy/core/track";
 import {
   COVER_H,
   COVER_W,
@@ -32,10 +37,10 @@ import {
   type StickerKey,
   type WaxKey,
 } from "@hypefy/core/dm-letter";
-import { LetterCover, LetterSheet, LetterSticker, LetterStampArt, WaxSeal } from "./LetterArt";
+import { LetterCover, LetterDisc, LetterPhoto, LetterSheet, LetterSticker, LetterStampArt, WaxSeal } from "./LetterArt";
 
 type Step = "paper" | "write" | "seal";
-type Tool = "font" | "ink" | "sticker" | "draw";
+type Tool = "font" | "ink" | "photo" | "sticker" | "draw" | "song";
 
 const INKS = [
   ["Red", "#c23a2e"],
@@ -50,11 +55,14 @@ const STAMPS: StampKey[] = ["heart", "star", "moon", "leaf"];
 const BIN = { x: 195, y: 634, r: 56 };
 
 export function LetterComposer({
+  senderId,
   toName,
   fromName,
   onCancel,
   onSend,
 }: {
+  /** Whose folder a photo is uploaded into (the chat-media path). */
+  senderId: string;
   toName?: string | null;
   fromName?: string | null;
   onCancel: () => void;
@@ -86,6 +94,9 @@ export function LetterComposer({
   const [overBin, setOverBin] = useState(false);
   const [press, setPress] = useState<0 | 1 | 2>(0);
   const [sending, setSending] = useState(false);
+  const [songOpen, setSongOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const photoInput = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const p = paperOf(paper);
@@ -103,6 +114,38 @@ export function LetterComposer({
     if (!r || !r.width) return null;
     return { x: ((cx - r.left) / r.width) * SHEET_W, y: ((cy - r.top) / r.height) * SHEET_H, k: SHEET_W / r.width };
   }, []);
+
+  /**
+   * A photo on the paper.
+   *
+   * It goes to chat-media, the bucket a photo sent in this chat already
+   * goes to: private, read through a signed link, so a letter's picture is
+   * no more reachable than a letter's words.
+   */
+  const addPhoto = async (file: File) => {
+    if (items.length >= MAX_LETTER_ITEMS || uploading) return;
+    setUploading(true);
+    setError(null);
+    const supabase = createClient();
+    const small = await shrinkForUpload(file);
+    const path = randomObjectName(senderId, file.name.split(".").pop() ?? "jpg");
+    const { error: failed } = await supabase.storage.from("chat-media").upload(path, small, { contentType: small.type });
+    setUploading(false);
+    if (failed) {
+      setError("That photo did not go up. Try again.");
+      return;
+    }
+    const src = supabase.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
+    setItems((cur) => cur.concat([{ k: "photo", src, x: 132, y: 330, r: -3 }]));
+  };
+
+  const addSong = (t: Track) => {
+    setSongOpen(false);
+    setItems((cur) => [
+      ...cur.filter((i) => i.k !== "song"),
+      { k: "song", x: 18, y: 560, title: t.title, artist: t.artist, ...(t.preview ? { src: t.preview } : {}), ...(t.artwork ? { art: t.artwork } : {}) },
+    ]);
+  };
 
   const addSticker = (s: StickerKey) =>
     setItems((cur) =>
@@ -235,6 +278,24 @@ export function LetterComposer({
             Seal
           </button>
         </div>
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          aria-label="Choose a photo for your letter"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void addPhoto(file);
+          }}
+        />
+        <TrackPicker open={songOpen} onClose={() => setSongOpen(false)} onSelect={addSong} pickPart={false} />
+        {error ? (
+          <p role="alert" style={{ margin: "0 16px 6px", fontSize: 13, color: "#ff9a93" }}>
+            {error}
+          </p>
+        ) : null}
         <div style={{ flex: 1, display: "flex", justifyContent: "center", overflow: "hidden" }}>
           <div ref={sheet} style={{ position: "relative", width: sheetWidth, flex: "none" }}>
             <LetterSheet paper={paper} font={font} ink={ink} body="" to={toName} from={fromName} width={sheetWidth} />
@@ -292,6 +353,32 @@ export function LetterComposer({
                   }}
                 >
                   <LetterSticker s={it.s} size={58 * (sheetWidth / SHEET_W)} />
+                </button>
+              ) : it.k === "photo" || it.k === "song" ? (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={it.k === "photo" ? "Move the photo" : "Move the song"}
+                  onPointerDown={startDrag(i)}
+                  onPointerMove={moveDrag}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  style={{
+                    position: "absolute",
+                    left: (it.x / SHEET_W) * sheetWidth,
+                    top: (it.y / SHEET_H) * ((sheetWidth / SHEET_W) * SHEET_H),
+                    border: 0,
+                    background: "none",
+                    padding: 0,
+                    touchAction: "none",
+                    cursor: "grab",
+                    transformOrigin: "0 0",
+                    transform: `scale(${sheetWidth / SHEET_W}) rotate(${it.k === "photo" ? it.r : 0}deg) scale(${held === i ? (overBin ? 0.45 : 1.06) : 1})`,
+                    opacity: held === i && overBin ? 0.75 : 1,
+                    transition: "opacity .15s linear",
+                  }}
+                >
+                  {it.k === "photo" ? <LetterPhoto src={it.src} /> : <LetterDisc title={it.title} artist={it.artist} art={it.art} />}
                 </button>
               ) : null,
             )}
@@ -353,6 +440,36 @@ export function LetterComposer({
                 </button>
               ))
             : null}
+          {tool === "photo" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => photoInput.current?.click()}
+                disabled={uploading}
+                style={{ ...chip, background: "#1e1e1e", color: "#fff", display: "flex", alignItems: "center", gap: 8, flex: "none" }}
+              >
+                <ImagePlus size={17} /> {uploading ? "Adding" : "Add a photo"}
+              </button>
+              <span style={{ flex: 1, fontSize: 13, color: "#9a9a9a" }}>Drag it where you want it</span>
+            </>
+          ) : null}
+          {tool === "song" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setSongOpen(true)}
+                style={{ ...chip, background: "#1e1e1e", color: "#fff", display: "flex", alignItems: "center", gap: 8, flex: "none" }}
+              >
+                <Music size={17} /> {items.some((i) => i.k === "song") ? "Change the song" : "Add a song"}
+              </button>
+              <span style={{ flex: 1, fontSize: 13, color: "#9a9a9a", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {(() => {
+                  const song = items.find((i) => i.k === "song");
+                  return song ? `${song.title} · ${song.artist}` : "It starts when they open the letter";
+                })()}
+              </span>
+            </>
+          ) : null}
           {tool === "draw" ? (
             <>
               <span style={{ flex: 1, fontSize: 14, color: "#c8c8c8" }}>Draw or sign with your finger</span>
@@ -367,11 +484,13 @@ export function LetterComposer({
             [
               ["font", <Type key="t" size={20} />, "Font"],
               ["ink", <Droplet key="i" size={20} />, "Ink"],
+              ["photo", <ImagePlus key="p" size={20} />, "Photo"],
               ["sticker", <Smile key="s" size={20} />, "Sticker"],
               ["draw", <PenLine key="d" size={20} />, "Draw"],
+              ["song", <Music key="m" size={20} />, "Song"],
             ] as [Tool, React.ReactNode, string][]
           ).map(([k, icon, label]) => (
-            <button key={k} type="button" aria-pressed={tool === k} onClick={() => setTool(k)} style={{ width: 62, height: 54, border: 0, borderRadius: 16, background: tool === k ? "#2a2a2a" : "transparent", color: tool === k ? "#fff" : "#a8a8a8", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5, fontSize: 11.5, fontWeight: 700 }}>
+            <button key={k} type="button" aria-pressed={tool === k} onClick={() => setTool(k)} style={{ width: 58, height: 54, border: 0, borderRadius: 16, background: tool === k ? "#2a2a2a" : "transparent", color: tool === k ? "#fff" : "#a8a8a8", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5, fontSize: 11.5, fontWeight: 700 }}>
               {icon}
               {label}
             </button>

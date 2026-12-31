@@ -3919,6 +3919,7 @@ export function RealChatView({
 
       {letterOpen && (
         <LetterComposer
+          senderId={currentUserId}
           toName={other.username}
           fromName={members?.[currentUserId]?.username ?? null}
           onCancel={() => setLetterOpen(false)}
