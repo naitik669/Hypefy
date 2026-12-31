@@ -4924,6 +4924,30 @@ export type Database = {
         Args: { p_body: string; p_owner: string }
         Returns: string
       }
+      send_letter: {
+        Args: {
+          p_allow_save?: boolean
+          p_body: string
+          p_conversation_id: string
+          p_envelope: string
+          p_font: string
+          p_ink?: string | null
+          p_items?: Json
+          p_paper: string
+          p_reply_to_id?: string
+          p_stamp?: Json
+          p_wax: string
+        }
+        Returns: Json
+      }
+      my_letters: {
+        Args: { p_before?: string | null; p_box?: string; p_limit?: number }
+        Returns: Json
+      }
+      open_letter: {
+        Args: { p_message_id: string }
+        Returns: Json
+      }
       send_poll: {
         Args: {
           p_conversation_id: string

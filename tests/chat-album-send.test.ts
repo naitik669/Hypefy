@@ -212,7 +212,7 @@ describe("the paperclip", () => {
     await act(async () => { press(clip, "pointerup"); clip.click(); });
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.lastElementChild?.textContent);
     // No GIF: it lives in the Stickers & GIFs drawer now (D6 C, 27 Nov).
-    expect(items).toEqual(["Camera", "Photo or video", "View once", "Document", "Music", "Poll"]);
+    expect(items).toEqual(["Camera", "Photo or video", "View once", "Document", "Music", "Poll", "Letter"]);
     expect(document.querySelector("[data-picker-grid]")).toBeNull();
   });
 

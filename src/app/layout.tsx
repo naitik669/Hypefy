@@ -7,6 +7,8 @@ import {
   Permanent_Marker,
   Silkscreen,
   Playfair_Display,
+  Caveat,
+  Special_Elite,
 } from "next/font/google";
 import { UpdateGate } from "@/components/native/UpdateGate";
 import { RegisterSW } from "@/components/pwa/RegisterSW";
@@ -80,7 +82,13 @@ const nameRetro = Righteous({ variable: "--font-name-retro", weight: "400", subs
 const nameMarker = Permanent_Marker({ variable: "--font-name-marker", weight: "400", subsets: ["latin"], preload: false, display: "swap" });
 const namePixel = Silkscreen({ variable: "--font-name-pixel", weight: "700", subsets: ["latin"], preload: false, display: "swap" });
 const nameClassic = Playfair_Display({ variable: "--font-name-classic", weight: "800", style: "italic", subsets: ["latin"], preload: false, display: "swap" });
-const NAME_FONT_VARIABLES = [nameScript, nameBlock, nameRetro, nameMarker, namePixel, nameClassic]
+// A letter is written by hand or typed on something old, so the two fonts
+// a letter can be written in load with the name fonts: not on the first
+// paint of anything, only where a letter is drawn.
+const letterHand = Caveat({ variable: "--font-caveat", weight: ["400", "700"], subsets: ["latin"], preload: false, display: "swap" });
+const letterType = Special_Elite({ variable: "--font-elite", weight: "400", subsets: ["latin"], preload: false, display: "swap" });
+
+const NAME_FONT_VARIABLES = [nameScript, nameBlock, nameRetro, nameMarker, namePixel, nameClassic, letterHand, letterType]
   .map((f) => f.variable)
   .join(" ");
 

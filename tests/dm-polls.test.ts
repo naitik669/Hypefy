@@ -191,7 +191,10 @@ describe("the poll in the thread", () => {
   });
 
   it("the card renders only when the message really is a poll", () => {
-    expect(chat).toContain("})() : readPoll(m) ? (");
+    // The letter branch now sits between the voice note and the poll, so
+    // what matters is that the poll card is still reached only through
+    // readPoll, not which branch comes before it.
+    expect(chat).toMatch(/: readPoll\(m\) \? \([\s\S]{0,900}<PollBubble/);
     expect(chat).toContain("poll={readPoll(m)!}");
   });
 

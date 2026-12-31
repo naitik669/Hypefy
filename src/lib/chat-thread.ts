@@ -183,6 +183,9 @@ export function msgSnippet(m: { is_unsent?: boolean; kind: string; body: string 
     case "album": return albumSnippet(m.body);
     case "page_reply": return m.body ? `Page reply: ${m.body}` : "Page reply";
     case "poll": return m.body ? `Poll: ${m.body}` : "Poll";
+    // Never the words: a letter's body is empty on purpose, and the words
+    // live where only a broken seal reaches them.
+    case "letter": return "A letter";
     case "quiz": return m.body ? `Quiz: ${m.body}` : "Quiz";
     case "slider": return m.body ? `Hype slider: ${m.body}` : "Hype slider";
     case "question": return m.body ? `Question: ${m.body}` : "Question";
