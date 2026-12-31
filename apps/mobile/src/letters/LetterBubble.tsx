@@ -7,8 +7,18 @@ import { useLetterFonts } from "@/letters/fonts";
 import { family, palette } from "@/theme";
 
 const COVER = 230;
-/** How far the paper climbs out of the envelope before you open it. */
-const PEEK = 196;
+/** The cover's own height at that width (306 x 202 in core). */
+const COVER_TALL = Math.round((COVER * 202) / 306);
+/**
+ * How far the paper stands above the envelope once the seal is broken.
+ *
+ * The web's number, and for the web's reason: at 196 the letter towered
+ * over its own envelope with its first lines cut off the top, which is not
+ * what was drawn (Naitik, 31 Dec).
+ */
+const PEEK = 124;
+/** How much of the paper hides behind the envelope's front. */
+const TUCK = 34;
 
 /**
  * A letter in the thread: the web's LetterBubble.
@@ -57,16 +67,17 @@ export function LetterBubble({
 
   return (
     <View style={{ width: COVER }}>
-      <View style={{ width: COVER, height: 152 + PEEK }}>
-        {/* The paper, behind the envelope, out of it once the seal is broken. */}
-        <View style={{ position: "absolute", left: 18, top: 0, width: COVER - 36, height: PEEK + 40, overflow: "hidden" }}>
+      <View style={{ width: COVER, height: COVER_TALL + PEEK }}>
+        {/* The paper, behind the envelope, out of it once the seal is
+            broken. The window shows its TOP, where a letter starts. */}
+        <View style={{ position: "absolute", left: 18, top: 0, width: COVER - 36, height: PEEK + TUCK, overflow: "hidden" }}>
           {letter ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Read the letter"
               onPress={() => onRead(letter, card)}
               onLongPress={onHold}
-              style={{ position: "absolute", left: 0, bottom: stage === "out" ? 0 : -(PEEK + 40) }}
+              style={{ position: "absolute", left: 0, top: 0, transform: [{ translateY: stage === "out" ? 0 : PEEK + TUCK }] }}
             >
               <LetterSheet
                 paper={letter.paper}

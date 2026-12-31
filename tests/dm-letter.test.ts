@@ -2,8 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  COVER_H,
   COVER_W,
   letterPreview,
+  letterWhen,
   openingLine,
   paperOf,
   readItems,
@@ -171,6 +173,65 @@ describe("what a letter carries", () => {
     expect(sheet).not.toContain("LetterDisc");
     expect(sheet).toContain("LetterPhoto");
   });
+});
+
+/**
+ * The Inbox is rows, which is what Naitik drew and asked for again on 31
+ * Dec after seeing the pile: envelope, who it is from, whether the seal is
+ * whole, and when it came.
+ */
+describe("the Inbox reads as a stack of letters", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  for (const [where, file] of [
+    ["web", "src/components/letters/LetterInbox.tsx"],
+    ["phone", "apps/mobile/app/messages/letters.tsx"],
+  ] as const) {
+    it(`names the sender, the state and the day on every row (${where})`, () => {
+      const src = read(file);
+      expect(src).toContain("Sent by");
+      expect(src).toContain("Sent to");
+      expect(src).toContain("Not opened yet");
+      expect(src).toContain("letterWhen(r.createdAt)");
+      // The pile and grid it shipped with are gone.
+      expect(src).not.toMatch(/const PILE/);
+      expect(src).not.toMatch(/grid\.map/);
+    });
+  }
+
+  it("says Now for a letter that just came, then the day", () => {
+    const now = Date.parse("2026-12-31T09:00:00Z");
+    expect(letterWhen(new Date(now - 30_000).toISOString(), now)).toBe("Now");
+    expect(letterWhen(new Date(now - 3 * 60_000).toISOString(), now)).not.toBe("Now");
+    expect(letterWhen("not a date", now)).toBe("");
+  });
+});
+
+/**
+ * How high the paper stands.
+ *
+ * The first letter Naitik sent stood nearly its whole height out of the
+ * envelope with its opening lines cut off above the window — the window
+ * was bottom-anchored, so it showed the END of the letter, and the paper
+ * dwarfed the envelope. Both clients now show the TOP and stand lower.
+ */
+describe("the paper rises out of the envelope, not over it", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  for (const file of ["src/components/letters/LetterBubble.tsx", "apps/mobile/src/letters/LetterBubble.tsx"]) {
+    it(`stands lower than the envelope and shows the first lines (${file.includes("mobile") ? "phone" : "web"})`, () => {
+      const src = read(file);
+      const peek = Number(/const PEEK = (\d+)/.exec(src)?.[1]);
+      const tuck = Number(/const TUCK = (\d+)/.exec(src)?.[1]);
+      const cover = Number(/const COVER = (\d+)/.exec(src)?.[1]);
+      // The envelope is 306 x 202, so its own height is what the paper
+      // must not tower over.
+      expect(peek).toBeLessThan(Math.round((cover * COVER_H) / COVER_W));
+      expect(tuck).toBeGreaterThan(0);
+      // The window is anchored at the top, which is what makes it show the
+      // greeting rather than the last line.
+      expect(src).toContain("height: PEEK + TUCK");
+      expect(src).not.toMatch(/bottom: stage === "out"/);
+    });
+  }
 });
 
 /**
