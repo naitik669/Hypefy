@@ -3152,7 +3152,7 @@ export function RealChatView({
                           onPointerMove={live.onPressMove}
                           onPointerLeave={live.onPressEnd}
                           onContextMenu={(e) => live.onHoldContextMenu(m, e)}
-                          className={`relative min-w-[80px] max-w-full cursor-default select-none rounded-2xl px-3.5 pt-2 pb-5 text-sm ${
+                          className={`relative min-w-[80px] max-w-full cursor-default select-none rounded-2xl px-3.5 pt-2 pb-5 text-sm [overflow-wrap:anywhere] ${
                             mine ? "rounded-br-md" : "rounded-bl-md"
                           } ${
                             mine && m._status === "failed"

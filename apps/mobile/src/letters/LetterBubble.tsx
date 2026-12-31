@@ -67,7 +67,12 @@ export function LetterBubble({
 
   return (
     <View style={{ width: COVER }}>
-      <View style={{ width: COVER, height: COVER_TALL + PEEK }}>
+      {/* While the seal holds there is nothing above the envelope, so the
+          bubble is only as tall as the envelope; the room for the paper
+          opens as the paper rises. The web animates that height; here it
+          changes in one step, because a height cannot be animated on the
+          native driver. */}
+      <View style={{ width: COVER, height: COVER_TALL + (stage === "out" ? PEEK : 0) }}>
         {/* The paper, behind the envelope, out of it once the seal is
             broken. The window shows its TOP, where a letter starts. */}
         <View style={{ position: "absolute", left: 18, top: 0, width: COVER - 36, height: PEEK + TUCK, overflow: "hidden" }}>
@@ -97,7 +102,7 @@ export function LetterBubble({
           accessibilityRole="button"
           accessibilityLabel={
             mine
-              ? `Your letter to @${toName ?? "them"}, ${card.opened ? "opened" : "still sealed"}`
+              ? `Your letter to @${toName ?? "them"}, ${card.opened ? "opened. Tap to read it" : "still sealed"}`
               : `Letter from @${senderName ?? "them"}. Tap to break the seal`
           }
           disabled={stage !== "sealed" || busy}
@@ -111,7 +116,8 @@ export function LetterBubble({
             stamp={card.stamp}
             to={toName}
             width={COVER}
-            broken={stage !== "sealed"}
+            // Your own letter shows a broken seal once they have opened it.
+            broken={stage !== "sealed" || (mine && card.opened)}
             sealId={`b${messageId.replace(/-/g, "")}`}
           />
         </Pressable>
@@ -125,7 +131,7 @@ export function LetterBubble({
               ? "Opening"
               : mine
                 ? card.opened
-                  ? `Opened by @${toName ?? "them"}`
+                  ? `Opened by @${toName ?? "them"}. Tap to read it back`
                   : "Sealed. You can still take it back"
                 : "Tap to break the seal"}
       </Text>

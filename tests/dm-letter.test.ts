@@ -176,6 +176,30 @@ describe("what a letter carries", () => {
 });
 
 /**
+ * A sealed letter leaves no empty room above itself.
+ *
+ * Naitik's picture (31 Dec) showed a tall gap over the envelope: the
+ * bubble was always as tall as envelope plus paper, even with the wax
+ * whole. The room opens as the paper rises.
+ */
+describe("the bubble is only as tall as what it shows", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  for (const [where, file] of [
+    ["web", "src/components/letters/LetterBubble.tsx"],
+    ["phone", "apps/mobile/src/letters/LetterBubble.tsx"],
+  ] as const) {
+    it(`grows only once the paper is out (${where})`, () => {
+      const src = read(file);
+      expect(src).toContain('COVER_TALL + (stage === "out" ? PEEK : 0)');
+      expect(src).not.toMatch(/height: COVER_TALL \+ PEEK[,\s}]/);
+    });
+    it(`shows your own seal broken once they have opened it (${where})`, () => {
+      expect(read(file)).toContain('broken={stage !== "sealed" || (mine && card.opened)}');
+    });
+  }
+});
+
+/**
  * Writing a letter on the phone (31 Dec). The parity rule: the app matches
  * the website, and a phone that could read a letter but not write one was a
  * gap, not a platform-forced difference.
