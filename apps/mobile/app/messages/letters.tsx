@@ -9,6 +9,7 @@ import {
   type LetterRow,
   type OpenedLetter,
 } from "@hypefy/core/dm-letter";
+import { tolerate } from "@hypefy/core/query";
 import { supabase } from "@/supabase";
 import { LetterCover } from "@/letters/LetterArt";
 import { LetterReader } from "@/letters/LetterReader";
@@ -46,10 +47,16 @@ export default function LettersScreen() {
     // One async body: every setState here lands in a callback, after a
     // round trip, rather than synchronously inside the effect.
     void (async () => {
-      const { data: auth } = await supabase.auth.getUser();
+      // The union getUser() returns does not fit tolerate's shape, as in
+      // ShareSheet: the user is null exactly when the error is set.
+      const who: { data: { user: { id: string } | null }; error: unknown } = await supabase.auth.getUser();
+      const auth = tolerate(who, "who is reading the Inbox");
       if (auth.user) {
-        const { data } = await supabase.from("profiles").select("username").eq("id", auth.user.id).maybeSingle();
-        setMine(data?.username ?? null);
+        const me = tolerate(
+          await supabase.from("profiles").select("username").eq("id", auth.user.id).maybeSingle(),
+          "your username, for the letters you sent",
+        );
+        setMine(me?.username ?? null);
       }
       await load("in");
       await load("out");
