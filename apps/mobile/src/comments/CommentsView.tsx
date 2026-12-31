@@ -110,6 +110,7 @@ export function CommentsView({
   target,
   sheet,
   onCount,
+  pinned,
 }: {
   id: string;
   owner?: string;
@@ -124,6 +125,11 @@ export function CommentsView({
   };
   /** How many there are, as it changes. */
   onCount?: (n: number) => void;
+  /**
+   * Drawn under the title and above the list, laid out rather than floated,
+   * so the comments start below it: the post's card (feed/CommentStage).
+   */
+  pinned?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   /** Whose post it is: from the card that opened this, or read when a notification did. */
@@ -390,6 +396,8 @@ export function CommentsView({
           <Text accessibilityRole="header" style={styles.title}>{`Comments · ${shown}`}</Text>
         </View>
       )}
+
+      {pinned}
 
       {error ? (
         <View style={base.centre}>

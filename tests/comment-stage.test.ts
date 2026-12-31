@@ -5,8 +5,14 @@ import { createRoot, type Root } from "react-dom/client";
 
 /**
  * The post above the comments (his notes 3 and 7, 30 Dec 2026): it stands in
- * the room the sheet leaves and shrinks into the sheet's own header as the
- * sheet is pulled up.
+ * the room the sheet leaves, and hands over to a card at the top of the
+ * sheet as the sheet is pulled up.
+ *
+ * 31 Dec, after Naitik saw it on his phone: the handover used to be a
+ * thumbnail drawn OVER the sheet, which landed on the sheet's title and on
+ * the first comment because nothing reserved room for it. The card is part
+ * of the sheet now, so the test's job is to prove the floating layer holds
+ * nothing but the standing post.
  *
  * Nothing about that is in React — it is one calc() per property against the
  * two custom properties the sheet writes while it moves — so the test reads
@@ -71,40 +77,55 @@ describe("the post above the comments", () => {
   it("stands where the drawing has it while the sheet rests", async () => {
     await draw(POST);
     const photo = part("photo").style;
+    // 16 in from both edges rather than a width, so it is the drawing's 380
+    // on the screen it was drawn on and the full width less 32 on any other.
     expect(px(photo.left, REST)).toBe(16);
+    expect(px(photo.right, REST)).toBe(16);
     expect(px(photo.top, REST)).toBe(66);
-    expect(px(photo.width, REST)).toBe(380);
     // 330 tall: exactly the room between it and the resting sheet, so it
     // holds on a screen of another height rather than only on this one.
     expect(px(photo.height, REST)).toBe(330);
     expect(px(photo.borderRadius, REST)).toBe(28);
   });
 
-  it("ends as a 92px thumbnail inside the sheet's header", async () => {
+  it("nothing in this layer is ever drawn where the sheet is", async () => {
+    // The whole of the fault Naitik found: a part of the post that travelled
+    // down into the sheet, over the title and the first comment.
     await draw(POST);
     const photo = part("photo").style;
-    expect(px(photo.left, FULL)).toBe(16);
-    expect(px(photo.top, FULL)).toBe(44 + 68);
-    expect(px(photo.width, FULL)).toBe(92);
-    expect(px(photo.height, FULL)).toBe(92);
-    expect(px(photo.borderRadius, FULL)).toBe(18);
+    for (const end of [REST, FULL]) {
+      expect(px(photo.top, end)).toBe(66);
+      expect(px(photo.top, end) + px(photo.height, end)).toBe(end.top - 16);
+    }
+    expect(part("line")).toBeNull();
+    expect(part("band")).toBeNull();
   });
 
-  it("swaps the big name for the name and caption beside the thumbnail", async () => {
+  it("the standing post fades out as the sheet rises, and the card takes over", async () => {
     await draw(POST);
-    // Resting: the name over the post, nothing in the sheet.
     expect(px(part("name").style.getPropertyValue("--fade"), REST)).toBe(1);
-    expect(px(part("line").style.getPropertyValue("--fade"), REST)).toBe(0);
-    expect(px(part("band").style.getPropertyValue("--fade"), REST)).toBe(0);
-    // All the way up: the other way round.
+    expect(px(part("photo").style.getPropertyValue("--fade"), REST)).toBe(1);
     expect(px(part("name").style.getPropertyValue("--fade"), FULL)).toBe(0);
-    expect(px(part("line").style.getPropertyValue("--fade"), FULL)).toBe(1);
-    expect(px(part("band").style.getPropertyValue("--fade"), FULL)).toBe(1);
-    // And they do not cross over in the middle: the big one has gone before
-    // the small one arrives (his "fade in from 60%").
+    expect(px(part("photo").style.getPropertyValue("--fade"), FULL)).toBe(0);
+    // Gone before the card arrives, which is his "fade in from 60%".
     const half = { top: 228, p: 0.5 };
     expect(px(part("name").style.getPropertyValue("--fade"), half)).toBeCloseTo(0.25, 2);
-    expect(px(part("line").style.getPropertyValue("--fade"), half)).toBe(0);
+  });
+
+  it("the card is laid out by the sheet, so the thread starts under it", async () => {
+    const { StageCard } = await import("@/components/feed/CommentStage");
+    await act(async () => root.render(createElement(StageCard, { post: POST })));
+    const card = document.querySelector("[data-stage-card]") as HTMLElement;
+    // Its height is what makes the room, and it is nought while the sheet
+    // rests: no part of it is positioned over anything.
+    expect(card.className).not.toContain("absolute");
+    expect(card.className).not.toContain("fixed");
+    expect(px(card.style.height, REST)).toBe(0);
+    expect(px(card.style.height, FULL)).toBe(108);
+    expect(px(card.style.getPropertyValue("--fade"), REST)).toBe(0);
+    expect(px(card.style.getPropertyValue("--fade"), FULL)).toBe(1);
+    expect(card.textContent).toContain("Maya");
+    expect(card.textContent).toContain("the roof at golden hour");
   });
 
   it("shows the words themselves when the post has no photo", async () => {

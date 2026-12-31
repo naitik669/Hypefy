@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Animated, Easing, PanResponder, StyleSheet, View, useWindowDimensions } from "react-native";
 import { STAGE_FULL, STAGE_REST_PHOTO, STAGE_REST_WORDS } from "@hypefy/core/comment-stage";
 import { CommentsView } from "@/comments/CommentsView";
-import { CommentStage, type StagePost } from "@/feed/CommentStage";
+import { CommentStage, StageCard, type StagePost } from "@/feed/CommentStage";
 import { SheetModal, type useSheet } from "@/motion/SheetModal";
 import { useReducedMotion } from "@/motion/reduce";
 import { palette } from "@/theme";
@@ -17,8 +17,9 @@ const SHIFT_MS = 260;
  *
  * The website's CommentsSheet with its CommentStage. The sheet rests low
  * enough to leave the post room — more for a photo than for words alone —
- * and pulling it up shrinks the post into the sheet's own header rather than
- * hiding it, so what is being talked about is never off the screen.
+ * and pulling it up hands the post over to a card at the top of the sheet
+ * rather than hiding it, so what is being talked about is never off the
+ * screen and never on top of the comments either.
  *
  * Forced by the platform: the sheet has TWO heights and snaps between them
  * on a pull, where the website's follows the finger, because a panel's
@@ -79,6 +80,7 @@ export function PostCommentsSheet({
             owner={owner}
             target={target}
             onCount={onCount}
+            pinned={<StageCard post={stage} t={t} />}
             sheet={{ onLeave: sheet.dismiss, handle: { ...sheet.handle }, pull: pull.panHandlers }}
           />
         </View>

@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 import { setCommentPinned, wasEdited } from "@/lib/post-controls";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { HeldCommentMenu, type HeldAction } from "@/components/feed/HeldCommentMenu";
-import { CommentStage, P_VAR, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
+import { CommentStage, P_VAR, StageCard, TOP_VAR, type StagePost } from "@/components/feed/CommentStage";
 import { withReplyName, withoutReplyName } from "@hypefy/core/reply-text";
 import { STAGE_REST_PHOTO, STAGE_REST_WORDS } from "@hypefy/core/comment-stage";
 import { ShareSheet } from "@/components/feed/ShareSheet";
@@ -780,6 +780,9 @@ export function CommentsSheet({
         // No count on a failed read: a number here would be a claim about
         // the post that this sheet is in no position to make.
         title={failed ? "Comments" : `Comments · ${total ?? items.length}`}
+        // The post, once the sheet is up far enough that it has left the
+        // room above. The sheet lays it out, so the thread starts under it.
+        pinned={stage ? <StageCard post={stage} /> : undefined}
       >
         {loading ? (
           <div className="flex items-center justify-center py-10">
@@ -802,16 +805,7 @@ export function CommentsSheet({
             Quiet so far. Drop the first take.
           </p>
         ) : (
-          // The band the post ends on covers the top of the sheet, so the
-          // thread steps out from under it exactly as far as it arrives: 128
-          // of band less the 62 that the handle and title take. The note is
-          // out here rather than inside the tag because a // comment with an
-          // apostrophe in it, inside a JSX opening tag, is what
-          // keyboard-reach's scanner chokes on.
-          <div
-            className="flex flex-col gap-5 pb-3 pt-1"
-            style={stage ? { paddingTop: `calc(66px * (1 - var(${P_VAR}, 1)))` } : undefined}
-          >
+          <div className="flex flex-col gap-5 pb-3 pt-1">
             {threads.map(({ root, replies }) => (
               <Thread
                 key={root.id}
